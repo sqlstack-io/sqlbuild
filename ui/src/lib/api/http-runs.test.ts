@@ -1,8 +1,9 @@
+import { runTabCountsOf } from '@sqlstack/dagnet-ui/run-wire';
 import { describe, expect, it } from 'vitest';
 import type { components } from '$control/schema.d.ts';
 import type { Run } from '$lib/api';
 import type { RunRowQuery } from './types/operate';
-import { groupRunNodes, mergePlanPage, nodeKindOf, parseRunCursor, queueEntriesOf, planResultOf, runDetailOf, runRowPageOver, runTabCountsOf, toRunNode, toRuns, toRunEvent, toRunStatements, toRunOutput } from './http-runs';
+import { groupRunNodes, mergePlanPage, nodeKindOf, parseRunCursor, queueEntriesOf, planResultOf, runDetailOf, runRowPageOver, toRunNode, toRuns, toRunEvent, toRunStatements, toRunOutput } from './http-runs';
 
 /** One page of a single partial listing window. */
 const runRowPage = (runs: Parameters<typeof toRuns>[0], locationId: string, query: RunRowQuery) => runRowPageOver([{ runs, unreadable: [] }], locationId, query);

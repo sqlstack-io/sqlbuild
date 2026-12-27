@@ -34,7 +34,9 @@ pub(crate) async fn run_control(
     namespace: &Namespace,
     standalone: bool,
 ) -> Result<(), ControlError> {
-    let config = read_server_config(namespace)?;
+    let mut config = read_server_config(namespace)?;
+    // SQLBuild accepts this setting but does not use DagNet's CLI idle timeout policy.
+    config.server.cli_session_minutes = None;
     let address = control_address(namespace, standalone, &config.server)?;
     let (authentication, mut facts) = control_api_settings(namespace, standalone, &config)?;
     let snapshot_files_days: u16 = snapshot_files_days(namespace, &config)?;

@@ -2,21 +2,6 @@
 # so remove an entry once SQLBuild calls DagNet's function instead.
 
 [[allowed]]
-path = "ui/src/lib/selection/folders.ts"
-function = "inexactDirs"
-reason = "DagNet keeps inexactDirs private to its folder tree; call it once dagnet-ui exports it."
-
-[[allowed]]
-path = "crates/sqlbuild-orchestration/src/sensors/_helpers/events/publication.rs"
-function = "previous_sensors"
-reason = "DagNet's sensor publication is private and typed to asset sensors; it becomes generic over the sensor next."
-
-[[allowed]]
-path = "crates/sqlbuild-orchestration/src/sensors/_helpers/events/publication.rs"
-function = "write_sensors"
-reason = "DagNet's sensor publication is private and typed to asset sensors; it becomes generic over the sensor next."
-
-[[allowed]]
-path = "crates/sqlbuild-orchestration/src/sensors/_helpers/events/publication.rs"
-function = "abandon_skipped"
-reason = "DagNet's sensor publication is private and typed to asset sensors; it becomes generic over the sensor next."
+path = "ui/src/routes/runs/[id]/run-summary.svelte"
+function = "nodeFig"
+reason = "DagNet's RunCounts treats a custom built count as a replacement action and adds warnings to the bar. SQLBuild's incremental note needs that count without counting warned nodes twice."
