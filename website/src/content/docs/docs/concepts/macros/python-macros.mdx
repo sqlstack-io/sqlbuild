@@ -133,9 +133,7 @@ macro-generated references project-wide.
 ## Keep implementation details private
 
 Only public functions defined with `def` at the file's top level are exported as macros. Prefix
-helpers, constants, classes, and type aliases with `_`, including functions, classes, and assigned
-names inside a top-level `if`, `try`, `with`, loop, or `match` block; a public one there is an
-error that names its line:
+helpers, constants, classes, and type aliases with `_`:
 
 ```python
 # sql/macros/python/orders.py
@@ -152,6 +150,10 @@ def completed_orders() -> str:
 
 Here, SQL may call `@py.completed_orders()`. `_status_filter` and `_DEFAULT_STATUS` remain ordinary
 Python implementation details.
+
+A public function defined inside a top-level `if`, `try`, `with`, loop, or `match` block is an error
+that names its line; prefix it with `_`. Other names bound inside such a block, such as an optional
+import's `except ImportError: yaml = None` fallback, are not macros and need no prefix.
 
 Imported functions are not re-exported as new macros from the importing file.
 

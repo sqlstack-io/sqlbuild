@@ -6,8 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from scripts.compiler_differential.constants import FAILURE_BASE_FILES, FAILURE_BASE_MART
+from scripts.compiler_differential.constants import (
+    FAILURE_BASE_CONFIG,
+    FAILURE_BASE_FILES,
+    FAILURE_BASE_MART,
+)
 from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
+    LoadingMacroFileTestCase,
     MacroErrorLifecycleTestCase,
     NativeMacroErrorTestCase,
 )
@@ -219,35 +224,57 @@ def test_given_macro_error_when_compiling_then_error_matches_python_once(
     ) == (1, True, test_case.expected_macro_runs), run.report + run.stderr
 
 
-def test_given_optional_import_fallback_when_compiling_then_its_macro_renders(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LoadingMacroFileTestCase(
+            description="optional_import_fallback",
+            macro_file=(
+                "try:\n"
+                "    import sqlbuild_missing_optional_package as optional_package\n"
+                "except ImportError:\n"
+                "    optional_package = None\n\n\n"
+                "def without_optional(expression: str) -> str:\n"
+                '    """Return the expression when the optional package is missing."""\n'
+                "    return f'COALESCE({expression}, 0)' if optional_package is None else 'NULL'\n"
+            ),
+            expected_rendered_sql="COALESCE(amount, 0) AS amount",
+        ),
+        LoadingMacroFileTestCase(
+            description="public_class_and_name_in_a_top_level_if",
+            macro_file=(
+                "if True:\n"
+                "    class Shape:\n"
+                "        pass\n\n"
+                "    SEPARATOR = ' '\n\n\n"
+                "def without_optional(expression: str) -> str:\n"
+                '    """Return the expression rounded."""\n'
+                "    return f'ROUND({expression}, 2)'\n"
+            ),
+            expected_rendered_sql="ROUND(amount, 2) AS amount",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_names_bound_in_top_level_blocks_when_compiling_then_the_macro_renders(
+    test_case: LoadingMacroFileTestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = tmp_path / "orders"
     for relative_path, contents in {
         **FAILURE_BASE_FILES,
-        "sql/macros/python/orders.py": _MACROS,
-        "sql/macros/python/optional.py": (
-            "try:\n"
-            "    import sqlbuild_missing_optional_package as optional_package\n"
-            "except ImportError:\n"
-            "    optional_package = None\n\n\n"
-            "if True:\n"
-            "    class Shape:\n"
-            "        pass\n\n\n"
-            "def without_optional(expression: str) -> str:\n"
-            '    """Return the expression when the optional package is missing."""\n'
-            "    return expression if optional_package is None else 'NULL'\n"
-        ),
-        _MART_PATH: _COUNTED_MART,
+        "sqlbuild_project.toml": FAILURE_BASE_CONFIG + "\n[scopes]\nenforce_placement = false\n",
+        "sql/macros/python/blocks.py": test_case.macro_file,
         _STAGING_PATH: _STAGING_PREFIX + "@py.without_optional('amount')" + _STAGING_SUFFIX,
     }.items():
         write_project_file(project_dir, relative_path, contents)
 
-    _ = macro_call_log(project_dir).write_text("", encoding="utf-8")
     run: CompileReuseRun = run_reuse_compile(project_dir=project_dir)
-    macro_runs: list[str] = macro_call_log(project_dir).read_text(encoding="utf-8").splitlines()
 
-    assert (run.returncode, macro_runs) == (0, ["counted amount"]), run.report + run.stderr
+    staging_sql: str = run.compiled.get(f"compiled/{_STAGING_PATH}", b"").decode()
+
+    assert (run.returncode, test_case.expected_rendered_sql in staging_sql) == (0, True), (
+        run.report + run.stderr + staging_sql
+    )
 
 
 @pytest.mark.parametrize(

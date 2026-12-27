@@ -994,6 +994,15 @@ class NativeMacroErrorTestCase:
 
 
 @dataclass(frozen=True)
+class LoadingMacroFileTestCase:
+    """A macro file binding names inside top-level blocks, and the SQL its macro renders."""
+
+    description: str
+    macro_file: str
+    expected_rendered_sql: str
+
+
+@dataclass(frozen=True)
 class UnkeyableMacroCallTestCase:
     """Compile arguments holding text that is not valid Unicode, which compile rejects."""
 
