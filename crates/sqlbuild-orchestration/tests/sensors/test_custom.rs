@@ -27,7 +27,6 @@ use crate::platform::models::{
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
-use crate::sensors::main::complete_sensor::complete_sensor;
 use crate::sensors::tests::helpers::{evaluations, snapshot};
 use crate::sensors::tests::test_types::{CustomSensorResultCase, SensorTestCase};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -36,6 +35,7 @@ use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::platform::models::LocationWorkPoll;
 use dagnet_server::runs::models::RunOrigin;
+use dagnet_server::sensors::main::complete_sensor::complete_sensor;
 use dagnet_server::sensors::models::{
     RequestedRun, SensorEvaluationOutcome, SensorFunctionOutcome,
 };

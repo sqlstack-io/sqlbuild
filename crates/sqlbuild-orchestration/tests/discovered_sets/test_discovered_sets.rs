@@ -8,13 +8,13 @@ use crate::discovered_sets::main::item_roots::item_roots;
 use crate::discovered_sets::main::parse_check_every::parse_check_every;
 use crate::discovered_sets::main::record_attempt::record_attempt;
 use crate::discovered_sets::main::result_changed::result_changed;
-use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::discovered_sets::tests::helpers::{ids, november, set};
 use crate::discovered_sets::tests::test_types::{
     AttemptTestCase, CheckEveryTestCase, HealthTestCase, ProblemTestCase, RootsTestCase,
     SummaryTestCase,
 };
-use crate::discovered_sets::types::DiscoveredSets;
+use dagnet_server::discovered_sets::models::DiscoveredSetStatus;
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 
 const LONG_ID: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 

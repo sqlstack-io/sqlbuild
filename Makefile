@@ -168,6 +168,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_manifest_artifact_gating.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_materialization_type_change.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_model_config_build.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_model_contract_errors.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_no_tests_no_audits_flags.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_plan_command_surface.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_python_hooks.py \

@@ -1,16 +1,14 @@
 pub mod connection_details;
+pub(crate) mod current_adapters;
 pub mod current_snapshot;
 pub mod current_snapshot_record;
-pub(crate) mod current_targets;
 pub(crate) mod decode_documents;
 pub(crate) mod decode_published_row;
 pub(crate) mod decoded_snapshot_nodes;
 pub(crate) mod named_warehouse;
 pub(crate) mod newest_connections;
 pub mod node_hashes;
-pub(crate) mod read_current_record;
 pub mod read_person_node_sql;
-pub(crate) mod read_snapshot_keys;
 pub(crate) mod read_snapshot_nodes;
 pub mod snapshot_cell;
 pub(crate) mod snapshot_database_files;

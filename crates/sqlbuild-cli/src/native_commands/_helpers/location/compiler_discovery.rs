@@ -2,12 +2,11 @@
 
 use dagnet_server::dev_events::main::dev_event_line::dev_event_line;
 use dagnet_server::dev_events::models::DevEvent;
+use dagnet_server::discovered_sets::models::DiscoveredSetStatus;
 use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::discovered_sets::main::discovery_health::discovery_health;
 use sqlbuild_orchestration::discovered_sets::main::discovery_summary::discovery_summary;
-use sqlbuild_orchestration::discovered_sets::models::{
-    DiscoveredSetCheck, DiscoveredSetChecked, DiscoveredSetStatus,
-};
+use sqlbuild_orchestration::discovered_sets::models::{DiscoveredSetCheck, DiscoveredSetChecked};
 use sqlbuild_orchestration::platform::models::LocationHealth;
 use tokio::sync::mpsc;
 use tokio::time::Instant;

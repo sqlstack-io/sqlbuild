@@ -27,6 +27,7 @@ use sqlbuild_orchestration::platform::constants::PUBLISH_PROGRESS_KEY;
 use sqlbuild_orchestration::platform::models::LocationRuleFailure;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_orchestration::warehouse_metadata::models::WarehouseStateLocation;
+use sqlbuild_python_compile::compile_driver::main::setup::checked_contracts::checked_contracts;
 use sqlbuild_python_compile::provider_check::main::key_secret_blocks::key_secret_blocks;
 
 use crate::bindings::_helpers::location_command::constants::EXECUTE_ACTION;
@@ -48,8 +49,10 @@ use crate::bindings::_helpers::query_command::project::project_adapter;
 use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_orchestration::discovered_sets::models::DiscoveryPublishRequest;
 use sqlbuild_python_base::native_host::main::write_console::write_console;
+use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
+use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
 use sqlbuild_python_compile::compile_driver::main::setup::target_compiled_phase::target_compiled_phase;
 use sqlbuild_python_front::discovered_sets::main::discover_for_publication::discover_for_publication;
@@ -305,6 +308,18 @@ pub(super) fn publish_location<'py>(
         .extract::<std::path::PathBuf>()?;
     let input = metadata(py, arguments, &directory)?;
     let ((mut snapshot, _, compiled), project) = compile_location(py, arguments, &input)?;
+    checked_contracts(
+        &field(&compiled, "project")?,
+        &project.adapter,
+        (
+            &new_record_with(
+                py,
+                RecordId::CompilePipelineOptions,
+                &[("selected_target", arguments.value("selected_target")?)],
+            )?,
+            &py.None().into_bound(py),
+        ),
+    )?;
     if let Some(failure) = load_rules(py, arguments, (&project, &compiled))? {
         return Ok(Err(failure));
     }

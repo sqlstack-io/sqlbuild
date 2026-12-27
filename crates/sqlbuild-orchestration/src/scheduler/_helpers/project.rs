@@ -3,11 +3,11 @@ use crate::runs::models::RunRequest;
 use crate::scheduler::_helpers::unreadable_trigger::{skip_failed_sensor, skip_unreadable_trigger};
 use crate::scheduler::models::ProjectScheduler;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
-use crate::sensors::main::complete_sensor::complete_sensor;
 use crate::sensors::models::{RunScope, ScopedRequest};
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::runs::models::RunOrigin;
 use dagnet_server::scheduler::types::PublishedSchedule;
+use dagnet_server::sensors::main::complete_sensor::complete_sensor;
 use dagnet_store::store::models::ControlTransaction;
 
 use dagnet_server::scheduler::types::SchedulerHost;

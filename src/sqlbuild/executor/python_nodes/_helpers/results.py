@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import traceback
 
+from dagnet.engine.main.normalize_python_check_return import (
+    normalize_python_check_return as shared_check_return,
+)
 from dagnet.python_nodes.types import PythonCheckSeverity
 
 from sqlbuild._native import redact_diagnostic_text
@@ -40,14 +43,12 @@ def normalize_python_check_return(
 ) -> PythonCheckResult:
     """Normalize a raw Python check return value into a check result."""
 
-    if isinstance(returned, PythonCheckResult):
-        return returned
-    if isinstance(returned, bool):
-        return PythonCheckResult(
-            passed=returned,
-            severity=default_severity,
-        )
-    raise ExecutorInputError("Python checks must return PythonCheckResult, True, or False")
+    return shared_check_return(
+        returned=returned,
+        default_severity=default_severity,
+        result_type=PythonCheckResult,
+        error=ExecutorInputError,
+    )
 
 
 def normalize_python_node_return(

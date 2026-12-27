@@ -906,16 +906,24 @@ _DECLARED_ORDER_COLUMNS: str = (
 _NULLABLE_ORDER_COLUMNS: str = (
     "id (type {int}), qty (type {big}), order_ref (type {text}), amount (type {big})"
 )
-_ORDER_VALUES: str = "CAST(7 AS {int}) AS id, 2 AS qty, 'O-1' AS order_ref, {amount} AS amount"
-_FIRST_ORDER: tuple[str, str] = (_DECLARED_ORDER_COLUMNS, _ORDER_VALUES.replace("{amount}", "5"))
-_SECOND_ORDER: tuple[str, str] = (_DECLARED_ORDER_COLUMNS, _ORDER_VALUES.replace("{amount}", "6"))
+_ORDER_VALUES: str = (
+    "CAST(7 AS {int}) AS id, CAST(2 AS {big}) AS qty, 'O-1' AS order_ref, {amount} AS amount"
+)
+_FIRST_ORDER: tuple[str, str] = (
+    _DECLARED_ORDER_COLUMNS,
+    _ORDER_VALUES.replace("{amount}", "CAST(5 AS {big})"),
+)
+_SECOND_ORDER: tuple[str, str] = (
+    _DECLARED_ORDER_COLUMNS,
+    _ORDER_VALUES.replace("{amount}", "CAST(6 AS {big})"),
+)
 _NULL_ORDER: tuple[str, str] = (
     _DECLARED_ORDER_COLUMNS,
     _ORDER_VALUES.replace("{amount}", "CAST(NULL AS {big})"),
 )
 _NULLABLE_FIRST_ORDER: tuple[str, str] = (
     _NULLABLE_ORDER_COLUMNS,
-    _ORDER_VALUES.replace("{amount}", "5"),
+    _ORDER_VALUES.replace("{amount}", "CAST(5 AS {big})"),
 )
 _ALL_NULLABLE: tuple[tuple[str, bool], ...] = (
     ("amount", True),

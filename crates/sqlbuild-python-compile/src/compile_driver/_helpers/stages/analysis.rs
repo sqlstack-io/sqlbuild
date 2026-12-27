@@ -2,6 +2,7 @@
 
 use crate::compile_driver::_helpers::setup::pipeline::COMPILE_PHASE;
 use crate::compile_driver::_helpers::setup::project::compiled_project_graph;
+use crate::compile_driver::constants::CONTRACTS_PHASE;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use crate::compile_driver::models::CompiledProjectRequest;
 use crate::compile_driver::models::DiscoveryRequest;
@@ -67,8 +68,6 @@ const GENERIC_DIALECT: &str = "generic";
 const TARGET_DIRECTORY: &str = "target";
 /// The phase that analyzes column lineage, as progress names it.
 const LINEAGE_PHASE: &str = "Column lineage";
-/// The phase that validates model contracts, as progress names it.
-const CONTRACTS_PHASE: &str = "Model contracts";
 
 /// `ColumnLineageMode.<member>`.
 fn column_lineage_mode<'py>(py: Python<'py>, member: &str) -> PyResult<Bound<'py, PyAny>> {

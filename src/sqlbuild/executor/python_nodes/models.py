@@ -8,8 +8,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from threading import Event
-from typing import Any
+from typing import Any, ClassVar
 
+from dagnet.engine.classes.check_results import CheckResults
 from dagnet.engine.constants import CANCEL_GRACE_SECONDS
 from dagnet.provider.main.runtime import ProviderContainer, _empty_provider_container
 from dagnet.python_nodes.types import PythonCheckSeverity
@@ -373,51 +374,10 @@ class AssetContext(BasePythonNodeContext):
 
 
 @dataclass(frozen=True, kw_only=True)
-class CheckContext(BasePythonNodeContext):
+class CheckContext(BasePythonNodeContext, CheckResults[PythonCheckResult]):
     """Runtime context passed to a SQLBuild check function."""
 
-    def pass_(
-        self,
-        *,
-        message: str | None = None,
-        metadata: dict[str, object] | None = None,
-    ) -> PythonCheckResult:
-        """Return a passing check result."""
-
-        return PythonCheckResult(
-            passed=True,
-            message=message,
-            metadata={} if metadata is None else metadata,
-        )
-
-    def fail(
-        self,
-        *,
-        message: str,
-        metadata: dict[str, object] | None = None,
-    ) -> PythonCheckResult:
-        """Return a failing check result using the check's configured severity."""
-
-        return PythonCheckResult(
-            passed=False,
-            message=message,
-            metadata={} if metadata is None else metadata,
-        )
-
-    def warn(
-        self,
-        *,
-        message: str,
-        metadata: dict[str, object] | None = None,
-    ) -> PythonCheckResult:
-        """Return a warning check result regardless of decorator severity."""
-
-        return PythonCheckResult(
-            passed=False,
-            message=message,
-            metadata={} if metadata is None else metadata,
-            severity=PythonCheckSeverity.WARN,
-        )
+    _result_type: ClassVar[type[PythonCheckResult]] = PythonCheckResult
 
 
 @dataclass(frozen=True)

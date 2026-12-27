@@ -2,8 +2,8 @@
 
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
-use crate::discovered_sets::models::DiscoveredResult;
 use crate::snapshots::main::publication::canonical_json_bytes::canonical_json_bytes;
+use dagnet_server::discovered_sets::models::DiscoveredResult;
 use dagnet_store::store::errors::ControlError;
 
 /// The SHA-256 of `result`'s canonical JSON: its items in order, its tags and `max_parallel`.

@@ -1,4 +1,4 @@
-"""A location load is a full compile: its rules run once, at load, and never again on its snapshot."""
+"""A location load is a full compile: its contract and rule checks run at load, before anything is published."""
 
 from __future__ import annotations
 
@@ -78,6 +78,41 @@ def test_given_a_rule_finding_when_a_location_loads_then_nothing_is_published_an
     assert health == test_case.expected_health, log
     assert snapshot_status == 404, log
     assert test_case.expected_terminal in log, log
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RulesAtLoadTestCase(
+            description="a model contract error fails the load as a compile failure",
+            model_sql="MODEL (description 'Orders.', materialized table, "
+            "columns (amount (type VARCHAR)));\nSELECT 1 AS amount\n",
+            expected_health={"kind": "compile_failed", "generation": 1},
+            expected_terminal="K002",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_model_contract_error_when_a_location_loads_then_nothing_is_published(
+    test_case: RulesAtLoadTestCase, tmp_path: Path
+) -> None:
+    project: Path = tmp_path / "project"
+    write_files(
+        project_dir=project,
+        files={
+            "sqlbuild_project.toml": _PROJECT + _NO_RULES,
+            "sql/models/orders.sql": test_case.model_sql,
+        },
+    )
+
+    health, snapshot_status, log = failed_load(tmp_path, project)
+
+    assert {key: health.get(key) for key in test_case.expected_health} == (
+        test_case.expected_health
+    ), log
+    assert test_case.expected_terminal in health["error"], log
+    assert "inferred as INTEGER but declared type is VARCHAR" in health["error"], log
+    assert snapshot_status == 404, log
 
 
 @pytest.mark.parametrize(

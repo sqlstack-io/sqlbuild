@@ -6,35 +6,35 @@ use uuid::Uuid;
 use crate::api::_helpers::resources::{
     administrators, changed_builds, location_health, location_work, person_checks, person_cost,
     person_location_work, person_maintenance, person_node_sql, person_operations, person_plans,
-    person_reads, person_republish, person_run_follow, person_selection, run_reads, runs,
-    snapshots, trigger_reads, warehouse_metadata,
+    person_reads, person_republish, person_run_follow, person_selection, run_heartbeat, run_reads,
+    runs, snapshots, trigger_reads, warehouse_metadata,
 };
 
 #[derive(Debug, utoipa::OpenApi)]
 #[openapi(
     paths(
-        administrators::definitions,
+        administrators::_schema_definitions,
         person_operations::request_job,
         person_operations::request_adhoc,
         person_operations::check_adhoc,
-        person_operations::cancel_run,
+        person_operations::_schema_cancel_run,
         person_operations::rerun,
-        person_operations::retry_member,
-        person_operations::cancel_member,
-        person_operations::confirm_stopped,
-        person_operations::recent_runs,
+        person_operations::_schema_retry_member,
+        person_operations::_schema_cancel_member,
+        person_operations::_schema_confirm_stopped,
+        person_operations::_schema_recent_runs,
         person_reads::_schema_run_nodes,
-        person_reads::run_node_changes,
-        person_reads::run_family,
+        person_reads::_schema_run_node_changes,
+        person_reads::_schema_run_family,
         person_reads::_schema_run_root_failures,
         person_reads::_schema_run_edges,
         person_reads::_schema_nodes,
         person_reads::_schema_node_states,
         person_reads::_schema_node_runs,
         person_reads::_schema_run_events,
-        person_reads::lost_run_blocks,
+        person_reads::_schema_lost_run_blocks,
         person_reads::run_statements,
-        person_run_follow::follow_run,
+        person_run_follow::_schema_follow_run,
         person_reads::run_ignored_audits,
         person_reads::run_warehouses,
         person_reads::run_statement_sql,
@@ -42,15 +42,16 @@ use crate::api::_helpers::resources::{
         person_reads::_schema_run_output,
         person_reads::_schema_run_node_error,
         person_reads::_schema_run_node_errors,
-        person_reads::jobs,
-        person_reads::job,
+        person_reads::_schema_jobs,
+        person_reads::_schema_job,
         person_reads::_schema_providers,
-        person_reads::triggers,
+        person_reads::_schema_triggers,
         person_reads::_schema_sensor_state,
-        person_reads::sensor_events,
-        person_reads::snapshots,
-        person_reads::health,
-        person_reads::problems,
+        person_reads::_schema_sensor_events,
+        person_reads::_schema_snapshots,
+        person_reads::_schema_snapshot_document,
+        person_reads::_schema_health,
+        person_reads::_schema_problems,
         person_operations::catalog,
         person_operations::statistics,
         person_operations::fingerprint,
@@ -61,14 +62,14 @@ use crate::api::_helpers::resources::{
         person_checks::sql,
         person_checks::_schema_evidence,
         person_maintenance::read,
-        person_maintenance::lost_run_blocks,
+        person_maintenance::_schema_lost_run_blocks,
         person_maintenance::coverage,
         person_location_work::request,
         person_location_work::request_sync,
         person_location_work::result,
         person_location_work::request_model_preview,
         person_location_work::preview_result,
-        person_republish::discovered,
+        person_republish::_schema_discovered,
         person_plans::request,
         person_plans::leave,
         person_plans::cancel,
@@ -76,10 +77,10 @@ use crate::api::_helpers::resources::{
         person_plans::summary,
         person_plans::rows,
         person_plans::diff,
-        person_selection::evaluate,
-        person_selection::vocabulary,
-        person_selection::variables,
-        person_selection::past_runs,
+        person_selection::_schema_evaluate,
+        person_selection::_schema_vocabulary,
+        person_selection::_schema_variables,
+        person_selection::_schema_past_runs,
         person_node_sql::read,
         location_health::report,
         location_health::recent,
@@ -92,7 +93,7 @@ use crate::api::_helpers::resources::{
         runs::execution,
         runs::report,
         runs::report_batch,
-        runs::heartbeat,
+        run_heartbeat::heartbeat,
         runs::output,
         runs::recall,
         run_reads::recent,
@@ -140,18 +141,6 @@ pub(crate) struct ControlApi;
 ))]
 pub(crate) struct WarehouseApi;
 
-/// A page of runs, newest first; the `before_*` pair names the last run of the previous page, and `node` keeps the runs that select that node. `queued` lists the queue instead.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct RunsQuery {
-    pub(crate) limit: Option<u32>,
-    #[serde(default)]
-    pub(crate) queued: bool,
-    pub(crate) before_queued_at: Option<chrono::DateTime<chrono::Utc>>,
-    pub(crate) before_run_id: Option<uuid::Uuid>,
-    pub(crate) node: Option<String>,
-}
-
 /// A person asks a location to preview one model's rows.
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -196,24 +185,6 @@ pub(crate) struct CostSeriesQuery {
     pub(crate) groups: String,
 }
 
-/// The version of a run's nodes a page holds, from the last answer it applied.
-#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct RunNodeChangesQuery {
-    /// The `version` of the last answer; without it, every node.
-    pub(crate) since: Option<i64>,
-}
-
-/// The version of a run's family a page holds, from the last answer it applied.
-#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct RunFamilyQuery {
-    /// The `version` of the last answer; without it, every run.
-    pub(crate) since: Option<i64>,
-}
-
 /// A page of a run's statements: those with events after the cursor `after`, at most `limit`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -226,7 +197,7 @@ pub(crate) struct RunStatementsQuery {
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RunFollowQuery {
+pub struct RunFollowQuery {
     /// Events after this storage cursor; defaults to 0, every event.
     pub(crate) events_after: Option<i64>,
     /// Maximum events; defaults to 1000, capped at 5000. A full page reads on from its last `storage_id`.
@@ -249,7 +220,7 @@ pub(crate) struct RunFollowQuery {
 
 /// What a run's page follows of one run, in one read: its events and statements since the cursors given, and its output when asked.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
-pub(crate) struct RunFollowRecord {
+pub struct RunFollowRecord {
     /// Event metadata oldest first, without payloads.
     pub(crate) events: Vec<crate::runs::models::RunEventRecord>,
     /// Statement metadata in start order, each with the cursor to read on from.
