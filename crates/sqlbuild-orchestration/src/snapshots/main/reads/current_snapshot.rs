@@ -4,9 +4,9 @@ use uuid::Uuid;
 
 use crate::snapshots::_helpers::reading::attach_sources;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
-use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::models::{CurrentSnapshot, SnapshotChange};
+use dagnet_server::snapshots::main::read_snapshot_documents::read_snapshot_documents;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

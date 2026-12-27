@@ -143,8 +143,7 @@ _NO_SQL_ANALYSIS_CONFIG: str = FAILURE_BASE_CONFIG + "\n[settings]\nsql_analysis
             description="audit_file_header_names_the_file",
             project_files={
                 "sql/audits/generic/positive_total.sql": (
-                    "AUDIT (\n  -- totals over 12\" boxes, by customer's orders\n"
-                    "  severity warn\n);\n\n"
+                    "AUDIT (\n  -- totals over 12\" boxes, by customer's orders\n);\n\n"
                     'SELECT * FROM __ref("@model") WHERE note = \'open\n'
                 ),
                 FAILURE_MART_PATH: FAILURE_BASE_FILES[FAILURE_MART_PATH].replace(

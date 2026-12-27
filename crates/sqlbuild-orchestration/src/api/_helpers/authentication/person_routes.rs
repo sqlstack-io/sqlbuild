@@ -8,7 +8,15 @@ use dagnet_server::api::constants::PASSWORD_BODY_BYTES;
 use dagnet_store::store::models::ControlStore;
 /// Person operations; the caller layers the authentication that identifies the person.
 pub(crate) fn person_routes() -> Router<ControlStore> {
-    dagnet_server::api::main::transport::person_routes::person_routes::<Action,crate::api::models::ServerFacts,crate::node_states::models::NodeStatesWatch>(SERVICE_KEY_PREFIX,dagnet_core::redaction::main::redact_text::redact_text)
+    let routes = dagnet_server::api::main::transport::person_routes::person_routes::<
+        Action,
+        crate::api::models::ServerFacts,
+        crate::node_states::models::NodeStatesWatch,
+    >(
+        SERVICE_KEY_PREFIX,
+        dagnet_core::redaction::main::redact_text::redact_text,
+    );
+    routes
         .route(
             "/api/admin/locations/{location_id}/targets/{target}/roles",
             get(crate::api::_helpers::resources::administrators::definitions),
@@ -53,7 +61,11 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             "/api/control/locations/{location_id}/targets/{target}/warehouse-syncs",
             post(crate::api::_helpers::resources::person_location_work::request_sync),
         )
-        .merge(dagnet_server::api::main::transport::republish_routes::republish_routes::<crate::platform::models::LocationWorkRecord>())
+        .merge(
+            dagnet_server::api::main::transport::republish_routes::republish_routes::<
+                crate::platform::models::LocationWorkRecord,
+            >(),
+        )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/discovered",
             get(crate::api::_helpers::resources::person_republish::discovered),
@@ -103,32 +115,12 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_operations::recent_runs),
         )
         .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes",
-            get(crate::api::_helpers::resources::person_reads::run_nodes),
-        )
-        .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/node-changes",
             get(crate::api::_helpers::resources::person_reads::run_node_changes),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family",
             get(crate::api::_helpers::resources::person_reads::run_family),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures",
-            get(crate::api::_helpers::resources::person_reads::run_root_failures),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges",
-            get(crate::api::_helpers::resources::person_reads::run_edges),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/nodes",
-            get(crate::api::_helpers::resources::person_reads::nodes),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/node-states",
-            get(crate::api::_helpers::resources::person_reads::node_states),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/jobs",
@@ -139,16 +131,8 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_reads::job),
         )
         .route(
-            "/api/control/locations/{location_id}/targets/{target}/providers",
-            get(crate::api::_helpers::resources::person_reads::providers),
-        )
-        .route(
             "/api/control/locations/{location_id}/targets/{target}/triggers",
             get(crate::api::_helpers::resources::person_reads::triggers),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/sensor",
-            get(crate::api::_helpers::resources::person_reads::sensor_state),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/sensors/{name}/events",
@@ -203,10 +187,6 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_operations::node_status),
         )
         .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/events",
-            get(crate::api::_helpers::resources::person_reads::run_events),
-        )
-        .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks",
             get(crate::api::_helpers::resources::person_reads::lost_run_blocks),
         )
@@ -251,44 +231,12 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_reads::run_statement_sql),
         )
         .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/checks/{result_id}/evidence",
-            get(crate::api::_helpers::resources::person_reads::run_check_evidence),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output",
-            get(crate::api::_helpers::resources::person_reads::run_output),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes/{node_key}/error",
-            get(crate::api::_helpers::resources::person_reads::run_node_error),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/node-errors",
-            post(crate::api::_helpers::resources::person_reads::run_node_errors),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/runs",
-            get(crate::api::_helpers::resources::person_reads::node_runs),
-        )
-        .route(
             "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/sql",
             get(crate::api::_helpers::resources::person_node_sql::read),
         )
         .route(
-            "/api/control/locations/{location_id}/targets/{target}/checks",
-            get(crate::api::_helpers::resources::person_checks::list),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/checks/{binding_key}",
-            get(crate::api::_helpers::resources::person_checks::history),
-        )
-        .route(
             "/api/control/locations/{location_id}/targets/{target}/checks/{binding_key}/sql",
             get(crate::api::_helpers::resources::person_checks::sql),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/checks/{binding_key}/results/{event_id}/evidence",
-            get(crate::api::_helpers::resources::person_checks::evidence),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/maintenance",
@@ -301,6 +249,12 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/microbatches/{model}",
             get(crate::api::_helpers::resources::person_maintenance::coverage),
+        )
+        .merge(
+            dagnet_server::api::main::transport::person_read_routes::person_read_routes::<
+                Action,
+                crate::runs::models::SqlRunHost,
+            >(),
         )
         .layer(DefaultBodyLimit::max(PASSWORD_BODY_BYTES))
 }

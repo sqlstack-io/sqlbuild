@@ -22,18 +22,16 @@ pub(crate) fn anonymous_routes(store: &ControlStore) -> (Router, Router) {
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family",
             get(person_reads::run_family),
         )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes",
-            get(person_reads::run_nodes),
+        .merge(
+            dagnet_server::api::main::transport::run_detail_routes::run_detail_routes::<
+                crate::authorization::models::Action,
+                crate::runs::models::SqlRunHost,
+            >(),
         )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures",
-            get(person_reads::run_root_failures),
-        )
-        .merge(dagnet_server::api::main::transport::output_lines_route::output_lines_route::<crate::authorization::models::Action>())
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes/{node_key}/error",
-            get(person_reads::run_node_error),
+        .merge(
+            dagnet_server::api::main::transport::output_lines_route::output_lines_route::<
+                crate::authorization::models::Action,
+            >(),
         )
         .with_state(store.clone());
     (republish, run_reads)

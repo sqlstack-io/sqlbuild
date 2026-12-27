@@ -23,30 +23,30 @@ use crate::api::_helpers::resources::{
         person_operations::cancel_member,
         person_operations::confirm_stopped,
         person_operations::recent_runs,
-        person_reads::run_nodes,
+        person_reads::_schema_run_nodes,
         person_reads::run_node_changes,
         person_reads::run_family,
-        person_reads::run_root_failures,
-        person_reads::run_edges,
-        person_reads::nodes,
-        person_reads::node_states,
-        person_reads::node_runs,
-        person_reads::run_events,
+        person_reads::_schema_run_root_failures,
+        person_reads::_schema_run_edges,
+        person_reads::_schema_nodes,
+        person_reads::_schema_node_states,
+        person_reads::_schema_node_runs,
+        person_reads::_schema_run_events,
         person_reads::lost_run_blocks,
         person_reads::run_statements,
         person_run_follow::follow_run,
         person_reads::run_ignored_audits,
         person_reads::run_warehouses,
         person_reads::run_statement_sql,
-        person_reads::run_check_evidence,
-        person_reads::run_output,
-        person_reads::run_node_error,
-        person_reads::run_node_errors,
+        person_reads::_schema_run_check_evidence,
+        person_reads::_schema_run_output,
+        person_reads::_schema_run_node_error,
+        person_reads::_schema_run_node_errors,
         person_reads::jobs,
         person_reads::job,
-        person_reads::providers,
+        person_reads::_schema_providers,
         person_reads::triggers,
-        person_reads::sensor_state,
+        person_reads::_schema_sensor_state,
         person_reads::sensor_events,
         person_reads::snapshots,
         person_reads::health,
@@ -56,10 +56,10 @@ use crate::api::_helpers::resources::{
         person_operations::fingerprint,
         person_operations::node_status,
         person_operations::column_lineage,
-        person_checks::list,
-        person_checks::history,
+        person_checks::_schema_list,
+        person_checks::_schema_history,
         person_checks::sql,
-        person_checks::evidence,
+        person_checks::_schema_evidence,
         person_maintenance::read,
         person_maintenance::lost_run_blocks,
         person_maintenance::coverage,
@@ -196,15 +196,6 @@ pub(crate) struct CostSeriesQuery {
     pub(crate) groups: String,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct RunEventsQuery {
-    pub(crate) after: Option<i64>,
-    pub(crate) limit: Option<u32>,
-    #[serde(default)]
-    pub(crate) types: String,
-}
-
 /// The version of a run's nodes a page holds, from the last answer it applied.
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -303,30 +294,6 @@ pub(crate) struct RecallDeliveryPageQuery {
 pub(crate) struct RunRecallQuery {
     pub(crate) invocation: String,
     pub(crate) limit: Option<u32>,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct CheckResultPath {
-    pub(crate) location_id: uuid::Uuid,
-    pub(crate) target: String,
-    pub(crate) binding_key: String,
-    pub(crate) event_id: uuid::Uuid,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct RunNodePath {
-    pub(crate) location_id: uuid::Uuid,
-    pub(crate) target: String,
-    pub(crate) run_id: uuid::Uuid,
-    pub(crate) node_key: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct RunCheckResultPath {
-    pub(crate) location_id: uuid::Uuid,
-    pub(crate) target: String,
-    pub(crate) run_id: uuid::Uuid,
-    pub(crate) result_id: String,
 }
 
 #[derive(Debug, Deserialize)]

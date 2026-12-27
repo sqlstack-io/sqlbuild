@@ -30,6 +30,9 @@ impl Sensor for SensorDefinition {
     fn on_resume(&self) -> Option<dagnet_server::scheduler::models::SensorResume> {
         self.on_resume
     }
+    fn default_status(&self) -> dagnet_server::scheduler::models::TriggerStatus {
+        self.default_status
+    }
     async fn backlog(
         &self,
         transaction: ControlTransaction,

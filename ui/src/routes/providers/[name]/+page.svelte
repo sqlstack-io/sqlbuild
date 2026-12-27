@@ -7,8 +7,10 @@
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
-	import { usedCount } from '../utils';
-	import UsedByGraph from './used-by-graph.svelte';
+	import { usedCount } from '@sqlstack/dagnet-ui/provider-usage';
+	import UsedByGraph from '@sqlstack/dagnet-ui/provider-used-by-graph.svelte';
+	import { DEMO } from '$lib/api';
+	import { selectorOf } from '$lib/run/command';
 
 	const name = $derived(page.params.name ?? '');
 	const providers = createResource((client, scope) => client.listProviders(scope));
@@ -23,6 +25,6 @@
 
 <ProviderDetail {providers} {name} {to} {usedCount} location={app.location?.name ?? 'this location'}>
 	{#snippet usage(provider)}
-		<UsedByGraph {provider} catalogKind={(key) => kindByKey.get(key) ?? null} />
+		<UsedByGraph {provider} catalogKind={(key) => kindByKey.get(key) ?? null} {to} {selectorOf} demo={DEMO} />
 	{/snippet}
 </ProviderDetail>

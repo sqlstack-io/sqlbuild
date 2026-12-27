@@ -1,0 +1,7 @@
+# Copies SQLBuild keeps of DagNet functions, each with why. The check fails when an entry stops matching,
+# so remove an entry once SQLBuild calls DagNet's function instead.
+
+[[allowed]]
+path = "ui/src/routes/runs/[id]/run-summary.svelte"
+function = "nodeFig"
+reason = "DagNet's RunCounts treats a custom built count as a replacement action and adds warnings to the bar. SQLBuild's incremental note needs that count without counting warned nodes twice."

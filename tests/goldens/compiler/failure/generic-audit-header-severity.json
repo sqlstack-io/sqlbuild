@@ -1,0 +1,19 @@
+{
+ "commands": [
+  {
+   "label": "compile",
+   "exit_code": 1,
+   "diagnostics": [
+    {
+     "phase": "compile",
+     "severity": "error",
+     "code": "P001",
+     "message": "Generic audit definition sql/models/staging/_sqlbuild/_audits/generic/floor.sql sets severity in its AUDIT header, where it has no effect",
+     "help": "set it where the audit is used, as in `audits [floor (severity warn)]`, or for every audit with `default_audit_severity` under `[settings]`"
+    }
+   ]
+  }
+ ],
+ "compiled": {},
+ "manifest": null
+}

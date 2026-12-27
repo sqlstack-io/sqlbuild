@@ -30,11 +30,13 @@ use dagnet_commands::server_config::main::read_server_config::read_server_config
 use sqlbuild_orchestration::api::main::serve_standby::serve_standby;
 use sqlbuild_orchestration::snapshots::main::cache::snapshot_cache_summaries::snapshot_cache_summaries;
 
+/// SQLBuild accepts `cli_session_minutes` but does not apply DagNet’s CLI idle timeout policy.
 pub(crate) async fn run_control(
     namespace: &Namespace,
     standalone: bool,
 ) -> Result<(), ControlError> {
-    let config = read_server_config(namespace)?;
+    let mut config = read_server_config(namespace)?;
+    config.server.cli_session_minutes = None;
     let address = control_address(namespace, standalone, &config.server)?;
     let (authentication, mut facts) = control_api_settings(namespace, standalone, &config)?;
     let snapshot_files_days: u16 = snapshot_files_days(namespace, &config)?;

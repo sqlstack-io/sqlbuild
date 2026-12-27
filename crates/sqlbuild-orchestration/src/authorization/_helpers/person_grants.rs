@@ -77,6 +77,8 @@ impl dagnet_server::sensors::types::SensorReadAccess for Action {
     const SENSOR_RESET_CURSOR: Self = Action::SensorResetCursor;
 }
 
+impl dagnet_server::api::types::PersonAction for Action {}
+
 impl AmbientGrant<Action> for DefaultRole {
     /// `default:viewer` for what a viewer may do; `anonymous-run-reads` for view, and view.evidence when `evidence`.
     fn ambient_grant(&self, action: Action) -> Option<String> {

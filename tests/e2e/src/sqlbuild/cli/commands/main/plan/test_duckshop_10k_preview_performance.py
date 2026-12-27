@@ -153,6 +153,9 @@ def test_given_a_synced_10k_model_warehouse_when_previewing_a_changed_build_then
         <= definition_changes
         <= test_case.expected_definition_changes[1]
     ), "only the edited models changed definition: the synced hashes match the planner's"
+    assert "audits changed" not in reasons, (
+        "a model whose recorded build passed its current audits doesn't run again for them"
+    )
     assert warm_work[_PLAN_MODEL_ENTRIES] == len(document["models"]), (
         "a warm preview builds each selected model's entry once"
     )
