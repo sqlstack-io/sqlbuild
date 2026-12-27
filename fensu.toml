@@ -4100,14 +4100,6 @@ paths = ["crates/sqlbuild-analysis/src/lineage/_helpers/rich_lineage.rs", "crate
 reason = "outcomes_in_order turns a parser panic in any model into the request's error, in request order; each_file runs a fallible format step. Only the ordered parallel collect is alike, and the analysis crate cannot depend on the Python bindings."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/authorization/_helpers/custom_roles.rs"]
-reason = "decode_roles mirrors DagNet's custom-role decoder but returns SQLBuild's own Action and RoleDefinition and records changes in sqb_ tables; it goes once custom roles move onto DagNet's access types."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/work.rs"]
-reason = "apply_result mirrors DagNet's sensor tick result handling but takes SQLBuild's SensorEvaluationRequest and location-work records; it goes once sensor ticks move onto DagNet's sensor work types."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-base/src/frontier/main/json_text.rs", "crates/sqlbuild-python-base/src/python_values/_helpers/values.rs"]
 reason = "json_text builds DagNet's JsonValue and text_value builds the analysis crate's PythonValue from the same Python str; the two value types share no conversion."
 

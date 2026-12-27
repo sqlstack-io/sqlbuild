@@ -10,15 +10,14 @@ use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
 use crate::platform::models::{LocationWorkOutcome, LocationWorkResult};
 use crate::platform::types::PlatformEvent;
-use crate::runs::main::{
-    execution::change_run::change_run, requests::request_job_run::request_job_run,
-};
+use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest, RunCommand, RunRequest};
 use crate::sensors::types::{SensorEvaluationFact, SensorEvaluationRequest};
 use crate::snapshots::models::SnapshotInput;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::events::models::ControlEvent;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::{NodeOutcome, RunKind, RunReasonCode};
@@ -355,7 +354,7 @@ async fn finish_checked_run(
         });
     }
     for change in changes {
-        change_run(
+        change_run::<SqlRunHost>(
             store,
             worker,
             &RunChangeRequest {
@@ -381,12 +380,12 @@ async fn finish_checked_run(
         },
     };
     assert!(
-        change_run(store, RunAuthority::Scheduler(lease), &terminal)
+        change_run::<SqlRunHost>(store, RunAuthority::Scheduler(lease), &terminal)
             .await
             .expect("finish")
     );
     assert!(
-        !change_run(store, RunAuthority::Scheduler(lease), &terminal)
+        !change_run::<SqlRunHost>(store, RunAuthority::Scheduler(lease), &terminal)
             .await
             .expect("retry finish")
     );
@@ -421,11 +420,9 @@ pub(crate) async fn evaluate_sensors(
     let mut fired = std::collections::BTreeMap::new();
     for trigger in triggers {
         let Some(requested) =
-            crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation(
-                store,
-                lease,
-                (trigger.trigger_id, None),
-            )
+            dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation::<
+                crate::sensors::models::SensorDefinition,
+            >(store, lease, (trigger.trigger_id, None))
             .await
             .expect("begin evaluation")
         else {
@@ -500,13 +497,12 @@ pub(crate) async fn drain_sensor(
 ) -> usize {
     let mut started = 0;
     for _ in 0..DRAIN_TICKS {
-        let requested = crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation(
-            store,
-            lease,
-            (trigger_id, None),
-        )
-        .await
-        .expect("begin tick");
+        let requested =
+            dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation::<
+                crate::sensors::models::SensorDefinition,
+            >(store, lease, (trigger_id, None))
+            .await
+            .expect("begin tick");
         started +=
             futures_util::future::OptionFuture::from(requested.map(|requested| async move {
                 complete_starting_job(store, lease, &requested)
@@ -841,11 +837,9 @@ pub(crate) async fn completed_events(store: &ControlStore) -> Vec<String> {
 
 /// Each trigger's status in the location's development target, in name order.
 pub(crate) async fn statuses(store: &ControlStore, location_id: Uuid) -> Vec<&'static str> {
-    let mut triggers = crate::declarations::main::triggers::list_triggers::list_triggers(
-        store,
-        location_id,
-        "development",
-    )
+    let mut triggers = dagnet_server::declarations::main::list_triggers::list_triggers::<
+        crate::declarations::models::TriggerRecord,
+    >(store, location_id, "development")
     .await
     .expect("triggers");
     triggers.sort_by(|left, right| left.name.cmp(&right.name));

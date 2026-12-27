@@ -6,10 +6,10 @@ use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::TriggerRecord;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/triggers", operation_id = "list_triggers",
@@ -22,5 +22,7 @@ pub(crate) async fn current(
     Path((location_id, target)): Path<(Uuid, String)>,
 ) -> Result<Json<Vec<TriggerRecord>>, ApiError> {
     require_location(&identity, location_id)?;
-    Ok(Json(list_triggers(&store, location_id, &target).await?))
+    Ok(Json(
+        list_triggers::<TriggerRecord>(&store, location_id, &target).await?,
+    ))
 }

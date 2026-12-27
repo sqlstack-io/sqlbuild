@@ -1,8 +1,9 @@
 //! Terminal facts exercise claim release through the public run lifecycle.
 
-use crate::runs::main::execution::change_run::change_run;
+use crate::runs::models::SqlRunHost;
 use crate::runs::models::{RunChange, RunChangeRequest, RunClaim};
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::RunReasonCode;
@@ -36,18 +37,18 @@ pub(crate) async fn finish(store: &ControlStore, lease: &SchedulerLease, claim: 
     };
     assert!(
         matches!(
-            change_run(store, RunAuthority::Scheduler(lease), &uncoded).await,
+            change_run::<SqlRunHost>(store, RunAuthority::Scheduler(lease), &uncoded).await,
             Err(ControlError::Invalid(message)) if message == "the server ends a run failed only with a reason code"
         ),
         "the scheduler never fails a run without saying why"
     );
     assert!(
-        change_run(store, RunAuthority::Scheduler(lease), &request)
+        change_run::<SqlRunHost>(store, RunAuthority::Scheduler(lease), &request)
             .await
             .expect("terminate claimed work")
     );
     assert!(
-        !change_run(store, RunAuthority::Scheduler(lease), &request)
+        !change_run::<SqlRunHost>(store, RunAuthority::Scheduler(lease), &request)
             .await
             .expect("retry terminal fact")
     );

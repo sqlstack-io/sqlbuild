@@ -36,7 +36,6 @@ use crate::platform::main::person_reads::read_person_plan_rows::read_person_plan
 use crate::platform::main::person_reads::read_person_plan_summary::read_person_plan_summary;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
-use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkRequest,
@@ -52,6 +51,7 @@ use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::health::models::ServerHealth;
+use dagnet_server::platform::main::work::read_location_work::read_location_work;
 use dagnet_server::platform::models::{LocationWorkProgress, WorkProgress};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -1379,9 +1379,11 @@ fn given_a_stalled_plan_nobody_reads_when_the_watchdog_scans_then_its_failure_is
             );
             let stored = || async {
                 let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-                let (transaction, work) = read_location_work(transaction, asked.request_id)
-                    .await
-                    .expect("work");
+                let (transaction, work) = read_location_work::<
+                    crate::platform::types::StoredLocationWork,
+                >(transaction, asked.request_id)
+                .await
+                .expect("work");
                 commit(transaction).await.expect("commit");
                 let work = work.expect("stored work");
                 (work.record.completed_at, work.record.result_json)

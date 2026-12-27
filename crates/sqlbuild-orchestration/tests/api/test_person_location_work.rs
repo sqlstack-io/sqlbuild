@@ -2,6 +2,8 @@
 
 use crate::api::tests::helpers::check_in;
 use crate::authorization::models::Action;
+use crate::platform::types::StoredLocationWork;
+use dagnet_server::platform::main::work::read_location_work::read_location_work;
 use uuid::Uuid;
 
 use crate::api::models::PersonPreviewRequest;
@@ -13,7 +15,6 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::main::{
     work::claim_location_work::claim_location_work,
     work::complete_location_work::complete_location_work,
-    work::read_location_work::read_location_work,
     work::read_person_action_work::read_person_action_work,
     work::request_location_work::request_location_work, work::request_preview::request_preview,
 };
@@ -164,7 +165,7 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                     .expect("a second sync while one is pending"),
                 "a sync already pending for the target answers as applied"
             );
-            let (transaction, stored) = read_location_work(
+            let (transaction, stored) = read_location_work::<StoredLocationWork>(
                 begin(store, TransactionMode::Read).await.expect("read"),
                 repeated.request_id,
             )

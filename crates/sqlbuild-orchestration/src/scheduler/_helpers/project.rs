@@ -2,11 +2,12 @@
 use crate::runs::models::RunRequest;
 use crate::scheduler::_helpers::unreadable_trigger::{skip_failed_sensor, skip_unreadable_trigger};
 use crate::scheduler::models::ProjectScheduler;
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
+use crate::sensors::models::SensorDefinition;
 use crate::sensors::models::{RunScope, ScopedRequest};
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::runs::models::RunOrigin;
 use dagnet_server::scheduler::types::PublishedSchedule;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use dagnet_server::sensors::main::complete_sensor::complete_sensor;
 use dagnet_store::store::models::ControlTransaction;
 
@@ -116,7 +117,8 @@ impl SchedulerHost for ProjectScheduler {
         lease: &SchedulerLease,
         (trigger_id, origin): (Uuid, Option<&str>),
     ) -> Result<Option<usize>, ControlError> {
-        let Some(request) = begin_sensor_evaluation(store, lease, (trigger_id, origin)).await?
+        let Some(request) =
+            begin_sensor_evaluation::<SensorDefinition>(store, lease, (trigger_id, origin)).await?
         else {
             return Ok(None);
         };

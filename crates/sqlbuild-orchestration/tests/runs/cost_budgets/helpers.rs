@@ -17,7 +17,6 @@ use crate::control_store::tests::store_helpers::{
     close_test_store, costliest_writer_turn, open_test_store,
 };
 use crate::control_store::tests::store_test_types::{Backend, TestStore};
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::claim_helpers::finish;
@@ -36,6 +35,7 @@ use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::runs::constants::RUN_CHANGES_PER_TURN;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::main::groups::advance_group::advance_group;
@@ -183,7 +183,7 @@ async fn claim(store: &ControlStore, started: &Started) -> RunClaim {
 
 /// The worker running `claim` reports `change`.
 async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
-    change_run(
+    change_run::<SqlRunHost>(
         store,
         RunAuthority::Worker {
             run_id: claim.request.run_id,
@@ -261,7 +261,7 @@ async fn cancelling(
     costs.insert("cancel a queued member", cost);
     renew(store, &started).await;
     let ((), cost) = measured(async {
-        change_run(
+        change_run::<SqlRunHost>(
             store,
             RunAuthority::Operator(context),
             &RunChangeRequest {
@@ -877,7 +877,7 @@ pub(crate) async fn member_turn_costs(
     let store = &fixture.store;
     let started = Box::pin(start(store, group, &mut steps)).await;
     let (context, _) = &started.person;
-    change_run(
+    change_run::<SqlRunHost>(
         store,
         RunAuthority::Operator(context),
         &RunChangeRequest {

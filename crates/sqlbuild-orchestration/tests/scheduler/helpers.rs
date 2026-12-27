@@ -1,5 +1,6 @@
 //! Contention and expiry exercise scheduler ownership against real databases, not fake clocks.
 
+use crate::runs::models::SqlRunHost;
 pub(crate) use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
 use crate::scheduler::models::ProjectScheduler;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -294,13 +295,13 @@ pub(crate) async fn report_changes(
     claim: &crate::runs::models::RunClaim,
     changes: Vec<crate::runs::models::RunChange>,
 ) -> Vec<String> {
-    use crate::runs::main::execution::change_run::change_run;
     use crate::runs::models::RunChangeRequest;
+    use dagnet_server::runs::main::execution::change_run::change_run;
     use dagnet_server::runs::models::RunAuthority;
 
     let mut outcomes = Vec::new();
     for change in changes {
-        let reported = change_run(
+        let reported = change_run::<SqlRunHost>(
             store,
             RunAuthority::Worker {
                 run_id: claim.request.run_id,

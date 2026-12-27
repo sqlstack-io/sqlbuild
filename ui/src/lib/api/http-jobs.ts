@@ -1,3 +1,4 @@
+import { jobFields, jobPools, refOf, triggerRuns } from '@sqlstack/dagnet-ui/jobs';
 import { NAMED_MAX, shownCursor, toEvaluation as sensorEvaluation } from '@sqlstack/dagnet-ui/sensors';
 import type { components } from '$control/schema.d.ts';
 import { ApiError } from './client';
@@ -8,9 +9,9 @@ import { plural } from '$lib/format/plural';
 import { shortName } from '$lib/build-area/labels';
 import { groupMembersOf } from '@sqlstack/dagnet-ui/group-waits';
 
-type Wire = components['schemas'];
+export { toTick } from '@sqlstack/dagnet-ui/ticks';
 
-const refOf = (run: Run): RunRef => ({ id: run.id, status: run.status, startedAt: run.startedAt, endedAt: run.endedAt });
+type Wire = components['schemas'];
 
 /** The newest listed run matching, as listed newest first. */
 const newest = (runs: Run[], match: (run: Run) => boolean): RunRef | null => {
@@ -54,26 +55,10 @@ const named = (selection: string[], noun: string) => (selection.length > NAMED_M
 /** What a sensor's condition selects, as published: node keys, or for checks the checks themselves. */
 export const selectionOf = (declaration: Wire['TriggerDeclaration']): string[] => (!isSchedule(declaration) && declaration.when && 'selection' in declaration.when ? declaration.when.selection : []);
 
-export function toTick(wire: Wire['TickRecord']): Tick {
-	return {
-		id: wire.tick_id,
-		scheduledFor: wire.scheduled_for,
-		evaluatedAt: wire.evaluated_at,
-		outcome: wire.outcome,
-		runId: wire.run_id ?? null,
-		coveredByRunId: wire.covered_by_run_id ?? null,
-		activeRunId: wire.active_run_id ?? null,
-		lateBySeconds: Math.max(0, Math.round((Date.parse(wire.evaluated_at) - Date.parse(wire.scheduled_for)) / 1000)),
-		catchUp: wire.missed_count != null,
-		missed: wire.missed_count != null && wire.first_missed_at && wire.last_missed_at ? { count: wire.missed_count, firstAt: wire.first_missed_at, lastAt: wire.last_missed_at } : null
-	};
-}
-
 export function toTrigger(wire: Wire['TriggerRecord'], runs: Run[], lastTick: Tick | null, lastSensorTick: Wire['PersonSensorEvaluation'] | null = null): Trigger {
 	const d = wire.definition_json;
 	const schedule = isSchedule(d) ? d.schedule : null;
-	// Group children copy the group's trigger, so only top-level runs are the trigger's own.
-	const recentRuns = runs.filter((r) => r.triggerId === wire.trigger_id && !r.parentRunId).slice(0, 5).map(refOf);
+	const recentRuns = triggerRuns(runs, wire.trigger_id);
 	return {
 		id: wire.trigger_id,
 		name: wire.name,
@@ -208,21 +193,12 @@ export function triggerDetailOf(
 
 export function toJob(wire: Wire['JobRecord'], triggers: Trigger[], runs: Run[]): Job {
 	return {
-		key: wire.job_key,
-		kind: wire.kind === 'job_group' ? 'job_group' : 'job',
-		description: wire.description,
-		select: wire.select ?? null,
-		nodeCount: wire.selection.length,
-		nodes: wire.selection,
-		overlap: wire.overlap,
-		onFailure: wire.on_failure ? { retries: wire.on_failure.retries, retryDelaySeconds: wire.on_failure.retry_delay_seconds } : null,
-		pools: wire.pools.map((use) => ({ pool: use.pool, amount: use.amount, limit: use.limit, cap: use.cap ?? null, serverLimit: use.server_limit, clamped: use.clamped, sharedWith: use.shared_with })),
+		...jobFields(wire, triggers),
+		pools: jobPools(wire.pools),
 		concurrency: wire.concurrency ?? null,
 		resolvedConcurrency: wire.resolved_concurrency ?? null,
 		ignoreAuditFailures: wire.ignore_audit_failures ?? null,
 		owner: wire.owner?.trim() || null,
-		sourceFile: wire.declared_at ? `${wire.declared_at.path}:${wire.declared_at.line}` : null,
-		triggerIds: triggers.filter((t) => t.jobKey === wire.job_key).map((t) => t.id),
 		lastRun: newest(runs, (r) => r.jobKey === wire.job_key),
 		work: { command: wire.work.command, cloneFrom: wire.work.clone_from ?? null }
 	};

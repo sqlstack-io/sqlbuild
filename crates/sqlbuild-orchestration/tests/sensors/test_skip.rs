@@ -1,17 +1,17 @@
 //! An operator skips the event a sensor is stuck on; later events wait behind it until then, and a reset replays every event.
 
+use crate::declarations::models::TriggerRecord;
 use uuid::Uuid;
 
 use crate::authorization::tests::role_helpers::{assign, credentials, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::change_trigger::change_trigger;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
 use crate::authorization::models::Action;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::models::SensorDefinition;
 use crate::sensors::tests::helpers::{
     answer_sensor, append_events, change, complete_starting_job, snapshot,
@@ -24,6 +24,7 @@ use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use dagnet_server::sensors::main::complete_sensor::complete_sensor;
 use dagnet_server::sensors::main::read_person_sensor::read_person_sensor;
 use dagnet_server::sensors::models::SensorFunctionOutcome;
@@ -58,7 +59,7 @@ fn given_a_sensor_stuck_on_a_failing_event_when_an_operator_skips_it_then_the_ne
             let mut input = snapshot(roles.location_id);
             input.generation = 2;
             publish_snapshot(store, &input).await.expect("publish");
-            let trigger = list_triggers(store, roles.location_id, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, roles.location_id, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
@@ -69,10 +70,14 @@ fn given_a_sensor_stuck_on_a_failing_event_when_an_operator_skips_it_then_the_ne
             append_events(store, 0..3, chrono::Utc::now()).await;
             let mut stuck_on = Vec::new();
             for _ in 0..2 {
-                let tick = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                    .await
-                    .expect("request")
-                    .expect("due");
+                let tick = begin_sensor_evaluation::<SensorDefinition>(
+                    store,
+                    &lease,
+                    (trigger.trigger_id, None),
+                )
+                .await
+                .expect("request")
+                .expect("due");
                 stuck_on.push(tick.event.as_ref().map(|event| event.id().to_owned()));
                 answer_sensor(
                     store,
@@ -165,10 +170,14 @@ fn given_a_sensor_stuck_on_a_failing_event_when_an_operator_skips_it_then_the_ne
                     .await
                     .expect("repeat"),
             );
-            let next = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("request next")
-                .expect("due at once");
+            let next = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request next")
+            .expect("due at once");
             let started = complete_starting_job(store, &lease, &next)
                 .await
                 .expect("next");
@@ -236,10 +245,14 @@ fn given_a_sensor_stuck_on_a_failing_event_when_an_operator_skips_it_then_the_ne
 
             change(store, trigger.trigger_id, TriggerChange::ResetCursor).await;
             tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
-            let replayed = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("request after reset")
-                .expect("due");
+            let replayed = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request after reset")
+            .expect("due");
             assert_eq!(
                 replayed.event.map(|event| event.id().to_owned()),
                 Some(stuck),

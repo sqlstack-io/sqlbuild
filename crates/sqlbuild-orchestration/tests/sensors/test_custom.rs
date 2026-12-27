@@ -1,5 +1,7 @@
 //! A polling sensor's function answers over the real outbound HTTP boundary, which returns data, never scheduler authority.
 
+use crate::declarations::models::TriggerRecord;
+use crate::sensors::models::SensorDefinition;
 use dagnet_server::platform::models::LocationWorkScope;
 
 use std::time::Duration;
@@ -18,7 +20,6 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::connect_location_work::connect_location_work;
 use crate::platform::models::{
@@ -26,15 +27,16 @@ use crate::platform::models::{
 };
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::{evaluations, snapshot};
 use crate::sensors::tests::test_types::{CustomSensorResultCase, SensorTestCase};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::platform::models::LocationWorkPoll;
 use dagnet_server::runs::models::RunOrigin;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use dagnet_server::sensors::main::complete_sensor::complete_sensor;
 use dagnet_server::sensors::models::{
     RequestedRun, SensorEvaluationOutcome, SensorFunctionOutcome,
@@ -74,7 +76,7 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
             publish_snapshot(store, &input)
                 .await
                 .expect("publish custom sensor data");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
@@ -129,19 +131,27 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
             };
             install_fault(store, &point).await;
             assert!(
-                begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                    .await
-                    .is_err()
+                begin_sensor_evaluation::<SensorDefinition>(
+                    store,
+                    &lease,
+                    (trigger.trigger_id, None)
+                )
+                .await
+                .is_err()
             );
             remove_fault(store, &point).await;
             assert!(
                 evaluations(store).await.is_empty(),
                 "request fact rolled back with work"
             );
-            let requested = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("begin")
-                .expect("due");
+            let requested = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("begin")
+            .expect("due");
             assert_eq!(
                 complete_sensor(store, &lease, &requested)
                     .await
@@ -267,9 +277,13 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
                     "outcome rolled back with cursor and queue"
                 );
                 assert_eq!(
-                    begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                        .await
-                        .expect("unchanged cursor"),
+                    begin_sensor_evaluation::<SensorDefinition>(
+                        store,
+                        &lease,
+                        (trigger.trigger_id, None)
+                    )
+                    .await
+                    .expect("unchanged cursor"),
                     Some(requested.clone())
                 );
             }
@@ -368,10 +382,14 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
                 },
             ] {
                 tokio::time::sleep(Duration::from_secs(1)).await;
-                let pending = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                    .await
-                    .expect("next attempt")
-                    .expect("due");
+                let pending = begin_sensor_evaluation::<SensorDefinition>(
+                    store,
+                    &lease,
+                    (trigger.trigger_id, None),
+                )
+                .await
+                .expect("next attempt")
+                .expect("due");
                 assert_eq!(
                     pending.cursor.custom.as_deref(),
                     Some("orders/page-2"),
@@ -422,10 +440,14 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
                 test_case.expected_runs
             );
             tokio::time::sleep(Duration::from_secs(1)).await;
-            let stale = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("request before takeover")
-                .expect("due");
+            let stale = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request before takeover")
+            .expect("due");
             let stale_claim = client
                 .poll(&poll)
                 .await
@@ -472,11 +494,14 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
                 Err(ControlError::Fenced(_))
             ));
             tokio::time::sleep(Duration::from_secs(1)).await;
-            let recovered =
-                begin_sensor_evaluation(&replica, &successor, (trigger.trigger_id, None))
-                    .await
-                    .expect("recover abandoned callback")
-                    .expect("due after minimum interval");
+            let recovered = begin_sensor_evaluation::<SensorDefinition>(
+                &replica,
+                &successor,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("recover abandoned callback")
+            .expect("due after minimum interval");
             assert_eq!(recovered.cursor.custom.as_deref(), Some("orders/page-3"));
             assert_eq!(
                 list_runs(store, (location, "development"), 100)

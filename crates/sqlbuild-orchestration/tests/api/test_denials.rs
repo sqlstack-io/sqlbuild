@@ -1,5 +1,6 @@
 //! Refusals name no node and read the same for a forbidden object and an unknown one.
 
+use crate::declarations::models::TriggerRecord;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -12,7 +13,6 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::role_helpers::role_fixture;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
 use crate::runs::tests::helpers::snapshot;
@@ -20,6 +20,7 @@ use crate::scheduler::tests::contracts::ticks::helpers::calendar_text;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 
 /// An action a refused request needs, and the built-in roles that grant it, as the refusal names them.
 type Refused = (&'static str, &'static str);
@@ -94,7 +95,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
             publish_snapshot(store, &published)
                 .await
                 .expect("unassigned snapshot");
-            let trigger_id = list_triggers(store, inventory, "development")
+            let trigger_id = list_triggers::<TriggerRecord>(store, inventory, "development")
                 .await
                 .expect("trigger")[0]
                 .trigger_id;

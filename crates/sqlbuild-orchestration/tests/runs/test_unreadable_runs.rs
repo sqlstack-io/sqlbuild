@@ -8,7 +8,6 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::models::{RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::claim_helpers::{finish, succeed};
 use crate::runs::tests::helpers::{
@@ -25,6 +24,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::runs::constants::RUN_TERMINATED_EVENT;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
@@ -715,7 +715,7 @@ fn given_a_running_member_whose_record_becomes_unreadable_when_it_or_its_group_i
                 ip_address: None,
             };
             for run_id in cancelled {
-                change_run(
+                change_run::<SqlRunHost>(
                     store,
                     RunAuthority::Operator(&operator),
                     &RunChangeRequest {

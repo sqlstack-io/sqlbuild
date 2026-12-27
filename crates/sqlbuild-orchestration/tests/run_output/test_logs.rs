@@ -1,15 +1,16 @@
 //! Lines a node logs with `ctx.log` are kept with the run and read back with its output index.
 
+use crate::runs::models::SqlRunHost;
 use uuid::Uuid;
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::run_output::tests::helpers::{claimed_run, reader};
 use crate::run_output::tests::test_types::NodeLogTestCase;
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::run_output::main::read_person_output_index::read_person_output_index;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::models::NodeLogLevel;
 use dagnet_server::runs::models::RunAuthority;
 
@@ -61,11 +62,11 @@ fn given_a_worker_reporting_ctx_log_lines_when_the_output_index_is_read_then_the
                 log(NodeLogLevel::Info, "loaded 3 orders"),
                 log(NodeLogLevel::Warning, "2 orders had no customer"),
             ] {
-                change_run(store, worker, &report(change))
+                change_run::<SqlRunHost>(store, worker, &report(change))
                     .await
                     .expect("worker fact");
             }
-            let oversized = change_run(
+            let oversized = change_run::<SqlRunHost>(
                 store,
                 worker,
                 &report(log(NodeLogLevel::Error, &"x".repeat(5000))),

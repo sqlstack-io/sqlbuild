@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -16,6 +15,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::main::execution::monitor_runs::monitor_runs;
@@ -46,11 +46,11 @@ fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_
     use crate::control_store::tests::store_helpers::hold_writer;
     use crate::control_store::tests::store_helpers::release_writer;
     use crate::runs::tests::monitor_helpers::worker_heartbeat;
-    use crate::scheduler::main::run_scheduler::run_scheduler;
     use crate::scheduler::tests::contracts::ticks::test_types::IdleLauncher;
     use dagnet_control::scheduler::main::renew_lease::renew_lease;
     use dagnet_server::health::main::health_report::health_report;
     use dagnet_server::health::models::ServerHealth;
+    use dagnet_server::scheduler::main::run_scheduler::run_scheduler;
     use dagnet_store::store::models::ControlPool;
 
     let test_cases = [LiveWorkerTestCase {
@@ -114,7 +114,7 @@ fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_
             .expect("lock the worker row");
             let held_at = chrono::Utc::now();
             let (stop, shutdown) = tokio::sync::watch::channel(false);
-            let running = run_scheduler(store, state, shutdown, IdleLauncher);
+            let running = run_scheduler::<ProjectScheduler>(store, state, shutdown, IdleLauncher);
             let worker = async {
                 let mut beats = tokio::time::interval(Duration::from_secs(4));
                 for _ in 0..=8 {
@@ -251,7 +251,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 .await
                 .expect("claim")
                 .expect("launching");
-            change_run(
+            change_run::<SqlRunHost>(
                 store,
                 RunAuthority::Scheduler(&lease),
                 &RunChangeRequest {
@@ -266,7 +266,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
             .await
             .expect("launcher acknowledges");
             let failed = start_run(store, &lease, &request(scope, 4, 0, &["products"])).await;
-            change_run(
+            change_run::<SqlRunHost>(
                 store,
                 RunAuthority::Worker {
                     run_id: failed.request.run_id,

@@ -245,11 +245,3 @@ pub(crate) async fn authorize_executions(
     }
     Ok(transaction)
 }
-
-/// The permission a person needs to take `action` on a run.
-pub(crate) fn run_action(action: dagnet_server::runs::models::RunAction) -> Action {
-    match action {
-        dagnet_server::runs::models::RunAction::Rerun => Action::RunRerun,
-        dagnet_server::runs::models::RunAction::Cancel => Action::RunCancel,
-    }
-}

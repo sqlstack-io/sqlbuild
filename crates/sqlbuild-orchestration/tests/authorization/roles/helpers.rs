@@ -1,5 +1,6 @@
 //! Real people, sessions and published custom roles for custom role contracts.
 
+use crate::declarations::models::TriggerRecord;
 use crate::runs::models::SqlRunHost;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -8,7 +9,6 @@ use crate::authorization::models::Action;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::test_types::RoleFixture;
 use crate::authorization::types::PermissionScope;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::tests::helpers::snapshot;
 use crate::scheduler::tests::contracts::ticks::helpers::calendar_text;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -26,6 +26,7 @@ use dagnet_auth::credentials::models::{
     AuditContext, IssuedSession, PasswordAuthority, PasswordLogin,
 };
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::runs::main::person::list_person_runs::list_person_runs;
 use dagnet_server::runs::types::RunsListing;
 use dagnet_server::scheduler::main::change_person_trigger::change_person_trigger;
@@ -224,7 +225,7 @@ pub(crate) async fn member_trigger_change(
     fixture: &RoleFixture,
     change: TriggerChange,
 ) -> Result<bool, String> {
-    let trigger_id = list_triggers(store, fixture.location_id, "development")
+    let trigger_id = list_triggers::<TriggerRecord>(store, fixture.location_id, "development")
         .await
         .expect("triggers")[0]
         .trigger_id;
@@ -249,7 +250,7 @@ pub(crate) async fn administrator_trigger_change(
     fixture: &RoleFixture,
     (change, reason): (TriggerChange, &str),
 ) -> Uuid {
-    let trigger_id = list_triggers(store, fixture.location_id, "development")
+    let trigger_id = list_triggers::<TriggerRecord>(store, fixture.location_id, "development")
         .await
         .expect("triggers")[0]
         .trigger_id;

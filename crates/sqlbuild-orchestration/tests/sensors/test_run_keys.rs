@@ -1,18 +1,20 @@
 //! A run key is unique per job: two jobs can share one, and repeating a request queues nothing new.
 
+use crate::declarations::models::TriggerRecord;
+use crate::sensors::models::SensorDefinition;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::{answer_sensor, append_events, snapshot};
 use crate::sensors::tests::test_types::RunKeyTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use dagnet_server::sensors::main::complete_sensor::complete_sensor;
 use dagnet_server::sensors::models::{RequestedRun, SensorFunctionOutcome};
 use dagnet_store::store::main::begin::begin;
@@ -59,7 +61,7 @@ fn given_two_jobs_sharing_a_run_key_when_a_sensor_requests_them_twice_then_each_
                 }),
             );
             publish_snapshot(store, &input).await.expect("publish");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
@@ -77,10 +79,14 @@ fn given_two_jobs_sharing_a_run_key_when_a_sensor_requests_them_twice_then_each_
                 })
                 .collect();
             for _ in 0..2 {
-                let tick = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                    .await
-                    .expect("request")
-                    .expect("due");
+                let tick = begin_sensor_evaluation::<SensorDefinition>(
+                    store,
+                    &lease,
+                    (trigger.trigger_id, None),
+                )
+                .await
+                .expect("request")
+                .expect("due");
                 answer_sensor(
                     store,
                     &tick,

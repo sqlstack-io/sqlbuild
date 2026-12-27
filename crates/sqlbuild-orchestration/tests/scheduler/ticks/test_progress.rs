@@ -1,5 +1,6 @@
 //! Reset and re-evaluation advance the cursor exactly even when every tick already exists.
 
+use crate::declarations::models::TriggerRecord;
 use dagnet_server::scheduler::main::list_trigger_events::list_trigger_events;
 use uuid::Uuid;
 
@@ -10,9 +11,8 @@ use crate::control_store::tests::logical_state::logical_state;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::_helpers::operator_change::change_trigger_in;
-use crate::declarations::main::{
-    triggers::change_trigger::change_trigger, triggers::list_triggers::list_triggers,
-};
+use crate::declarations::main::triggers::change_trigger::change_trigger;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
 use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
@@ -51,7 +51,7 @@ fn given_reset_existing_ticks_when_re_evaluated_then_cursor_and_due_time_are_exa
             publish_snapshot(store, &snapshot(location))
                 .await
                 .expect("publication");
-            let id = list_triggers(store, location, "development")
+            let id = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("trigger")[0]
                 .trigger_id;
@@ -81,7 +81,7 @@ fn given_reset_existing_ticks_when_re_evaluated_then_cursor_and_due_time_are_exa
             )
             .await
             .expect("reset");
-            let reset = list_triggers(store, location, "development")
+            let reset = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("reset state")
                 .remove(0);
@@ -114,7 +114,7 @@ fn given_reset_existing_ticks_when_re_evaluated_then_cursor_and_due_time_are_exa
             evaluate_trigger(store, &lease, id)
                 .await
                 .expect("re-evaluate retained ticks");
-            let expected = list_triggers(store, location, "development")
+            let expected = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("advanced state");
             assert_eq!(
@@ -145,7 +145,7 @@ fn given_reset_existing_ticks_when_re_evaluated_then_cursor_and_due_time_are_exa
             commit(transaction)
                 .await
                 .expect("clock-step fact and state");
-            let expected = list_triggers(store, location, "development")
+            let expected = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("causally latest paused trigger");
             assert_eq!(

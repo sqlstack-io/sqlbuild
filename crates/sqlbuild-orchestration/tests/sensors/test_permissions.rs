@@ -1,5 +1,6 @@
 //! A sensor change needs its permission on every node of the sensor's target: toggle for pause, reset_cursor for reset and skip, and both to turn it on skipping what it missed.
 
+use crate::declarations::models::TriggerRecord;
 use serde_json::json;
 
 use crate::authorization::models::Action;
@@ -8,13 +9,13 @@ use crate::authorization::tests::role_helpers::{
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::sensors::models::SensorDefinition;
 use crate::sensors::tests::helpers::{change, member_sensor_change, snapshot};
 use crate::sensors::tests::test_types::SensorPermissionTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::scheduler::models::SensorResume;
 use dagnet_server::scheduler::models::TriggerChange;
 use dagnet_server::sensors::main::read_person_sensor::read_person_sensor;
@@ -112,7 +113,7 @@ fn given_a_member_with_some_permissions_when_changing_a_sensor_then_each_change_
                     "grants": [orders_grant(json!(test_case.permissions), test_case.nodes)]}}),
             );
             publish_snapshot(store, &input).await.expect("publish");
-            let trigger = list_triggers(store, roles.location_id, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, roles.location_id, "development")
                 .await
                 .expect("triggers")
                 .remove(0);

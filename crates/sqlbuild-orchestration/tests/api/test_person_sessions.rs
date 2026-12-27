@@ -1,6 +1,8 @@
 //! Existing human authentication mechanisms share live authority, never machine authority.
 
 use crate::authorization::models::Action;
+use crate::declarations::models::TriggerRecord;
+use crate::sensors::models::SensorDefinition;
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -18,12 +20,9 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
-use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::LocationWork;
 use crate::runs::tests::helpers::{request as run_request, request_run};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotNode;
@@ -35,6 +34,9 @@ use dagnet_auth::credentials::main::identities::create_principal::create_princip
 use dagnet_auth::credentials::main::sessions::login_password::login_password;
 use dagnet_auth::credentials::main::sessions::set_password::set_password;
 use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority, PasswordLogin};
+use dagnet_server::declarations::main::list_triggers::list_triggers;
+use dagnet_server::platform::main::work::read_location_work::read_location_work;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::TransactionMode;
@@ -161,20 +163,26 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                 .await
                 .expect("election")
                 .expect("leader");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
-            let evaluation = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("fenced sensor request")
-                .expect("requested");
+            let evaluation = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("fenced sensor request")
+            .expect("requested");
             let transaction = begin(store, TransactionMode::Read)
                 .await
                 .expect("inspect sensor");
-            let (transaction, stored) = read_location_work(transaction, evaluation.evaluation_id)
-                .await
-                .expect("sensor work exists");
+            let (transaction, stored) = read_location_work::<
+                crate::platform::types::StoredLocationWork,
+            >(transaction, evaluation.evaluation_id)
+            .await
+            .expect("sensor work exists");
             assert!(matches!(
                 stored.expect("actual work").record.request_json.work,
                 LocationWork::EvaluateSensor { .. }

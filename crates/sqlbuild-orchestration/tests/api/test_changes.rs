@@ -1,5 +1,6 @@
 //! Real SQLite broadcast and PostgreSQL LISTEN/NOTIFY feed independent HTTP observers.
 
+use crate::declarations::models::TriggerRecord;
 use crate::scheduler::tests::contracts::ticks::helpers::calendar_text;
 use std::time::Duration;
 
@@ -16,9 +17,8 @@ use crate::api::tests::test_types::ChangesTestCase;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::{
-    change_trigger::change_trigger, list_triggers::list_triggers,
-};
+use crate::declarations::main::triggers::change_trigger::change_trigger;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
 use crate::runs::main::requests::request_job_run::request_job_run;
@@ -210,7 +210,7 @@ fn given_independent_http_observers_when_committed_state_changes_then_scoped_sse
                     .await
                     .expect("idempotent retry")
             );
-            let trigger_id = list_triggers(store, location_id, "development")
+            let trigger_id = list_triggers::<TriggerRecord>(store, location_id, "development")
                 .await
                 .expect("trigger")[0]
                 .trigger_id;

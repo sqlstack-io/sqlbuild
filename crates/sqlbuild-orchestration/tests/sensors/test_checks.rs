@@ -1,5 +1,6 @@
 //! A check, audit or SQL test that fails or warns inside a run is an event, even when the run succeeds.
 
+use crate::declarations::models::TriggerRecord;
 use std::collections::BTreeSet;
 
 use serde_json::json;
@@ -8,7 +9,6 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::RunCommand;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -18,6 +18,7 @@ use crate::sensors::tests::helpers::{
 use crate::sensors::tests::test_types::CheckEventTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunOutcome;
@@ -117,7 +118,7 @@ fn given_a_successful_run_with_a_failed_check_and_a_warned_audit_when_a_check_se
                         "kinds": test_case.kinds}}
             }));
             publish_snapshot(store, &input).await.expect("publish");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers")
                 .remove(0);

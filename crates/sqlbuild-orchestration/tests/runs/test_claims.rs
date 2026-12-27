@@ -5,7 +5,6 @@ use std::num::NonZeroU32;
 
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::RunClaim;
-use crate::runs::models::RunListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -22,7 +21,6 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::tests::claim_helpers::{
     claim_after_failing_upstream, holders, publish_on_file, succeed, waiters, waiting_member_claim,
 };
@@ -34,6 +32,7 @@ use crate::runs::tests::test_types::{
     WaitingMembersClaimTestCase,
 };
 use dagnet_server::groups::models::QueueWait;
+use dagnet_server::runs::main::lifecycle::list_runs_in::list_runs_in;
 use dagnet_server::runs::models::RunQueueState;
 use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::main::begin::begin;
@@ -663,7 +662,7 @@ fn given_claimed_work_here_and_elsewhere_when_listing_the_queue_then_each_run_sh
                 queue(store, input).await;
             }
             let transaction = begin(store, TransactionMode::Read).await.expect("read");
-            let (transaction, RunListing { runs: listed, .. }) = list_runs_in(
+            let (transaction, (listed, _)) = list_runs_in::<SqlRunHost>(
                 transaction,
                 (location, "development"),
                 RunsListing::Queue(100),
@@ -792,10 +791,13 @@ fn given_two_targets_on_one_duckdb_file_when_claiming_then_runs_take_the_file_on
             let mut queues = Vec::new();
             for target in ["development", "staging"] {
                 let transaction = begin(store, TransactionMode::Read).await.expect("read");
-                let (transaction, RunListing { runs: listed, .. }) =
-                    list_runs_in(transaction, (location, target), RunsListing::Queue(100))
-                        .await
-                        .expect("queue");
+                let (transaction, (listed, _)) = list_runs_in::<SqlRunHost>(
+                    transaction,
+                    (location, target),
+                    RunsListing::Queue(100),
+                )
+                .await
+                .expect("queue");
                 commit(transaction).await.expect("commit");
                 queues.extend(
                     listed

@@ -6,10 +6,9 @@ use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::{
-    execution::change_run::change_run, execution::run_execution::run_execution,
-    listings::list_runs::list_runs, requests::request_job_run::request_job_run,
+    execution::run_execution::run_execution, listings::list_runs::list_runs,
+    requests::request_job_run::request_job_run,
 };
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -22,6 +21,8 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::{QueueWait, RunStatus};
 use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::execution::change_run::change_run;
+use dagnet_server::runs::main::lifecycle::list_runs_in::list_runs_in;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
@@ -165,7 +166,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                     help: None,
                 },
             ] {
-                change_run(
+                change_run::<SqlRunHost>(
                     store,
                     authority,
                     &RunChangeRequest {
@@ -215,7 +216,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                 run_id: second.request.run_id,
                 claim_id: second.claim_id,
             };
-            change_run(
+            change_run::<SqlRunHost>(
                 store,
                 authority,
                 &RunChangeRequest {
@@ -227,7 +228,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
             )
             .await
             .expect("start marts");
-            change_run(
+            change_run::<SqlRunHost>(
                 store,
                 RunAuthority::Operator(&context),
                 &RunChangeRequest {
@@ -242,7 +243,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
             )
             .await
             .expect("cancel parent");
-            let forced = change_run(
+            let forced = change_run::<SqlRunHost>(
                 store,
                 RunAuthority::Operator(&context),
                 &RunChangeRequest {
@@ -297,7 +298,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                     .expect("parent retains its slot")
                     .is_none()
             );
-            change_run(
+            change_run::<SqlRunHost>(
                 store,
                 authority,
                 &RunChangeRequest {
@@ -971,12 +972,12 @@ fn given_a_running_group_when_another_run_of_it_is_requested_then_it_waits_and_n
                     .expect("advance groups");
             }
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, queued) = list_runs_in(transaction, scope, RunsListing::Queue(20))
-                .await
-                .expect("queue");
+            let (transaction, (queued, _)) =
+                list_runs_in::<SqlRunHost>(transaction, scope, RunsListing::Queue(20))
+                    .await
+                    .expect("queue");
             commit(transaction).await.expect("commit");
             let second = queued
-                .runs
                 .iter()
                 .find(|record| record.run_id == groups[1])
                 .expect("second group run queued");

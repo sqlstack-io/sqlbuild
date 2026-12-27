@@ -5,8 +5,6 @@ pub(crate) const EXECUTION_NODE_BATCH_SIZE: usize = 500;
 pub(crate) const SOURCE_BASELINE_BATCH_SIZE: usize = 8192;
 /// Runs, nodes, checks or sources one tick reads while it looks for an event.
 pub(crate) const EVENT_PAGE_SIZE: usize = 100;
-/// How long past its timeout a sensor's location work may wait to be claimed and answered.
-pub(crate) const SENSOR_WORK_GRACE_SECONDS: i64 = 300;
 pub(crate) const SOURCE_NODE_KIND: &str = "source";
 pub(crate) const TIMESTAMP_VALUE_KIND: &str = "timestamp";
 pub const MAX_SENSOR_RUN_REQUESTS: usize = 100;

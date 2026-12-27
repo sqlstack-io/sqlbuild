@@ -1,12 +1,13 @@
 //! Operator trigger facts remain consistent across publication and retry boundaries.
 
 use crate::declarations::main::triggers::change_trigger::change_trigger;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
+use crate::declarations::models::TriggerRecord;
 use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::scheduler::main::list_trigger_events::list_trigger_events;
 use dagnet_server::scheduler::models::TriggerStatus;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
@@ -52,7 +53,7 @@ fn given_operator_changes_when_retried_and_republished_then_facts_and_effective_
             publish_snapshot(store, &input)
                 .await
                 .expect("initial publish");
-            let trigger_id = list_triggers(store, location, "development")
+            let trigger_id = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("trigger")[0]
                 .trigger_id;
@@ -70,7 +71,7 @@ fn given_operator_changes_when_retried_and_republished_then_facts_and_effective_
                 ip_address: None,
             };
             assert!(change_trigger(store, &audit, &pause).await.expect("pause"));
-            let paused = list_triggers(store, location, "development")
+            let paused = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("paused trigger")
                 .remove(0);
@@ -125,7 +126,7 @@ fn given_operator_changes_when_retried_and_republished_then_facts_and_effective_
                     1
                 );
                 assert_eq!(
-                    list_triggers(store, location, "development")
+                    list_triggers::<TriggerRecord>(store, location, "development")
                         .await
                         .expect("rolled back projection")[0]
                         .status,
@@ -160,7 +161,7 @@ fn given_operator_changes_when_retried_and_republished_then_facts_and_effective_
                 .await
                 .expect("publish a changed code default");
             assert_eq!(
-                list_triggers(store, location, "development")
+                list_triggers::<TriggerRecord>(store, location, "development")
                     .await
                     .expect("retained override")[0]
                     .status,
@@ -175,7 +176,7 @@ fn given_operator_changes_when_retried_and_republished_then_facts_and_effective_
                 .await
                 .expect("restore new code default");
             assert_eq!(
-                list_triggers(store, location, "development")
+                list_triggers::<TriggerRecord>(store, location, "development")
                     .await
                     .expect("default restored")[0]
                     .status,
@@ -191,7 +192,7 @@ fn given_operator_changes_when_retried_and_republished_then_facts_and_effective_
                 .await
                 .expect("set durable cursor");
             assert_eq!(
-                list_triggers(store, location, "development")
+                list_triggers::<TriggerRecord>(store, location, "development")
                     .await
                     .expect("cursor set")[0]
                     .last_tick_for,
@@ -206,7 +207,7 @@ fn given_operator_changes_when_retried_and_republished_then_facts_and_effective_
                 .await
                 .expect("reset cursor");
             assert!(
-                list_triggers(store, location, "development")
+                list_triggers::<TriggerRecord>(store, location, "development")
                     .await
                     .expect("cursor reset")[0]
                     .last_tick_for
@@ -301,7 +302,7 @@ fn given_a_calendar_with_unprocessed_due_times_when_refreshed_then_due_ticks_sur
             publish_snapshot(store, &input)
                 .await
                 .expect("refresh while scheduler is offline");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("refreshed trigger")
                 .remove(0);
@@ -347,7 +348,7 @@ fn given_a_calendar_with_unprocessed_due_times_when_refreshed_then_due_ticks_sur
             publish_snapshot(store, &input)
                 .await
                 .expect("refresh after catch-up");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("drained trigger")
                 .remove(0);

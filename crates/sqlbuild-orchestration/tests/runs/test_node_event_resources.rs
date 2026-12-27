@@ -10,7 +10,6 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::runs::tests::helpers::{queue, request, snapshot, snapshot_node};
 use crate::runs::tests::test_types::{CheckFields, NodeEventResourcesTestCase, NodeOfTestCase};
@@ -21,6 +20,7 @@ use crate::warehouse_history::_helpers::run_recall::node_of;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
 use dagnet_server::runs::models::NodeOutcome;
@@ -192,7 +192,11 @@ fn given_node_and_check_reports_when_stored_and_read_then_each_event_names_its_n
                     soft_skip: false,
                 }),
             ] {
-                assert!(change_run(store, worker, &request).await.expect("report"));
+                assert!(
+                    change_run::<SqlRunHost>(store, worker, &request)
+                        .await
+                        .expect("report")
+                );
             }
 
             let stored: Vec<(String, Option<String>, Option<String>)> =
@@ -225,7 +229,7 @@ fn given_node_and_check_reports_when_stored_and_read_then_each_event_names_its_n
                 test_case.description
             );
             assert!(
-                !change_run(store, worker, &node_started)
+                !change_run::<SqlRunHost>(store, worker, &node_started)
                     .await
                     .expect("retried report"),
                 "{}: a retried report is the same report",
@@ -246,7 +250,7 @@ fn given_node_and_check_reports_when_stored_and_read_then_each_event_names_its_n
             .expect("store the old shape");
             commit(transaction).await.expect("commit");
             assert!(
-                !change_run(store, worker, &node_started)
+                !change_run::<SqlRunHost>(store, worker, &node_started)
                     .await
                     .expect("retried report against the old shape"),
                 "{}: a report stored by an older server still matches its retry",

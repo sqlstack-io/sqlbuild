@@ -1,5 +1,7 @@
 //! Warehouse imports, atomic requests and durable receipt cursors run against both real stores.
 
+use crate::declarations::models::TriggerRecord;
+use crate::sensors::models::SensorDefinition;
 use std::cell::Cell;
 use std::time::Duration;
 
@@ -12,12 +14,10 @@ use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::fault_types::TransactionFault;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::snapshot;
 use crate::sensors::tests::helpers::{DRAIN_TICKS, complete_starting_job, drain_sensor};
 use crate::sensors::tests::test_types::SensorTestCase;
@@ -29,6 +29,8 @@ use crate::warehouse_metadata::models::{
     MetadataBatch, MetadataScan, WarehouseFreshnessRecord, WarehouseHistoryKind,
     WarehouseStateLocation,
 };
+use dagnet_server::declarations::main::list_triggers::list_triggers;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -185,14 +187,18 @@ fn given_imported_source_versions_when_consuming_then_late_facts_queue_once_and_
                 .await
                 .expect("elect")
                 .expect("leader");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
-            let pending = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("evaluation")
-                .expect("due");
+            let pending = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("evaluation")
+            .expect("due");
             let fault = TransactionFault {
                 description: "source cursor rollback",
                 table: "sqb_trigger_state",
@@ -216,9 +222,13 @@ fn given_imported_source_versions_when_consuming_then_late_facts_queue_once_and_
                     .is_empty()
             );
             assert_eq!(
-                begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                    .await
-                    .expect("retry"),
+                begin_sensor_evaluation::<SensorDefinition>(
+                    store,
+                    &lease,
+                    (trigger.trigger_id, None)
+                )
+                .await
+                .expect("retry"),
                 Some(pending.clone())
             );
             let (started, page_statements) = STATEMENTS
@@ -329,16 +339,20 @@ fn given_imported_source_versions_when_consuming_then_late_facts_queue_once_and_
                     .await
                     .expect("deploy source sensors together");
             }
-            let sensors = list_triggers(store, location, "development")
+            let sensors = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("resumed sensors");
             assert_eq!(sensors.len(), 16);
             for sensor in sensors {
                 assert!(
-                    begin_sensor_evaluation(store, &lease, (sensor.trigger_id, None))
-                        .await
-                        .expect("check the single selected source")
-                        .is_none(),
+                    begin_sensor_evaluation::<SensorDefinition>(
+                        store,
+                        &lease,
+                        (sensor.trigger_id, None)
+                    )
+                    .await
+                    .expect("check the single selected source")
+                    .is_none(),
                     "every sensor skips the current source version"
                 );
             }
@@ -417,7 +431,7 @@ fn given_a_source_version_that_returns_after_a_complete_scan_prunes_history_when
                 .await
                 .expect("elect")
                 .expect("leader");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
@@ -554,7 +568,7 @@ fn given_timestamp_observations_when_age_crosses_the_boundary_then_scoped_pages_
                 .await
                 .expect("elect")
                 .expect("leader");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
@@ -616,10 +630,14 @@ fn given_timestamp_observations_when_age_crosses_the_boundary_then_scoped_pages_
                 sqlite_body: "SELECT RAISE(ABORT, 'injected stale cursor failure')",
                 postgres_body: "RAISE EXCEPTION 'injected stale cursor failure'",
             };
-            let first = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("evaluation")
-                .expect("a stale version is an event");
+            let first = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("evaluation")
+            .expect("a stale version is an event");
             install_fault(store, &fault).await;
             assert!(complete_starting_job(store, &lease, &first).await.is_err());
             remove_fault(store, &fault).await;

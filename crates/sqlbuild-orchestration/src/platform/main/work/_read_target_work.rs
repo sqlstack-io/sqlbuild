@@ -4,10 +4,10 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::platform::_helpers::location::work_stall::stalled_result;
-use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWork, LocationWorkRecord};
 use crate::platform::types::StoredLocationWork;
 use dagnet_server::platform::main::work::plans_ahead::plans_ahead;
+use dagnet_server::platform::main::work::read_location_work::read_location_work;
 use dagnet_server::platform::models::WorkProgress;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
@@ -17,7 +17,8 @@ pub(in crate::platform) async fn read_target_work(
     (location_id, target, request_id): (Uuid, &str, Uuid),
 ) -> Result<(ControlTransaction, Option<LocationWorkRecord>, bool), ControlError> {
     let now: DateTime<Utc> = transaction.now;
-    let (transaction, stored) = read_location_work(transaction, request_id).await?;
+    let (transaction, stored) =
+        read_location_work::<StoredLocationWork>(transaction, request_id).await?;
     let Some(stored) = stored.filter(|stored| {
         stored.record.request_json.location_id == location_id
             && stored.record.request_json.target == target

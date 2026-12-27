@@ -1,5 +1,6 @@
 //! A person asks a location to preview one model's rows, with the preview permission on that location and target.
 
+use crate::platform::types::StoredLocationWork;
 use chrono::Duration;
 use uuid::Uuid;
 
@@ -8,10 +9,10 @@ use crate::platform::_helpers::location::preview_access::{
     authorize_preview_targets, checked_defer_to, require_preview_room,
 };
 use crate::platform::main::work::enqueue_location_work::enqueue_location_work;
-use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWork, LocationWorkRequest};
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::platform::main::maintenance::require_checking_in::require_checking_in;
+use dagnet_server::platform::main::work::read_location_work::read_location_work;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::ControlStore;
@@ -38,7 +39,8 @@ pub async fn request_preview(
             defer_to: defer_to.map(str::to_owned),
         },
     };
-    let (transaction, previous) = read_location_work(transaction, request.request_id).await?;
+    let (transaction, previous) =
+        read_location_work::<StoredLocationWork>(transaction, request.request_id).await?;
     if let Some(previous) = previous {
         if previous.record.request_json != work || previous.record.requested_by != context.actor {
             return Err(ControlError::Invalid(

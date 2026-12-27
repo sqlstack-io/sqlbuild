@@ -10,7 +10,6 @@ use crate::platform::constants::{LOCATION_SILENCE_SECONDS, PLAN_EXPIRY_SECONDS, 
 use crate::platform::main::health::load_failure_refusal::load_failure_refusal;
 use crate::platform::main::work::enqueue_location_work::enqueue_location_work;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
-use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::main::work::replace_plans::replace_plans;
 use crate::platform::models::{LocationWork, LocationWorkRequest};
 use crate::platform::types::StoredLocationWork;
@@ -24,6 +23,7 @@ use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::platform::main::work::read_location_work::read_location_work;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -41,7 +41,8 @@ pub(in crate::runs) async fn request_plan_in(
         DefaultRole::None,
     )
     .await?;
-    let (transaction, previous) = read_location_work(transaction, request.request_id).await?;
+    let (transaction, previous) =
+        read_location_work::<StoredLocationWork>(transaction, request.request_id).await?;
     if let Some(previous) = previous {
         let same = previous.record.requested_by == context.actor
             && previous.record.request_json.location_id == location_id
@@ -236,7 +237,8 @@ async fn unfinished_plans(
         let request_id: Uuid = serde_json::from_value(row["request_id"].clone())
             .map_err(|error| ControlError::Invalid(format!("invalid work identity: {error}")))?;
         let stored;
-        (transaction, stored) = read_location_work(transaction, request_id).await?;
+        (transaction, stored) =
+            read_location_work::<StoredLocationWork>(transaction, request_id).await?;
         let current = row["current"].as_i64() == Some(1);
         plans.extend(stored.map(|stored| (stored, current)));
     }

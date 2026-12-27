@@ -1,6 +1,8 @@
 //! A wide group forces multiple predicate chunks; the last node is not optional.
 
+use crate::declarations::models::TriggerRecord;
 use crate::runs::models::SqlRunHost;
+use crate::sensors::models::SensorDefinition;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::time::Duration;
@@ -12,22 +14,21 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::lease_helpers::extend_lease_through_test;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
-use crate::runs::main::{
-    execution::change_run::change_run, requests::request_job_run::request_job_run,
-};
+use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::complete_starting_job;
 use crate::sensors::tests::helpers::snapshot;
 use crate::sensors::tests::test_types::SensorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 
 #[test]
 fn given_a_wide_group_when_only_the_last_node_has_not_started_then_all_chunks_must_match_within_a_bounded_evaluation()
@@ -153,7 +154,7 @@ fn given_a_wide_group_when_only_the_last_node_has_not_started_then_all_chunks_mu
                     }))
                     .collect::<Vec<_>>();
                 for change in &changes {
-                    change_run(
+                    change_run::<SqlRunHost>(
                         store,
                         RunAuthority::Worker {
                             run_id: claim.request.run_id,
@@ -173,14 +174,18 @@ fn given_a_wide_group_when_only_the_last_node_has_not_started_then_all_chunks_mu
                     .await
                     .expect("finish parent");
             }
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
-            let evaluation = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("request evaluation")
-                .expect("due");
+            let evaluation = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request evaluation")
+            .expect("due");
             let count = tokio::time::timeout(
                 Duration::from_secs(5),
                 complete_starting_job(store, &lease, &evaluation),

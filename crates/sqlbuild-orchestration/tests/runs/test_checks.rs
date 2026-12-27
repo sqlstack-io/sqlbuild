@@ -10,10 +10,7 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::main::{
-    execution::change_run::change_run, listings::list_run_nodes::list_run_nodes,
-    listings::list_runs::list_runs,
-};
+use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::runs::tests::helpers::selected_nodes;
 use crate::runs::tests::helpers::{queue, request, snapshot};
@@ -24,6 +21,8 @@ use crate::snapshots::models::SnapshotNode;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::change_run::change_run;
+use dagnet_server::runs::main::lifecycle::list_run_nodes::list_run_nodes;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
@@ -117,7 +116,7 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
                 claim_id: Some(claim.claim_id),
                 change,
             };
-            change_run(store, worker, &report(RunChange::Started))
+            change_run::<SqlRunHost>(store, worker, &report(RunChange::Started))
                 .await
                 .expect("started");
             let before = read_recall_events(store, 0, 100)
@@ -141,7 +140,11 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
                     node_key: "orders".into(),
                 },
             ] {
-                assert!(change_run(store, worker, &report(change)).await.is_err());
+                assert!(
+                    change_run::<SqlRunHost>(store, worker, &report(change))
+                        .await
+                        .is_err()
+                );
             }
             assert_eq!(
                 read_recall_events(store, 0, 100)
@@ -162,12 +165,12 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
                     node_key: key.into(),
                 });
                 assert!(
-                    change_run(store, RunAuthority::Scheduler(&lease), &started)
+                    change_run::<SqlRunHost>(store, RunAuthority::Scheduler(&lease), &started)
                         .await
                         .is_err()
                 );
                 assert!(
-                    change_run(
+                    change_run::<SqlRunHost>(
                         store,
                         worker,
                         &RunChangeRequest {
@@ -179,12 +182,12 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
                     .is_err()
                 );
                 assert!(
-                    change_run(store, worker, &started)
+                    change_run::<SqlRunHost>(store, worker, &started)
                         .await
                         .expect("actual check start")
                 );
                 assert!(
-                    !change_run(store, worker, &started)
+                    !change_run::<SqlRunHost>(store, worker, &started)
                         .await
                         .expect("idempotent start")
                 );
@@ -193,27 +196,27 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
                     outcome,
                 });
                 assert!(
-                    change_run(store, worker, &finished)
+                    change_run::<SqlRunHost>(store, worker, &finished)
                         .await
                         .expect("actual check result")
                 );
                 assert!(
-                    !change_run(store, worker, &finished)
+                    !change_run::<SqlRunHost>(store, worker, &finished)
                         .await
                         .expect("idempotent completion")
                 );
                 assert!(
-                    change_run(store, worker, &report(finished.change.clone()))
+                    change_run::<SqlRunHost>(store, worker, &report(finished.change.clone()))
                         .await
                         .is_err()
                 );
                 assert!(
-                    change_run(store, worker, &report(started.change.clone()))
+                    change_run::<SqlRunHost>(store, worker, &report(started.change.clone()))
                         .await
                         .is_err()
                 );
             }
-            change_run(
+            change_run::<SqlRunHost>(
                 store,
                 worker,
                 &report(RunChange::CheckFinished {
@@ -223,7 +226,7 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
             )
             .await
             .expect("blocked check was not executed");
-            change_run(
+            change_run::<SqlRunHost>(
                 store,
                 worker,
                 &report(RunChange::CheckFinished {
@@ -233,7 +236,7 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
             )
             .await
             .expect("a check whose reads the target lacks finishes not run, never having started");
-            let nodes = list_run_nodes(store, claim.request.run_id)
+            let nodes = list_run_nodes::<SqlRunHost>(store, claim.request.run_id)
                 .await
                 .expect("frozen nodes");
             assert_eq!(nodes.len(), 1);
@@ -282,7 +285,7 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
                     help: None,
                 },
             ] {
-                change_run(store, worker, &report(change))
+                change_run::<SqlRunHost>(store, worker, &report(change))
                     .await
                     .expect("finish execution without new membership");
             }

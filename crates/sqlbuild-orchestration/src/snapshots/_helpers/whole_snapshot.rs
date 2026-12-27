@@ -6,13 +6,13 @@ use std::sync::{Arc, PoisonError};
 use tokio::sync::OnceCell;
 use uuid::Uuid;
 
-use crate::snapshots::_helpers::reading::read_nodes;
 use crate::snapshots::constants::{
     DECODED_BODY_EXPANSION, SNAPSHOT_CACHE_KEPT, SNAPSHOT_DECODE_BUDGET_MIB, SNAPSHOT_NODE_PAGE,
 };
 use crate::snapshots::models::{DecodedSnapshot, SnapshotNode, SnapshotNodeCache};
 use crate::snapshots::types::SnapshotNodes;
 use dagnet_server::health::main::note_request::note_request;
+use dagnet_server::snapshots::main::read_bodies::read_bodies;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -210,7 +210,9 @@ pub(crate) async fn read_budgeted(
             .and_then(|row| row.get("node_key"))
             .and_then(serde_json::Value::as_str)
             .map(str::to_owned);
-        let page = tokio::task::spawn_blocking(move || read_nodes(rows)).await??;
+        let page =
+            tokio::task::spawn_blocking(move || read_bodies::<SnapshotNode>(rows, "node_key"))
+                .await??;
         nodes.extend(page);
         if !full || after.is_none() {
             break;

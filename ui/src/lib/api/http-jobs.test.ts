@@ -88,14 +88,8 @@ describe('trigger mapping', () => {
 		expect(toTrigger(daily, runs, null).recentRuns.map((r) => r.id)).toEqual(['r1', 'r2', 'r3', 'r4', 'r5']);
 	});
 
-	it('reports lateness from evaluation time and hides sensor parts the server lacks', () => {
+	it('hides sensor parts the server lacks', () => {
 		const tick = toTick({ tick_id: 'k1', trigger_id: 't-daily', epoch: 1, scheduled_for: '2026-11-07T06:00:00Z', evaluated_at: '2026-11-07T06:02:30Z', outcome: 'requested', run_id: 'r-new' });
-		expect([tick.lateBySeconds, tick.activeRunId]).toEqual([150, null]);
-		expect([tick.catchUp, tick.missed]).toEqual([false, null]);
-		const caughtUp = toTick({ tick_id: 'k3', trigger_id: 't-daily', epoch: 2, scheduled_for: '2026-11-07T09:00:00Z', evaluated_at: '2026-11-07T09:00:40Z', outcome: 'requested', run_id: 'r-late', missed_count: 3, first_missed_at: '2026-11-07T07:00:00Z', last_missed_at: '2026-11-07T08:00:00Z' });
-		expect([caughtUp.catchUp, caughtUp.missed]).toEqual([true, { count: 3, firstAt: '2026-11-07T07:00:00Z', lastAt: '2026-11-07T08:00:00Z' }]);
-		const skipped = toTick({ tick_id: 'k2', trigger_id: 't-daily', epoch: 1, scheduled_for: '2026-11-07T07:00:00Z', evaluated_at: '2026-11-07T07:00:01Z', outcome: 'skipped', active_run_id: 'r-busy' });
-		expect([skipped.outcome, skipped.runId, skipped.activeRunId]).toEqual(['skipped', null, 'r-busy']);
 		const detail = triggerDetailOf(toTrigger(onInventory, [], tick), onInventory, [tick], []);
 		expect(detail.sensor).toMatchObject({ minimumIntervalSeconds: 60, cursorKnown: false, nodeConditions: [] });
 		const afterOrders = trigger('t-orders', 'orders_built', null, { ...onInventory.definition_json, when: { kind: 'run_event', job_key: 'orders_job', kinds: ['succeeded' as never], executed_successfully: ['model:daily_revenue', 'model:fct_orders'] } } as W['SensorDefinition']);

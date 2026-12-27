@@ -7,11 +7,9 @@ use uuid::Uuid;
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::RunChange;
-use crate::runs::models::RunListing;
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
 use crate::runs::tests::helpers::{json_column, respell_stored_member_retry, rows};
 use crate::runs::tests::retry_helpers::request_member_retry;
@@ -29,6 +27,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::groups::models::{QueueWait, RunStatus};
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::lifecycle::list_runs_in::list_runs_in;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RetryMemberRequest;
 use dagnet_server::runs::models::RetryMemberScope;
@@ -106,8 +105,8 @@ fn given_a_member_waiting_out_its_retry_delay_when_a_person_retries_it_then_thei
                 test_case.description
             );
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, RunListing { runs: queued, .. }) =
-                list_runs_in(transaction, scope, RunsListing::Queue(20))
+            let (transaction, (queued, _)) =
+                list_runs_in::<SqlRunHost>(transaction, scope, RunsListing::Queue(20))
                     .await
                     .expect("queue");
             commit(transaction).await.expect("commit");
@@ -1050,8 +1049,8 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_a_person_retrie
                 test_case.description
             );
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, RunListing { runs: queued, .. }) =
-                list_runs_in(transaction, scope, RunsListing::Queue(20))
+            let (transaction, (queued, _)) =
+                list_runs_in::<SqlRunHost>(transaction, scope, RunsListing::Queue(20))
                     .await
                     .expect("queue");
             commit(transaction).await.expect("commit");
@@ -1565,8 +1564,8 @@ fn given_a_blocked_member_still_running_when_a_person_retries_the_upstream_then_
                 test_case.description
             );
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, RunListing { runs: queued, .. }) =
-                list_runs_in(transaction, scope, RunsListing::Queue(20))
+            let (transaction, (queued, _)) =
+                list_runs_in::<SqlRunHost>(transaction, scope, RunsListing::Queue(20))
                     .await
                     .expect("queue");
             commit(transaction).await.expect("commit");

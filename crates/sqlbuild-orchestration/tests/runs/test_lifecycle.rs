@@ -3,9 +3,6 @@ use std::collections::BTreeMap;
 
 use crate::platform::models::RunFailureEvent;
 use crate::platform::types::PlatformEvent;
-use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::observe_run::observe_run;
-use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunChangeRequest, RunTrigger, RunTriggerKind};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -15,8 +12,11 @@ use crate::store_recall::tests::helpers::read_recall_events;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::main::execution::run_verdict::run_verdict;
+use dagnet_server::runs::main::lifecycle::list_run_nodes::list_run_nodes;
+use dagnet_server::runs::main::liveness::observe_run::observe_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunNodeFailure;
 use dagnet_server::runs::models::RunOutcome;
@@ -94,19 +94,23 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 request_id: Uuid::now_v7(),
                 ip_address: None,
             };
-            assert!(change_run(store, other_worker, &started).await.is_err());
             assert!(
-                change_run(store, RunAuthority::Operator(&operator), &started)
+                change_run::<SqlRunHost>(store, other_worker, &started)
                     .await
                     .is_err()
             );
             assert!(
-                change_run(store, worker, &started)
+                change_run::<SqlRunHost>(store, RunAuthority::Operator(&operator), &started)
+                    .await
+                    .is_err()
+            );
+            assert!(
+                change_run::<SqlRunHost>(store, worker, &started)
                     .await
                     .expect("worker can start before launcher acknowledgement")
             );
             assert!(
-                !change_run(store, worker, &started)
+                !change_run::<SqlRunHost>(store, worker, &started)
                     .await
                     .expect("identical retry")
             );
@@ -117,7 +121,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 },
                 ..started.clone()
             };
-            change_run(store, RunAuthority::Scheduler(&lease), &launched)
+            change_run::<SqlRunHost>(store, RunAuthority::Scheduler(&lease), &launched)
                 .await
                 .expect("late launcher acknowledgement");
             assert_eq!(
@@ -138,9 +142,13 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 },
                 ..started.clone()
             };
-            assert!(change_run(store, worker, &launch_failed).await.is_err());
             assert!(
-                change_run(store, RunAuthority::Operator(&operator), &launch_failed)
+                change_run::<SqlRunHost>(store, worker, &launch_failed)
+                    .await
+                    .is_err()
+            );
+            assert!(
+                change_run::<SqlRunHost>(store, RunAuthority::Operator(&operator), &launch_failed)
                     .await
                     .is_err()
             );
@@ -149,7 +157,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 ..launch_failed.clone()
             };
             assert!(
-                change_run(store, RunAuthority::Scheduler(&lease), &wrong_claim)
+                change_run::<SqlRunHost>(store, RunAuthority::Scheduler(&lease), &wrong_claim)
                     .await
                     .is_err()
             );
@@ -166,7 +174,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             };
             install_fault(store, &fault).await;
             assert!(
-                change_run(store, RunAuthority::Scheduler(&lease), &launch_failed)
+                change_run::<SqlRunHost>(store, RunAuthority::Scheduler(&lease), &launch_failed)
                     .await
                     .is_err()
             );
@@ -178,12 +186,12 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 before_launch_failure
             );
             assert!(
-                change_run(store, RunAuthority::Scheduler(&lease), &launch_failed)
+                change_run::<SqlRunHost>(store, RunAuthority::Scheduler(&lease), &launch_failed)
                     .await
                     .expect("launch observation")
             );
             assert!(
-                !change_run(store, RunAuthority::Scheduler(&lease), &launch_failed)
+                !change_run::<SqlRunHost>(store, RunAuthority::Scheduler(&lease), &launch_failed)
                     .await
                     .expect("idempotent retry")
             );
@@ -233,7 +241,9 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 ..started.clone()
             };
             assert!(
-                change_run(store, worker, &success).await.is_err(),
+                change_run::<SqlRunHost>(store, worker, &success)
+                    .await
+                    .is_err(),
                 "unfinished nodes cannot be marked successful"
             );
             for (node, outcome) in [
@@ -247,7 +257,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                     },
                     ..started.clone()
                 };
-                change_run(store, worker, &node_start)
+                change_run::<SqlRunHost>(store, worker, &node_start)
                     .await
                     .expect("node started");
                 let completed = RunChangeRequest {
@@ -268,7 +278,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                     },
                     ..started.clone()
                 };
-                let before_nodes = list_run_nodes(store, started.run_id)
+                let before_nodes = list_run_nodes::<SqlRunHost>(store, started.run_id)
                     .await
                     .expect("node before fault");
                 let before_events = read_recall_events(store, 0, 100)
@@ -285,13 +295,15 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                     };
                     install_fault(store, &point).await;
                     assert!(
-                        change_run(store, worker, &completed).await.is_err(),
+                        change_run::<SqlRunHost>(store, worker, &completed)
+                            .await
+                            .is_err(),
                         "{} at {table}",
                         point.description
                     );
                     remove_fault(store, &point).await;
                     assert_eq!(
-                        list_run_nodes(store, started.run_id)
+                        list_run_nodes::<SqlRunHost>(store, started.run_id)
                             .await
                             .expect("node rollback"),
                         before_nodes
@@ -304,18 +316,20 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                     );
                 }
                 assert!(
-                    change_run(store, worker, &completed)
+                    change_run::<SqlRunHost>(store, worker, &completed)
                         .await
                         .expect("node completed")
                 );
                 assert!(
-                    !change_run(store, worker, &completed)
+                    !change_run::<SqlRunHost>(store, worker, &completed)
                         .await
                         .expect("node report retry")
                 );
             }
             assert!(
-                change_run(store, worker, &success).await.is_err(),
+                change_run::<SqlRunHost>(store, worker, &success)
+                    .await
+                    .is_err(),
                 "mixed node outcomes fail the run, not succeed it"
             );
             let failed = RunChangeRequest {
@@ -347,7 +361,9 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 };
                 install_fault(store, &point).await;
                 assert!(
-                    change_run(store, worker, &failed).await.is_err(),
+                    change_run::<SqlRunHost>(store, worker, &failed)
+                        .await
+                        .is_err(),
                     "{} at {table} must roll back the complete transition",
                     point.description
                 );
@@ -369,7 +385,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 change: RunChange::Unresponsive,
                 ..started.clone()
             };
-            change_run(store, RunAuthority::Scheduler(&lease), &unresponsive)
+            change_run::<SqlRunHost>(store, RunAuthority::Scheduler(&lease), &unresponsive)
                 .await
                 .expect("monitor records loss of heartbeat");
             assert!(
@@ -401,7 +417,9 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 ..started.clone()
             };
             assert!(
-                change_run(store, worker, &cancel).await.is_err(),
+                change_run::<SqlRunHost>(store, worker, &cancel)
+                    .await
+                    .is_err(),
                 "workers cannot impersonate operators"
             );
             for (node_key, grace_seconds) in [("orders", 600), ("customers", 30)] {
@@ -413,12 +431,12 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                     },
                     ..started.clone()
                 };
-                change_run(store, worker, &stopping)
+                change_run::<SqlRunHost>(store, worker, &stopping)
                     .await
                     .expect("worker reports a stopping step");
             }
             let reported_at = chrono::Utc::now();
-            let stopping_until = observe_run(store, started.run_id)
+            let stopping_until = observe_run::<RunChangeRequest>(store, started.run_id)
                 .await
                 .expect("observe the stopping run")
                 .stopping_until
@@ -428,7 +446,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 (590..=600).contains(&left),
                 "the longest grace decides, not the latest report: {left}s left"
             );
-            change_run(store, RunAuthority::Operator(&operator), &cancel)
+            change_run::<SqlRunHost>(store, RunAuthority::Operator(&operator), &cancel)
                 .await
                 .expect("record cancellation");
             assert_eq!(
@@ -459,13 +477,13 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 "cancel request does not release an executing run's claims"
             );
             assert!(
-                change_run(store, worker, &failed)
+                change_run::<SqlRunHost>(store, worker, &failed)
                     .await
                     .expect("terminal report atomically releases claims")
             );
             assert!(holders(store).await.is_empty());
             assert!(
-                !change_run(store, worker, &failed)
+                !change_run::<SqlRunHost>(store, worker, &failed)
                     .await
                     .expect("terminal retry after liveness cleanup")
             );
@@ -478,7 +496,9 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 help: None,
             };
             assert!(
-                change_run(store, worker, &changed).await.is_err(),
+                change_run::<SqlRunHost>(store, worker, &changed)
+                    .await
+                    .is_err(),
                 "same event ID cannot change its content"
             );
             assert!(
@@ -507,7 +527,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 projected.node_counts_json,
                 BTreeMap::from([("success".into(), 1), ("failed".into(), 1)])
             );
-            let nodes = list_run_nodes(store, started.run_id)
+            let nodes = list_run_nodes::<SqlRunHost>(store, started.run_id)
                 .await
                 .expect("node evidence");
             assert_eq!(nodes[0].node_key, "customers");
@@ -625,7 +645,8 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             for (point, fenced) in [(&fault, false), (&expiry, true)] {
                 install_fault(store, point).await;
                 let failed =
-                    change_run(store, RunAuthority::Scheduler(&lease), &late_failure).await;
+                    change_run::<SqlRunHost>(store, RunAuthority::Scheduler(&lease), &late_failure)
+                        .await;
                 let error = failed.expect_err(point.description);
                 assert_eq!(
                     matches!(error, ControlError::Fenced(_)),
@@ -642,18 +663,22 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 );
             }
             assert!(
-                change_run(store, RunAuthority::Scheduler(&lease), &late_failure)
+                change_run::<SqlRunHost>(store, RunAuthority::Scheduler(&lease), &late_failure)
                     .await
                     .expect("late observation")
             );
             assert!(
-                !change_run(store, RunAuthority::Scheduler(&lease), &late_failure)
+                !change_run::<SqlRunHost>(store, RunAuthority::Scheduler(&lease), &late_failure)
                     .await
                     .expect("late retry")
             );
-            assert!(change_run(store, worker, &late_failure).await.is_err());
             assert!(
-                change_run(store, RunAuthority::Operator(&operator), &late_failure)
+                change_run::<SqlRunHost>(store, worker, &late_failure)
+                    .await
+                    .is_err()
+            );
+            assert!(
+                change_run::<SqlRunHost>(store, RunAuthority::Operator(&operator), &late_failure)
                     .await
                     .is_err()
             );
@@ -689,7 +714,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 },
             ] {
                 assert!(
-                    change_run(store, RunAuthority::Scheduler(&lease), &invalid)
+                    change_run::<SqlRunHost>(store, RunAuthority::Scheduler(&lease), &invalid)
                         .await
                         .is_err(),
                     "terminal authority remains narrow: {invalid:?}"
@@ -718,7 +743,8 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             expire_lease(store).await;
             assert!(
                 matches!(
-                    change_run(store, RunAuthority::Scheduler(&lease), &late_failure).await,
+                    change_run::<SqlRunHost>(store, RunAuthority::Scheduler(&lease), &late_failure)
+                        .await,
                     Err(ControlError::Fenced(_))
                 ),
                 "even duplicate observations require a live leader"
@@ -802,7 +828,7 @@ fn given_unclaimed_work_when_an_operator_cancels_then_a_terminal_fact_prevents_l
                 ..operator.clone()
             };
             assert!(
-                change_run(store, RunAuthority::Operator(&other), &request)
+                change_run::<SqlRunHost>(store, RunAuthority::Operator(&other), &request)
                     .await
                     .is_err()
             );
@@ -819,7 +845,7 @@ fn given_unclaimed_work_when_an_operator_cancels_then_a_terminal_fact_prevents_l
             };
             install_fault(store, &point).await;
             assert!(
-                change_run(store, RunAuthority::Operator(&operator), &request)
+                change_run::<SqlRunHost>(store, RunAuthority::Operator(&operator), &request)
                     .await
                     .is_err(),
                 "{}",
@@ -842,12 +868,12 @@ fn given_unclaimed_work_when_an_operator_cancels_then_a_terminal_fact_prevents_l
                 before_events
             );
             assert!(
-                change_run(store, RunAuthority::Operator(&operator), &request)
+                change_run::<SqlRunHost>(store, RunAuthority::Operator(&operator), &request)
                     .await
                     .expect("cancel before launch")
             );
             assert!(
-                !change_run(store, RunAuthority::Operator(&operator), &request)
+                !change_run::<SqlRunHost>(store, RunAuthority::Operator(&operator), &request)
                     .await
                     .expect("retry cancellation")
             );
@@ -857,7 +883,7 @@ fn given_unclaimed_work_when_an_operator_cancels_then_a_terminal_fact_prevents_l
                 reason: "Different cancellation reason".into(),
             };
             assert!(
-                change_run(store, RunAuthority::Operator(&operator), &changed)
+                change_run::<SqlRunHost>(store, RunAuthority::Operator(&operator), &changed)
                     .await
                     .is_err(),
                 "retry identity includes the cancellation reason"
@@ -989,11 +1015,11 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                 claim_id: Some(claim.claim_id),
                 change,
             };
-            change_run(store, worker, &report(RunChange::Started))
+            change_run::<SqlRunHost>(store, worker, &report(RunChange::Started))
                 .await
                 .expect("started");
             for (node, outcome, cause) in test_case.nodes {
-                change_run(
+                change_run::<SqlRunHost>(
                     store,
                     worker,
                     &report(RunChange::NodeFinished {
@@ -1038,14 +1064,14 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                 })
             };
             assert!(
-                change_run(store, worker, &finished(test_case.expected_refused))
+                change_run::<SqlRunHost>(store, worker, &finished(test_case.expected_refused))
                     .await
                     .is_err(),
                 "{}: the server refuses {:?}",
                 test_case.description,
                 test_case.expected_refused
             );
-            change_run(store, worker, &finished(outcome))
+            change_run::<SqlRunHost>(store, worker, &finished(outcome))
                 .await
                 .unwrap_or_else(|error| {
                     panic!(
