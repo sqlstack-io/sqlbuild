@@ -6,7 +6,11 @@ from pathlib import Path
 
 from scripts.dagnet_copies._helpers.allowed import read_allowed
 from scripts.dagnet_copies._helpers.index import near_copies
-from scripts.dagnet_copies._helpers.sources import dagnet_functions, sqlbuild_functions
+from scripts.dagnet_copies._helpers.sources import (
+    dagnet_functions,
+    forwarded_exports,
+    sqlbuild_functions,
+)
 from scripts.dagnet_copies.constants import ALLOWED, RUST, UI
 from scripts.dagnet_copies.models import Allowed, Copy
 
@@ -34,4 +38,4 @@ def copy_errors(*, root: Path, dagnet: Path) -> tuple[str, ...]:
         for entry in allowed
         if (entry.path, entry.function) not in found
     ]
-    return (*errors, *unlisted, *stale)
+    return (*errors, *unlisted, *stale, *forwarded_exports(root))

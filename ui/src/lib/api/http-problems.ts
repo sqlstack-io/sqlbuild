@@ -2,13 +2,9 @@ import type { components } from '$control/schema.d.ts';
 import { formatClock, formatStamp } from '@sqlstack/ui-kit/time';
 import { locationKey as keyOf } from './http-client';
 import type { PlatformEvent } from './types';
-import type { PlatformEventRecord, PlatformHealth } from './types/platform';
-import { toPlatformHealth as toPlatformHealthWith } from '@sqlstack/dagnet-ui/scheduler';
+import type { PlatformEventRecord } from './types/platform';
 
 type Wire = components['schemas'];
-
-/** The scheduler's lease and the server's overdue and failing work, as the status pages show them. */
-export const toPlatformHealth = (problems: Wire['PlatformProblems']): PlatformHealth => toPlatformHealthWith(problems);
 
 const placeOf = (name: string, target: string) => `${name} · ${target}`;
 /** Dropped calendar times a message names before `and N more`. */

@@ -18,6 +18,8 @@ from scripts.dagnet_copies.constants import (
     SKIPPED_SUFFIXES,
     SQLBUILD_CRATES,
     SQLBUILD_UI,
+    UI_FORWARD,
+    UI_IMPORT,
     UI_SUFFIXES,
 )
 from scripts.dagnet_copies.exceptions import DagnetCopiesError
@@ -77,6 +79,22 @@ def _functions(
 def _crate_sources(crates: Path) -> list[Path]:
     """The `src` directory of each crate under `crates`."""
     return sorted(path / "src" for path in crates.iterdir() if (path / "src").is_dir())
+
+
+def forwarded_exports(root: Path) -> list[str]:
+    """Single-argument UI adapters that pass the input through without adapting it."""
+    errors: list[str] = []
+    for path in _sources(base=root / SQLBUILD_UI, suffixes=UI_SUFFIXES):
+        text: str = path.read_text(encoding="utf-8")
+        imports: set[str] = set()
+        for group in UI_IMPORT.findall(text):
+            imports.update(item.split()[-1] for item in group.split(",") if item.strip())
+        for name, _, called in UI_FORWARD.findall(text):
+            if called in imports:
+                errors.append(
+                    f"{path.relative_to(root)} {name} only forwards to {called}; import it directly"
+                )
+    return errors
 
 
 def sqlbuild_functions(root: Path) -> tuple[list[Function], list[Function]]:

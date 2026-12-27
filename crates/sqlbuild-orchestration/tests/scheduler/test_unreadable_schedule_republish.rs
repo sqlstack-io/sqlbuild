@@ -11,7 +11,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::change_trigger::change_trigger;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
-use crate::runs::tests::helpers::rows;
+use crate::runs::tests::helpers::{json_column, rows};
 use crate::scheduler::tests::contracts::helpers::{
     dropped_calendar_times, dropped_days_problem, execute, nightly_calendar, nightly_cron,
     operator, skipped_triggers, upgrade_snapshot,
@@ -233,6 +233,25 @@ fn given_twenty_unreadable_calendars_when_republished_then_each_drop_is_reported
             publish_snapshot(store, &input)
                 .await
                 .expect("republish calendars");
+            let expected = rows(
+                store,
+                "SELECT trigger_id FROM sqb_triggers WHERE kind='schedule' ORDER BY name",
+                vec![],
+            )
+            .await;
+            let events = rows(store, "SELECT payload FROM recall_events WHERE event_type='platform_calendar_times_dropped' ORDER BY storage_id", vec![]).await;
+            assert_eq!(
+                events
+                    .iter()
+                    .map(|row| json_column(&row["payload"])["platform"]["trigger_id"].clone())
+                    .collect::<Vec<_>>(),
+                expected
+                    .iter()
+                    .map(|row| row["trigger_id"].clone())
+                    .collect::<Vec<_>>(),
+                "{}: append in schedule-name order",
+                test_case.description
+            );
             let mut problems =
                 dropped_calendar_times(store, credentials(&roles.administrator)).await;
             problems.sort();

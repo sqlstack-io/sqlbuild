@@ -118,6 +118,33 @@ _RUST_COPY: str = (
     "test_case",
     [
         DagnetCopiesTestCase(
+            description="a host argument and an extra predicate still leave the same named helper",
+            sqlbuild_files=(
+                (
+                    _UI_PATH,
+                    _DAGNET_UI.replace("belongs(n, dir)", "belongs(n, dir, extra) && dir.length"),
+                ),
+            ),
+            allowed="",
+            expected_errors=(
+                f"{_UI_PATH} inexactDirs copies DagNet's dagnet/ui/packages/dagnet-ui/src/folders.ts inexactDirs (0.87); "
+                "call DagNet's instead, or list it in scripts/dagnet_copies/allowed.toml with its reason",
+            ),
+        ),
+        DagnetCopiesTestCase(
+            description="a direct forwarding export fails but an adapter that supplies a host argument passes",
+            sqlbuild_files=(
+                (
+                    _UI_PATH,
+                    "import { health as read } from '@sqlstack/dagnet-ui/scheduler';\n"
+                    "export const health = (x: Wire['Status']): Health => read(x);\n"
+                    "export const scoped = (x: Wire['Status']): Health => read(x, scope);",
+                ),
+            ),
+            allowed="",
+            expected_errors=(f"{_UI_PATH} health only forwards to read; import it directly",),
+        ),
+        DagnetCopiesTestCase(
             description="a renamed, rewrapped copy of a dagnet-ui function fails",
             sqlbuild_files=((_UI_PATH, _DAGNET_UI_RENAMED_AND_REWRAPPED),),
             allowed="",
