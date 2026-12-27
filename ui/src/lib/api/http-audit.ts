@@ -1,18 +1,10 @@
-import { toAuditEntry as toAuditEntryWith } from '@sqlstack/dagnet-ui/audit';
+import { fieldsOf, textOf, toAuditEntry as toAuditEntryWith } from '@sqlstack/dagnet-ui/audit';
 import type { components } from '$control/schema.d.ts';
 import type { AuditEntry } from './types/platform';
 
 export { auditMatches } from '@sqlstack/dagnet-ui/audit';
 
 type Wire = components['schemas'];
-
-function fieldsOf(value: unknown): Record<string, unknown> {
-	return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-}
-
-function textOf(value: unknown): string | null {
-	return typeof value === 'string' && value !== '' ? value : null;
-}
 
 const WORK: Record<string, string> = {
 	check_connection: 'Test the warehouse connection',

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 
-from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
+from dagnet.python_nodes.main.read_asset_definition import (
+    read_asset_definition as get_asset_definition,
+)
 from dagnet.python_nodes.models import AssetDefinition, ColumnLineageRef, NodeSetRef
 from dagnet.python_nodes.types import ColumnLineageRefSpec, PythonNodeColumnSpec
 
@@ -71,9 +73,3 @@ def asset(  # noqa: PLR0913
         targets=targets,
         cancel_grace=cancel_grace,
     )
-
-
-def get_asset_definition(function: Callable[..., object]) -> AssetDefinition | None:
-    """Return SQLBuild asset metadata from a decorated function, if present."""
-
-    return read_asset_definition(function)

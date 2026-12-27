@@ -3,6 +3,7 @@
 //
 // Execution detail (events, statements, output) mirrors Recall; the scheduler's
 // own run facts share the same event stream with `producer = scheduler`.
+import type { SelectionProblem } from '@sqlstack/dagnet-ui/selection/types';
 import type { PlanTimings } from '@sqlstack/dagnet-ui/plan-timings';
 
 import type { LostRunBlock, NodeWait, QueueWait, QueueEntry as Entry } from '@sqlstack/dagnet-ui/queue';
@@ -492,38 +493,7 @@ export type SelectionRequest = {
 	limit?: number;
 };
 
-/** The token a refused selection comes from: its field and its range there, in JavaScript string indexes. */
-export type SelectionLocation = { field: 'select' | 'exclude'; token: string; start: number; end: number };
-
-/** Why `sqb` refuses a selection; `code` is null when the selection as a whole is refused. */
-export type SelectionProblem = {
-	code: string | null;
-	message: string;
-	/** `sqb`'s own help line, such as "did you mean 'orders'?". */
-	help: string | null;
-	location: SelectionLocation | null;
-	/** Whole-token replacements, closest first. */
-	suggestions: string[];
-	/**
-	 * The comma part of the located token `sqb` refuses: its index among the token's parts, its selector
-	 * type (`null` for a bare name or name pattern) and its value without type prefix or `+` markers.
-	 * Null when the selection is refused as a whole or the part is a path between two nodes.
-	 */
-	refused: { part: number; type: string | null; value: string } | null;
-};
-
-/** What `sqb build --select … --exclude …` selects in the current publication: one page of keys and the total. */
-export type SelectionEvaluation = {
-	snapshotId: string | null;
-	/** Every selected node and audit. */
-	count: number;
-	/** How many of them are audits (`audit:<name>[:…]` keys). */
-	audits: number;
-	keys: string[];
-	nextOffset: number | null;
-	error: SelectionProblem | null;
-};
-
+export type { SelectionLocation, SelectionProblem, SelectionEvaluation } from '@sqlstack/dagnet-ui/selection/types';
 export type { VocabularyEntry } from '@sqlstack/dagnet-ui/selector-suggest';
 
 /** The values each selector type takes in the current publication, for autocomplete. */

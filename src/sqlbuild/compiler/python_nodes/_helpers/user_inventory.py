@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from contextlib import AbstractContextManager
 from pathlib import Path
 
-from dagnet.python_nodes.main.identity_pass import identity_pass
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.main.read_check_definition import read_check_definition
 from dagnet.python_nodes.models import AssetDefinition, CheckDefinition, DiscoveredItemRef
@@ -15,12 +13,6 @@ from sqlbuild._native import PYTHON_NODE_ROOT, PythonNodeIdentity
 from sqlbuild.compiler.python_nodes.main.identity import build_python_node_identity
 from sqlbuild.python_nodes.main.read_loader_definition import read_loader_definition
 from sqlbuild.python_nodes.models import LoaderDefinition
-
-
-def python_identity_pass() -> AbstractContextManager[None]:
-    """One discovery pass: identities built inside share each object's source facts."""
-
-    return identity_pass()
 
 
 def python_node_identity(
