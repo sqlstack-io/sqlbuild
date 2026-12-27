@@ -4,7 +4,7 @@ member that builds the models it reads, and skips the export when they fail."""
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, LiteralString
 
 import pytest
 
@@ -50,7 +50,7 @@ EXPORTED_REVENUE: str = (
     'SELECT "orders__channel", sum("orders.revenue") FROM bi_exports.sales GROUP BY ALL ORDER BY 1'
 )
 # Whether the exports member started only once the models member had ended.
-EXPORTS_AFTER_MODELS: str = (
+EXPORTS_AFTER_MODELS: LiteralString = (
     "SELECT e.started_at >= m.ended_at FROM sqb_runs e JOIN sqb_runs m "
     "ON m.parent_run_id = e.parent_run_id AND m.job_key = 'shop_models_job' "
     "WHERE e.parent_run_id=? AND e.job_key = 'shop_exports_job'"
