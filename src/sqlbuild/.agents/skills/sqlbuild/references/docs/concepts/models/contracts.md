@@ -54,8 +54,9 @@ Declared types are checked and cast whatever the contract; see
 
 ### Compile time
 
-When SQLBuild can work out the model's output columns, these fail unless the model's columns are
-documentation only:
+`sqb compile`, `sqb plan` and `sqb build`, including scheduled and triggered runs, check these
+before building anything. When SQLBuild can work out the model's output columns, these fail unless
+the model's columns are documentation only:
 
 - A listed column is missing from the output (`K001`).
 - A `nullable false` column can be null (`K004`).
@@ -65,9 +66,6 @@ documentation only:
 A column whose type doesn't match its declared type fails too (`K002`), whatever the contract. If
 SQLBuild can't work out the output, these checks are skipped. `contract enforced` needs at least one
 listed column (`K006`).
-
-`sqb compile`, `sqb plan` and `sqb build` all run these checks. `plan` and `build`, including
-scheduled and triggered runs, stop on any of these errors before they connect to the warehouse.
 
 ### Runtime
 

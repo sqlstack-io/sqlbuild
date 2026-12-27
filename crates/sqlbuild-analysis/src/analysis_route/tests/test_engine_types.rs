@@ -1,4 +1,4 @@
-use crate::analysis_route::models::{DuckDbDialect, SnowflakeDialect, TypeMatch};
+use crate::analysis_route::models::{DuckDbDialect, SnowflakeDialect, SqliteDialect, TypeMatch};
 use crate::analysis_route::tests::test_types::EngineTypeMatchTestCase;
 use crate::analysis_route::types::NativeDialect;
 
@@ -326,6 +326,47 @@ fn given_snowflake_contract_types_when_matching_then_the_types_snowflake_stores_
     for test_case in test_cases {
         assert_eq!(
             SnowflakeDialect.type_match(test_case.declared, Some(test_case.inferred), false),
+            TypeMatch::Compared {
+                same_type: test_case.expected_same_type,
+                nullable_into_non_null: false,
+            },
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_sqlite_contract_types_when_matching_then_integer_affinity_types_are_one_type() {
+    let test_cases = [
+        EngineTypeMatchTestCase {
+            description: "a BIGINT cast is stored with INTEGER affinity",
+            declared: "BIGINT",
+            inferred: "INTEGER",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "INTEGER meets a declared SMALLINT",
+            declared: "SMALLINT",
+            inferred: "BIGINT",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "an integer is not a decimal",
+            declared: "DECIMAL(10,2)",
+            inferred: "INTEGER",
+            expected_same_type: false,
+        },
+        EngineTypeMatchTestCase {
+            description: "an integer is not text",
+            declared: "BIGINT",
+            inferred: "TEXT",
+            expected_same_type: false,
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            SqliteDialect.type_match(test_case.declared, Some(test_case.inferred), false),
             TypeMatch::Compared {
                 same_type: test_case.expected_same_type,
                 nullable_into_non_null: false,

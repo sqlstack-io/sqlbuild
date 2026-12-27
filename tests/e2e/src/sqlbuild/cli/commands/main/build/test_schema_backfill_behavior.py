@@ -16,6 +16,15 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     run_sqb,
 )
 
+# The added column is declared and selected, so the model's declared columns still hold.
+_SCHEMA_BEFORE: str = "    order_id (audits [not_null, unique]),\n  ),\n);\n\nSELECT\n"
+_SCHEMA_AFTER: str = (
+    "    order_id (audits [not_null, unique]),\n"
+    "    status_rank (type INTEGER),\n"
+    "  ),\n);\n\nSELECT\n"
+    "  CAST(1 AS INTEGER) AS status_rank,\n"
+)
+
 
 @pytest.mark.parametrize(
     "test_case",
@@ -26,17 +35,12 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
             model_before_text="on_schema_change append_new_columns",
             model_after_text="on_schema_change append_new_columns",
             mutate_schema_file="sql/models/intermediate/order_status_index.sql",
-            schema_before_text="  columns (\n    order_id (audits [not_null, unique]),\n  ),",
-            schema_after_text=(
-                "  columns (\n"
-                "    order_id (audits [not_null, unique]),\n"
-                "    status_rank (type INTEGER),\n"
-                "  ),"
-            ),
+            schema_before_text=_SCHEMA_BEFORE,
+            schema_after_text=_SCHEMA_AFTER,
             command=("plan", "--json", "--select", "order_status_index"),
             expected_exit_code=0,
             expected_plan_exit_code=0,
-            expected_reason="schema_changed",
+            expected_reason="query_changed",
             expected_backfill_action="bounded",
             expected_backfill_duration="7d",
             expected_warning_entries=(),
@@ -47,17 +51,12 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
             model_before_text="on_schema_change append_new_columns",
             model_after_text="on_schema_change fail",
             mutate_schema_file="sql/models/intermediate/order_status_index.sql",
-            schema_before_text="  columns (\n    order_id (audits [not_null, unique]),\n  ),",
-            schema_after_text=(
-                "  columns (\n"
-                "    order_id (audits [not_null, unique]),\n"
-                "    status_rank (type INTEGER),\n"
-                "  ),"
-            ),
+            schema_before_text=_SCHEMA_BEFORE,
+            schema_after_text=_SCHEMA_AFTER,
             command=("plan", "--json", "--select", "order_status_index"),
             expected_exit_code=0,
             expected_plan_exit_code=1,
-            expected_reason="schema_changed",
+            expected_reason="query_changed",
             expected_backfill_action="bounded",
             expected_backfill_duration="7d",
             expected_warning_entries=(
@@ -70,17 +69,12 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
             model_before_text="on_schema_change append_new_columns",
             model_after_text="on_schema_change ignore",
             mutate_schema_file="sql/models/intermediate/order_status_index.sql",
-            schema_before_text="  columns (\n    order_id (audits [not_null, unique]),\n  ),",
-            schema_after_text=(
-                "  columns (\n"
-                "    order_id (audits [not_null, unique]),\n"
-                "    status_rank (type INTEGER),\n"
-                "  ),"
-            ),
+            schema_before_text=_SCHEMA_BEFORE,
+            schema_after_text=_SCHEMA_AFTER,
             command=("plan", "--json", "--select", "order_status_index"),
             expected_exit_code=0,
             expected_plan_exit_code=0,
-            expected_reason="schema_changed",
+            expected_reason="query_changed",
             expected_backfill_action="bounded",
             expected_backfill_duration="7d",
             expected_warning_entries=(

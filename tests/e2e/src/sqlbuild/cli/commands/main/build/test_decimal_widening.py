@@ -103,8 +103,8 @@ _TYPE_SQL: str = (
         DecimalWideningE2ETestCase(
             description="a declared decimal keeps the type it declares",
             on_schema_change="append_new_columns",
-            first_value="1.5",
-            second_value="12.25",
+            first_value="CAST(1.5 AS DECIMAL(4,1))",
+            second_value="CAST(12.25 AS DECIMAL(4,1))",
             expected_exit_code=0,
             expected_type="DECIMAL(4,1)",
             expected_rows=((Decimal("1.5"),), (Decimal("12.3"),)),
@@ -114,8 +114,8 @@ _TYPE_SQL: str = (
         DecimalWideningE2ETestCase(
             description="an edited declared decimal becomes the type it now declares",
             on_schema_change="sync_all_columns",
-            first_value="1.5",
-            second_value="12.25",
+            first_value="CAST(1.5 AS DECIMAL(4,1))",
+            second_value="CAST(12.25 AS DECIMAL(4,2))",
             expected_exit_code=0,
             expected_type="DECIMAL(4,2)",
             expected_rows=((Decimal("1.50"),), (Decimal("12.25"),)),

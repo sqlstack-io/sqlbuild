@@ -15,7 +15,7 @@ use crate::analysis_route::constants::{
 use crate::analysis_route::models::{ParserGap, SqliteDialect};
 use crate::analysis_route::types::NativeDialect;
 use crate::type_system::main::normalize_text_type::normalize_text_type;
-use crate::type_system::models::NormalizedType;
+use crate::type_system::models::{NormalizedType, TypeFamily};
 
 impl NativeDialect for SqliteDialect {
     fn name(&self) -> &'static str {
@@ -54,5 +54,11 @@ impl NativeDialect for SqliteDialect {
     /// The type as Polyglot normalised it, or `None` (unknown) where the text fallback can't match it.
     fn normalize_type(&self, spelling: &str) -> Option<NormalizedType> {
         respelt(spelling, &SQLITE_TYPE_SPELLING).map(|respelt| normalize_text_type(&respelt, None))
+    }
+
+    /// Whether the engine stores both types as one: every integer type has SQLite's INTEGER affinity.
+    fn same_type(&self, declared: &NormalizedType, inferred: &NormalizedType) -> bool {
+        declared == inferred
+            || (declared.family == TypeFamily::Integer && inferred.family == TypeFamily::Integer)
     }
 }
