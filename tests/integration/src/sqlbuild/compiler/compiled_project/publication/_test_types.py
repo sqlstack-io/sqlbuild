@@ -1945,6 +1945,23 @@ class RoundTripGroupTestCase:
 
 
 @dataclass(frozen=True)
+class SemanticExportGroupTestCase:
+    """A job group whose first member builds the semantic shop's models and whose second builds
+    the tables SQLMetric exports from its metric views."""
+
+    description: str
+    # The body of the orders model under its unchanged MODEL header.
+    orders_sql: str
+    expected_group: str
+    expected_members: dict[str, str]
+    # The nodes the exports member ran, with their status.
+    expected_export_nodes: list[tuple[Any, ...]]
+    # Two queries on the warehouse once the group has ended, which must return the same rows.
+    warehouse_query: str
+    expected_query: str
+
+
+@dataclass(frozen=True)
 class PlanCopyCleanupTestCase:
     """Copy files a location's target already has when the location starts, each named by what
     follows the target's prefix, with `{dead}` for a process that has exited and `{live}` for one
