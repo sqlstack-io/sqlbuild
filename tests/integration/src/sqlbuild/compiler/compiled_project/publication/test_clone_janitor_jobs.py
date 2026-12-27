@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from contextlib import nullcontext
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
@@ -673,7 +673,6 @@ def test_given_a_clone_or_janitor_command_when_a_person_plans_it_then_it_plans_f
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    started: datetime = datetime.now(UTC)
     with scheduled_worker(
         tmp_path,
         monkeypatch,
@@ -683,7 +682,17 @@ def test_given_a_clone_or_janitor_command_when_a_person_plans_it_then_it_plans_f
     ) as worker:
         session: tuple[str, str] = signed_in_admin(worker)
         location_log: Path = worker.log.parent / "location.log"
-        wait_for_table_sync(worker.api, "catalog", worker.process, location_log, after=started)
+        built: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job"
+        )
+        for table in ("catalog", "consumption", "fingerprints"):
+            wait_for_table_sync(
+                worker.api,
+                table,
+                worker.process,
+                location_log,
+                after=datetime.fromisoformat(built["ended_at"]),
+            )
         logged: int = len(location_log.read_text())
         with test_case.holding(worker.project / "warehouse.duckdb"):
             document: dict[str, Any] = plan_document(
