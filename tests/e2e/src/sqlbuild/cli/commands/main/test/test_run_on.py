@@ -13,6 +13,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
     build_scenario_project_files,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import (
+    ConvertedStatementE2ETestCase,
     LocalPlacementE2ETestCase,
     LocalPythonUdfE2ETestCase,
     LocalTestInputsE2ETestCase,
@@ -123,6 +124,31 @@ _SUBQUERY_BESIDE_VARIANT_STEP: dict[str, str] = {
         "__expected__order_scores AS (\n"
         "  SELECT 1 AS order_id, 5 AS score UNION ALL SELECT 3 AS order_id, 3 AS score\n"
         ")\n"
+        "SELECT 1\n"
+    ),
+}
+# A timestamp whose offset holds a multibyte character, whose conversion once split the character
+# and stopped the whole run.
+_MULTIBYTE_TIMESTAMP_OFFSET: dict[str, str] = {
+    "sqlbuild_project.toml": _NO_CONNECTION[0][1],
+    "sql/sources/raw_orders.yml": (
+        "sources:\n"
+        "  - name: raw_orders\n    description: Raw orders.\n"
+        "    database: RAW\n    schema: shop\n    table: orders\n"
+        "    columns:\n"
+        "      - name: order_id\n        type: NUMBER(38,0)\n"
+    ),
+    "sql/models/order_times.sql": (
+        "MODEL (description 'Each order with a fixed timestamp.');\n\n"
+        "SELECT\n"
+        "  order_id,\n"
+        "  '2020-01-01 00:00:00 +\U0001f600'::TIMESTAMP_TZ AS placed_at\n"
+        'FROM __source("raw_orders")\n'
+    ),
+    "tests/unit/test_order_times.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_orders AS (SELECT 1 AS order_id),\n"
+        "__expected__order_times AS (SELECT 1 AS order_id, NULL::TIMESTAMP_TZ AS placed_at)\n"
         "SELECT 1\n"
     ),
 }
@@ -494,28 +520,44 @@ def test_given_sqlbabel_panics_on_one_test_when_testing_locally_then_only_that_t
 @pytest.mark.parametrize(
     "test_case",
     (
-        RunOnTextE2ETestCase(
-            description="inspect places the test locally",
+        ConvertedStatementE2ETestCase(
+            description="a subquery beside a VARIANT step: inspect places the test locally",
+            repo_files=_SUBQUERY_BESIDE_VARIANT_STEP,
             command=("test", "--sql", "--inspect"),
             expected_exit_code=0,
             expected_text="test_order_scores\n  runs on: local\n",
         ),
-        RunOnTextE2ETestCase(
-            description="the test runs and passes in DuckDB",
+        ConvertedStatementE2ETestCase(
+            description="a subquery beside a VARIANT step: the test runs and passes in DuckDB",
+            repo_files=_SUBQUERY_BESIDE_VARIANT_STEP,
             command=("test", "--sql", "--run-on", "local"),
             expected_exit_code=0,
             expected_text="PASS=1  FAIL=0  TOTAL=1",
         ),
+        ConvertedStatementE2ETestCase(
+            description="a multibyte timestamp offset: inspect places the test locally",
+            repo_files=_MULTIBYTE_TIMESTAMP_OFFSET,
+            command=("test", "--sql", "--inspect"),
+            expected_exit_code=0,
+            expected_text="test_order_times\n  runs on: local\n",
+        ),
+        ConvertedStatementE2ETestCase(
+            description="a multibyte timestamp offset: the run reports the test it can't run",
+            repo_files=_MULTIBYTE_TIMESTAMP_OFFSET,
+            command=("test", "--sql", "--run-on", "local"),
+            expected_exit_code=2,
+            expected_text="0 passed · 1 couldn't run locally · 0 failed",
+        ),
     ),
     ids=lambda case: case.description,
 )
-def test_given_a_subquery_beside_a_variant_step_when_testing_locally_then_it_converts(
-    tmp_path: Path, test_case: RunOnTextE2ETestCase
+def test_given_a_statement_sqlbabel_once_panicked_on_when_testing_locally_then_the_run_finishes(
+    tmp_path: Path, test_case: ConvertedStatementE2ETestCase
 ) -> None:
     project: Path = prepare_inline_project(
         tmp_path=tmp_path,
-        project_name="run_on_variant_step",
-        repo_files=_SUBQUERY_BESIDE_VARIANT_STEP,
+        project_name="run_on_converted_statement",
+        repo_files=test_case.repo_files,
     )
 
     result: CompletedProcess[str] = run_sqb(
