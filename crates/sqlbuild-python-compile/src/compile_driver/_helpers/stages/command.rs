@@ -252,28 +252,28 @@ fn compiled_with_status<'py>(
     let skip_write: bool = native_field(request, "profile_flags")?
         .getattr("skip_write")?
         .is_truthy()?;
+    let manifest_requested: bool = native_field(request, "manifest")?.is_truthy()?;
+    let manifest: Bound<'py, PyAny> =
+        manifest_payload(manifest_requested && !analysis_failed, &analysis, status)?;
+    let dag_path: Bound<'py, PyAny> = if analysis_failed {
+        py.None().into_bound(py)
+    } else {
+        native_field(request, "dag_path")?
+    };
+    let recorder: Option<&Py<CompileArtifactWrites>> = Some(&recorders.artifact_writes);
+    let headers: Option<HashMap<String, String>> = if analysis_failed {
+        Some(failed_headers(
+            &native_field(&analysis, "diagnostics")?,
+            &project_dir,
+        )?)
+    } else {
+        None
+    };
     let write_output = || -> PyResult<(Bound<'py, PyAny>, i64)> {
         if !skip_write {
             newest_output_at_compiled(&target, analysis_failed, delta_model_paths.is_some())?;
         }
-        let manifest_requested: bool = native_field(request, "manifest")?.is_truthy()?;
-        let manifest: Bound<'py, PyAny> =
-            manifest_payload(manifest_requested && !analysis_failed, &analysis, status)?;
-        let dag_path: Bound<'py, PyAny> = if analysis_failed {
-            py.None().into_bound(py)
-        } else {
-            native_field(request, "dag_path")?
-        };
-        let recorder: Option<&Py<CompileArtifactWrites>> = Some(&recorders.artifact_writes);
         write_dag_artifact((&dag_path, &project_dir), (&analysis, recorder), status)?;
-        let headers: Option<HashMap<String, String>> = if analysis_failed {
-            Some(failed_headers(
-                &native_field(&analysis, "diagnostics")?,
-                &project_dir,
-            )?)
-        } else {
-            None
-        };
         let (written, write_ms): (Bound<'py, PyAny>, i64) = write_artifacts(
             (skip_write, headers.as_ref(), &project_dir),
             (&analysis, &manifest),
