@@ -10,6 +10,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     AppendCursorBuildE2ETestCase,
+    FullRefreshCursorFloorE2ETestCase,
     HandFilteredCursorE2ETestCase,
     TimestampCursorBuildOverrideE2ETestCase,
     UntypedCursorOverrideSelectionE2ETestCase,
@@ -22,6 +23,8 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 )
 
 _HAND_FILTERED_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/hand_filtered_cursor"
+_CURSOR_FLOOR_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/full_refresh_cursor_floor"
+_EVENTS_FROM_FLOOR: tuple[tuple[int, int, int], ...] = ((3, 30, 300), (4, 40, 400))
 _ALL_ORDERS: tuple[tuple[int, int], ...] = ((1, 10), (2, 20), (3, 30))
 _SUB_SECOND_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/sub_second_append_cursor"
 _SUB_SECOND_FIXTURE_FILES: tuple[str, ...] = (
@@ -685,6 +688,48 @@ def test_given_a_hand_filtered_cursor_when_building_its_table_then_the_filter_re
     rows: list[tuple[object, ...]] = query_duckdb(
         db_path=project_dir / "shop.duckdb",
         sql="SELECT order_id, updated_at FROM main.latest_orders ORDER BY order_id",
+    )
+    assert tuple(rows) == test_case.expected_rows, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FullRefreshCursorFloorE2ETestCase(
+            description="an append full refresh keeps the cursor_start floor",
+            model="appended_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+        ),
+        FullRefreshCursorFloorE2ETestCase(
+            description="a merge full refresh keeps the cursor_start floor",
+            model="merged_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+        ),
+        FullRefreshCursorFloorE2ETestCase(
+            description="a delete_insert full refresh keeps the cursor_start floor",
+            model="replaced_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cursor_start_floor_when_full_refreshing_then_rows_before_it_stay_out(
+    test_case: FullRefreshCursorFloorE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = tmp_path / "full_refresh_cursor_floor"
+    shutil.copytree(_CURSOR_FLOOR_FIXTURE, project_dir)
+    first: object = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
+    assert first.returncode == 0, first.stdout + first.stderr
+
+    refresh: object = run_sqb(
+        command=("--no-color", "build", "--full-refresh"), project_dir=project_dir
+    )
+
+    output: str = refresh.stdout + refresh.stderr
+    assert refresh.returncode == 0, output
+    rows: list[tuple[object, ...]] = query_duckdb(
+        db_path=project_dir / "shop.duckdb",
+        sql=f"SELECT order_id, event_id, amount FROM main.{test_case.model} ORDER BY order_id",
     )
     assert tuple(rows) == test_case.expected_rows, output
 

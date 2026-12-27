@@ -2,7 +2,7 @@
 
 use crate::planner_phases::constants::UNBOUNDED_CURSOR_MARK;
 use crate::planner_resolution::_helpers::cursor::cursor_model::{
-    compute_model_cursor_bounds, unbounded,
+    compute_model_cursor_bounds, full_refresh_floor, unbounded,
 };
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::model_cursor_snapshot;
 use crate::planner_resolution::_helpers::references::values::text_literal;
@@ -105,7 +105,11 @@ pub(crate) fn resolve_model_sql<'py>(
     let roles = resolve_cursor_input_roles(model)?;
     let whole_table = builds_whole_table(request)?;
     let filtering = CursorFiltering {
-        bounds: bounds.clone(),
+        bounds: if bounds.is_none() && request.full_refresh {
+            full_refresh_floor(model)?
+        } else {
+            bounds.clone()
+        },
         filter_inputs: native_field(&roles, "filter_inputs")?,
         cursor_type: cursor_type.clone(),
         cursor_format: config_text_object(py, &model_values(model)?, "cursor_format")?

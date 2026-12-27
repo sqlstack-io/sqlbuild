@@ -489,6 +489,15 @@ class HandFilteredCursorE2ETestCase:
 
 
 @dataclass(frozen=True)
+class FullRefreshCursorFloorE2ETestCase:
+    """A full refresh of a cursor model with a `cursor_start` floor and no hand-written filter."""
+
+    description: str
+    model: str
+    expected_rows: tuple[tuple[int, int, int], ...]
+
+
+@dataclass(frozen=True)
 class TimestampCursorBuildOverrideE2ETestCase:
     """Test case for timestamp cursor override behavior in sqb build."""
 
