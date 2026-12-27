@@ -1,0 +1,19 @@
+{
+ "commands": [
+  {
+   "label": "compile",
+   "exit_code": 1,
+   "diagnostics": [
+    {
+     "phase": "compile",
+     "severity": "error",
+     "code": "P001",
+     "message": "Generic audit definition sql/models/staging/_sqlbuild/_audits/generic/floor.sql sets run_scope in its AUDIT header, where it has no effect",
+     "help": "set it where the audit is used, as in `audits [floor (run_scope final)]`, or for every audit with `default_audit_run_scope` under `[settings]`"
+    }
+   ]
+  }
+ ],
+ "compiled": {},
+ "manifest": null
+}
