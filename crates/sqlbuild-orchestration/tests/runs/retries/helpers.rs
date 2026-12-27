@@ -8,7 +8,6 @@ use uuid::Uuid;
 
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
     RunChange, RunChangeRequest, RunClaim, RunFamily, RunNodeChanges, RunNodeRecord, RunRecord,
 };
@@ -23,12 +22,17 @@ use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::main::lifecycle::node_changes_in::node_changes_in;
 use dagnet_server::runs::main::lifecycle::run_family_in::run_family_in;
 use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
+use dagnet_server::runs::main::requests::cancel_member_in::cancel_member_in;
+use dagnet_server::runs::main::requests::member_retry_in::member_retry_in;
+use dagnet_server::runs::models::RetryMemberRequest;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::{CancelMemberRequest, RetryMemberScope};
 use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
+use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::write::write;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// The worker of `claim` reports `change`, boxed so a test awaiting many reports keeps a small debug stack frame.
@@ -683,4 +687,27 @@ pub(crate) async fn retry_while_reporting(
         "the running member reported progress while the retry was planned"
     );
     (status, body["applied"].as_bool().unwrap_or_default())
+}
+
+/// Whether the retry was new; replaying the same request returns false.
+pub(crate) async fn request_member_retry(
+    store: &ControlStore,
+    credentials: (&AuditContext, Uuid),
+    request: &RetryMemberRequest,
+) -> Result<bool, ControlError> {
+    let (transaction, created) = member_retry_in::<SqlRunHost>(store, credentials, request).await?;
+    commit(transaction).await?;
+    Ok(created)
+}
+
+/// Whether the cancel was new; replaying the same request returns false.
+pub(crate) async fn request_member_cancel(
+    store: &ControlStore,
+    credentials: (&AuditContext, Uuid),
+    request: &CancelMemberRequest,
+) -> Result<bool, ControlError> {
+    write(store, |transaction| {
+        cancel_member_in::<SqlRunHost>(transaction, credentials, request)
+    })
+    .await
 }
