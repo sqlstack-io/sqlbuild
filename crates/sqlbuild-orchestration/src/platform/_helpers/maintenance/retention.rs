@@ -31,16 +31,16 @@ use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, T
 use dagnet_store::store_notes::main::within_store_request::within_store_request;
 use dagnet_store::store_notes::models::StoreRequest;
 
-/// Expired heartbeats, oldest first, read through the event type index.
-const PLATFORM_HEARTBEATS: &str = "DELETE FROM recall_events WHERE storage_id IN (SELECT storage_id FROM recall_events \
+/// A page of expired heartbeats, oldest first, read through an index on their time.
+const PLATFORM_HEARTBEATS: &str = "SELECT storage_id FROM recall_events \
     WHERE event_type='platform_heartbeat' AND producer='platform' AND occurred_at<$1 \
-    ORDER BY occurred_at LIMIT $2) RETURNING storage_id";
+    ORDER BY occurred_at LIMIT $2";
 
-/// Platform events past the alert horizon, oldest first, read through the platform events index.
-const PLATFORM_EVENTS: &str = "DELETE FROM recall_events WHERE storage_id IN (SELECT storage_id FROM recall_events \
-    WHERE producer='platform' AND occurred_at<$1 ORDER BY occurred_at LIMIT $2) RETURNING storage_id";
+/// A page of platform events past the alert horizon, oldest first, read through the platform events index.
+const PLATFORM_EVENTS: &str = "SELECT storage_id FROM recall_events \
+    WHERE producer='platform' AND occurred_at<$1 ORDER BY occurred_at LIMIT $2";
 
-/// The platform event deletions in the order they run, each with the name its writer turns carry and the days it keeps. Heartbeats only prove a replica was alive, so they go sooner than alerts; they go first, so the alert pass reads only rows it deletes.
+/// The platform event deletions in the order they run, each with the name its writer turns carry, the page of events it deletes and the days it keeps. Heartbeats only prove a replica was alive, so they go sooner than alerts; they go first, so the alert pass reads only rows it deletes.
 pub(crate) const PLATFORM_RETENTION: [(&str, &str, i64); 2] = [
     (
         "pruning platform heartbeats",
@@ -136,7 +136,7 @@ pub(crate) async fn retain(
     for (name, sql, days) in PLATFORM_RETENTION {
         named(
             name,
-            drain(store, sql, |now| {
+            drain(store, &page_deletion(store, sql), |now| {
                 vec![Parameter::Time(now - TimeDelta::days(days))]
             }),
         )
@@ -210,6 +210,16 @@ pub(crate) async fn prune_run_logs(
             return Ok(deleted);
         }
     }
+}
+
+/// Delete the `recall_events` rows `page` selects by storage ID, returning each. PostgreSQL holds no statistics showing storage IDs are unique, so it reads a page given as `IN` by hashing every event; a page given as an array it plans as a few lookups on the storage index, however big the table.
+pub(crate) fn page_deletion(store: &ControlStore, page: &str) -> String {
+    let ids = if matches!(store, ControlStore::Postgres(_)) {
+        format!("= ANY(ARRAY({page}))")
+    } else {
+        format!("IN ({page})")
+    };
+    format!("DELETE FROM recall_events WHERE storage_id {ids} RETURNING storage_id")
 }
 
 /// `logged.claim` and `claimed.run_id` as the keys they look up: on PostgreSQL, the claim in the default collation of `recall_events.event_id` rather than the byte order of `invocation_id`, and the run ID cast to a UUID, with text that isn't one matching nothing rather than failing the read.

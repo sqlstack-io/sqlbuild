@@ -10,13 +10,14 @@ pub(crate) struct AgedStoreDialect {
     pub(crate) explain: &'static str,
     /// The column holding each line of the plan.
     pub(crate) plan_column: &'static str,
+    /// What joins the plan's lines so each node starts with `->`: SQLite gives one node per line, and PostgreSQL marks each node after the first.
+    pub(crate) node_separator: &'static str,
 }
 
-/// A migrated store, its backend's dialect, and how many history events it holds.
+/// A migrated store and its backend's dialect.
 pub(crate) struct AgedStore {
     pub(crate) fixture: TestStore,
     pub(crate) dialect: &'static AgedStoreDialect,
-    pub(crate) history: i64,
 }
 
 /// One background statement's measured work and the scans its plan makes that read a table whole.

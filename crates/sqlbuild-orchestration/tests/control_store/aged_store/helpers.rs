@@ -14,7 +14,9 @@ use crate::control_store::tests::store_helpers::{
     close_test_store, costliest_writer_turn, open_test_store_with,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::platform::_helpers::maintenance::retention::{PLATFORM_RETENTION, retain};
+use crate::platform::_helpers::maintenance::retention::{
+    PLATFORM_RETENTION, page_deletion, retain,
+};
 use crate::store_migrations::main::migrate_store::migrate_store;
 
 /// The page retention deletes per writer turn.
@@ -46,6 +48,7 @@ pub(crate) const SQLITE_AGED_STORE: AgedStoreDialect = AgedStoreDialect {
         SELECT i FROM n)",
     explain: "EXPLAIN QUERY PLAN",
     plan_column: "detail",
+    node_separator: "\n->",
 };
 
 /// PostgreSQL numbers rows `$3` to `$4` with generate_series, and reads a plan and the buffers a statement touches with EXPLAIN ANALYZE.
@@ -53,6 +56,7 @@ pub(crate) const POSTGRES_AGED_STORE: AgedStoreDialect = AgedStoreDialect {
     series: "FROM generate_series(CAST($3 AS BIGINT), CAST($4 AS BIGINT)) AS i",
     explain: "EXPLAIN (ANALYZE, BUFFERS)",
     plan_column: "QUERY PLAN",
+    node_separator: "\n",
 };
 
 /// A migrated `backend` store holding `history` Recall events that no platform retention deletes, plus `expired` heartbeats and alerts that it does. Nothing runs ANALYZE, as nothing does on a production store, so a statement must find its index without planner statistics.
@@ -100,11 +104,7 @@ pub(crate) async fn aged_store(
         })
         .await;
     }
-    Some(AgedStore {
-        fixture,
-        dialect,
-        history,
-    })
+    Some(AgedStore { fixture, dialect })
 }
 
 /// Run one seeding statement with parameters taken at the store's clock.
@@ -129,8 +129,9 @@ pub(crate) async fn platform_retention_cost(
 ) -> (Vec<StatementCost>, u64, i64, i64) {
     let store = &aged.fixture.store;
     let mut costs = Vec::new();
-    for (name, sql, days) in PLATFORM_RETENTION {
-        costs.push(statement_cost(store, aged.dialect, (name, sql, days)).await);
+    for (name, page, days) in PLATFORM_RETENTION {
+        let sql = page_deletion(store, page);
+        costs.push(statement_cost(store, aged.dialect, (name, &sql, days)).await);
     }
     let (passed, (_, steps)) = costliest_writer_turn(retain(store, Default::default(), &[])).await;
     passed.expect("retention pass");
@@ -183,7 +184,10 @@ async fn statement_cost(
             .iter()
             .filter_map(|row| row[dialect.plan_column].as_str())
             .collect();
-        (plan_buffers(&lines), full_scans(&lines))
+        (
+            plan_buffers(&lines),
+            full_scans(&lines.join(dialect.node_separator)),
+        )
     })
     .await;
     StatementCost {
@@ -209,11 +213,9 @@ fn plan_buffers(lines: &[&str]) -> u64 {
         .sum()
 }
 
-/// Each plan node that reads `recall_events` whole: a sequential scan, a SQLite SCAN, or an index scan with no index condition, which walks the index end to end. A PostgreSQL node runs from its `->` to the next; a SQLite plan has one node per line.
-fn full_scans(lines: &[&str]) -> Vec<String> {
-    lines
-        .join("\n->")
-        .split("->")
+/// Each node of `plan` that reads `recall_events` whole: a sequential scan, a SQLite SCAN, or an index scan with no index condition, which walks the index end to end. Each node runs from its `->` to the next.
+fn full_scans(plan: &str) -> Vec<String> {
+    plan.split("->")
         .map(str::trim)
         .filter(|node| node.contains("recall_events"))
         .filter(|node| {
