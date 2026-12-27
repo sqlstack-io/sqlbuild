@@ -340,9 +340,11 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                         )
                         .await;
                         assert_eq!(response.status().as_u16(), status, "{document_path}");
-                        if response.status() == StatusCode::OK {
-                            assert_eq!(response.json::<Value>().await.expect("document"), semantic);
-                        }
+                        assert_eq!(
+                            response.json::<Value>().await.ok().as_ref() == Some(&semantic),
+                            status == StatusCode::OK.as_u16(),
+                            "{document_path} must return the document only on success"
+                        );
                     }
                     let health_path =
                         format!("/api/control/locations/{location}/targets/development/health");
