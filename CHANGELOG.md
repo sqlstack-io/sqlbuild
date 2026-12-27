@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.414.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.413.1...v0.414.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* refuse severity and run_scope in a generic audit's own header ([#2816](https://github.com/sqlstack-io/sqlbuild/issues/2816))
+
+### Bug Fixes
+
+* refuse severity and run_scope in a generic audit's own header ([#2816](https://github.com/sqlstack-io/sqlbuild/issues/2816)) ([72b7d4b](https://github.com/sqlstack-io/sqlbuild/commit/72b7d4b17e1ad564488580079aadac0b68788bac))
+
 ## [0.413.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.413.0...v0.413.1) (2026-12-27)
 
 
