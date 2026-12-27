@@ -21,6 +21,9 @@ use crate::compile_command::constants::{
 };
 use crate::compile_command::types::ArtifactRecorder;
 
+/// The files at the top of `target/` that describe one compile.
+const COMPILE_FILES: [&str; 2] = [MANIFEST_FILE, SEMANTIC_FILE];
+
 /// `target/compiled/`, `target/compiled-failed/` and the last passing compile set aside during a write.
 fn directories(target: &Path) -> (PathBuf, PathBuf, PathBuf) {
     (
@@ -30,25 +33,32 @@ fn directories(target: &Path) -> (PathBuf, PathBuf, PathBuf) {
     )
 }
 
-/// The files at the top of `target/` that describe one compile.
-const COMPILE_FILES: [&str; 2] = [MANIFEST_FILE, SEMANTIC_FILE];
-
 /// Where the last passing compile's manifest files wait while a compile that found errors writes its own.
 fn files_aside(target: &Path) -> PathBuf {
     target.join(LAST_PASSING_FILES_DIRECTORY_NAME)
 }
 
-/// Set the last passing compile's manifest files aside, so the write of a compile that found errors cannot replace them.
+/// Set the last passing compile's manifest files aside, so the write of a compile that found errors cannot replace them. A file the last passing compile did not have is marked absent, so putting it back removes the one the write left.
 fn set_files_aside(target: &Path) -> PyResult<()> {
     let aside: PathBuf = files_aside(target);
     std::fs::create_dir_all(&aside)?;
     for file in COMPILE_FILES {
-        unless_missing(std::fs::rename(target.join(file), aside.join(file)))?;
+        let written: PathBuf = target.join(file);
+        if written.is_file() {
+            std::fs::rename(&written, aside.join(file))?;
+        } else {
+            std::fs::write(absent_marker(&aside, file), b"")?;
+        }
     }
     Ok(())
 }
 
-/// Put the manifest files set aside back at the top of `target/`. The ones the write left there move to `failed` when given, replacing an older failing compile's, and are removed otherwise; the recorder follows each move.
+/// The marker saying the last passing compile had no `file`.
+fn absent_marker(aside: &Path, file: &str) -> PathBuf {
+    aside.join(format!("{file}.absent"))
+}
+
+/// Put each manifest file set aside back at the top of `target/`, or remove the one there when the last passing compile had none. The one the write left there first moves to `failed` when given, replacing an older failing compile's; the recorder follows each move. A file with nothing set aside is already back, so a put-back stopped part-way and repeated, or a set-aside stopped part-way, keeps every passing file.
 fn restored_files(
     target: &Path,
     failed: Option<&Path>,
@@ -59,6 +69,10 @@ fn restored_files(
         return Ok(());
     }
     for file in COMPILE_FILES {
+        let (kept, absent): (PathBuf, PathBuf) = (aside.join(file), absent_marker(&aside, file));
+        if !kept.is_file() && !absent.is_file() {
+            continue;
+        }
         let written: PathBuf = target.join(file);
         if let Some(failed) = failed {
             let moved: PathBuf = failed.join(file);
@@ -69,8 +83,12 @@ fn restored_files(
                 artifact_moved_at(py, recorder, &written, &moved)?;
             }
         }
-        unless_missing(std::fs::remove_file(&written))?;
-        unless_missing(std::fs::rename(aside.join(file), &written))?;
+        if kept.is_file() {
+            std::fs::rename(&kept, &written)?;
+        } else {
+            unless_missing(std::fs::remove_file(&written))?;
+            unless_missing(std::fs::remove_file(&absent))?;
+        }
     }
     removed(&aside)
 }

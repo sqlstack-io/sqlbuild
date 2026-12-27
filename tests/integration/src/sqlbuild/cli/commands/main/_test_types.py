@@ -1495,7 +1495,10 @@ class SignalledScenarioTestCase:
 @dataclass(frozen=True)
 class RuleFailureManifestTestCase:
     description: str
-    passed_before: bool
+    first_sql: str
+    expected_first_exit_code: int
+    # Files under target/ an interrupted compile left behind, written before the failing compile.
+    left_behind: dict[str, str]
     expected_artifacts: dict[str, object]
 
 

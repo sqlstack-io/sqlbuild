@@ -78,11 +78,12 @@ Positional `SELECTOR` arguments work like `--select`.
 
 ### When compile finds errors
 
-An error found once the graph is built, in SQL analysis, contracts or Rules, exits `1`, removes any
-stale `target/manifest.json`, keeps the last passing `target/compiled/`, and writes the compile's
-SQL to `target/compiled-failed/` in the same layout. Each failing model's file starts with a header
-listing its errors, and the summary lists those files under `Failed SQL:`. The next passing compile
-removes `target/compiled-failed/`.
+An error found once the graph is built, in SQL analysis, contracts or Rules, exits `1`, keeps the
+last passing `target/compiled/` and `target/manifest.json`, and writes the compile's SQL to
+`target/compiled-failed/` in the same layout. Each failing model's file starts with a header
+listing its errors, and the summary lists those files under `Failed SQL:`. With `--manifest`, the
+failing compile's manifest goes to `target/compiled-failed/manifest.json`, and the summary and
+`--json` output name that path. The next passing compile removes `target/compiled-failed/`.
 
 An error while loading the project or building the graph, such as an unknown macro, exits `1`
 before anything is written. The last line reads `✗ Project compiled  nothing written`.

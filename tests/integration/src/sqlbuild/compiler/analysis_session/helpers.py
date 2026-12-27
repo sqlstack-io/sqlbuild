@@ -605,7 +605,7 @@ def compiled_project_view(
 ) -> tuple[int, object, object, dict[str, str]]:
     """Compile a written project through the CLI: exit code, report, manifest nodes, SQL files.
 
-    A compile that found errors leaves its SQL and manifest in ``target/compiled-failed/``.
+    The SQL and manifest are read where the compile's JSON report says it wrote them.
     """
 
     for relative_path, contents in files.items():
@@ -615,12 +615,10 @@ def compiled_project_view(
     _ = capsys.readouterr()
     code: int = main(["--project-dir", str(project_dir), "compile", "--json", "--manifest"])
     report: dict[str, object] = json.loads(capsys.readouterr().out)
-    failed: Path = project_dir / "target" / "compiled-failed"
-    compiled: Path = failed if failed.is_dir() else project_dir / "target" / "compiled"
+    artifacts: dict[str, object] = cast(dict[str, object], report["artifacts"])
+    compiled: Path = project_dir / str(artifacts["compiled_sql_dir"])
     manifest: dict[str, object] = json.loads(
-        (failed if failed.is_dir() else project_dir / "target")
-        .joinpath("manifest.json")
-        .read_text(encoding="utf-8")
+        (project_dir / str(artifacts["manifest"])).read_text(encoding="utf-8")
     )
     _ = report.pop("compile_timings")
     _ = manifest.pop("metadata")

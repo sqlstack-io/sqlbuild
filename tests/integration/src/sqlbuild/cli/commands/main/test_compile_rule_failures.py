@@ -166,11 +166,9 @@ def test_given_rule_findings_when_compiling_then_failed_sql_is_written_beside_co
     assert exit_code == test_case.expected_exit_code, output
     assert test_case.expected_output_fragment in output
     assert artifact_tree(tmp_path / "target" / "compiled") == test_case.expected_compiled
-    failed_sql: dict[str, bytes] = {
-        path: text
-        for path, text in artifact_tree(failed).items()
-        if path not in ("manifest.json", "semantic.json")
-    }
+    failed_sql: dict[str, bytes] = artifact_tree(failed)
+    _ = failed_sql.pop("manifest.json", None)
+    _ = failed_sql.pop("semantic.json", None)
     assert failed_sql == test_case.expected_failed
     assert failed.exists() is bool(test_case.expected_failed)
     assert (tmp_path / "target" / "manifest.json").exists()
@@ -403,11 +401,18 @@ def test_given_an_error_compile_when_its_write_stops_then_compiled_keeps_the_las
             "sql/models/open_orders.sql": open_orders_model(_PASSING),
         },
     )
-    compile_args: list[str] = ["--no-color", "--project-dir", str(tmp_path), "compile"]
+    compile_args: list[str] = [
+        "--no-color",
+        "--project-dir",
+        str(tmp_path),
+        "compile",
+        "--manifest",
+    ]
     assert main(compile_args) == 0
     _ = capsys.readouterr()
     compiled: Path = tmp_path / "target" / "compiled"
     passing: dict[str, bytes] = artifact_tree(compiled)
+    passing_manifest: bytes | None = artifact_tree(tmp_path / "target").get("manifest.json")
     write_project_files(
         project_dir=tmp_path, files={"sql/models/new_orders.sql": test_case.added_model}
     )
@@ -424,14 +429,19 @@ def test_given_an_error_compile_when_its_write_stops_then_compiled_keeps_the_las
     assert artifact_tree(compiled) == passing
     assert not (tmp_path / "target" / ".compiled-last-pass").exists()
     assert (tmp_path / "target" / "compiled-failed" / test_case.expected_failed_output).exists()
+    assert passing_manifest is not None
+    assert artifact_tree(tmp_path / "target").get("manifest.json") == passing_manifest
+    assert not (tmp_path / "target" / ".manifest-last-pass").exists()
 
 
 @pytest.mark.parametrize(
     "test_case",
     [
         RuleFailureManifestTestCase(
-            description="a first compile that fails writes its manifest beside its SQL",
-            passed_before=False,
+            description="a compile failing again writes its manifest beside its SQL and none above",
+            first_sql=_FAILING,
+            expected_first_exit_code=1,
+            left_behind={},
             expected_artifacts={
                 "compiled_sql_dir": "target/compiled-failed/",
                 "manifest": "target/compiled-failed/manifest.json",
@@ -440,7 +450,22 @@ def test_given_an_error_compile_when_its_write_stops_then_compiled_keeps_the_las
         ),
         RuleFailureManifestTestCase(
             description="a failing compile after a passing one keeps the passing manifest",
-            passed_before=True,
+            first_sql=_PASSING,
+            expected_first_exit_code=0,
+            left_behind={},
+            expected_artifacts={
+                "compiled_sql_dir": "target/compiled-failed/",
+                "manifest": "target/compiled-failed/manifest.json",
+                "failed_model_sql": ["target/compiled-failed/sql/models/open_orders.sql"],
+            },
+        ),
+        RuleFailureManifestTestCase(
+            description=(
+                "a failing compile after a crash left nothing set aside keeps the passing manifest"
+            ),
+            first_sql=_PASSING,
+            expected_first_exit_code=0,
+            left_behind={".manifest-last-pass/interrupted.txt": ""},
             expected_artifacts={
                 "compiled_sql_dir": "target/compiled-failed/",
                 "manifest": "target/compiled-failed/manifest.json",
@@ -459,14 +484,14 @@ def test_given_manifest_requested_when_rules_fail_then_the_failing_manifest_sits
         files={
             "sqlbuild_project.toml": _PROJECT,
             "sql/models/orders.sql": _ORDERS,
-            "sql/models/open_orders.sql": open_orders_model(_PASSING),
+            "sql/models/open_orders.sql": open_orders_model(test_case.first_sql),
         },
     )
     compile_args: list[str] = ["--project-dir", str(tmp_path), "compile", "--manifest", "--json"]
-    if test_case.passed_before:
-        assert main(compile_args) == 0
-    passing_manifest: bytes | None = _bytes_or_none(target / "manifest.json")
+    assert main(compile_args) == test_case.expected_first_exit_code
+    passing_manifest: bytes | None = artifact_tree(target).get("manifest.json")
     _ = capsys.readouterr()
+    write_project_files(project_dir=target, files=test_case.left_behind)
     write_project_files(
         project_dir=tmp_path, files={"sql/models/open_orders.sql": open_orders_model(_FAILING)}
     )
@@ -479,8 +504,9 @@ def test_given_manifest_requested_when_rules_fail_then_the_failing_manifest_sits
     )
     assert exit_code == 1
     assert payload["artifacts"] == test_case.expected_artifacts
-    assert _bytes_or_none(target / "manifest.json") == passing_manifest
-    assert (passing_manifest is not None) == test_case.passed_before
+    assert artifact_tree(target).get("manifest.json") == passing_manifest
+    assert (passing_manifest is not None) is (test_case.expected_first_exit_code == 0)
+    assert not (target / ".manifest-last-pass").exists()
     assert "model.shop.open_orders" in json.dumps(failing_manifest["nodes"])
     write_project_files(
         project_dir=tmp_path, files={"sql/models/open_orders.sql": open_orders_model(_PASSING)}
@@ -489,10 +515,6 @@ def test_given_manifest_requested_when_rules_fail_then_the_failing_manifest_sits
     _ = capsys.readouterr()
     assert not (target / "compiled-failed").exists()
     assert (target / "manifest.json").is_file()
-
-
-def _bytes_or_none(path: Path) -> bytes | None:
-    return path.read_bytes() if path.is_file() else None
 
 
 @pytest.mark.parametrize(
