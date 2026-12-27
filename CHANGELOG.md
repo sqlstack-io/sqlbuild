@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.413.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.412.3...v0.413.0) (2026-12-27)
+
+
+### Features
+
+* plan janitor commands from the synced warehouse copy ([#2803](https://github.com/sqlstack-io/sqlbuild/issues/2803)) ([0136364](https://github.com/sqlstack-io/sqlbuild/commit/0136364a6143534fbac8abba7694bf4c65541fcd))
+
+
+### Bug Fixes
+
+* keep running the other local tests when SQLBabel panics on one ([#2806](https://github.com/sqlstack-io/sqlbuild/issues/2806)) ([e76fc63](https://github.com/sqlstack-io/sqlbuild/commit/e76fc63ad0ef89cf013edcbe889e3f6def3fe791))
+* remove a code location's plan copy files once their process stops; the one plan copy file per location and target that earlier versions left in the temp directory, named without a process ID, is safe to delete once no earlier sqb runs on that machine ([d9c24ef](https://github.com/sqlstack-io/sqlbuild/commit/d9c24effa034bc463d483e6fe815f080ce545115))
+
 ## [0.412.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.412.2...v0.412.3) (2026-12-26)
 
 
