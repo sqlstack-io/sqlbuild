@@ -1942,3 +1942,14 @@ class RoundTripGroupTestCase:
     # What the warehouse holds after the group: the summary, or whether it exists at all.
     warehouse_query: str
     expected_rows: list[tuple[Any, ...]]
+
+
+@dataclass(frozen=True)
+class PlanCopyCleanupTestCase:
+    """Copy files a location's target already has when the location starts, each named by what
+    follows the target's prefix, with `{dead}` for a process that has exited and `{live}` for one
+    still running."""
+
+    description: str
+    expected_removed: tuple[str, ...]
+    expected_kept: tuple[str, ...]

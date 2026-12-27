@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR
+from sqlbuild.executor.local.constants import SQLBABEL_PANIC_CATEGORY
 from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     BenchmarkCoreCopyCompileTestCase,
     BenchmarkDeltaCompileTestCase,
@@ -117,17 +118,27 @@ def test_given_benchmark_project_when_one_model_body_changes_then_compiles_only_
     "test_case",
     [
         BenchmarkProjectTestPlanTestCase(
-            description="duckshop",
+            description="duckshop inspected",
             project_dir=REPO_ROOT / "benchmarks" / "duckshop" / "project",
+            command=("test", "--inspect"),
+            expected_exit_code=0,
             expected_summary_pattern=r"^Test plan inspection complete: \d+ selected, 0 errors\.$",
-        )
+        ),
+        BenchmarkProjectTestPlanTestCase(
+            description="duckshop run locally",
+            project_dir=REPO_ROOT / "benchmarks" / "duckshop" / "project",
+            command=("test", "--sql", "--run-on", "local"),
+            expected_exit_code=2,
+            expected_summary_pattern=r"^\d+ passed \u00b7 \d+ couldn't run locally \u00b7 0 failed ",
+        ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_benchmark_project_when_inspecting_test_plan_then_every_unit_test_plans(
+def test_given_benchmark_project_when_planning_or_running_unit_tests_locally_then_sqlbabel_converts_each(
     test_case: BenchmarkProjectTestPlanTestCase, tmp_path: Path
 ) -> None:
-    """Mock fixtures are checked against declared columns only when tests are planned."""
+    """Mock fixtures are checked against declared columns only when tests are planned, and the
+    project's varied Snowflake SQL is a guard that SQLBabel neither panics nor converts wrongly."""
     project_dir: Path = tmp_path / test_case.description
     shutil.copytree(
         test_case.project_dir,
@@ -136,12 +147,13 @@ def test_given_benchmark_project_when_inspecting_test_plan_then_every_unit_test_
     )
 
     result: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "test", "--inspect"),
+        command=("--no-color", *test_case.command),
         project_dir=project_dir,
     )
 
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
     assert re.search(test_case.expected_summary_pattern, result.stdout, re.MULTILINE), result.stdout
+    assert SQLBABEL_PANIC_CATEGORY not in result.stdout, result.stdout
 
 
 @pytest.mark.parametrize(

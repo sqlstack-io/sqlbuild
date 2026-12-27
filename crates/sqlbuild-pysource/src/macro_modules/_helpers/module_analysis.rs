@@ -1,6 +1,5 @@
 //! One macro module's imports, calls and exported-macro dependencies.
 
-use ruff_python_ast::ExceptHandler;
 use ruff_python_ast::{ModModule, Stmt, StmtFunctionDef, StmtImportFrom};
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
@@ -11,7 +10,7 @@ use dagnet_discovery::graph::main::find_cycle::find_cycle;
 use dagnet_discovery::graph::models::VisitOrder;
 use dagnet_discovery::graph::types::NodeSet;
 
-use crate::macro_modules::_helpers::declarations::module_exports;
+use crate::macro_modules::_helpers::declarations::{block_bodies, module_exports};
 use crate::macro_modules::_helpers::function_calls::{
     CallNames, NodeId, function_calls, runtime_nodes, unique, validate_use_locations,
 };
@@ -154,26 +153,7 @@ fn nested_statements(statement: &Stmt) -> Vec<&Stmt> {
     let bodies: Vec<&[Stmt]> = match statement {
         Stmt::FunctionDef(node) => vec![&node.body],
         Stmt::ClassDef(node) => vec![&node.body],
-        Stmt::For(node) => vec![&node.body, &node.orelse],
-        Stmt::While(node) => vec![&node.body, &node.orelse],
-        Stmt::If(node) => once(node.body.as_slice())
-            .chain(
-                node.elif_else_clauses
-                    .iter()
-                    .map(|clause| clause.body.as_slice()),
-            )
-            .collect(),
-        Stmt::With(node) => vec![&node.body],
-        Stmt::Match(node) => node.cases.iter().map(|case| case.body.as_slice()).collect(),
-        Stmt::Try(node) => once(node.body.as_slice())
-            .chain(
-                node.handlers
-                    .iter()
-                    .map(|ExceptHandler::ExceptHandler(handler)| handler.body.as_slice()),
-            )
-            .chain([node.orelse.as_slice(), node.finalbody.as_slice()])
-            .collect(),
-        _ => Vec::new(),
+        _ => block_bodies(statement),
     };
     bodies
         .into_iter()

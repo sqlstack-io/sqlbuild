@@ -22,6 +22,10 @@ from sqlbuild.executor.local.classes.empty_duckdb import EmptyDuckDb
 from sqlbuild.executor.local.constants import (
     CONVERSION_CACHE_INDEX,
     CONVERSION_CACHE_LIFETIME_SECONDS,
+    PANIC_EXCEPTION_MODULE,
+    PANIC_EXCEPTION_NAME,
+    SQLBABEL_PANIC_CATEGORY,
+    SQLBABEL_PANIC_REASON,
     TIMEZONE_PARAMETER,
     UTC_TIME_ZONE,
 )
@@ -321,11 +325,16 @@ def _check(*, job: _CheckJob, empty: EmptyDuckDb, path: str) -> LocalSqlCheck:
     sql, schema, session, convert, inputs = job
     if not convert:
         return LocalSqlCheck(conversion=None, missing=empty.missing_relation(sql=sql, macros=()))
-    conversion: Any = sqlbabel.convert(
-        sql=sql,
-        options=convert_options(inputs=inputs, schema=schema, session=session),
-        path=path,
-    )
+    try:
+        conversion: Any = sqlbabel.convert(
+            sql=sql,
+            options=convert_options(inputs=inputs, schema=schema, session=session),
+            path=path,
+        )
+    except BaseException as error:
+        if not _is_panic(error):
+            raise
+        return LocalSqlCheck(conversion=_panicked(sql=sql, error=error), missing=None, bound=False)
     return LocalSqlCheck(
         conversion=ConvertedSql(
             converted=conversion.converted,
@@ -339,6 +348,37 @@ def _check(*, job: _CheckJob, empty: EmptyDuckDb, path: str) -> LocalSqlCheck:
         missing=None,
         bound=False,
     )
+
+
+def _is_panic(error: BaseException) -> bool:
+    """Whether `error` is a SQLBabel panic, raised as PyO3's unexported `PanicException`."""
+
+    kind: type[BaseException] = type(error)
+    return kind.__module__ == PANIC_EXCEPTION_MODULE and kind.__name__ == PANIC_EXCEPTION_NAME
+
+
+def _panicked(*, sql: str, error: BaseException) -> ConvertedSql:
+    """A panic as the conversion's one refusal, so only the tests reading `sql` leave DuckDB."""
+
+    return ConvertedSql(
+        converted=False,
+        sql="",
+        macros=(),
+        refusals=(
+            {
+                "category": SQLBABEL_PANIC_CATEGORY,
+                "construct": str(error) or PANIC_EXCEPTION_NAME,
+                "reason": SQLBABEL_PANIC_REASON,
+            },
+        ),
+        rendered=sql,
+    )
+
+
+def _is_panicked(conversion: ConvertedSql) -> bool:
+    """Whether SQLBabel panicked on the conversion, never kept so a fixed SQLBabel retries it."""
+
+    return any(refusal["category"] == SQLBABEL_PANIC_CATEGORY for refusal in conversion.refusals)
 
 
 def _cache_file(job: _CheckJob) -> Path | None:
@@ -387,7 +427,7 @@ def _keep(*, job: _CheckJob, check: LocalSqlCheck) -> None:
     """Write `check`'s conversion for later runs; a write that fails only loses the shortcut."""
 
     path: Path | None = _cache_file(job)
-    if path is None or check.conversion is None:
+    if path is None or check.conversion is None or _is_panicked(check.conversion):
         return
     conversion: ConvertedSql = check.conversion
     partial: Path = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")

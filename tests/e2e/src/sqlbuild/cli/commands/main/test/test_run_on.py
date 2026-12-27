@@ -13,6 +13,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.scenario.helpers import (
     build_scenario_project_files,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import (
+    ConvertedStatementE2ETestCase,
     LocalPlacementE2ETestCase,
     LocalPythonUdfE2ETestCase,
     LocalTestInputsE2ETestCase,
@@ -63,6 +64,38 @@ _NO_CONNECTION: tuple[tuple[str, str], ...] = (
     ),
 )
 _PROJECTS: dict[str, dict[str, str]] = {"snowflake": SNOWFLAKE_FILES}
+# Nine tests of one model, each converting its own SQL, so SQLBabel runs in worker processes; the
+# installed `sitecustomize` makes SQLBabel panic, as a Rust panic reaches Python, on the fifth.
+_PANICKED_STATUS: str = "panicked_status"
+_NINE_TESTS: dict[str, str] = {
+    "sqlbuild_project.toml": _NO_CONNECTION[0][1],
+    "sql/sources/raw_orders.yml": SNOWFLAKE_FILES["sql/sources/raw_orders.yml"],
+    "sql/models/marts/order_status.sql": SNOWFLAKE_FILES["sql/models/marts/order_status.sql"],
+    **{
+        f"tests/unit/test_order_status_{number}.sql": (
+            "TEST();\n\nWITH\n"
+            f"__source__raw_orders AS (SELECT {number} AS order_id, "
+            f"'{_PANICKED_STATUS if number == 5 else f'status_{number}'}' AS status),\n"
+            f"__expected__order_status AS (SELECT {number} AS order_id, 0 AS is_completed)\n"
+            "SELECT 1\n"
+        )
+        for number in range(1, 10)
+    },
+}
+_SQLBABEL_PANICS: str = f"""import sqlbabel
+
+PanicException = type("PanicException", (BaseException,), {{"__module__": "pyo3_runtime"}})
+_convert = sqlbabel.convert
+
+
+def _panicking(*, sql, **kwargs):
+    if "{_PANICKED_STATUS}" in sql:
+        raise PanicException("start byte index 4 is not a char boundary")
+    return _convert(sql=sql, **kwargs)
+
+
+sqlbabel.convert = _panicking
+"""
 # A scalar subquery beside a step over a VARIANT, whose check once sliced the converted SQL inside
 # a multi-byte step marker and stopped the whole run.
 _SUBQUERY_BESIDE_VARIANT_STEP: dict[str, str] = {
@@ -91,6 +124,31 @@ _SUBQUERY_BESIDE_VARIANT_STEP: dict[str, str] = {
         "__expected__order_scores AS (\n"
         "  SELECT 1 AS order_id, 5 AS score UNION ALL SELECT 3 AS order_id, 3 AS score\n"
         ")\n"
+        "SELECT 1\n"
+    ),
+}
+# A timestamp whose offset holds a multibyte character, whose conversion once split the character
+# and stopped the whole run.
+_MULTIBYTE_TIMESTAMP_OFFSET: dict[str, str] = {
+    "sqlbuild_project.toml": _NO_CONNECTION[0][1],
+    "sql/sources/raw_orders.yml": (
+        "sources:\n"
+        "  - name: raw_orders\n    description: Raw orders.\n"
+        "    database: RAW\n    schema: shop\n    table: orders\n"
+        "    columns:\n"
+        "      - name: order_id\n        type: NUMBER(38,0)\n"
+    ),
+    "sql/models/order_times.sql": (
+        "MODEL (description 'Each order with a fixed timestamp.');\n\n"
+        "SELECT\n"
+        "  order_id,\n"
+        "  '2020-01-01 00:00:00 +\U0001f600'::TIMESTAMP_TZ AS placed_at\n"
+        'FROM __source("raw_orders")\n'
+    ),
+    "tests/unit/test_order_times.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_orders AS (SELECT 1 AS order_id),\n"
+        "__expected__order_times AS (SELECT 1 AS order_id, NULL::TIMESTAMP_TZ AS placed_at)\n"
         "SELECT 1\n"
     ),
 }
@@ -396,27 +454,110 @@ def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlbabe
     "test_case",
     (
         RunOnTextE2ETestCase(
-            description="inspect places the test locally",
-            command=("test", "--sql", "--inspect"),
-            expected_exit_code=0,
-            expected_text="test_order_scores\n  runs on: local\n",
+            description="local runs every other test, converted in worker processes",
+            command=("test", "--sql", "--run-on", "local"),
+            expected_exit_code=2,
+            expected_text="8 passed \u00b7 1 couldn't run locally \u00b7 0 failed",
         ),
         RunOnTextE2ETestCase(
-            description="the test runs and passes in DuckDB",
-            command=("test", "--sql", "--run-on", "local"),
+            description="local runs the other test, converted in this process",
+            command=(
+                "test",
+                "--sql",
+                "--run-on",
+                "local",
+                "--select",
+                "test_order_status_1",
+                "test_order_status_5",
+            ),
+            expected_exit_code=2,
+            expected_text="1 passed \u00b7 1 couldn't run locally \u00b7 0 failed",
+        ),
+        RunOnTextE2ETestCase(
+            description="verbose names the test, the panic and whose bug it is",
+            command=("test", "--sql", "--run-on", "local", "--verbose"),
+            expected_exit_code=2,
+            expected_text=(
+                "is not a char boundary  1 test   test_order_status_5\n"
+                "   = note: SQLBabel panicked while converting the test's SQL. This is a bug in "
+                "SQLBabel, not a mistake in the project's SQL"
+            ),
+        ),
+        RunOnTextE2ETestCase(
+            description="inspect sends the test to the warehouse with the panic",
+            command=("test", "--sql", "--inspect"),
             expected_exit_code=0,
-            expected_text="PASS=1  FAIL=0  TOTAL=1",
+            expected_text=(
+                "test_order_status_5\n"
+                "  runs on: warehouse  (SQLBabel bug: start byte index 4 is not a char boundary)\n"
+            ),
         ),
     ),
     ids=lambda case: case.description,
 )
-def test_given_a_subquery_beside_a_variant_step_when_testing_locally_then_it_converts(
+def test_given_sqlbabel_panics_on_one_test_when_testing_locally_then_only_that_test_leaves_duckdb(
     tmp_path: Path, test_case: RunOnTextE2ETestCase
 ) -> None:
     project: Path = prepare_inline_project(
+        tmp_path=tmp_path, project_name="run_on_sqlbabel_panic", repo_files=_NINE_TESTS
+    )
+    site: Path = tmp_path / "site"
+    site.mkdir()
+    _ = (site / "sitecustomize.py").write_text(_SQLBABEL_PANICS, encoding="utf-8")
+
+    result: CompletedProcess[str] = run_sqb(
+        command=("--no-color", *test_case.command),
+        project_dir=project,
+        env={
+            "PYTHONPATH": os.pathsep.join(filter(None, (str(site), os.environ.get("PYTHONPATH"))))
+        },
+    )
+
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
+    assert test_case.expected_text in _DURATION.sub("", result.stdout), result.stdout
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        ConvertedStatementE2ETestCase(
+            description="a subquery beside a VARIANT step: inspect places the test locally",
+            repo_files=_SUBQUERY_BESIDE_VARIANT_STEP,
+            command=("test", "--sql", "--inspect"),
+            expected_exit_code=0,
+            expected_text="test_order_scores\n  runs on: local\n",
+        ),
+        ConvertedStatementE2ETestCase(
+            description="a subquery beside a VARIANT step: the test runs and passes in DuckDB",
+            repo_files=_SUBQUERY_BESIDE_VARIANT_STEP,
+            command=("test", "--sql", "--run-on", "local"),
+            expected_exit_code=0,
+            expected_text="PASS=1  FAIL=0  TOTAL=1",
+        ),
+        ConvertedStatementE2ETestCase(
+            description="a multibyte timestamp offset: inspect places the test locally",
+            repo_files=_MULTIBYTE_TIMESTAMP_OFFSET,
+            command=("test", "--sql", "--inspect"),
+            expected_exit_code=0,
+            expected_text="test_order_times\n  runs on: local\n",
+        ),
+        ConvertedStatementE2ETestCase(
+            description="a multibyte timestamp offset: the run reports the test it can't run",
+            repo_files=_MULTIBYTE_TIMESTAMP_OFFSET,
+            command=("test", "--sql", "--run-on", "local"),
+            expected_exit_code=2,
+            expected_text="0 passed · 1 couldn't run locally · 0 failed",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_a_statement_sqlbabel_once_panicked_on_when_testing_locally_then_the_run_finishes(
+    tmp_path: Path, test_case: ConvertedStatementE2ETestCase
+) -> None:
+    project: Path = prepare_inline_project(
         tmp_path=tmp_path,
-        project_name="run_on_variant_step",
-        repo_files=_SUBQUERY_BESIDE_VARIANT_STEP,
+        project_name="run_on_converted_statement",
+        repo_files=test_case.repo_files,
     )
 
     result: CompletedProcess[str] = run_sqb(

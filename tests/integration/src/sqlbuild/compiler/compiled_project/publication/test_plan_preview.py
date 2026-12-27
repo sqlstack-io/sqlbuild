@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 from contextlib import closing
+from datetime import UTC, datetime
 from itertools import chain
 from pathlib import Path
 from textwrap import dedent
@@ -23,6 +24,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     FailedPlanTestCase,
     HeldPlanTestCase,
     LocationCantRunTestCase,
+    PlanCopyCleanupTestCase,
     PlanPreviewTestCase,
     PlanWakeTestCase,
     PythonFanOutPlanTestCase,
@@ -61,6 +63,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     wait_for_idle_sync,
     wait_for_location_work,
     wait_for_log_count,
+    wait_for_warehouse_sync_health,
     will_run_count,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings.helpers import (
@@ -1090,3 +1093,95 @@ def test_given_an_idle_location_when_a_person_asks_for_a_plan_then_it_is_planned
             waits.append(time.monotonic() - asked)
 
     assert max(waits) < test_case.expected_max_seconds, (test_case.description, waits)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PlanCopyCleanupTestCase(
+            description="copies of exited processes go; live ones and older versions' shared copy stay",
+            expected_removed=(".{dead}.json", ".{dead}.{dead}.0.tmp", ".{dead}.{dead}.0.pin"),
+            expected_kept=(
+                ".json",
+                ".{live}.json",
+                ".{live}.{live}.0.pin",
+                "-2.{dead}.json",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_location_holding_a_plan_copy_when_it_stops_and_starts_then_it_leaves_no_copy_of_a_stopped_process(
+    test_case: PlanCopyCleanupTestCase, tmp_path: Path
+) -> None:
+    project: Path = tmp_path / "project"
+    write_files(project_dir=project, files=_PROJECT_FILES)
+    built: subprocess.CompletedProcess[str] = run_sqb(project, "build", "--target", "development")
+    assert built.returncode == 0, built.stderr
+    temp: Path = tmp_path / "temp"
+    temp.mkdir()
+    log: Path = tmp_path / "location.log"
+    started: datetime = datetime.now(UTC)
+    with snapshot_api(tmp_path / "control") as api:
+        command: list[str] = [
+            str(Path(sys.executable).with_name("sqb")),
+            "--project-dir",
+            str(project),
+            "location",
+            "serve",
+            "--server",
+            api.url,
+            "--location-id",
+            api.location_id,
+            "--target",
+            "development",
+        ]
+        environment: dict[str, str] = os.environ | {
+            "SQLBUILD_LOCATION_TOKEN": api.bearer,
+            "TMPDIR": str(temp),
+        }
+        prefix: str = f"sqlbuild-plan-copy-{api.location_id}-development"
+        with location_process(
+            command, log, tmp_path / "location.stdout", env=environment
+        ) as served:
+            _ = wait_for_generation(api, "development", 1, served, log)
+            _ = wait_for_warehouse_sync_health(
+                api,
+                {"failure": None, "tables": ["catalog", "consumption", "fingerprints"]},
+                served,
+                log,
+                after=started,
+            )
+            request_id: str = request_plan(
+                tmp_path / "control/.sqlbuild/control.sqlite3", _SELECTION, {}
+            )
+            _ = wait_for_location_work(api, request_id, served, log)
+            held: list[str] = sorted(path.name for path in temp.iterdir())
+            held_by: int = served.pid
+        left: list[str] = sorted(path.name for path in temp.iterdir())
+
+        dead: subprocess.Popen[bytes] = subprocess.Popen([sys.executable, "-c", "pass"])
+        _ = dead.wait()
+        with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"]) as live:
+            names: dict[str, int] = {"dead": dead.pid, "live": live.pid}
+            removed: list[str] = [
+                prefix + name.format(**names) for name in test_case.expected_removed
+            ]
+            kept: list[str] = [prefix + name.format(**names) for name in test_case.expected_kept]
+            for name in (*removed, *kept):
+                _ = (temp / name).write_text("{}")
+            with location_process(
+                command, log, tmp_path / "location.stdout", env=environment
+            ) as again:
+                deadline: float = time.monotonic() + 60
+                while (
+                    any((temp / name).exists() for name in removed) and time.monotonic() < deadline
+                ):
+                    assert again.poll() is None, log.read_text()
+                    time.sleep(0.2)
+                remaining: list[str] = sorted(path.name for path in temp.iterdir())
+            live.kill()
+
+    assert held == [f"{prefix}.{held_by}.json"], log.read_text()
+    assert left == [], test_case.description
+    assert remaining == sorted(kept), test_case.description
