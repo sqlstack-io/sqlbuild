@@ -93,6 +93,8 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                 .await
                 .expect("location");
             let mut input = snapshot(location);
+            let semantic = json!({"metrics": [{"name": "order_count"}]});
+            input.documents.insert("semantic".into(), semantic.clone());
             let sensor =
                 &mut input.documents.get_mut("triggers").expect("triggers")["health_orders"];
             sensor.as_object_mut().expect("sensor").remove("when");
@@ -324,6 +326,24 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                             trigger.trigger_id
                         ),
                     ];
+                    for (kind, status) in
+                        [("semantic", role_case.expected_metadata), ("columns", 404)]
+                    {
+                        let document_path = format!(
+                            "/api/control/locations/{location}/targets/development/snapshot-documents/{kind}"
+                        );
+                        let response = request(
+                            &provider.client,
+                            session,
+                            (Method::GET, &document_path),
+                            (&Value::Null, &session.csrf),
+                        )
+                        .await;
+                        assert_eq!(response.status().as_u16(), status, "{document_path}");
+                        if response.status() == StatusCode::OK {
+                            assert_eq!(response.json::<Value>().await.expect("document"), semantic);
+                        }
+                    }
                     let health_path =
                         format!("/api/control/locations/{location}/targets/development/health");
                     let health = request(
