@@ -146,6 +146,23 @@ pub(crate) fn artifact_tree_moved(
     Ok(())
 }
 
+/// `artifact_tree_moved` for native paths.
+pub(crate) fn artifact_tree_moved_at(
+    py: Python<'_>,
+    recorder: ArtifactRecorder<'_>,
+    source: &Path,
+    destination: &Path,
+) -> PyResult<()> {
+    let Some(recorder) = recorder else {
+        return Ok(());
+    };
+    recorder.get().move_tree(
+        &absolute_path(py, source)?,
+        &absolute_path(py, destination)?,
+    );
+    Ok(())
+}
+
 /// The stderr lines and stdout report one compile printed, kept as the Python text it printed.
 pub(crate) type PrintedOutput = (Vec<Py<PyString>>, Option<Py<PyString>>);
 

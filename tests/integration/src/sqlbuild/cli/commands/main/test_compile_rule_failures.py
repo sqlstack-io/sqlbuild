@@ -10,6 +10,7 @@ import pytest
 from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY_ENV_VAR
 from sqlbuild._native import run_cli as main
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
+    ErrorCompileEditsTestCase,
     FailedCompileArtifactsTestCase,
     RuleFailureArtifactsTestCase,
     RuleFailureManifestTestCase,
@@ -54,6 +55,7 @@ _FAILED_OPEN_ORDERS: bytes = (
 )
 _PASSING_OPEN_ORDERS: bytes = b'SELECT o.order_id, o.status FROM __ref("orders") AS o\n'
 _REUSED_LINE: str = "reused the previous compile"
+_FAILED_HEADER: str = "-- sqb: compile failed for this model; not buildable"
 _VERIFIED_LINE: str = "delta compile verified"
 
 
@@ -79,7 +81,6 @@ _TOTALS_AUDIT: str = (
     'AUDIT ();\n\nSELECT t.order_id FROM __ref("order_totals") AS t '
     'JOIN __ref("orders") AS o ON o.order_id = t.order_id WHERE t.total < 0'
 )
-_AFTER_FAILURE_LINE: str = "Full compile: the previous compile found errors"
 
 
 @pytest.mark.parametrize(
@@ -178,24 +179,27 @@ def test_given_rule_findings_when_compiling_then_failed_sql_is_written_beside_co
                 "  columns (\n    order_id (type VARCHAR),\n    status (type VARCHAR),\n  ),\n);\n\n"
                 f"{_PASSING}\n"
             ),
-            expected_failed_header="-- K002 at sql/models/open_orders.sql:",
-            expected_output_fragment="  Wrote: target/compiled-failed/\n",
+            expected_failed_files=("sql/models/open_orders.sql", "sql/models/orders.sql"),
+            expected_failed_head=(_FAILED_HEADER, "-- K002 at sql/models/open_orders.sql:"),
+            expected_output_fragments=("  Wrote: target/compiled-failed/\n",),
         ),
         FailedCompileArtifactsTestCase(
             description="an unknown column writes compiled-failed/ with the model's B002 header",
             open_orders_model=open_orders_model(
                 'SELECT o.order_id, o.discount FROM __ref("orders") AS o'
             ),
-            expected_failed_header="-- B002 at sql/models/open_orders.sql:",
-            expected_output_fragment="  Wrote: target/compiled-failed/\n",
+            expected_failed_files=("sql/models/open_orders.sql", "sql/models/orders.sql"),
+            expected_failed_head=(_FAILED_HEADER, "-- B002 at sql/models/open_orders.sql:"),
+            expected_output_fragments=("  Wrote: target/compiled-failed/\n",),
         ),
         FailedCompileArtifactsTestCase(
             description="an error before the graph builds writes nothing and says so",
             open_orders_model=open_orders_model(
                 'SELECT o.order_id, @nope() AS flag FROM __ref("orders") AS o'
             ),
-            expected_failed_header=None,
-            expected_output_fragment="error[P014]",
+            expected_failed_files=(),
+            expected_failed_head=(),
+            expected_output_fragments=("error[P014]", "\u2717 Project compiled  nothing written\n"),
         ),
     ],
     ids=lambda case: case.description,
@@ -225,20 +229,39 @@ def test_given_a_failing_compile_when_compiling_then_compiled_keeps_the_last_pas
 
     output: str = "".join(capsys.readouterr())
     failed: dict[str, bytes] = artifact_tree(tmp_path / "target" / "compiled-failed")
+    failed_head: list[str] = failed.get("sql/models/open_orders.sql", b"").decode().splitlines()[:2]
     assert exit_code == 1, output
-    assert test_case.expected_output_fragment in output
+    for fragment in test_case.expected_output_fragments:
+        assert fragment in output, output
     assert artifact_tree(tmp_path / "target" / "compiled") == passing
-    if test_case.expected_failed_header is None:
-        assert failed == {}
-        assert output.rstrip().endswith("✗ Project compiled  nothing written"), output
-        return
-    failed_lines: list[str] = failed["sql/models/open_orders.sql"].decode().splitlines()
-    assert failed_lines[0] == "-- sqb: compile failed for this model; not buildable"
-    assert failed_lines[1].startswith(test_case.expected_failed_header), failed_lines
-    assert failed["sql/models/orders.sql"] == _ORDERS_SQL
+    assert tuple(sorted(failed)) == test_case.expected_failed_files
+    assert (
+        tuple(
+            line[: len(prefix)]
+            for line, prefix in zip(failed_head, test_case.expected_failed_head, strict=True)
+        )
+        == test_case.expected_failed_head
+    ), failed_head
+    assert failed.get("sql/models/orders.sql", _ORDERS_SQL) == _ORDERS_SQL
 
 
-def test_given_an_error_compile_when_editing_then_a_delta_compiles_until_the_fix_compiles_in_full(
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ErrorCompileEditsTestCase(
+            description="unknown columns twice, then a fix that renames a column",
+            failing_selects=(
+                'SELECT o.order_id, o.discount FROM __ref("orders") AS o',
+                'SELECT o.order_id, o.rebate FROM __ref("orders") AS o',
+            ),
+            fixed_select=_PASSING.replace("o.status", "o.status AS order_status"),
+            expected_failed_fragment=b"o.rebate",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_error_compile_when_editing_then_a_delta_compiles_and_the_fix_matches_a_full_compile(
+    test_case: ErrorCompileEditsTestCase,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
@@ -269,28 +292,22 @@ def test_given_an_error_compile_when_editing_then_a_delta_compiles_until_the_fix
     assert main(compile_args) == 0
     _ = capsys.readouterr()
     passing: dict[str, bytes] = artifact_tree(compiled)
-    _ = compiled_after('SELECT o.order_id, o.discount FROM __ref("orders") AS o', 1)
-    still_failing: str = compiled_after('SELECT o.order_id, o.rebate FROM __ref("orders") AS o', 1)
+    failing_stderr: list[str] = [compiled_after(sql, 1) for sql in test_case.failing_selects]
     failed_after_delta: dict[str, bytes] = artifact_tree(failed)
-    fixed: str = compiled_after(_PASSING.replace("o.status", "o.status AS order_status"), 0)
+    _ = compiled_after(test_case.fixed_select, 0)
     reference_dir: Path = tmp_path / "reference"
     write_project_files(
         project_dir=reference_dir,
-        files={
-            **files,
-            "sql/models/open_orders.sql": open_orders_model(
-                _PASSING.replace("o.status", "o.status AS order_status")
-            ),
-        },
+        files={**files, "sql/models/open_orders.sql": open_orders_model(test_case.fixed_select)},
     )
     assert main(["--project-dir", str(reference_dir), "compile", "--no-cache"]) == 0
     _ = capsys.readouterr()
 
-    assert _VERIFIED_LINE in still_failing.splitlines(), still_failing
-    assert "Full compile:" not in still_failing
+    assert _VERIFIED_LINE in failing_stderr[-1].splitlines(), failing_stderr[-1]
+    assert failing_stderr[-1].count("Full compile:") == 1, failing_stderr[-1]
+    assert "Full compile: the delta compile is being verified" in failing_stderr[-1]
     assert failed_after_delta["sql/models/orders.sql"] == _ORDERS_SQL
-    assert b"o.rebate" in failed_after_delta["sql/models/open_orders.sql"]
-    assert _AFTER_FAILURE_LINE in fixed.splitlines(), fixed
+    assert test_case.expected_failed_fragment in failed_after_delta["sql/models/open_orders.sql"]
     assert artifact_tree(compiled) == artifact_tree(reference_dir / "target" / "compiled")
     assert artifact_tree(compiled) != passing
     assert not failed.exists()
@@ -479,7 +496,7 @@ def test_given_failing_and_passing_compiles_when_alternating_then_compiled_faile
             description="with each delta compile checked against a full compile",
             environment={COMPILE_REUSE_DISABLE_ENV_VAR: "0", DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
             extra_args=(),
-            expected_after_failure_fragment=_AFTER_FAILURE_LINE,
+            expected_after_failure_fragment=_VERIFIED_LINE,
         ),
         RuleFailureStaleArtifactTestCase(
             description="without the compile cache",

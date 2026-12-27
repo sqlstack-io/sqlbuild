@@ -130,7 +130,7 @@ impl<'py> AnalysisOptions<'py> {
 }
 
 /// Whether any of `diagnostics` is an error.
-fn any_error(diagnostics: &Bound<'_, PyAny>) -> PyResult<bool> {
+pub(crate) fn any_error(diagnostics: &Bound<'_, PyAny>) -> PyResult<bool> {
     for diagnostic in diagnostics.try_iter()? {
         if native_field(&diagnostic?, "is_error")?.is_truthy()? {
             return Ok(true);

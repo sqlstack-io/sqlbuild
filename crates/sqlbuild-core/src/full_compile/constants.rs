@@ -52,8 +52,10 @@ pub const PREVIOUS_COMPILE_ERRORS: FullCompileReason = FullCompileReason::expect
     "previous_compile_errors",
     "the previous compile reported errors",
 );
-pub const PREVIOUS_RULES_FAILED: FullCompileReason =
-    FullCompileReason::expected("previous_rules_failed", "the previous compile found errors");
+pub const INTERRUPTED_WRITE: FullCompileReason = FullCompileReason::expected(
+    "interrupted_write",
+    "the previous compile stopped while writing target/",
+);
 pub const RULES_CACHE_MISSING: FullCompileReason = FullCompileReason::expected(
     "rules_cache_missing",
     "the Rules cache holds no findings for an unchanged model",
@@ -273,7 +275,7 @@ pub const FULL_COMPILE_REASONS: &[FullCompileReason] = &[
     EDIT_VERIFICATION,
     NO_PREVIOUS_COMPILE,
     PREVIOUS_COMPILE_ERRORS,
-    PREVIOUS_RULES_FAILED,
+    INTERRUPTED_WRITE,
     RULES_CACHE_MISSING,
     STORED_PROBLEMS_ELSEWHERE,
     INVOCATION_CHANGED,

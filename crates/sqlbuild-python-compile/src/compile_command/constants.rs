@@ -60,6 +60,12 @@ pub const TARGET_DIRECTORY_NAME: &str = "target";
 
 pub(crate) const COMPILED_DIRECTORY_NAME: &str = "compiled";
 
+/// Where a write that found errors keeps the last passing `target/compiled/` until it moves back.
+pub(crate) const LAST_PASSING_DIRECTORY_NAME: &str = ".compiled-last-pass";
+
+/// The last line of a `sqb compile` that failed before writing anything.
+pub(crate) const COMPILE_NOTHING_WRITTEN: (&str, &str) = ("Project compiled", "nothing written");
+
 pub(crate) const MILLISECONDS_PER_SECOND: f64 = 1000.0;
 
 /// Sorted; top-level project directories the reuse snapshot skips.

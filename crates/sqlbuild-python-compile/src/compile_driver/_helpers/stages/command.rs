@@ -1,6 +1,6 @@
 //! The `sqb compile` command: analysis, output phases, reuse recording and printed output.
 
-use crate::compile_driver::_helpers::stages::analysis::AnalysisOptions;
+use crate::compile_driver::_helpers::stages::analysis::{AnalysisOptions, any_error};
 use crate::compile_driver::main::stages::elapsed_ms::elapsed_ms;
 use crate::compile_driver::main::stages::store_and_print::store_and_print;
 use crate::compile_driver::models::CommandOutcome;
@@ -18,11 +18,15 @@ use sqlbuild_python_base::native_host::models::AfterPause;
 use sqlbuild_rules::custom_host_pool::constants::{
     CUSTOM_RULES_GUARD_KEY, CUSTOM_RULES_INVOCATIONS_KEY, CUSTOM_RULES_MONITOR_KEY,
 };
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use crate::compile_command::main::artifacts::failed_headers::failed_headers;
+use crate::compile_command::main::artifacts::marked_model_not_rerun::marked_model_not_rerun;
+use crate::compile_command::main::artifacts::moved_failed_output::moved_failed_output;
+use crate::compile_command::main::artifacts::newest_output_at_compiled::newest_output_at_compiled;
 use crate::compile_command::main::artifacts::remove_failed_compile::remove_failed_compile;
-use crate::compile_command::main::artifacts::write_failed_models::write_failed_models;
 use crate::compile_command::main::invocation::compile_reuse_timings::compile_reuse_timings;
 use crate::compile_command::main::invocation::format_compile_json_with_notice::format_compile_json_with_notice;
 use crate::compile_command::main::invocation::format_compile_text::format_compile_text;
@@ -33,14 +37,12 @@ use crate::compile_command::models::CompileTextOptions;
 use crate::compile_driver::_helpers::stages::analysis::analyze;
 use crate::compile_driver::_helpers::stages::phases::manifest_payload;
 use crate::compile_driver::_helpers::stages::phases::resolved_dag_path;
-use crate::compile_driver::_helpers::stages::phases::sql_test_planning_diagnostics;
 use crate::compile_driver::_helpers::stages::phases::target_dir;
 use crate::compile_driver::_helpers::stages::phases::write_artifacts;
 use crate::compile_driver::_helpers::stages::phases::write_dag_artifact;
 use crate::rules::main::checking::format_skipped_type_proof_rules::format_skipped_type_proof_rules;
 use crate::rules::main::configuration::rules_config_of::rules_config_of;
-use sqlbuild_cache::project_reuse::constants::FAILED_COMPILED_DIRECTORY_NAME;
-use sqlbuild_core::full_compile::constants::PREVIOUS_RULES_FAILED;
+use sqlbuild_core::full_compile::constants::STORED_PROBLEMS_ELSEWHERE;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -53,6 +55,7 @@ use sqlbuild_python_base::compile_context::main::input_reads::record_compile_inp
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::fields::path_posix_text::path_posix_text;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::main::registry::native_attr::native_attr;
 use sqlbuild_python_base::records::types::NativeAttr;
@@ -241,13 +244,28 @@ fn compiled_with_status<'py>(
     let analysis: Bound<'py, PyAny> =
         analyze(analysis_options(request, &project_dir, recorders, status)?)?;
     retain_until_exit(&analysis)?;
-    let analysis_failed: bool = analysis_failed(&analysis)?;
-    if !analysis_failed && injection().is_some() && failed_compile_kept(&project_dir)? {
-        return Err(delta_unsupported(PREVIOUS_RULES_FAILED));
+    let analysis_failed: bool = any_error(&native_field(&analysis, "diagnostics")?)?;
+    let project: Bound<'py, PyAny> = native_field(&native_field(&analysis, "graph")?, "project")?;
+    let target: PathBuf = target_dir(&project_dir)?.extract()?;
+    let compiled_paths: Vec<String> = model_paths(&project)?;
+    let delta_model_paths: Option<Vec<String>> =
+        injection().map(|injection| injection.project_model_paths.clone());
+    if let Some(all_paths) = &delta_model_paths
+        && !analysis_failed
+        && marked_model_not_rerun(
+            &target,
+            &compiled_paths.iter().cloned().collect(),
+            all_paths,
+        )?
+    {
+        return Err(delta_unsupported(STORED_PROBLEMS_ELSEWHERE));
     }
     let skip_write: bool = native_field(request, "profile_flags")?
         .getattr("skip_write")?
         .is_truthy()?;
+    if !skip_write {
+        newest_output_at_compiled(&target, analysis_failed, delta_model_paths.is_some())?;
+    }
     let manifest_requested: bool = native_field(request, "manifest")?.is_truthy()?;
     let manifest: Bound<'py, PyAny> =
         manifest_payload(manifest_requested && !analysis_failed, &analysis, status)?;
@@ -258,23 +276,31 @@ fn compiled_with_status<'py>(
     };
     let recorder: Option<&Py<CompileArtifactWrites>> = Some(&recorders.artifact_writes);
     write_dag_artifact((&dag_path, &project_dir), (&analysis, recorder), status)?;
+    let headers: Option<HashMap<String, String>> = if analysis_failed {
+        Some(failed_headers(
+            &native_field(&analysis, "diagnostics")?,
+            &project_dir,
+        )?)
+    } else {
+        None
+    };
     let (written, write_ms): (Bound<'py, PyAny>, i64) = write_artifacts(
-        (skip_write || analysis_failed, &project_dir),
+        (skip_write, headers.as_ref(), &project_dir),
         (&analysis, &manifest),
         (prepared_artifacts, recorder),
         status,
     )?;
     let written: Bound<'py, PyAny> = if skip_write {
         written
-    } else if analysis_failed {
-        let failing: Vec<String> = write_failed_models(
-            &target_dir(&project_dir)?,
+    } else if let Some(headers) = &headers {
+        let failing: Vec<String> = moved_failed_output(
+            &target,
             (
-                &native_field(&native_field(&analysis, "graph")?, "project")?,
-                &project_dir,
+                delta_model_paths.as_deref().unwrap_or(&compiled_paths),
+                headers,
             ),
-            &native_field(&analysis, "diagnostics")?,
             recorder,
+            py,
         )?;
         replaced(
             &written,
@@ -287,7 +313,7 @@ fn compiled_with_status<'py>(
             ],
         )?
     } else {
-        remove_failed_compile(&target_dir(&project_dir)?.extract::<PathBuf>()?)?;
+        remove_failed_compile(&target)?;
         written
     };
     let timings: Bound<'py, PyDict> = timings_ms(
@@ -295,17 +321,11 @@ fn compiled_with_status<'py>(
         (&recorders.detailed_timings, reuse_timings),
         total_start,
     )?;
-    let withheld: Bound<'py, PyAny> = if analysis_failed && !skip_write {
-        sql_test_planning_diagnostics(&project_dir, &analysis, (prepared_artifacts, recorder))?
-    } else {
-        PyTuple::empty(py).into_any()
-    };
     let diagnostics: Bound<'py, PyTuple> = PyTuple::new(
         py,
         native_field(&analysis, "diagnostics")?
             .try_iter()?
             .chain(native_field(&written, "diagnostics")?.try_iter()?)
-            .chain(withheld.try_iter()?)
             .collect::<PyResult<Vec<_>>>()?,
     )?;
     crate::compile_delta::main::report_hooks::record_compile_facts::record_compile_facts(
@@ -387,22 +407,12 @@ fn analysis_options<'py>(
     })
 }
 
-/// Whether `target/compiled-failed/` holds the previous compile, which found errors. A delta compile then wrote no SQL tests, functions or audits since `target/compiled/`, so the first passing compile after it runs in full.
-fn failed_compile_kept(project_dir: &Bound<'_, PyAny>) -> PyResult<bool> {
-    Ok(target_dir(project_dir)?
-        .extract::<PathBuf>()?
-        .join(FAILED_COMPILED_DIRECTORY_NAME)
-        .is_dir())
-}
-
-/// Whether the analysis found an error after the graph built, such as a contract, column or Rule error.
-fn analysis_failed(analysis: &Bound<'_, PyAny>) -> PyResult<bool> {
-    for diagnostic in native_field(analysis, "diagnostics")?.try_iter()? {
-        if native_field(&diagnostic?, "is_error")?.is_truthy()? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+/// The project-relative path of each model `project` compiled.
+fn model_paths(project: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    native_field(project, "models")?
+        .try_iter()?
+        .map(|model| path_posix_text(&native_field(&model?, "relative_path")?))
+        .collect()
 }
 
 /// `built_in_rules.per_model_ms` for the stage `per-model rules`.

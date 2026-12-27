@@ -1,5 +1,7 @@
 //! Compile only changed models and SQL tests against the stored compile, or fall back.
 
+use crate::compile_command::constants::TARGET_DIRECTORY_NAME;
+use crate::compile_command::main::artifacts::stamps_where_moved::stamps_where_moved;
 use crate::compile_delta::constants::DELTA_VERIFY_ENV_VAR;
 use crate::compile_delta::main::driver::env_enabled::env_enabled;
 use crate::compile_delta::models::DeltaOutcome;
@@ -1102,7 +1104,10 @@ pub(crate) fn finished<'py>(
     }
     let stderr_lines: Vec<String> = ran.stderr_lines;
     let merge: RecordMerge = RecordMerge {
-        kept: base.stored.inputs.target_files.clone(),
+        kept: stamps_where_moved(
+            &std::path::absolute(base.project_dir.join(TARGET_DIRECTORY_NAME))?,
+            base.stored.inputs.target_files.clone(),
+        ),
         environment_names: base.image.environment_names.clone(),
         module_paths: base
             .stored

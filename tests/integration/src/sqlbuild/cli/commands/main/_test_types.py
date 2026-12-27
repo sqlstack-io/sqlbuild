@@ -1422,8 +1422,17 @@ class MacroSlotQualificationTestCase:
 class FailedCompileArtifactsTestCase:
     description: str
     open_orders_model: str
-    expected_failed_header: str | None
-    expected_output_fragment: str
+    expected_failed_files: tuple[str, ...]
+    expected_failed_head: tuple[str, ...]
+    expected_output_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ErrorCompileEditsTestCase:
+    description: str
+    failing_selects: tuple[str, ...]
+    fixed_select: str
+    expected_failed_fragment: bytes
 
 
 @dataclass(frozen=True)

@@ -24,7 +24,6 @@ EDIT_ATTEMPTS: int = 50
 DELTA_WEIGHT: int = 3
 FALLBACK_WEIGHT: int = 1
 STALE_PROBLEMS: str = "reports problems in files the edit leaves alone"
-AFTER_FAILED_RULES: str = "the previous compile failed its Rules"
 PROJECT_CONFIG: str = "sqlbuild_project.toml"
 DELTA_RULE_SELECT: str = 'select = ["SQBR", "SQLCLEAN", "XSQBR"]'
 RANDOM_VALUE_LIMIT: int = 10**6

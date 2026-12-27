@@ -5,8 +5,12 @@ use pyo3::exceptions::PyOSError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyRef, PyRefMut, PyResult, Python};
 use pyo3::types::{PyCFunction, PyDict, PyFrozenSet, PyTuple};
 use pyo3::{IntoPyObjectExt, pyclass, pymethods};
+use std::collections::HashMap;
+use std::path::PathBuf;
 
+use crate::compile_command::_helpers::artifacts::failed_output::marked_in_place;
 use crate::compile_command::_helpers::artifacts::target_writer::PlannedStaticSqlTests;
+use crate::compile_command::_helpers::artifacts::target_writer::native_model_output_path;
 use crate::compile_command::_helpers::artifacts::target_writer::plan_tests;
 use crate::compile_command::_helpers::artifacts::target_writer::publish_staged_target;
 use crate::compile_command::_helpers::artifacts::target_writer::staging_changed;
@@ -251,6 +255,7 @@ impl PreparedCompileArtifacts {
                 Prepared {
                     planned_tests: None,
                     recorder: recorder.as_ref(),
+                    failed_headers: None,
                 },
             )?;
             let files: Vec<String> =
@@ -505,12 +510,13 @@ impl PreparedCompileArtifacts {
         Ok(())
     }
 
-    /// Publish what was prepared, or `None` when nothing was staged.
-    #[pyo3(signature = (*, target_dir, manifest))]
+    /// Publish what was prepared, or `None` when nothing was staged. `failed_headers` marks the failing models of a compile that found errors.
+    #[pyo3(signature = (*, target_dir, manifest, failed_headers=None))]
     fn publish<'py>(
         slf: &Bound<'py, Self>,
         target_dir: &Bound<'py, PyAny>,
         manifest: &Bound<'py, PyAny>,
+        failed_headers: Option<HashMap<String, String>>,
     ) -> PyResult<Option<Bound<'py, PyAny>>> {
         let py: Python<'py> = slf.py();
         if let Some((result, [project, adapter, _])) = Self::planning(slf)? {
@@ -518,6 +524,7 @@ impl PreparedCompileArtifacts {
             let prepared: Prepared<'_, 'py> = Prepared {
                 planned_tests: Some(&result),
                 recorder: recorder.as_ref(),
+                failed_headers: failed_headers.as_ref(),
             };
             return write_static_target(target_dir, (&adapter, &project), manifest, prepared)
                 .map(Some);
@@ -547,6 +554,19 @@ impl PreparedCompileArtifacts {
             )?);
         }
         let recorder: Option<Py<CompileArtifactWrites>> = Self::recorder(slf);
+        if let Some(headers) = &failed_headers {
+            let staged: PathBuf = native_field(&prepared, "target_dir")?
+                .extract::<PathBuf>()?
+                .join(COMPILED_DIR);
+            for (relative_path, header) in headers {
+                marked_in_place(
+                    &native_model_output_path(&staged, relative_path),
+                    header,
+                    recorder.as_ref(),
+                    py,
+                )?;
+            }
+        }
         publish_staged_target(
             (&prepared, &expected_files),
             target_dir,
@@ -564,6 +584,7 @@ impl PreparedCompileArtifacts {
             let prepared: Prepared<'_, 'py> = Prepared {
                 planned_tests: Some(&result),
                 recorder: recorder.as_ref(),
+                failed_headers: None,
             };
             return planning_diagnostics(&target_dir, (&adapter, &project), prepared)
                 .map(|diagnostics| Some(diagnostics.into_any()));

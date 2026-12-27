@@ -382,6 +382,8 @@ pub struct Prepared<'a, 'py> {
     /// `planned_tests()` hands over the background plan, when one was started.
     pub planned_tests: Option<&'a Bound<'py, PyAny>>,
     pub recorder: ArtifactRecorder<'a>,
+    /// For a compile that found errors, the header each failing model's file starts with, by the model's project-relative path.
+    pub failed_headers: Option<&'a HashMap<String, String>>,
 }
 
 /// The text compile report's own options.

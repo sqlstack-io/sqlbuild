@@ -10,10 +10,11 @@ use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyList};
 use sqlbuild_python_base::compile_outputs::main::emit_orjson_report::emit_orjson_report;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
+use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 
-/// A compile that stopped on a raised error, as one JSON diagnostic report.
+/// A compile that stopped on a raised error, as one JSON diagnostic report. A `location` that is not a source location, such as one another library's error carries, is left out.
 #[pyfunction]
 #[pyo3(signature = (*, code, message, help_text, location=None))]
 pub fn format_compile_error_json<'py>(
@@ -23,7 +24,12 @@ pub fn format_compile_error_json<'py>(
     location: Option<Bound<'py, PyAny>>,
 ) -> PyResult<String> {
     let py: Python<'py> = code.py();
-    let location: Bound<'py, PyAny> = location.unwrap_or_else(|| py.None().into_bound(py));
+    let location: Bound<'py, PyAny> = match location {
+        Some(location) if location.is_instance(&record_class(py, RecordId::SourceLocation)?)? => {
+            location
+        }
+        _ => py.None().into_bound(py),
+    };
     let (path, line, column) = if location.is_none() {
         (location.clone(), location.clone(), location.clone())
     } else {

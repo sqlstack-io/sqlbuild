@@ -79,9 +79,10 @@ Positional `SELECTOR` arguments work like `--select`.
 ### When compile finds errors
 
 An error found once the graph is built, in SQL analysis, contracts or Rules, exits `1`, removes any
-stale `target/manifest.json`, keeps the last passing `target/compiled/`, and writes every model's
-expanded SQL to `target/compiled-failed/`. Each failing model's file starts with a header listing
-its errors, and the summary lists those files under `Failed SQL:`.
+stale `target/manifest.json`, keeps the last passing `target/compiled/`, and writes the compile's
+SQL to `target/compiled-failed/` in the same layout. Each failing model's file starts with a header
+listing its errors, and the summary lists those files under `Failed SQL:`. The next passing compile
+removes `target/compiled-failed/`.
 
 An error while loading the project or building the graph, such as an unknown macro, exits `1`
 before anything is written. The last line reads `✗ Project compiled  nothing written`.
@@ -155,8 +156,8 @@ Full compile: sqlbuild_project.toml changed
 
 Structural edits run a full compile: added, deleted or renamed files; config, YAML or macro
 changes; header changes beyond `description`/`columns`/`audits`/`contract`/`view` ↔ `table`; a
-change to a model's `audits` or column audits in a project with jobs or sensors; and an edit after
-a compile that found errors.
+change to a model's `audits` or column audits in a project with jobs or sensors; and an edit that
+leaves alone a model with errors from the previous compile.
 
 A full compile after an edit a delta compile should handle prints a warning naming the edited
 files, so you can report it:
