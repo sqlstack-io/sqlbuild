@@ -4116,14 +4116,6 @@ paths = ["crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs
 reason = "check_result reads one stored result by event and check_results lists a check's newest results; they read the same table with different filters, so only the one-statement query call is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/authorization/main/decisions/person_holds_target.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/recall_deliveries.rs"]
-reason = "person_holds_target and recall_deliveries each run one different DagNet read in its own read transaction; only the begin, read and commit shape is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/declarations/main/triggers/list_triggers.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs"]
-reason = "triggers_in reads a target's triggers and latest_results its checks' newest results; only the one-statement query call is alike."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/maintenance/read_person_maintenance.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/maintenance/read_person_microbatch_coverage.rs"]
 reason = "Each person maintenance read hands its own query (the maintenance history, one model's microbatch coverage) with its own default limit to DagNet's shared listing_read; only the delegating call shape is alike."
 
