@@ -106,7 +106,7 @@ _TOTALS_AUDIT: str = (
                 "sql/models/open_orders.sql": _FAILED_OPEN_ORDERS,
                 "sql/models/orders.sql": _ORDERS_SQL,
             },
-            expected_manifest=False,
+            expected_manifest="target/compiled-failed/manifest.json",
             expected_output_fragment=(
                 "Failed SQL: target/compiled-failed/sql/models/open_orders.sql\n"
                 "  Wrote: target/compiled-failed/\n"
@@ -123,7 +123,7 @@ _TOTALS_AUDIT: str = (
                 "sql/models/orders.sql": _ORDERS_SQL,
             },
             expected_failed={},
-            expected_manifest=True,
+            expected_manifest="target/manifest.json",
             expected_output_fragment="Wrote: target/compiled/\n",
         ),
     ],
@@ -166,10 +166,16 @@ def test_given_rule_findings_when_compiling_then_failed_sql_is_written_beside_co
     assert exit_code == test_case.expected_exit_code, output
     assert test_case.expected_output_fragment in output
     assert artifact_tree(tmp_path / "target" / "compiled") == test_case.expected_compiled
-    assert artifact_tree(failed) == test_case.expected_failed
+    failed_sql: dict[str, bytes] = {
+        path: text
+        for path, text in artifact_tree(failed).items()
+        if path not in ("manifest.json", "semantic.json")
+    }
+    assert failed_sql == test_case.expected_failed
     assert failed.exists() is bool(test_case.expected_failed)
-    assert (tmp_path / "target" / "manifest.json").exists() is test_case.expected_manifest
-    assert ("Wrote: target/manifest.json" in output) is test_case.expected_manifest
+    assert (tmp_path / "target" / "manifest.json").exists()
+    assert (tmp_path / test_case.expected_manifest).exists()
+    assert f"Wrote: {test_case.expected_manifest}\n" in output
     assert not (tmp_path / "target" / "compiled-models.txt").exists()
 
 

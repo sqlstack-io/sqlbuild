@@ -58,26 +58,34 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- P010 at sql/models/marts/customer_totals.sql:1:1: model 'customer_totals' has no description",
    "SELECT customer_id, SUM(amount) AS total_amount",
    "FROM __ref(\"stg_orders\")",
    "GROUP BY customer_id",
    ""
   ],
   "sql/models/marts/order_counts.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- P010 at sql/models/marts/order_counts.sql:1:1: model 'order_counts' has no description",
    "SELECT customer_id, COUNT(*) AS order_count",
    "FROM __ref(\"stg_orders\")",
    "GROUP BY customer_id",
    ""
   ],
   "sql/models/staging/stg_orders.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- P010 at sql/models/staging/stg_orders.sql:1:1: model 'stg_orders' has no description",
    "SELECT order_id, customer_id, amount, status",
    "FROM __source(\"raw_orders\")",
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

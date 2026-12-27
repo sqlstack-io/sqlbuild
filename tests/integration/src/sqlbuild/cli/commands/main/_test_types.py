@@ -1460,7 +1460,9 @@ class RuleFailureArtifactsTestCase:
     expected_exit_code: int
     expected_compiled: dict[str, bytes]
     expected_failed: dict[str, bytes]
-    expected_manifest: bool
+    # Where the compile wrote the manifest it was asked for; target/manifest.json always keeps
+    # the last passing compile's.
+    expected_manifest: str
     expected_output_fragment: str
 
 

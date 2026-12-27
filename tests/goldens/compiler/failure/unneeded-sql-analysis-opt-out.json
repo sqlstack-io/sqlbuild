@@ -27,7 +27,8 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
    "SELECT customer_id, SUM(amount) AS total_amount",
    "FROM __ref(\"stg_orders\")",
@@ -35,12 +36,15 @@
    ""
   ],
   "sql/models/staging/stg_orders.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- P009 at sql/models/staging/stg_orders.sql:3:3: `sql_analysis false` is not needed for model 'stg_orders'",
    "SELECT order_id, customer_id, amount, status",
    "FROM __source(\"raw_orders\")",
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

@@ -65,20 +65,27 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B002 at sql/models/marts/customer_totals.sql:7:25: Unknown column 'refund' in stg_orders",
+   "-- B300 at sql/models/marts/customer_totals.sql:4:15: unique_key references unknown column 'order_key'",
    "SELECT customer_id, SUM(refund) AS total_amount",
    "FROM __ref(\"stg_orders\")",
    "GROUP BY customer_id",
    ""
   ],
   "sql/models/staging/stg_orders.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- K001 at sql/models/staging/stg_orders.sql:9:5: enforced contract column 'discount' was not found in statically inferred output for model 'stg_orders'",
    "SELECT order_id, customer_id, amount, status",
    "FROM __source(\"raw_orders\")",
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

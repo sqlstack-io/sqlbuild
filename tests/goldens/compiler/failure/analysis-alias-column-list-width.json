@@ -26,8 +26,11 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B005 at sql/models/marts/customer_totals.sql:6:73: Derived-table column alias count exceeds its output column count",
    "SELECT o.a AS first_column",
    "FROM (SELECT order_id, customer_id FROM __ref(\"stg_orders\")) AS o(a, b, c)",
    ""
@@ -38,7 +41,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

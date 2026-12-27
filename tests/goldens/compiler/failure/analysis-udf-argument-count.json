@@ -24,7 +24,8 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/functions/sql/scaled_amount.sql": [
    "CREATE OR REPLACE MACRO main.scaled_amount(p_amount, p_factor) AS (",
    "p_amount * p_factor",
@@ -32,6 +33,8 @@
    ""
   ],
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B102 at sql/models/marts/customer_totals.sql:5:28: Function 'scaled_amount' expects 2 arguments but received 1",
    "SELECT customer_id, __udf(\"scaled_amount\")(amount) AS total_amount",
    "FROM __ref(\"stg_orders\")",
    ""
@@ -42,7 +45,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

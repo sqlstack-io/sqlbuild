@@ -41,7 +41,8 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/audits/generic/customer_totals/expression_is_true.sql": [
    "SELECT *",
    "FROM __ref(\"customer_totals\")",
@@ -49,6 +50,8 @@
    ""
   ],
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B002 at sql/models/marts/customer_totals.sql:3:43: Unknown column 'discount' in output",
    "SELECT customer_id, SUM(amount) AS total_amount",
    "FROM __ref(\"stg_orders\")",
    "GROUP BY customer_id",
@@ -60,7 +63,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,
