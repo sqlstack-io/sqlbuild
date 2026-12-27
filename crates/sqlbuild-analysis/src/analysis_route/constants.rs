@@ -61,6 +61,8 @@ pub(crate) const POSTGRES_TEMPORAL_SPELLINGS: &[(&str, &str, &str)] = &[
     ("time", " with time zone", "TIMETZ"),
 ];
 /// `format_type`'s other multi-word names, as SQLBuild's type fallback spells them.
+/// The string types PostgreSQL stores alike when neither has a length: an unbounded VARCHAR holds any TEXT.
+pub(crate) const POSTGRES_UNBOUNDED_STRINGS: &[&str] = &["TEXT", "VARCHAR"];
 pub(crate) const POSTGRES_TYPE_SPELLINGS: &[(&str, &str)] = &[
     ("character varying", "VARCHAR"),
     ("character", "CHAR"),

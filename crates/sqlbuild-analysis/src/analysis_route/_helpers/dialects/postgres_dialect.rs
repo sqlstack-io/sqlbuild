@@ -10,12 +10,12 @@ use sqlbabel_syntax_postgres::{Parsed, StrictFailure, format_type, parse_strict,
 
 use crate::analysis_route::constants::{
     POSTGRES_DIALECT, POSTGRES_TEMPORAL_PRECISION, POSTGRES_TEMPORAL_SPELLINGS,
-    POSTGRES_TYPE_SPELLINGS, UNQUOTED_STUB_PREFIX, UNSCANNED_CONSTRUCT,
+    POSTGRES_TYPE_SPELLINGS, POSTGRES_UNBOUNDED_STRINGS, UNQUOTED_STUB_PREFIX, UNSCANNED_CONSTRUCT,
 };
 use crate::analysis_route::models::{ParserGap, PostgresDialect};
 use crate::analysis_route::types::NativeDialect;
 use crate::type_system::main::normalize_text_type::normalize_text_type;
-use crate::type_system::models::{NormalizedType, PythonInteger, TypeDialect};
+use crate::type_system::models::{NormalizedType, PythonInteger, TypeDialect, TypeFamily};
 
 impl NativeDialect for PostgresDialect {
     fn name(&self) -> &'static str {
@@ -65,6 +65,16 @@ impl NativeDialect for PostgresDialect {
             &fallback_spelling(&canonical),
             Some(TypeDialect::Postgres),
         ))
+    }
+
+    /// Whether PostgreSQL stores both types alike: TEXT and a VARCHAR without a length hold the same values.
+    fn same_type(&self, declared: &NormalizedType, inferred: &NormalizedType) -> bool {
+        let unbounded = |normalized: &NormalizedType| {
+            normalized.family == TypeFamily::String
+                && normalized.length.is_none()
+                && POSTGRES_UNBOUNDED_STRINGS.contains(&normalized.normalized_name.as_str())
+        };
+        declared == inferred || (unbounded(declared) && unbounded(inferred))
     }
 }
 
