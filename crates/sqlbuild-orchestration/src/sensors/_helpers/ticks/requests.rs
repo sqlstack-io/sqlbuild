@@ -17,7 +17,7 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The first requested job or group the evaluated snapshot doesn't publish, so the tick queues nothing.
-pub(crate) async fn unknown_job(
+async fn unknown_job(
     mut transaction: ControlTransaction,
     evaluation: &SensorEvaluationRequest,
     runs: &[RequestedRun],
@@ -37,7 +37,7 @@ pub(crate) async fn unknown_job(
 }
 
 /// Queue the run for its key once, or record it skipped while a run of a `skip` job is active.
-pub(crate) async fn queue_sensor_run(
+async fn queue_sensor_run(
     transaction: ControlTransaction,
     evaluation: &SensorEvaluationRequest,
     run: &RequestedRun,
@@ -131,4 +131,22 @@ async fn job_overlap(
         job.filter(|job| job.snapshot_id == evaluation.snapshot_id)
             .map_or(Overlap::Queue, |job| job.definition_json.overlap),
     ))
+}
+
+impl dagnet_server::sensors::types::SensorRuns for crate::sensors::models::SensorDefinition {
+    async fn unknown_job(
+        transaction: ControlTransaction,
+        evaluation: &SensorEvaluationRequest,
+        runs: &[RequestedRun],
+    ) -> Result<(ControlTransaction, Option<String>), ControlError> {
+        unknown_job(transaction, evaluation, runs).await
+    }
+    async fn queue_run(
+        transaction: ControlTransaction,
+        evaluation: &SensorEvaluationRequest,
+        run: &RequestedRun,
+        requests: SensorRequests,
+    ) -> Result<(ControlTransaction, SensorRequests), ControlError> {
+        queue_sensor_run(transaction, evaluation, run, requests).await
+    }
 }

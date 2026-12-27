@@ -7,4 +7,3 @@ pub(crate) mod operator_state;
 pub(crate) mod publication;
 pub(crate) mod read_host;
 pub(crate) mod trigger_scope;
-pub(crate) mod trigger_state;

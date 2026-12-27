@@ -18,8 +18,8 @@ use crate::runs::constants::AUDIT_KEY_PREFIX;
 use crate::runs::main::listings::reads_variable_values::reads_variable_values;
 use crate::runs::models::{PastRunResults, PlannerSelection, SelectionVocabulary};
 use crate::snapshots::constants::VARIABLES_DOCUMENT;
-use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::snapshots::models::CachedPublication;
+use dagnet_server::snapshots::main::read_snapshot_documents::read_snapshot_documents;
 
 impl SelectionHost for PlannerSelection {
     type Publication = CachedPublication;

@@ -1,3 +1,6 @@
+import { csrfToken as cookieToken } from '@sqlstack/dagnet-ui/shell/session';
+import { toPlatformHealth } from '@sqlstack/dagnet-ui/scheduler';
+import { runTabCountsOf } from '@sqlstack/dagnet-ui/run-wire';
 import createFetch from 'openapi-fetch';
 import { shortName } from '$lib/build-area/labels';
 import { isActiveRun } from '$lib/status';
@@ -20,12 +23,12 @@ import { toIssuedKey, toServiceAccount } from '@sqlstack/dagnet-ui/people-page/h
 import { toMaintenanceHistory } from './http-maintenance';
 import { toProviders } from './http-providers';
 import { overviewOf } from './http-overview';
-import { toPlatformEventRecords, toPlatformEvents, toPlatformHealth } from './http-problems';
+import { toPlatformEventRecords, toPlatformEvents } from './http-problems';
 import { toHealthDetails, toServerHealth } from './http-health';
 import { roleDetailOf, toRoleDefinition } from './http-roles';
 import { jobDetailOf, runWindowOf, toJob, toTick, toTrigger, toTriggerStateEvent, triggerDetailOf } from './http-jobs';
 import { timelineOf } from './http-timeline';
-import { RUN_WINDOW, fullWindow, groupRunNodes, toUnreadableRuns, windowEnd, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
+import { RUN_WINDOW, fullWindow, groupRunNodes, toUnreadableRuns, windowEnd, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
 import { toSelectionEvaluation, toSelectionVariables, toSelectionVocabulary } from './http-selection';
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
@@ -1972,17 +1975,8 @@ function toLostRunBlock(b: Wire['LostRunBlock']): LostRunBlock {
 	return { runId: b.run_id, nodeKeys: b.node_keys, lostAt: b.lost_at, clearsAt: b.clears_at, writer: b.warehouse_user ?? null };
 }
 
-/** What writes send when no sign-in cookie holds a token: behind a trusted proxy, the header itself is the proof. */
-export const PROXY_CSRF_PROOF = 'trusted-proxy';
-
 /** The CSRF token the server sets in a readable cookie at sign-in, or the trusted-proxy proof; writes send it back. */
-export function csrfToken(cookies: string): string {
-	for (const cookie of cookies.split(';')) {
-		const [name, ...value] = cookie.trim().split('=');
-		if (name === '__Host-sqb-csrf') return value.join('=');
-	}
-	return PROXY_CSRF_PROOF;
-}
+export const csrfToken = (cookies: string) => cookieToken(cookies, '__Host-sqb-csrf');
 
 /** Signs in with a password; resolves to whether the server accepted it. */
 export async function loginWithPassword(username: string, password: string, baseUrl = ''): Promise<'ok' | 'rejected' | 'throttled' | 'unavailable'> {
