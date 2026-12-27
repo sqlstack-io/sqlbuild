@@ -11,8 +11,8 @@ from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY
 from sqlbuild._native import run_cli as main
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     ErrorCompileEditsTestCase,
-    FailingFixCompileTestCase,
     FailedCompileArtifactsTestCase,
+    FailingFixCompileTestCase,
     RuleFailureArtifactsTestCase,
     RuleFailureManifestTestCase,
     RuleFailureSequenceTestCase,
