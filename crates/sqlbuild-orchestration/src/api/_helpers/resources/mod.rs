@@ -17,6 +17,7 @@ pub(crate) mod person_republish;
 pub(crate) mod person_run_follow;
 pub(crate) mod person_selection;
 pub(crate) mod router;
+pub(crate) mod run_heartbeat;
 pub(crate) mod run_reads;
 pub(crate) mod runs;
 pub(crate) mod snapshots;

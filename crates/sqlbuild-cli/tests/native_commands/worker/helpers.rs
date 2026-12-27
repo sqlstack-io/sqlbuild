@@ -105,7 +105,7 @@ pub(crate) async fn claim_worker_run(
     let (shutdown, signal) = tokio::sync::watch::channel(false);
     tokio::time::timeout(
         Duration::from_secs(5),
-        run_scheduler(
+        Box::pin(run_scheduler(
             &store,
             SchedulerState::new(Uuid::now_v7()),
             signal,
@@ -113,7 +113,7 @@ pub(crate) async fn claim_worker_run(
                 lease: Some(lease_sender),
                 shutdown,
             },
-        ),
+        )),
     )
     .await
     .expect("scheduler acquires leadership promptly")

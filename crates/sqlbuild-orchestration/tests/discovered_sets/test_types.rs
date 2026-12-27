@@ -1,6 +1,6 @@
 //! Test case types for discovered sets.
 
-use crate::discovered_sets::models::{DiscoveredResult, DiscoveredSetStatus};
+use dagnet_server::discovered_sets::models::{DiscoveredResult, DiscoveredSetStatus};
 
 /// A discover function's result and the problem it has, if any.
 pub(crate) struct ProblemTestCase {

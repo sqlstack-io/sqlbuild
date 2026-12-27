@@ -5,7 +5,6 @@ use std::collections::BTreeSet;
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
-use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::platform::_helpers::health::failing_sinks::{failing_sinks, sink_reports};
 use crate::platform::_helpers::health::failing_syncs::{failing_sync, stalled_sync, target_sync};
 use crate::platform::_helpers::health::recall_backlogs::{recall_backlogs, recall_losses};
@@ -16,6 +15,7 @@ use crate::platform::models::{
     LocationState, SqlProblems, SqlTargetHealth, TestedAt, WarehouseSyncState,
 };
 use crate::runs::models::SqlRunHost;
+use dagnet_server::discovered_sets::models::DiscoveredSetStatus;
 use dagnet_server::location_health::models::{
     FailedDeploy, Observation, PoolCapWarning, ReportPhase,
 };

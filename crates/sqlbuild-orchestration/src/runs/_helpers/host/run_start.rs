@@ -17,19 +17,21 @@ use dagnet_store::store::models::ControlTransaction;
 use dagnet_store::store::models::PostgresSession;
 use dagnet_store::store::models::TransactionMode;
 
-pub(crate) async fn record_start(
-    store: &ControlStore,
-    (run_id, claim_id): (Uuid, Uuid),
-    event_id: Uuid,
-) -> Result<bool, ControlError> {
-    loop {
-        match try_start(store, (run_id, claim_id), event_id).await {
-            Err(ControlError::Database(sqlx_core::Error::Database(error)))
-                if matches!(error.code().as_deref(), Some("55P03" | "40P01")) =>
-            {
-                tokio::time::sleep(Duration::from_millis(250)).await;
+impl dagnet_server::health::types::RunStart for crate::runs::models::SqlRunHost {
+    async fn record_start(
+        store: &ControlStore,
+        (run_id, claim_id): (Uuid, Uuid),
+        event_id: Uuid,
+    ) -> Result<bool, ControlError> {
+        loop {
+            match try_start(store, (run_id, claim_id), event_id).await {
+                Err(ControlError::Database(sqlx_core::Error::Database(error)))
+                    if matches!(error.code().as_deref(), Some("55P03" | "40P01")) =>
+                {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
+                result => return result,
             }
-            result => return result,
         }
     }
 }

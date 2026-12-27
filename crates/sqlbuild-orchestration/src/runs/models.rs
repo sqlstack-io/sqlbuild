@@ -1,6 +1,6 @@
 //! Frozen run requests and the run, node and claim records the control store keeps.
 
-use crate::discovered_sets::types::DiscoveredSets;
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
@@ -1356,11 +1356,10 @@ pub struct RunSoFar {
     pub skipped: usize,
 }
 
-/// A person's change to the run queue: a published job, a command the planner resolves on the server, or a cancellation.
+/// A person's change to the run queue: a published job or a command the planner resolves on the server.
 pub enum PersonRunRequest<'a> {
     Job(&'a dyn CommandPlanner, &'a JobRunRequest),
     Adhoc(&'a dyn CommandPlanner, &'a AdhocRunRequest),
-    Cancel(&'a dagnet_server::runs::models::CancelRunRequest),
 }
 
 /// Installation configuration: how long a finished run keeps its worker log, by age and by the number of newer finished runs in its location target, whichever comes first.

@@ -1,6 +1,5 @@
 //! Platform health is a typed stream of observations, independent of user code.
 
-use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::plan_reads::models::PlanModelDiff;
 use crate::runs::models::{PlanJob, RunAuditFailure, RunFailureCause, RunLogRetention, RunTrigger};
 use crate::sensors::types::SensorEvaluationRequest;
@@ -12,6 +11,7 @@ use chrono::{DateTime, Utc};
 use dagnet_api::api::models::ControlClient;
 use dagnet_auth::credentials::models::AuditRetention;
 use dagnet_server::acknowledgements::models::{ProblemTier, SkippedEvent};
+use dagnet_server::discovered_sets::models::DiscoveredSetStatus;
 use dagnet_server::events::models::ServerCheckIn;
 use dagnet_server::group_outcomes::models::JobGroupRootFailure;
 use dagnet_server::location_health::main::current_instance::current_instance;

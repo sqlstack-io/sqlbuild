@@ -240,10 +240,10 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                         let can_cancel = test_case.role != BuiltinRole::Viewer;
                         for expected in [true, false] {
                             assert_eq!(
-                                request_person_run(
+                                dagnet_server::runs::main::requests::cancel_person_run::cancel_person_run::<crate::runs::models::SqlRunHost>(
                                     store,
                                     (&context, credentials),
-                                    PersonRunRequest::Cancel(&cancellation),
+                                    &cancellation,
                                 )
                                 .await
                                 .ok(),
@@ -324,15 +324,17 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                     request_run(store, &adhoc)
                         .await
                         .expect("owner requests ad-hoc execution");
-                    request_person_run(
+                    dagnet_server::runs::main::requests::cancel_person_run::cancel_person_run::<
+                        crate::runs::models::SqlRunHost,
+                    >(
                         store,
                         (&context, sessions[0].identity.principal_id),
-                        PersonRunRequest::Cancel(&CancelRunRequest {
+                        &CancelRunRequest {
                             run_id: adhoc.run_id,
                             event_id: Uuid::now_v7(),
                             reason: "Stop ad-hoc source".into(),
                             force: false,
-                        }),
+                        },
                     )
                     .await
                     .expect("administrator stops ad-hoc execution");

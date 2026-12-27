@@ -1,6 +1,6 @@
 //! The first project node a set's items depend on that the project doesn't have.
 
-use crate::discovered_sets::models::{DiscoveredResult, ItemDependency};
+use dagnet_server::discovered_sets::models::{DiscoveredResult, ItemDependency};
 
 /// Why `result` can't be a set of this project: an item depends on a node `known` rejects.
 pub fn unknown_dependency(

@@ -3,11 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 use sqlbuild_cache::project_snapshot::models::PathStamp;
 use sqlbuild_orchestration::discovered_sets::models::{
     DiscoveredSetCheck, DiscoveredSetChecked, DiscoveryPublishRequest,
 };
-use sqlbuild_orchestration::discovered_sets::types::DiscoveredSets;
 use tokio::time::Instant;
 
 use crate::native_commands::models::LocationLoad;

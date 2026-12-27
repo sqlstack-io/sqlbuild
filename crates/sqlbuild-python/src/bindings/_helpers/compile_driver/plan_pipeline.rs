@@ -30,6 +30,7 @@ use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_compile::compile_driver::main::setup::checked_contracts::checked_contracts;
 use sqlbuild_python_compile::compile_driver::main::setup::compiled_phase::compiled_phase;
 use sqlbuild_python_compile::compile_driver::main::setup::failed_progress::failed_progress;
 use sqlbuild_python_compile::compile_driver::main::setup::progress::progress;
@@ -126,6 +127,11 @@ pub(crate) fn planned_project<'py>(
             })?
         }
     };
+    checked_contracts(
+        &native_field(&compiled, "project")?,
+        adapter,
+        (&options, &on_progress),
+    )?;
     if !rules_ran_at_load() {
         let project: Bound<'py, PyAny> = native_field(&compiled, "project")?;
         timed(EVALUATING_RULES, || {

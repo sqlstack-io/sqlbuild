@@ -8,7 +8,6 @@ use std::time::Duration;
 use serde_json::json;
 
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -380,14 +379,14 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
             assert!(!follower.leader);
             assert_eq!(follower.unresponsive, 0);
             assert!(
-                !heartbeat_run(
-                    store,
-                    (silent.request.run_id, silent.claim_id),
-                    StaleClaimTimeout::default()
-                )
-                .await
-                .expect("worker recovers")
-                .cancel_requested
+                !dagnet_server::health::models::Liveness::from(store)
+                    .heartbeat::<crate::runs::models::SqlRunHost>(
+                        (silent.request.run_id, silent.claim_id),
+                        StaleClaimTimeout::default()
+                    )
+                    .await
+                    .expect("worker recovers")
+                    .cancel_requested
             );
             assert_eq!(
                 list_runs(store, (location, "development"), 100)
@@ -444,14 +443,14 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 .expect("a run writing a held node is admitted");
             assert_eq!(waiting.request.run_id, Uuid::from_u128(5));
             assert_eq!(
-                heartbeat_run(
-                    store,
-                    (waiting.request.run_id, waiting.claim_id),
-                    StaleClaimTimeout::default()
-                )
-                .await
-                .expect("waiting heartbeat")
-                .waiting_nodes,
+                dagnet_server::health::models::Liveness::from(store)
+                    .heartbeat::<crate::runs::models::SqlRunHost>(
+                        (waiting.request.run_id, waiting.claim_id),
+                        StaleClaimTimeout::default()
+                    )
+                    .await
+                    .expect("waiting heartbeat")
+                    .waiting_nodes,
                 std::collections::BTreeSet::from(["orders".to_owned()]),
                 "write claims remain held after heartbeat loss and takeover"
             );

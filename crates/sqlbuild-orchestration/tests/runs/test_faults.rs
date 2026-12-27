@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -173,14 +172,14 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
                     .expect("successor reconciles the existing claim")
             );
             assert!(
-                !heartbeat_run(
-                    store,
-                    (input.run_id, claim.claim_id),
-                    StaleClaimTimeout::default()
-                )
-                .await
-                .expect("workers remain alive through scheduler failover")
-                .cancel_requested
+                !dagnet_server::health::models::Liveness::from(store)
+                    .heartbeat::<crate::runs::models::SqlRunHost>(
+                        (input.run_id, claim.claim_id),
+                        StaleClaimTimeout::default()
+                    )
+                    .await
+                    .expect("workers remain alive through scheduler failover")
+                    .cancel_requested
             );
             close_test_store(fixture).await;
         });

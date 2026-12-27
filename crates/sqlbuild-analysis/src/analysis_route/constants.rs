@@ -67,6 +67,8 @@ pub(crate) const POSTGRES_TYPE_SPELLINGS: &[(&str, &str)] = &[
     ("double precision", "DOUBLE"),
     ("bit varying", "VARBIT"),
 ];
+/// The string types PostgreSQL stores alike when neither has a length: an unbounded VARCHAR holds any TEXT.
+pub(crate) const POSTGRES_UNBOUNDED_STRINGS: &[&str] = &["TEXT", "VARCHAR"];
 /// The construct of a byte the scanner reads as no token, blank or comment.
 pub(crate) const UNSCANNED_CONSTRUCT: &str = "unscanned text";
 /// The query a type spelling completes, with `)`, so BigQuery's parser reads it as a cast target.

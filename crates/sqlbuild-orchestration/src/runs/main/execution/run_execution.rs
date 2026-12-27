@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::discovered_sets::constants::DISCOVERED_DOCUMENT;
-use crate::discovered_sets::types::DiscoveredSets;
 use crate::runs::models::{ExecutionMetadata, RunClaim, RunExecution, RunRequest};
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 use dagnet_server::lost_runs::models::StaleClaimTimeout;
 use dagnet_server::runs::main::claims::job_group_key::job_group_key;
 use dagnet_server::runs::main::claims::waiting_nodes::waiting_nodes;
