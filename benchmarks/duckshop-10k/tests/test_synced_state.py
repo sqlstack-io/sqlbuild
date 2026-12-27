@@ -100,6 +100,96 @@ def test_given_a_capture_when_reading_identities_then_a_model_hashes_only_its_ve
     assert found["model:orders"]["metadata_json"] == _METADATA
 
 
+def _audit(column: str) -> dict[str, Any]:
+    def enum(path: str) -> dict[str, str]:
+        return {"__enum__": f"sqlbuild.{path}"}
+
+    key: dict[str, Any] = {
+        "__type__": "sqlbuild.compiler.compile.models:CompiledObjectKey",
+        "resource_type": enum("compiler.compile.types:CompiledResourceType.AUDIT"),
+        "name": "not_null",
+    }
+    sql: str = f"SELECT {column} FROM orders WHERE {column} IS NULL"
+    return {
+        "__type__": "sqlbuild.compiler.planner.models:AuditPlanEntry",
+        "key": key,
+        "name": "not_null",
+        "definition_name": "not_null",
+        "resolved_sql": sql,
+        "unresolved_sql": sql,
+        "attachment_kind": enum("compiler.auditing.types:AuditAttachmentKind.MODEL"),
+        "severity": enum("python_nodes.types:AuditSeverity.ERROR"),
+        "requested_run_scope": enum("compiler.auditing.types:AuditRunScope.DELTA_AND_FINAL"),
+        "effective_run_scope": enum("compiler.auditing.types:AuditRunScope.FINAL"),
+        "evaluation_mode": enum("compiler.auditing.types:AuditEvaluationMode.VIOLATIONS"),
+        "value_column": None,
+        "sample_count_column": None,
+        "sample_unit": None,
+        "thresholds": None,
+        "minimum_samples": None,
+        "evidence_resolved_sql": None,
+        "evidence_unresolved_sql": None,
+        "evidence_limit": None,
+        "scope_deps": [],
+        "attached_target_kind": enum("compiler.compile.types:AttachedAuditTargetKind.MODEL"),
+        "attached_target_name": "orders",
+        "attached_column_name": column,
+        "always_run": False,
+        "description": None,
+        "reads_outside_target_lineage": False,
+        "meta": None,
+        "ignore_failure": False,
+    }
+
+
+def test_given_shared_audit_entries_when_reading_identities_then_the_gate_passes_each_audit_once(
+    tmp_path: Path,
+) -> None:
+    from sqlbuild.executor.run._helpers.reuse.fingerprint_metadata import (
+        parse_audit_gate_metadata,
+    )
+
+    capture: Path = tmp_path / "001-plan_output.json"
+    capture.write_text(
+        json.dumps(
+            {
+                "__shared_nodes__": {
+                    "metadata": _METADATA,
+                    "id_audit": _audit("id"),
+                    "amount_audit": _audit("amount"),
+                    "audits": [{"__shared__": "id_audit"}, {"__shared__": "amount_audit"}],
+                    "plan": {
+                        "__type__": "sqlbuild.compiler.planner.models:PlanOutput",
+                        "model_entries": [
+                            {
+                                "__type__": "sqlbuild.compiler.planner.models:ModelPlanEntry",
+                                "name": "orders",
+                                "fingerprint_metadata_json": {"__shared__": "metadata"},
+                                "fingerprint_definition_hash": "query",
+                                "fingerprint_version_hash": "version",
+                                "fingerprint_query_sql": "SELECT 1",
+                            }
+                        ],
+                        "audit_entries": {"__shared__": "audits"},
+                    },
+                },
+                "__capture__": {"__shared__": "plan"},
+            }
+        )
+    )
+
+    gate: Any = parse_audit_gate_metadata(
+        planned_identities(capture, DIALECT)["model:orders"]["metadata_json"]
+    )
+
+    assert gate.status == "passed"
+    assert sorted(result.fields["attached_column_name"] for result in gate.results) == [
+        "amount",
+        "id",
+    ]
+    assert len({result.binding_key for result in gate.results}) == 2
+
+
 @pytest.mark.parametrize(
     ("description", "node", "expected_inputs"),
     [

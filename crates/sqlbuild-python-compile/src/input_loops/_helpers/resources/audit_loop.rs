@@ -62,6 +62,11 @@ const STANDALONE_MEASUREMENT_LABEL: &str = "standalone measurement audit";
 const SEVERITY_KEY: &str = "severity";
 const RUN_SCOPE_KEY: &str = "run_scope";
 const ALWAYS_RUN_KEY: &str = "always_run";
+/// Header keys a use of a generic audit sets, with the project setting and an example value for each.
+const USE_POLICY_KEYS: [(&str, &str, &str); 2] = [
+    (SEVERITY_KEY, "default_audit_severity", "warn"),
+    (RUN_SCOPE_KEY, "default_audit_run_scope", "final"),
+];
 const COLUMN_ARGUMENT: &str = "column";
 const RELATION_ARGUMENT: &str = "relation";
 const SINGULAR_AUDIT_CODE: &str = "P004";
@@ -141,6 +146,27 @@ fn generic_definitions<'a>(
                 file.relative_path
             );
             return Err(compile_error(context.classes, &message, None));
+        }
+        for (key, setting, example) in USE_POLICY_KEYS {
+            if header.contains(key)? {
+                let message: String = format!(
+                    "Generic audit definition {} sets {key} in its AUDIT header, where it has no \
+                     effect",
+                    file.relative_path
+                );
+                let help: String = if block.measurement && key == SEVERITY_KEY {
+                    "remove it: a measurement audit's severity comes from the thresholds where \
+                     it is used"
+                        .to_owned()
+                } else {
+                    format!(
+                        "set it where the audit is used, as in `audits [{} ({key} {example})]`, \
+                         or for every audit with `{setting}` under `[settings]`",
+                        file.stem
+                    )
+                };
+                return Err(helped_compile_error(context.classes, &message, Some(&help)));
+            }
         }
         if let Some(existing) = project.get(&file.stem) {
             let message: String = format!(

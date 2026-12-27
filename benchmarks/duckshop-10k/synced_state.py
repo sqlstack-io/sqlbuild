@@ -7,7 +7,8 @@ usage: synced_state.py <control.sqlite3> <plan_output capture> <out.json>
 The plan preview guard plans the generated project from a synced copy of a warehouse that built it.
 No warehouse runs the project, so this writes what one would have recorded: a relation, a
 fingerprint and two `--changed` executions per built model, an execution per seed, cursor
-observations of incremental models, the source tables and a few stray relations.
+observations of incremental models, the source tables and a few stray relations. Each model's
+fingerprint records the passed audit gate a build writes after its attached audits run.
 
 The fingerprints and executions carry the hashes the planner computes for the project as published,
 read from a `SQLBUILD_PLANNER_CAPTURE_DIR` capture of one plan of it, so an unedited model plans as
@@ -22,6 +23,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import importlib
 import json
 import random
 import sqlite3
@@ -120,15 +122,27 @@ def planned_identities(capture: Path, dialect: str) -> dict[str, dict[str, str]]
         return value
 
     found: dict[str, dict[str, str]] = {}
+    audits: dict[str, list[dict[str, Any]]] = {}
     pending: list[Any] = [document]
+    visited: set[int] = set()
     while pending:
         value: Any = resolved(pending.pop())
+        if isinstance(value, (dict, list)):
+            if id(value) in visited:
+                continue
+            visited.add(id(value))
         if isinstance(value, list):
             pending.extend(value)
             continue
         if not isinstance(value, dict):
             continue
         entry_type: str = str(value.get("__type__", ""))
+        if entry_type.endswith(":AuditPlanEntry"):
+            attached: Any = resolved(value.get("attached_target_name"))
+            kind_member: str = str(resolved(value["attachment_kind"]).get("__enum__", ""))
+            if attached and kind_member.endswith(".MODEL"):
+                audits.setdefault(f"model:{attached}", []).append(value)
+            continue
         if entry_type.endswith((":ModelPlanEntry", ":SeedPlanEntry")) and "name" in value:
             kind: str = "model" if entry_type.endswith(":ModelPlanEntry") else "seed"
             metadata_json: str = resolved(value["fingerprint_metadata_json"])
@@ -161,7 +175,74 @@ def planned_identities(capture: Path, dialect: str) -> dict[str, dict[str, str]]
             }
             continue
         pending.extend(value.values())
+    for key, entries in audits.items():
+        if key in found:
+            found[key]["metadata_json"] = with_passed_audit_gate(
+                found[key]["metadata_json"], [decoded(entry, resolved) for entry in entries]
+            )
     return found
+
+
+def decoded(value: Any, resolved: Any) -> Any:
+    """A capture value as the record, enum or plain value it was captured from."""
+    from sqlbuild import _native
+
+    def named(path: str) -> Any:
+        module, name = path.split(":")
+        return getattr(_native, name, None) or getattr(importlib.import_module(module), name)
+
+    value = resolved(value)
+    if isinstance(value, list):
+        return tuple(decoded(item, resolved) for item in value)
+    if not isinstance(value, dict):
+        return value
+    if "__enum__" in value:
+        enum, member = str(value["__enum__"]).rsplit(".", 1)
+        return getattr(named(enum), member)
+    fields: dict[str, Any] = {
+        key: decoded(item, resolved) for key, item in value.items() if key != "__type__"
+    }
+    return named(str(value["__type__"]))(**fields) if "__type__" in value else fields
+
+
+def with_passed_audit_gate(metadata_json: str, audits: list[Any]) -> str:
+    """`metadata_json` with the audit gate a build records once each of `audits` passed."""
+    from sqlbuild._native import AUDIT_GATE_METADATA_KEY, build_audit_gate_identity
+    from sqlbuild.executor.run._helpers.reuse.fingerprint_metadata import (
+        render_audit_gate_metadata,
+    )
+    from sqlbuild.executor.run.models import AuditGateMetadata, AuditGateResultMetadata
+
+    identity: Any = build_audit_gate_identity(audits=tuple(audits))
+    results: tuple[AuditGateResultMetadata, ...] = tuple(
+        AuditGateResultMetadata(
+            binding_key=audit.binding_key,
+            definition_fingerprint=audit.definition_fingerprint,
+            execution_fingerprint=audit.execution_fingerprint,
+            outcome="pass",
+            fields={
+                "audit_name": audit.audit_name,
+                "severity": audit.severity.value,
+                "run_scope_phase": audit.run_scope_phase,
+                "row_count": 0,
+                "attached_target_name": audit.attached_target_name,
+                "attached_column_name": audit.attached_column_name,
+                "always_run": audit.always_run,
+                "reused": False,
+            },
+        )
+        for audit in identity.audits
+    )
+    metadata: dict[str, Any] = json.loads(metadata_json)
+    metadata[AUDIT_GATE_METADATA_KEY] = render_audit_gate_metadata(
+        AuditGateMetadata(
+            status="passed",
+            binding_set_hash=identity.binding_set_hash,
+            results=results,
+            fields={"blocking_set_hash": identity.blocking_set_hash, "mode": "executed"},
+        )
+    )
+    return json.dumps(metadata, sort_keys=True, separators=(",", ":"))
 
 
 def inputs(node: dict[str, Any], nodes: dict[str, dict[str, Any]]) -> list[tuple[str, str]]:
