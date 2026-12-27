@@ -13,7 +13,6 @@ from types import ModuleType
 from typing import TYPE_CHECKING, get_type_hints
 
 from dagnet.provider.main.annotation_text import annotation_text
-from dagnet.provider.main.environment_alias import environment_alias
 from dagnet.runtime.observability.models import LifecycleEvent
 from dagnet.runtime.user_code.main.register_user_code_root import register_user_code_root
 from dagnet.runtime.user_code.main.user_code_spec import user_code_spec
@@ -443,6 +442,8 @@ def provider_usages(
 
 def provider_settings(*, provider_class: type) -> dict[str, object]:
     """A provider class's path, docstring and declared setting fields; never a setting value."""
+
+    from dagnet.provider.main.environment_alias import environment_alias
 
     config: dict[str, object] = dict(getattr(provider_class, "model_config", {}))
     fields: dict[str, FieldInfo] = getattr(provider_class, "model_fields", {})
