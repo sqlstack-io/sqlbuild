@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use crate::macro_modules::_helpers::declarations::{
-    definition_line, is_public, parameter_names, public_block_declaration,
+    definition_line, is_public, parameter_names, public_block_function,
     public_non_function_declaration, top_level_functions,
 };
 use crate::macro_modules::_helpers::module_analysis::{
@@ -65,12 +65,12 @@ fn parse_source(source: &MacroModuleSource) -> Result<ParsedSource, MacroModuleP
     if let Some((name, line)) = module
         .body
         .iter()
-        .find_map(|statement| public_block_declaration(&source.contents, statement))
+        .find_map(|statement| public_block_function(&source.contents, statement))
     {
         return Ok(Err(format!(
-            "Macro module '{}' declares '{name}' inside a top-level block at line {line}; define \
-             macros at the module's top level, and give names declared inside blocks a leading \
-             underscore",
+            "Macro module '{}' defines function '{name}' inside a top-level block at line \
+             {line}; define macros at the module's top level, and give functions inside blocks a \
+             leading underscore",
             source.relative_path.display
         )));
     }

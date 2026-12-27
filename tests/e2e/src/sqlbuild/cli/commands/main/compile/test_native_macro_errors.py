@@ -126,8 +126,8 @@ _STAGING_SUFFIX: str = ' AS amount, status\nFROM __source("raw_orders")\n'
                 )
             },
             expected_report_text=(
-                "error[P001]: Macro module 'sql/macros/python/blocks.py' declares 'under_if' "
-                "inside a top-level block at line 2"
+                "error[P001]: Macro module 'sql/macros/python/blocks.py' defines function "
+                "'under_if' inside a top-level block at line 2"
             ),
             expected_macro_runs=[],
         ),
@@ -145,8 +145,8 @@ _STAGING_SUFFIX: str = ' AS amount, status\nFROM __source("raw_orders")\n'
                 )
             },
             expected_report_text=(
-                "error[P001]: Macro module 'sql/macros/python/blocks.py' declares 'under_try' "
-                "inside a top-level block at line 6"
+                "error[P001]: Macro module 'sql/macros/python/blocks.py' defines function "
+                "'under_try' inside a top-level block at line 6"
             ),
             expected_macro_runs=[],
         ),
@@ -217,6 +217,37 @@ def test_given_macro_error_when_compiling_then_error_matches_python_once(
         test_case.expected_report_text in run.report + run.stderr,
         macro_runs,
     ) == (1, True, test_case.expected_macro_runs), run.report + run.stderr
+
+
+def test_given_optional_import_fallback_when_compiling_then_its_macro_renders(
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = tmp_path / "orders"
+    for relative_path, contents in {
+        **FAILURE_BASE_FILES,
+        "sql/macros/python/orders.py": _MACROS,
+        "sql/macros/python/optional.py": (
+            "try:\n"
+            "    import sqlbuild_missing_optional_package as optional_package\n"
+            "except ImportError:\n"
+            "    optional_package = None\n\n\n"
+            "if True:\n"
+            "    class Shape:\n"
+            "        pass\n\n\n"
+            "def without_optional(expression: str) -> str:\n"
+            '    """Return the expression when the optional package is missing."""\n'
+            "    return expression if optional_package is None else 'NULL'\n"
+        ),
+        _MART_PATH: _COUNTED_MART,
+        _STAGING_PATH: _STAGING_PREFIX + "@py.without_optional('amount')" + _STAGING_SUFFIX,
+    }.items():
+        write_project_file(project_dir, relative_path, contents)
+
+    _ = macro_call_log(project_dir).write_text("", encoding="utf-8")
+    run: CompileReuseRun = run_reuse_compile(project_dir=project_dir)
+    macro_runs: list[str] = macro_call_log(project_dir).read_text(encoding="utf-8").splitlines()
+
+    assert (run.returncode, macro_runs) == (0, ["counted amount"]), run.report + run.stderr
 
 
 @pytest.mark.parametrize(

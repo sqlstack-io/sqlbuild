@@ -61,29 +61,18 @@ pub(crate) fn block_bodies(statement: &Stmt) -> Vec<&[Stmt]> {
     }
 }
 
-/// The first public name `statement`'s blocks declare at any depth outside function and class bodies, with the line that declares it. The static inventory exports only top-level functions, so such a name would load as a macro it never analysed.
-pub(crate) fn public_block_declaration(source: &str, statement: &Stmt) -> Option<(String, usize)> {
+/// The first public function `statement`'s blocks define at any depth outside function and class bodies, with its definition line. The static inventory exports only top-level functions, so such a function would load as a macro it never analysed; other names bound inside blocks, such as an optional import's fallback, never load as macros.
+pub(crate) fn public_block_function(source: &str, statement: &Stmt) -> Option<(String, usize)> {
     block_bodies(statement)
         .into_iter()
         .flatten()
-        .find_map(|inner| {
-            public_declaration(source, inner).or_else(|| public_block_declaration(source, inner))
+        .find_map(|inner| match inner {
+            Stmt::FunctionDef(function) if is_public(function.name.as_str()) => Some((
+                function.name.as_str().to_owned(),
+                definition_line(source, function),
+            )),
+            _ => public_block_function(source, inner),
         })
-}
-
-/// The public name `statement` itself declares, with the line that declares it.
-fn public_declaration(source: &str, statement: &Stmt) -> Option<(String, usize)> {
-    if let Stmt::FunctionDef(function) = statement {
-        let name: &str = function.name.as_str();
-        return is_public(name).then(|| (name.to_owned(), definition_line(source, function)));
-    }
-    if let Stmt::ClassDef(class) = statement {
-        let name: &str = class.name.as_str();
-        let start: usize = keyword_start(source, class.name.start().to_usize(), "class");
-        return is_public(name).then(|| (name.to_owned(), line_number(&source[..start])));
-    }
-    let name: String = public_non_function_declaration(statement)?;
-    Some((name, line_number(&source[..statement.start().to_usize()])))
 }
 
 /// The top-level function definitions, public or not, in source order.

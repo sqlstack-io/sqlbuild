@@ -84,51 +84,52 @@ fn given_macro_modules_when_inventoried_then_python_analysis_agrees() {
             expected_exports: &[],
             expected_faults: &[(
                 0,
-                "Macro module 'sql/macros/a.py' declares 'under_if' inside a top-level block at \
-                 line 2; define macros at the module's top level, and give names declared inside \
-                 blocks a leading underscore",
+                "Macro module 'sql/macros/a.py' defines function 'under_if' inside a top-level block \
+                 at line 2; define macros at the module's top level, and give functions \
+                 inside blocks a leading underscore",
             )],
             expected_modules: None,
         },
         InventoryMacroModulesTestCase {
-            description: "a public name in an except branch faults after a private helper in try",
+            description: "a public function in an except branch faults after a private one in try",
             sources: &[(
                 "sql/macros/a.py",
-                "try:\n    def _helper():\n        return 1\nexcept ImportError:\n    alias = 1\n\n\n\
-                 def a():\n    return 1\n",
+                "try:\n    def _helper():\n        return 1\nexcept ImportError:\n    def \
+                 fallback():\n        return 1\n\n\ndef a():\n    return 1\n",
             )],
             expected_exports: &[],
             expected_faults: &[(
                 0,
-                "Macro module 'sql/macros/a.py' declares 'alias' inside a top-level block at line \
-                 5; define macros at the module's top level, and give names declared inside \
-                 blocks a leading underscore",
+                "Macro module 'sql/macros/a.py' defines function 'fallback' inside a top-level block \
+                 at line 5; define macros at the module's top level, and give functions \
+                 inside blocks a leading underscore",
             )],
             expected_modules: None,
         },
         InventoryMacroModulesTestCase {
-            description: "a decorated public class in a block nested in a loop faults at class",
+            description: "a decorated public function in a block nested in a loop faults at def",
             sources: &[(
                 "sql/macros/a.py",
-                "for _x in []:\n    if _x:\n        @_x\n        class Shape:\n            pass\n",
+                "for _x in []:\n    if _x:\n        @_x\n        def shape():\n            pass\n",
             )],
             expected_exports: &[],
             expected_faults: &[(
                 0,
-                "Macro module 'sql/macros/a.py' declares 'Shape' inside a top-level block at line \
-                 4; define macros at the module's top level, and give names declared inside \
-                 blocks a leading underscore",
+                "Macro module 'sql/macros/a.py' defines function 'shape' inside a top-level block \
+                 at line 4; define macros at the module's top level, and give functions \
+                 inside blocks a leading underscore",
             )],
             expected_modules: None,
         },
         InventoryMacroModulesTestCase {
-            description: "private names in blocks and public names inside functions are allowed",
+            description: "an import fallback, other names in blocks and names in functions load",
             sources: &[(
                 "sql/macros/a.py",
-                "try:\n    import json as _json\nexcept ImportError:\n    _json = None\n\n\n\
-                 def a():\n    if True:\n        value = 1\n    return value\n",
+                "try:\n    import yaml\nexcept ImportError:\n    yaml = None\n\n\nif True:\n    \
+                 class Shape:\n        pass\n    _private = 1\n\n\ndef a():\n    if True:\n        \
+                 value = 1\n    return value\n",
             )],
-            expected_exports: &[("a", 0, &[], 7, &[])],
+            expected_exports: &[("a", 0, &[], 13, &[])],
             expected_faults: &[],
             expected_modules: Some(&[(0, "sql.macros.a", &[])]),
         },
