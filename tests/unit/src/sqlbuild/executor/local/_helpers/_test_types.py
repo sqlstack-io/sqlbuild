@@ -158,3 +158,13 @@ class PlacedRefusalTestCase:
     expected_path: str | None
     expected_line: int | None
     expected_generated: bool
+
+
+@dataclass(frozen=True)
+class SeedCastRefusalTestCase:
+    """A seed's cast SQLBabel will not convert, and how the local run reports the seed."""
+
+    description: str
+    refusal: dict[str, str]
+    expected_category: str
+    expected_help: bool

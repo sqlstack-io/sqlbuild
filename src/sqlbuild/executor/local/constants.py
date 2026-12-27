@@ -14,6 +14,14 @@ SQLBABEL_FUNCTION_CATEGORY: str = "SQLBabel function"
 RELATION_REASON_CATEGORY: str = "warehouse relation"
 SEED_TYPE_REASON_CATEGORY: str = "seed type"
 SEED_FILE_REASON_CATEGORY: str = "seed file"
+SQLBABEL_PANIC_CATEGORY: str = "SQLBabel bug"
+SQLBABEL_PANIC_REASON: str = (
+    "SQLBabel panicked while converting the test's SQL. This is a bug in SQLBabel, not a mistake "
+    "in the project's SQL: report it at https://github.com/sqlstack-io/sqlbabel/issues with this "
+    "message and the test's SQL"
+)
+PANIC_EXCEPTION_MODULE: str = "pyo3_runtime"
+PANIC_EXCEPTION_NAME: str = "PanicException"
 UNMOCKED_RELATION_HELP: str = (
     "read it through `__source()` or `__ref()` in the model, and give the test rows for it"
 )

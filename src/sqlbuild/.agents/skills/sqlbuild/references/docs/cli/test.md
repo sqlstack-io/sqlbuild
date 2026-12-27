@@ -85,15 +85,17 @@ compiled SQL path under `target/run/tests/`, and test file location.
 Each SQL test runs locally in DuckDB or on the warehouse ([Running tests locally](../concepts/testing-reference.md#running-tests-locally)):
 
 - **`auto` (default):** Runs convertible tests locally and falls back to the warehouse for
-  unsupported constructs (also retrying on the warehouse if local execution hits a SQLBabel guard
-  or DuckDB error). Use `--explain` to see exact source locations causing warehouse fallback.
+  unsupported constructs and for tests whose conversion fails inside SQLBabel (also retrying on
+  the warehouse if local execution hits a SQLBabel guard or DuckDB error). Use `--explain` to see
+  exact source locations causing warehouse fallback.
 - **`local`:** Never connects to the warehouse. Unconvertible tests are not run (`NOT_RUN=`),
   and exit `2` if no executed test failed. The summary and `target/test-refusals.txt` (printed in
   full with `--verbose`) open with `fixable in your project: N · needs SQLBabel or SQLBuild: M`:
   a test counts as fixable when every cause keeping it off DuckDB is a change to your SQL or an
   allowed known difference; every other test, DuckDB defects included, counts as needing the tools.
   The summary then groups causes by who can act (**Fix in your SQL**,
-  **Allow a known difference**, **Tool gaps**, **Internal errors** for constructs in the comparison
+  **Allow a known difference**, **Tool gaps**, where a failure inside SQLBabel appears as
+  `SQLBabel bug` with the message to report, **Internal errors** for constructs in the comparison
   SQLBuild generates, and **DuckDB defects** for internal errors DuckDB raises on converted SQL).
 - **`--json`:** Adds `run_on`, `run_on_reason`, `summary.local_count`, `summary.warehouse_count`,
   and a deduplicated `refusals` list.
