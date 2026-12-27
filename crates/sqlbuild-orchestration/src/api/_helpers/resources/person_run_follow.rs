@@ -6,11 +6,11 @@ use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::_helpers::resources::person_reads::event_types;
 use crate::api::models::{RunFollowQuery, RunFollowRecord, ServerFacts};
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
+use dagnet_server::api::main::transport::event_types::event_types;
 use dagnet_server::api::main::transport::not_found::not_found;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::api::models::RequestId;

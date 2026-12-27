@@ -434,12 +434,3 @@ fn _schema_health() {}
     responses((status = 200, body = PlatformProblems, description = "Live scheduler state, and broken locations and late ticks of targets the person lists"),
         (status = 401, description = "Session rejected")), security(("session" = []), ("cliSession" = [])))]
 fn _schema_problems() {}
-
-/// The event types a comma-separated list names; none, meaning every type, when it is empty.
-pub(crate) fn event_types(list: &str) -> Vec<String> {
-    list.split(',')
-        .map(str::trim)
-        .filter(|kind| !kind.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
