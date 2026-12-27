@@ -164,11 +164,12 @@ the first statement (excluding rendering, queueing where reported, and cleanup; 
 | `local` | Runs locally only; unconvertible tests are not run (`T007`, exit `2` if no failure) |
 | `warehouse` | Always runs on the warehouse |
 
-- **Supported locally:** DuckDB projects run directly; Snowflake projects convert via SQLBabel
-  (including Python UDFs when local Python matches `runtime_version` and installed `packages`).
-  Other adapters, SQL project functions on non-DuckDB, Python table functions, unmocked warehouse
-  relations, and non-UTC Snowflake session timezones (when SQL is timezone-sensitive) route to the
-  warehouse.
+- **Supported locally:** DuckDB projects run directly; Snowflake projects convert via SQLBabel,
+  including SQL UDFs and table functions whose bodies read no table (each converted into a DuckDB
+  macro, and calling other such functions), and Python UDFs when local Python matches
+  `runtime_version` and installed `packages`. Other adapters, SQL functions whose bodies read a
+  table or do not convert, Python table functions, unmocked warehouse relations, and non-UTC
+  Snowflake session timezones (when SQL is timezone-sensitive) route to the warehouse.
 - **Local session:** the local DuckDB runs in UTC with DuckDB's `statistics_propagation`
   optimizer turned off, which avoids an internal error DuckDB raises while running some joins
   ([duckdb/duckdb#27205](https://github.com/duckdb/duckdb/issues/27205)).

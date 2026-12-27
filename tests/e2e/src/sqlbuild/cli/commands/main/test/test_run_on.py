@@ -193,6 +193,69 @@ _HASH_OVERRIDE: str = (
 )
 
 
+# SQL functions a local test runs as the DuckDB macros SQLBabel converts their bodies into: a scalar,
+# one calling it twice, and a table function. `account_tag`'s body is a Snowflake call with no
+# DuckDB counterpart, so a test calling it needs the warehouse.
+_SQL_FUNCTIONS: dict[str, str] = {
+    "sqlbuild_project.toml": _NO_CONNECTION[0][1],
+    "sql/sources/raw_orders.yml": (
+        "sources:\n"
+        "  - name: raw_orders\n    description: Raw orders.\n"
+        "    database: RAW\n    schema: shop\n    table: orders\n"
+        "    columns:\n"
+        "      - name: order_id\n        type: NUMBER(38,0)\n"
+        "      - name: qty\n        type: NUMBER(38,0)\n"
+    ),
+    "sql/functions/sql/add_one.sql": (
+        'FUNCTION (\n  description "One more than a quantity",\n'
+        "  arguments (qty INTEGER),\n  returns INTEGER,\n);\n\nqty + 1\n"
+    ),
+    "sql/functions/sql/add_two.sql": (
+        'FUNCTION (\n  description "Two more than a quantity, through add_one",\n'
+        "  arguments (qty INTEGER),\n  returns INTEGER,\n);\n\n"
+        '__udf("add_one")(__udf("add_one")(qty))\n'
+    ),
+    "sql/functions/sql/evens.sql": (
+        'FUNCTION (\n  description "A quantity and the one two above it",\n'
+        "  arguments (first INTEGER),\n  returns table (k INTEGER)\n);\n\n"
+        "SELECT first AS k UNION ALL SELECT first + 2 AS k\n"
+    ),
+    "sql/functions/sql/account_tag.sql": (
+        'FUNCTION (\n  description "The account a quantity was counted in",\n'
+        "  arguments (qty INTEGER),\n  returns VARCHAR,\n);\n\nCURRENT_ACCOUNT()\n"
+    ),
+    "sql/models/order_quantities.sql": (
+        "MODEL (description 'Each order quantity, two higher.');\n\n"
+        'SELECT order_id, __udf("add_two")(qty) AS qty_plus_two\nFROM __source("raw_orders")\n'
+    ),
+    "sql/models/order_accounts.sql": (
+        "MODEL (description 'Each order with its account.');\n\n"
+        'SELECT order_id, __udf("account_tag")(qty) AS tag\nFROM __source("raw_orders")\n'
+    ),
+    **{
+        f"tests/unit/test_order_quantities_{name}.sql": (
+            "TEST();\n\nWITH\n"
+            "__source__raw_orders AS (SELECT 1 AS order_id, 5 AS qty),\n"
+            f"__expected__order_quantities AS (SELECT 1 AS order_id, {qty} AS qty_plus_two)\n"
+            "SELECT 1\n"
+        )
+        for name, qty in (("raised", 7), ("unraised", 5))
+    },
+    "tests/unit/test_even_quantities.sql": (
+        'TEST (mode table_fn, name "even_quantities");\n\n'
+        "WITH __table_fn_actual__ AS (\n"
+        '  SELECT e.k FROM __table_fn("evens")(CAST(2 AS INTEGER)) AS e\n'
+        "),\n"
+        "__table_fn_expected__ AS (SELECT 2 AS k UNION ALL SELECT 4 AS k)\n"
+    ),
+    "tests/unit/test_order_accounts.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_orders AS (SELECT 1 AS order_id, 5 AS qty),\n"
+        "__expected__order_accounts AS (SELECT 1 AS order_id, 'example' AS tag)\nSELECT 1\n"
+    ),
+}
+
+
 @pytest.mark.parametrize(
     "test_case",
     (
@@ -1332,3 +1395,58 @@ def test_given_refused_tests_when_testing_locally_then_summarises_and_writes_the
     assert test_case.expected_report in report, report
     assert cleared.returncode == 0, cleared.stdout + cleared.stderr
     assert not report_file.exists()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        RunOnTextE2ETestCase(
+            description="scalar, nested and table functions run in DuckDB and decide each test",
+            command=(
+                "test",
+                "--sql",
+                "--run-on",
+                "local",
+                "--select",
+                "test_order_quantities_raised",
+                "test_order_quantities_unraised",
+                "even_quantities",
+            ),
+            expected_exit_code=1,
+            expected_text="PASS=2  FAIL=1  TOTAL=3",
+        ),
+        RunOnTextE2ETestCase(
+            description="a function whose body does not convert names it, its file and why",
+            command=(
+                "test",
+                "--sql",
+                "--run-on",
+                "local",
+                "--verbose",
+                "--select",
+                "test_order_accounts",
+            ),
+            expected_exit_code=2,
+            expected_text=(
+                "the test calls project function account_tag, whose body in "
+                "sql/functions/sql/account_tag.sql SQLBabel cannot convert: "
+                "SBL0002: no rule converts CURRENT_ACCOUNT"
+            ),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_snowflake_sql_functions_when_testing_locally_then_duckdb_runs_their_macros(
+    tmp_path: Path, test_case: RunOnTextE2ETestCase
+) -> None:
+    project: Path = prepare_inline_project(
+        tmp_path=tmp_path, project_name="run_on_sql_functions", repo_files=_SQL_FUNCTIONS
+    )
+
+    result: CompletedProcess[str] = run_sqb(
+        command=("--no-color", *test_case.command), project_dir=project
+    )
+
+    output: str = _DURATION.sub("", result.stdout + result.stderr)
+    assert result.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_text in output, output
