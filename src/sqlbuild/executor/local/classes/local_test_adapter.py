@@ -54,7 +54,7 @@ class LocalTestAdapter(DuckDbAdapter):
         self._macros: dict[int, set[str]] = {}
         self._function_sources: Mapping[str, tuple[Path, str]] = function_sources
         self._sql_function_keys: Mapping[str, str] = sql_function_keys
-        self._function_statements: set[str] = set()
+        self._function_statements: dict[str, None] = {}
         self._handlers: dict[str, Callable[..., Any]] = {}
         self._functions: dict[int, set[str]] = {}
 
@@ -82,7 +82,7 @@ class LocalTestAdapter(DuckDbAdapter):
         if not function.statements:
             return None
         with self._macros_lock:
-            self._function_statements.update(function.statements)
+            self._function_statements.update(dict.fromkeys(function.statements))
         return TemporaryFunction(target=definition.destination, statements=function.statements)
 
     def create_sql_test_output(self, *, connection: Any, sql: str, name: str) -> str | None:
@@ -124,8 +124,9 @@ class LocalTestAdapter(DuckDbAdapter):
         with self._macros_lock:
             self._macros.pop(id(connection), None)
             self._functions.pop(id(connection), None)
+            functions: tuple[str, ...] = tuple(self._function_statements)
         with StatementLifecycle.run_on_scope(LOCAL_RUN_ON):
-            for sql in LOCAL_SESSION_SQL:
+            for sql in (*LOCAL_SESSION_SQL, *functions):
                 _ = super().execute(connection=connection, sql=sql)
 
     def _converted_execute(self, *, connection: Any, sql: str) -> Any:

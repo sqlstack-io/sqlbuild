@@ -224,6 +224,19 @@ _SQL_FUNCTIONS: dict[str, str] = {
         'FUNCTION (\n  description "The account a quantity was counted in",\n'
         "  arguments (qty INTEGER),\n  returns VARCHAR,\n);\n\nCURRENT_ACCOUNT()\n"
     ),
+    "sql/functions/python/shout.py": python_udf_files(packages="[]")[
+        "sql/functions/python/shout.py"
+    ],
+    "sql/functions/sql/wrap.sql": (
+        'FUNCTION (\n  description "A name, shouted through shout",\n'
+        "  arguments (text VARCHAR),\n  returns VARCHAR,\n);\n\n"
+        '__udf("shout")(text)\n'
+    ),
+    "sql/functions/sql/raw_order_ids.sql": (
+        'FUNCTION (\n  description "Raw order ids from one on, named without __source",\n'
+        "  arguments (first INTEGER),\n  returns table (order_id INTEGER)\n);\n\n"
+        "SELECT o.order_id FROM RAW.shop.orders AS o WHERE o.order_id >= first\n"
+    ),
     "sql/models/order_quantities.sql": (
         "MODEL (description 'Each order quantity, two higher.');\n\n"
         'SELECT order_id, __udf("add_two")(qty) AS qty_plus_two\nFROM __source("raw_orders")\n'
@@ -247,6 +260,18 @@ _SQL_FUNCTIONS: dict[str, str] = {
         '  SELECT e.k FROM __table_fn("evens")(CAST(2 AS INTEGER)) AS e\n'
         "),\n"
         "__table_fn_expected__ AS (SELECT 2 AS k UNION ALL SELECT 4 AS k)\n"
+    ),
+    "tests/unit/test_wrap.sql": (
+        'TEST (name "wrap_shouts");\n\n'
+        "WITH __udf_actual__ AS (SELECT __udf(\"wrap\")('ada') AS loud),\n"
+        "__udf_expected__ AS (SELECT 'ADA!' AS loud)\n"
+    ),
+    "tests/unit/test_raw_order_ids.sql": (
+        'TEST (mode table_fn, name "raw_order_ids_from_one");\n\n'
+        "WITH __table_fn_actual__ AS (\n"
+        '  SELECT r.order_id FROM __table_fn("raw_order_ids")(CAST(1 AS INTEGER)) AS r\n'
+        "),\n"
+        "__table_fn_expected__ AS (SELECT CAST(NULL AS INTEGER) AS order_id WHERE FALSE)\n"
     ),
     "tests/unit/test_order_accounts.sql": (
         "TEST();\n\nWITH\n"
@@ -1431,6 +1456,32 @@ def test_given_refused_tests_when_testing_locally_then_summarises_and_writes_the
                 "the test calls project function account_tag, whose body in "
                 "sql/functions/sql/account_tag.sql SQLBabel cannot convert: "
                 "SBL0002: no rule converts CURRENT_ACCOUNT"
+            ),
+        ),
+        RunOnTextE2ETestCase(
+            description="a function calling a Python function stays on the warehouse",
+            command=("test", "--run-on", "local", "--verbose", "--select", "wrap_shouts"),
+            expected_exit_code=2,
+            expected_text=(
+                "the test calls project function wrap, which calls Python function shout, "
+                "which a DuckDB macro cannot call"
+            ),
+        ),
+        RunOnTextE2ETestCase(
+            description="a function naming a table without __source stays on the warehouse",
+            command=(
+                "test",
+                "--run-on",
+                "local",
+                "--verbose",
+                "--select",
+                "raw_order_ids_from_one",
+            ),
+            expected_exit_code=2,
+            expected_text=(
+                "the test calls project function raw_order_ids, whose body in "
+                "sql/functions/sql/raw_order_ids.sql SQLBabel cannot convert: "
+                "SBL0004: relation `RAW.SHOP.ORDERS` has no known columns"
             ),
         ),
     ),

@@ -234,7 +234,7 @@ def converted_function(
             body=body,
             options=convert_options(
                 inputs=inputs,
-                schema=_WORK.statement_schema(schema=schema, sql=body),
+                schema={**schema, "relations": {}},
                 session=_session(time_zone=time_zone),
             ),
         )

@@ -80,12 +80,14 @@ def reads_no_table(function: Any) -> bool:
 
 
 def called_functions(function: Any) -> tuple[str, ...]:
-    """The project functions a function's body calls, by name."""
+    """The project functions a function's body calls, by name, each once."""
 
     return tuple(
-        reference.ref_name
-        for reference in function.references
-        if reference.ref_kind in _FUNCTION_REFERENCES
+        dict.fromkeys(
+            reference.ref_name
+            for reference in function.references
+            if reference.ref_kind in _FUNCTION_REFERENCES
+        )
     )
 
 

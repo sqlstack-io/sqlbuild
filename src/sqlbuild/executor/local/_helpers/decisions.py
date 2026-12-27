@@ -222,6 +222,8 @@ def _converted_function_mismatch(
         callee: Any = context.functions.get(callee_name)
         if callee is None or callee_name in calling:
             continue
+        if callee_name in context.python_functions:
+            return f"which calls Python function {callee_name}, which a DuckDB macro cannot call"
         reason: str | None = _converted_function_mismatch(
             function=callee, context=context, calling=calling | {function.name}
         )
