@@ -1,7 +1,7 @@
 //! Write compiled project output to `target/`: models, functions, audits, SQL tests, manifest.
 
 use crate::compile_command::models::Prepared;
-use sqlbuild_core::full_compile::constants::STORED_SQL_UNREADABLE;
+use sqlbuild_core::full_compile::constants::{STORED_PROBLEMS_ELSEWHERE, STORED_SQL_UNREADABLE};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -48,7 +48,6 @@ use sqlbuild_python_base::compile_driver::constants::SQL_TEST_MODEL_CHAINS;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::main::log_debug_message::log_debug_message;
-use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -88,7 +87,7 @@ const PUBLISHED_TREE: &str = "tree";
 const TARGET_OPTIONS: (&[&str], &[&str]) = (&["target_dir", "adapter", "project"], &["manifest"]);
 const STAGING_CHANGED_HELP: &str =
     "Rerun the compile; avoid deleting target/ while a compile is running.";
-/// The first line of a compiled model whose Rules failed.
+/// The first line of a compiled model with errors.
 const RULE_FAILED_HEADER: &str = "-- sqb: compile failed for this model; not buildable";
 
 /// `base / part / ...`.
@@ -802,21 +801,16 @@ fn project_relative(path: &Bound<'_, PyAny>, project_dir: &Bound<'_, PyAny>) -> 
         }))
 }
 
-/// Each source file's Rule errors as compiled-file header lines: code, location and message.
-fn rule_error_lines(
+/// Each source file's errors as compiled-file header lines: code, location and message.
+fn error_lines(
     diagnostics: &Bound<'_, PyAny>,
     project_dir: &Bound<'_, PyAny>,
 ) -> PyResult<HashMap<String, Vec<String>>> {
-    let py: Python<'_> = diagnostics.py();
-    let rule_phase: Bound<'_, PyAny> = enum_member(py, RecordId::DiagnosticPhase, "RULE")?;
     let mut lines: HashMap<String, Vec<String>> = HashMap::new();
     for diagnostic in diagnostics.try_iter()? {
         let diagnostic: Bound<'_, PyAny> = diagnostic?;
         let path: Bound<'_, PyAny> = native_field(&diagnostic, "path")?;
-        if path.is_none()
-            || !native_field(&diagnostic, "is_error")?.is_truthy()?
-            || !native_field(&diagnostic, "phase")?.is(&rule_phase)
-        {
+        if path.is_none() || !native_field(&diagnostic, "is_error")?.is_truthy()? {
             continue;
         }
         let relative: String = project_relative(&path, project_dir)?;
@@ -841,15 +835,15 @@ fn rule_error_lines(
     Ok(lines)
 }
 
-/// After Rules failed, write every model's compiled SQL to `target/compiled-failed/` and remove every other file there, so it holds exactly the expansion these Rules checked. A model with Rule errors starts with a header marking it not buildable and listing them. `target/compiled/` keeps the last passing compile; only an earlier manifest is removed, since it no longer describes `target/`. Returns the failing models' files, relative to `target/compiled-failed/` and sorted.
-pub(crate) fn write_rule_failed_models<'py>(
+/// After the analysis found errors, write every model's compiled SQL to `target/compiled-failed/` and remove every other file there, so it holds exactly the expansion that was checked. A model with errors starts with a header marking it not buildable and listing them. `target/compiled/` keeps the last passing compile; only an earlier manifest is removed, since it no longer describes `target/`. Returns the failing models' files, relative to `target/compiled-failed/` and sorted.
+pub(crate) fn write_failed_models<'py>(
     target_dir: &Bound<'py, PyAny>,
     (project, project_dir): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     diagnostics: &Bound<'py, PyAny>,
     recorder: ArtifactRecorder<'_>,
 ) -> PyResult<Vec<String>> {
     let py: Python<'py> = target_dir.py();
-    let errors: HashMap<String, Vec<String>> = rule_error_lines(diagnostics, project_dir)?;
+    let errors: HashMap<String, Vec<String>> = error_lines(diagnostics, project_dir)?;
     let _ = prepared_target(target_dir)?;
     let target: PathBuf = target_dir.extract()?;
     for file in [MANIFEST_FILE, SEMANTIC_FILE] {
@@ -901,14 +895,19 @@ pub(crate) fn write_rule_failed_models<'py>(
     Ok(failing)
 }
 
-/// In a delta compile, which runs only after a passing compile, the compiled SQL of each project model it did not rerun, unchanged in `target/compiled/` since that compile.
+/// In a delta compile, the compiled SQL of each project model it did not rerun, unchanged since the previous compile wrote it: in `target/compiled-failed/` when that compile found errors, else in `target/compiled/`.
 fn models_not_rerun(
     target: &Path,
     rerun: &[(String, String)],
     project_model_paths: &[String],
 ) -> PyResult<Vec<(String, String)>> {
     let rerun: HashSet<&str> = rerun.iter().map(|(path, _)| path.as_str()).collect();
-    let compiled_dir: PathBuf = target.join(COMPILED_DIR);
+    let failed_dir: PathBuf = target.join(FAILED_COMPILED_DIRECTORY_NAME);
+    let compiled_dir: PathBuf = if failed_dir.is_dir() {
+        failed_dir
+    } else {
+        target.join(COMPILED_DIR)
+    };
     let mut models: Vec<(String, String)> = Vec::new();
     for relative_path in project_model_paths {
         if rerun.contains(relative_path.as_str()) {
@@ -922,6 +921,13 @@ fn models_not_rerun(
                 ),
             );
         };
+        if text.starts_with(RULE_FAILED_HEADER) {
+            return Err(
+                sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported(
+                    STORED_PROBLEMS_ELSEWHERE,
+                ),
+            );
+        }
         let query_sql: String = if cfg!(windows) {
             text.replace("\r\n", "\n")
         } else {

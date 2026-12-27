@@ -66,6 +66,7 @@ use sqlbuild_python_compile::rules::constants::DEFAULT_RULES_NOTICE_ATTR;
 use crate::bindings::_helpers::workspace_commands::commands::maintain_sqlbuild_skills;
 use sqlbuild_cli::launcher::constants::LAUNCH_RECORD_OPTION;
 use sqlbuild_core::cli_text::main::format_coded_error::format_coded_error;
+use sqlbuild_core::cli_text::main::format_phase_line::format_phase_line;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::failure_reason::failure_reason;
@@ -87,6 +88,8 @@ const UNKNOWN_COMMAND: &str = "unknown";
 const DIFF_PUBLICATION_CODE: &str = "C257";
 const DIFF_EXECUTION_STATUS: &str = "execution_failed";
 const DIFF_OUTCOME_PREFIX: &str = "Query diff outcome  ";
+/// The last line of a `sqb compile` that failed before writing anything, so `target/` still holds the previous compile.
+const COMPILE_NOTHING_WRITTEN: (&str, &str) = ("Project compiled", "nothing written");
 const ERROR_MESSAGE_CHARACTERS: usize = 500;
 /// The error type recorded when a raised error cannot be read.
 const FALLBACK_ERROR_TYPE: &str = "Exception";
@@ -193,6 +196,9 @@ fn print_expected_error(
     } else {
         Some(help.extract()?)
     };
+    let style: CliStyle = CliStyle {
+        use_color: invocation.use_color,
+    };
     let text: String = format_coded_error(
         (
             &code.extract::<String>()?,
@@ -200,9 +206,7 @@ fn print_expected_error(
             help.as_deref(),
         ),
         true,
-        CliStyle {
-            use_color: invocation.use_color,
-        },
+        style,
     );
     let notice: Option<String> = match error.getattr_opt(DEFAULT_RULES_NOTICE_ATTR)? {
         Some(notice) if !machine_output(invocation)? => Some(notice.extract()?),
@@ -211,6 +215,14 @@ fn print_expected_error(
     let text: String = match notice {
         Some(notice) => format!("{text}\n\n{notice}"),
         None => text,
+    };
+    let text: String = if invocation.command_is("compile") && !machine_output(invocation)? {
+        format!(
+            "{text}\n\n{}",
+            format_phase_line(style, false, COMPILE_NOTHING_WRITTEN)
+        )
+    } else {
+        text
     };
     print_object(
         &PyString::new(py, &format!("{text}\n")).into_any(),

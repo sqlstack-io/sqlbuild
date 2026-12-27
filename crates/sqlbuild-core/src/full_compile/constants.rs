@@ -52,10 +52,8 @@ pub const PREVIOUS_COMPILE_ERRORS: FullCompileReason = FullCompileReason::expect
     "previous_compile_errors",
     "the previous compile reported errors",
 );
-pub const PREVIOUS_RULES_FAILED: FullCompileReason = FullCompileReason::expected(
-    "previous_rules_failed",
-    "the previous compile failed its Rules",
-);
+pub const PREVIOUS_RULES_FAILED: FullCompileReason =
+    FullCompileReason::expected("previous_rules_failed", "the previous compile found errors");
 pub const RULES_CACHE_MISSING: FullCompileReason = FullCompileReason::expected(
     "rules_cache_missing",
     "the Rules cache holds no findings for an unchanged model",

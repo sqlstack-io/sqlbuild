@@ -64,7 +64,7 @@ struct ReportInputs<'py> {
     graph: Bound<'py, PyAny>,
     project: Bound<'py, PyAny>,
     written: Bound<'py, PyAny>,
-    /// A manifest was requested and written, which a compile whose Rules failed never does.
+    /// A manifest was requested and written, which a compile whose analysis found errors never does.
     manifest: bool,
     lineage: Bound<'py, PyAny>,
     diagnostics: Vec<Bound<'py, PyAny>>,
@@ -214,7 +214,7 @@ impl<'py> ReportInputs<'py> {
         coverage_notice(&self.semantic_coverage()?, reader, verbose)
     }
 
-    /// `written.target_dir / "compiled"`, or `"compiled-failed"` when Rules failed, relative to its `target` directory, POSIX style.
+    /// `written.target_dir / "compiled"`, or `"compiled-failed"` when the analysis found errors, relative to its `target` directory, POSIX style.
     fn compiled_dir(&self) -> PyResult<Bound<'py, PyAny>> {
         let py: Python<'py> = self.py();
         let directory: &str = if native_field(&self.written, "failed_compile")?.is_truthy()? {
@@ -235,7 +235,7 @@ impl<'py> ReportInputs<'py> {
         path.call_method0("as_posix")
     }
 
-    /// Each failing model's SQL file under `compiled_dir`, relative like it, when Rules failed.
+    /// Each failing model's SQL file under `compiled_dir`, relative like it, when the analysis found errors.
     fn failed_model_sql(&self) -> PyResult<Vec<String>> {
         let directory: String = self.compiled_dir()?.extract()?;
         Ok(native_field(&self.written, "failed_model_sql")?

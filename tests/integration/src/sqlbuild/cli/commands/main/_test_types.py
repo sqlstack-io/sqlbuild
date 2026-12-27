@@ -1419,6 +1419,14 @@ class MacroSlotQualificationTestCase:
 
 
 @dataclass(frozen=True)
+class FailedCompileArtifactsTestCase:
+    description: str
+    open_orders_model: str
+    expected_failed_header: str | None
+    expected_output_fragment: str
+
+
+@dataclass(frozen=True)
 class RuleFailureArtifactsTestCase:
     description: str
     open_orders_sql: str
