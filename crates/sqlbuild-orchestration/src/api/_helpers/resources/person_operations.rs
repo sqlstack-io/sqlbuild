@@ -1,14 +1,10 @@
 //! Person operations use person sessions, never the machine-resource bearer router.
 
-use crate::authorization::models::Action;
-use crate::runs::models::SqlRunHost;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
-
-use crate::api::models::RunsQuery;
 
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
 use crate::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped;
@@ -35,11 +31,8 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
-use dagnet_server::runs::main::person::list_person_runs::list_person_runs;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::{CancelMemberRequest, CancelRunRequest, RetryMemberRequest};
-use dagnet_server::runs::types::RunsListing;
-use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/statistics", operation_id = "readPersonStatistics",
@@ -228,48 +221,7 @@ pub(crate) async fn confirm_stopped(
         (status = 400, description = "Only one of the before_* pair was given, or a cursor or node with queued"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn recent_runs(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<RunsQuery>),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<RunListing>, ApiError> {
-    let limit = options.limit.unwrap_or(100);
-    let newest = |before| match options.node.clone() {
-        Some(node) => RunsListing::Selecting(node, limit, before),
-        None => RunsListing::Newest(limit, before),
-    };
-    let listing = match (
-        options.queued,
-        options.before_queued_at,
-        options.before_run_id,
-    ) {
-        (false, Some(queued_at), Some(run_id)) => newest(Some((queued_at, run_id))),
-        (false, None, None) => newest(None),
-        (true, None, None) if options.node.is_none() => RunsListing::Queue(limit),
-        (true, None, None) => {
-            return Err(ControlError::Invalid("the queue is not filtered by node".into()).into());
-        }
-        (true, ..) => {
-            return Err(ControlError::Invalid("the queue is not paged".into()).into());
-        }
-        _ => {
-            return Err(ControlError::Invalid(
-                "before_queued_at and before_run_id go together".into(),
-            )
-            .into());
-        }
-    };
-    Ok(Json(RunListing::from(
-        list_person_runs::<Action, SqlRunHost>(
-            &store,
-            (&context, principal),
-            (location_id, &target, listing),
-            default_role,
-        )
-        .await?,
-    )))
-}
+fn _schema_recent_runs() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/catalog", operation_id = "readPersonCatalog",
     params(("location_id" = Uuid, Path), ("target" = String, Path),

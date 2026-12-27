@@ -6,7 +6,6 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::main::roles::compile_roles::compile_roles;
-use crate::authorization::main::roles::list_role_definitions::list_role_definitions;
 use crate::authorization::models::Action;
 use crate::authorization::tests::role_helpers::{
     SUPPORT_ROLE, administrator_trigger_change, assign, authorize_member, developer_grants,
@@ -27,6 +26,7 @@ use crate::snapshots::models::SnapshotNode;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_server::access::main::list_role_definitions::list_role_definitions;
 use dagnet_server::api::main::identity::publish_group_roles::publish_group_roles;
 use dagnet_server::api::models::{DefaultRole, GroupRole};
 use dagnet_server::discovered_sets::main::read_person_discovered::read_person_discovered;
@@ -142,7 +142,7 @@ fn given_published_selector_when_it_matches_more_nodes_then_coverage_grows_on_pu
                 .expect("member of the group");
                 commit(transaction).await.expect("membership committed");
             }
-            let definitions = list_role_definitions(
+            let definitions = list_role_definitions::<Action>(
                 store,
                 (&roles.context, roles.administrator.identity.principal_id),
                 (roles.location_id, "development"),
@@ -184,7 +184,7 @@ fn given_published_selector_when_it_matches_more_nodes_then_coverage_grows_on_pu
             );
             assert!(
                 matches!(
-                    list_role_definitions(
+                    list_role_definitions::<Action>(
                         store,
                         (&roles.context, roles.member_id),
                         (roles.location_id, "development"),

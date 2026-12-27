@@ -53,6 +53,13 @@ pub(crate) fn application_router(
         .layer(Extension(node_states))
         .layer(Extension(liveness.clone()))
         .layer(Extension(Arc::new(images)))
+        .layer(Extension(Arc::new(crate::runs::models::PlannerSelection(
+            Arc::clone(&planner),
+        ))))
+        .layer(Extension(Arc::new(crate::runs::models::SqlRunHost {
+            run_logs: facts.run_logs,
+        })))
+        .layer(Extension(facts.pool_caps.clone()))
         .layer(Extension(planner))
         .layer(Extension(facts.statistics))
         .layer(Extension(facts.attention_snooze))

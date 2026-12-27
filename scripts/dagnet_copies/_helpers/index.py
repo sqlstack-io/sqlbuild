@@ -1,24 +1,27 @@
-"""Find near-copies with a MinHash index, then confirm each by exact Jaccard similarity."""
+"""Compare whole functions by Jaccard similarity and embedded Rust helpers by body coverage."""
 
 from __future__ import annotations
 
 import hashlib
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from scripts.dagnet_copies.constants import (
     HASH_BYTES,
     HASH_SPACE,
     MINHASH_BAND,
     MINHASH_BINS,
+    RUST,
+    RUST_MIN_BODY_SHINGLES,
+    RUST_WRAPPING,
     UI,
     UI_SAME_NAME_SIMILARITY,
 )
 from scripts.dagnet_copies.models import Copy, Function, Language
+from scripts.dagnet_copies.types import Mark
 
 
-def shingles(*, function: Function, size: int) -> frozenset[int]:
-    """The function's runs of `size` consecutive tokens, each as a stable BLAKE2b hash."""
-    tokens: tuple[str, ...] = function.tokens
+def shingles(*, tokens: tuple[str, ...], size: int) -> frozenset[int]:
+    """Runs of `size` consecutive tokens, each as a stable BLAKE2b hash."""
     return frozenset(
         int.from_bytes(
             hashlib.blake2b(
@@ -63,7 +66,7 @@ def near_copies(*, ours: list[Function], theirs: list[Function], language: Langu
 
     originals: list[Function] = [function for function in theirs if eligible(function)]
     original_shingles: list[frozenset[int]] = [
-        shingles(function=function, size=language.shingle) for function in originals
+        shingles(tokens=function.tokens, size=language.shingle) for function in originals
     ]
     buckets: defaultdict[tuple[int, ...], list[int]] = defaultdict(list)
     for position, hashes in enumerate(original_shingles):
@@ -73,7 +76,7 @@ def near_copies(*, ours: list[Function], theirs: list[Function], language: Langu
     for function in ours:
         if not eligible(function):
             continue
-        hashes: frozenset[int] = shingles(function=function, size=language.shingle)
+        hashes: frozenset[int] = shingles(tokens=function.tokens, size=language.shingle)
         best: Copy | None = None
         for position in _candidates(hashes=hashes, buckets=buckets):
             original: Function = originals[position]
@@ -92,4 +95,40 @@ def near_copies(*, ours: list[Function], theirs: list[Function], language: Langu
                 best = Copy(copy=function, original=original, similarity=similarity)
         if best:
             copies.append(best)
+    if language == RUST:
+        matched: set[Function] = {copy.copy for copy in copies}
+        remaining: list[Function] = [f for f in ours if eligible(f) and f not in matched]
+        copies.extend(_embedded(ours=remaining, originals=originals))
+    return copies
+
+
+def _body(function: Function) -> frozenset[int]:
+    """Distinct Rust shingles after the signature, without result and block wrapping."""
+    start: int = function.tokens.index(Mark.OPEN_BLOCK) + 1
+    tokens: tuple[str, ...] = tuple(t for t in function.tokens[start:] if t not in RUST_WRAPPING)
+    return shingles(tokens=tokens, size=RUST.shingle)
+
+
+def _embedded(*, ours: list[Function], originals: list[Function]) -> list[Copy]:
+    """Find helpers inside larger functions, where extra code can hide all shared MinHash bands."""
+    index: defaultdict[int, list[int]] = defaultdict(list)
+    sizes: dict[int, int] = {}
+    for position, original in enumerate(originals):
+        body: frozenset[int] = _body(original)
+        if len(body) < RUST_MIN_BODY_SHINGLES:
+            continue
+        sizes[position] = len(body)
+        for token in body:
+            index[token].append(position)
+    copies: list[Copy] = []
+    for function in ours:
+        counts: Counter[int] = Counter()
+        for token in _body(function):
+            counts.update(index.get(token, ()))
+        if not counts:
+            continue
+        best: int = max(counts, key=lambda i: (counts[i] / sizes[i], -i))
+        coverage: float = counts[best] / sizes[best]
+        if coverage >= RUST.min_similarity:
+            copies.append(Copy(copy=function, original=originals[best], similarity=coverage))
     return copies
