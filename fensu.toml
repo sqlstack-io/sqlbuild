@@ -4108,10 +4108,6 @@ paths = ["crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/work.rs"]
 reason = "apply_result mirrors DagNet's sensor tick result handling but takes SQLBuild's SensorEvaluationRequest and location-work records; it goes once sensor ticks move onto DagNet's sensor work types."
 
 [[dupes.allowlist]]
-paths = ["src/sqlbuild/python_nodes/_helpers/cancel_grace.py"]
-reason = "cancel_grace_seconds mirrors DagNet's parser but raises SQLBuild's native PythonNodeDiscoveryError, a different class from DagNet's; it goes once both raise one shared PythonNodeDiscoveryError class."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-base/src/frontier/main/json_text.rs", "crates/sqlbuild-python-base/src/python_values/_helpers/values.rs"]
 reason = "json_text builds DagNet's JsonValue and text_value builds the analysis crate's PythonValue from the same Python str; the two value types share no conversion."
 
