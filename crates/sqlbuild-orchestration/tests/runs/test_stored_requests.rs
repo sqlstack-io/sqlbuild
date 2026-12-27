@@ -12,9 +12,8 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::main::requests::request_rerun::request_rerun;
-use crate::runs::models::{JobRunRequest, PersonRunRequest};
+use crate::runs::models::JobRunRequest;
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{
     age_stored_requests, group_snapshot, respell_stored_group_requests, snapshot,
@@ -128,15 +127,17 @@ fn given_requests_stored_before_0_245_when_the_server_reads_them_then_runs_claim
             };
             let rerun_status = status(&list_runs(store, scope, 20).await.expect("list").runs);
             age_stored_requests(store).await;
-            request_person_run(
+            dagnet_server::runs::main::requests::cancel_person_run::cancel_person_run::<
+                crate::runs::models::SqlRunHost,
+            >(
                 store,
                 (&roles.context, credentials(&roles.administrator)),
-                PersonRunRequest::Cancel(&CancelRunRequest {
+                &CancelRunRequest {
                     run_id: rerun.run_id,
                     event_id: Uuid::now_v7(),
                     reason: "Stop the rerun".into(),
                     force: false,
-                }),
+                },
             )
             .await
             .expect("cancel a stored request");

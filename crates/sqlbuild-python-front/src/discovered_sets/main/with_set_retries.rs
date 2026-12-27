@@ -4,10 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::PoisonError;
 
 use chrono::Utc;
+use dagnet_server::discovered_sets::models::DiscoveredSet;
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 use pyo3::PyResult;
 use sqlbuild_orchestration::discovered_sets::main::record_attempt::record_attempt;
-use sqlbuild_orchestration::discovered_sets::models::DiscoveredSet;
-use sqlbuild_orchestration::discovered_sets::types::DiscoveredSets;
 
 use crate::discovered_sets::_helpers::state::{FALLEN_BACK, SOURCE, TAG_FAILURES, USED};
 use crate::discovered_sets::models::{DiscoverySource, LiveDiscovery, Rediscover};

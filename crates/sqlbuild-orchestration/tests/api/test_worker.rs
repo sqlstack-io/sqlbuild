@@ -1120,7 +1120,7 @@ fn given_every_pair_of_node_facts_when_a_worker_finishes_a_retry_of_a_whole_memb
 fn given_a_deadlock_during_start_when_postgres_aborts_the_write_then_the_worker_starts_once() {
     use crate::control_store::tests::fault_helpers::install_fault;
     use crate::control_store::tests::fault_types::TransactionFault;
-    use crate::runs::main::execution::record_start::record_start;
+    use dagnet_server::health::types::RunStart;
     use dagnet_store::store::models::ControlStore;
 
     let test_cases = [ApiContractTestCase {
@@ -1148,12 +1148,14 @@ fn given_a_deadlock_during_start_when_postgres_aborts_the_write_then_the_worker_
                 postgres_body: "IF nextval('start_attempt')=1 THEN RAISE EXCEPTION 'deadlock' USING ERRCODE='40P01'; END IF",
             }).await;
             let event = uuid::Uuid::now_v7();
-            let applied = record_start(store, launched.identity, event)
-                .await
-                .expect("start");
-            let repeated = record_start(store, launched.identity, event)
-                .await
-                .expect("replay");
+            let applied =
+                crate::runs::models::SqlRunHost::record_start(store, launched.identity, event)
+                    .await
+                    .expect("start");
+            let repeated =
+                crate::runs::models::SqlRunHost::record_start(store, launched.identity, event)
+                    .await
+                    .expect("replay");
             let state =
                 crate::runs::main::execution::observe_run::observe_run(store, launched.identity.0)
                     .await

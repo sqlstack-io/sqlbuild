@@ -1,5 +1,6 @@
 //! Small text helpers shared by the refactoring output.
 
+use dagnet_core::text::constants::LINE_BOUNDARIES;
 use sqlbuild_core::cli_text::models::CliStyle;
 
 use crate::refactor_command::constants::{EXCERPT_LIMIT, TREE_BRANCH_GLYPH, TREE_LAST_GLYPH};
@@ -41,22 +42,6 @@ pub(crate) fn left_justified(text: &str, width: usize) -> String {
 
 /// The first line of `text` as Python's `str.splitlines()` splits it.
 pub(crate) fn first_line(text: &str) -> &str {
-    let end: usize = text
-        .char_indices()
-        .find(|(_, character)| {
-            matches!(
-                character,
-                '\n' | '\r'
-                    | '\u{0b}'
-                    | '\u{0c}'
-                    | '\u{1c}'
-                    | '\u{1d}'
-                    | '\u{1e}'
-                    | '\u{85}'
-                    | '\u{2028}'
-                    | '\u{2029}'
-            )
-        })
-        .map_or(text.len(), |(index, _)| index);
+    let end = text.find(LINE_BOUNDARIES).unwrap_or(text.len());
     &text[..end]
 }

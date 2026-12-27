@@ -1,7 +1,5 @@
 //! A sensor run key gates queue publication within the cursor/outcome transaction.
 
-use uuid::Uuid;
-
 use crate::declarations::main::jobs::published_job::published_job;
 use crate::runs::main::requests::frozen_job_request::frozen_job_request;
 use crate::runs::main::requests::queue_run::queue_run;
@@ -10,11 +8,9 @@ use crate::sensors::types::SensorEvaluationRequest;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::declarations::models::Overlap;
 use dagnet_server::runs::models::RunOrigin;
-use dagnet_server::scheduler::main::active_job_run::active_job_run;
-use dagnet_server::sensors::models::{RequestedRun, SensorRequests, SkippedRequest};
+use dagnet_server::sensors::models::{RequestedRun, SensorRequests};
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::models::ControlTransaction;
 
 /// The first requested job or group the evaluated snapshot doesn't publish, so the tick queues nothing.
 async fn unknown_job(
@@ -41,78 +37,44 @@ async fn queue_sensor_run(
     transaction: ControlTransaction,
     evaluation: &SensorEvaluationRequest,
     run: &RequestedRun,
-    mut requests: SensorRequests,
+    requests: SensorRequests,
 ) -> Result<(ControlTransaction, SensorRequests), ControlError> {
-    let (run_key, job_key) = (run.run_key.as_str(), run.job.as_str());
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT run_id FROM sqb_run_requests WHERE trigger_id=$1 AND job_key=$2 AND run_key=$3",
-        vec![
-            Parameter::Id(evaluation.trigger_id),
-            Parameter::Text(job_key.into()),
-            Parameter::Text(run_key.into()),
-        ],
-    )
-    .await?;
-    if let Some(row) = rows.into_iter().next() {
-        requests.run_ids.push(
-            serde_json::from_value(row["run_id"].clone())
-                .map_err(|error| ControlError::Invalid(error.to_string()))?,
-        );
-        return Ok((transaction, requests));
-    }
+    let job_key = run.job.as_str();
     let (transaction, overlap) = job_overlap(transaction, evaluation, job_key).await?;
-    let (transaction, active) = if overlap.is_queue() {
-        (transaction, None)
-    } else {
-        active_job_run(
+    requests
+        .queue(
             transaction,
-            (evaluation.location_id, &evaluation.target, job_key),
+            (evaluation, run, overlap),
+            |transaction, run_id| async move {
+                let context = AuditContext {
+                    actor: "system:sensor".into(),
+                    granting_role: "system:scheduler".into(),
+                    request_id: evaluation.evaluation_id,
+                    ip_address: None,
+                };
+                let authored = JobRunRequest {
+                    run_id,
+                    location_id: evaluation.location_id,
+                    target: evaluation.target.clone(),
+                    job_key: job_key.into(),
+                    reason: format!("Requested by sensor {}", evaluation.sensor),
+                    priority: 0,
+                    window: None,
+                    full_refresh: false,
+                    select: Vec::new(),
+                    exclude: Vec::new(),
+                };
+                let (transaction, mut frozen) =
+                    frozen_job_request(transaction, (&context, None), &authored).await?;
+                if frozen.snapshot_id != evaluation.snapshot_id {
+                    return Err(ControlError::Fenced(None));
+                }
+                frozen.origin = RunOrigin::Sensor;
+                frozen.trigger_id = Some(evaluation.trigger_id);
+                queue_run(transaction, &frozen).await
+            },
         )
-        .await?
-    };
-    if let Some(active_run_id) = active {
-        requests.skipped.push(SkippedRequest {
-            run_key: run_key.into(),
-            active_run_id,
-        });
-        return Ok((transaction, requests));
-    }
-    let run_id = Uuid::new_v5(
-        &evaluation.trigger_id,
-        format!("{job_key}\u{0}{run_key}").as_bytes(),
-    );
-    let context = AuditContext {
-        actor: "system:sensor".into(),
-        granting_role: "system:scheduler".into(),
-        request_id: evaluation.evaluation_id,
-        ip_address: None,
-    };
-    let authored = JobRunRequest {
-        run_id,
-        location_id: evaluation.location_id,
-        target: evaluation.target.clone(),
-        job_key: job_key.into(),
-        reason: format!("Requested by sensor {}", evaluation.sensor),
-        priority: 0,
-        window: None,
-        full_refresh: false,
-        select: Vec::new(),
-        exclude: Vec::new(),
-    };
-    let (transaction, mut frozen) =
-        frozen_job_request(transaction, (&context, None), &authored).await?;
-    if frozen.snapshot_id != evaluation.snapshot_id {
-        return Err(ControlError::Fenced(None));
-    }
-    frozen.origin = RunOrigin::Sensor;
-    frozen.trigger_id = Some(evaluation.trigger_id);
-    let transaction = queue_run(transaction, &frozen).await?;
-    let (transaction, _) = query(transaction,
-        "INSERT INTO sqb_run_requests (trigger_id,job_key,run_key,evaluation_id,run_id) VALUES ($1,$2,$3,$4,$5)",
-        vec![Parameter::Id(evaluation.trigger_id), Parameter::Text(job_key.into()), Parameter::Text(run_key.into()), Parameter::Id(evaluation.evaluation_id), Parameter::Id(run_id)]).await?;
-    requests.run_ids.push(run_id);
-    Ok((transaction, requests))
+        .await
 }
 
 /// The overlap the requested job declares in the evaluated snapshot, which the target currently publishes.

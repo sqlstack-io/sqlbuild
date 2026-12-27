@@ -17,6 +17,12 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
         dagnet_core::redaction::main::redact_text::redact_text,
     );
     routes
+        .merge(
+            dagnet_server::api::main::transport::run_page_routes::run_page_routes::<
+                Action,
+                crate::runs::models::SqlRunHost,
+            >(),
+        )
         .route(
             "/api/control/runs",
             post(crate::api::_helpers::resources::person_operations::request_job),
@@ -30,24 +36,8 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             post(crate::api::_helpers::resources::person_operations::check_adhoc),
         )
         .route(
-            "/api/control/runs/cancel",
-            post(crate::api::_helpers::resources::person_operations::cancel_run),
-        )
-        .route(
             "/api/control/runs/rerun",
             post(crate::api::_helpers::resources::person_operations::rerun),
-        )
-        .route(
-            "/api/control/runs/retry-member",
-            post(crate::api::_helpers::resources::person_operations::retry_member),
-        )
-        .route(
-            "/api/control/runs/cancel-member",
-            post(crate::api::_helpers::resources::person_operations::cancel_member),
-        )
-        .route(
-            "/api/control/runs/{run_id}/confirm-stopped",
-            post(crate::api::_helpers::resources::person_operations::confirm_stopped),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/connection-tests",
@@ -123,10 +113,6 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_operations::node_status),
         )
         .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks",
-            get(crate::api::_helpers::resources::person_reads::lost_run_blocks),
-        )
-        .route(
             "/api/control/locations/{location_id}/targets/{target}/cost",
             get(crate::api::_helpers::resources::person_reads::cost_summary),
         )
@@ -141,10 +127,6 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/cost",
             get(crate::api::_helpers::resources::person_reads::node_costs),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow",
-            get(crate::api::_helpers::resources::person_run_follow::follow_run),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/cost",
@@ -177,10 +159,6 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/maintenance",
             get(crate::api::_helpers::resources::person_maintenance::read),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks",
-            get(crate::api::_helpers::resources::person_maintenance::lost_run_blocks),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/microbatches/{model}",

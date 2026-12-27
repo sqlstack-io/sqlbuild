@@ -13,8 +13,6 @@ pub mod declarations;
 
 pub mod health;
 
-pub mod liveness;
-
 pub mod dev_events;
 
 pub mod discovered_sets;

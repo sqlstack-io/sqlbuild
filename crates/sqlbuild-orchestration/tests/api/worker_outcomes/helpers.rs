@@ -11,9 +11,9 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
+use crate::runs::tests::retry_helpers::request_member_retry;
 use crate::runs::tests::retry_helpers::{
     finish_as_executed, node_finished, report, skipped_because, start_group_case, view_only,
 };

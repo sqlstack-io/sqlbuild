@@ -19,11 +19,11 @@ use crate::control_store::tests::store_helpers::{
 use crate::control_store::tests::store_test_types::{Backend, TestStore};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::main::requests::request_member_cancel::request_member_cancel;
-use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::snapshot;
+use crate::runs::tests::retry_helpers::request_member_cancel;
+use crate::runs::tests::retry_helpers::request_member_retry;
 use crate::runs::tests::test_types::{BatchTurnCost, MemberTurnCost, Started, StepCost};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, store_old_documents};
 use crate::snapshots::_helpers::whole_snapshot::DECODED;
@@ -807,13 +807,13 @@ pub(crate) async fn retry_writer_cost(members: usize) -> (usize, Duration) {
             "both retries prepared against the same failed member"
         );
         tokio::time::timeout(Duration::from_secs(2), async {
-            crate::runs::main::execution::heartbeat_run::heartbeat_run(
-                store,
-                (worker.request.run_id, worker.claim_id),
-                Default::default(),
-            )
-            .await
-            .expect("heartbeat");
+            dagnet_server::health::models::Liveness::from(store)
+                .heartbeat::<crate::runs::models::SqlRunHost>(
+                    (worker.request.run_id, worker.claim_id),
+                    Default::default(),
+                )
+                .await
+                .expect("heartbeat");
             renew(store, &started).await;
         })
         .await

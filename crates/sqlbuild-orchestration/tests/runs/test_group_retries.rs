@@ -13,7 +13,6 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
-use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::main::{
     execution::run_execution::run_execution, listings::list_runs::list_runs,
     requests::request_job_run::request_job_run,
@@ -22,6 +21,7 @@ use crate::runs::models::JobRunRequest;
 use crate::runs::models::RunListing;
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
 use crate::runs::tests::helpers::{rows, snapshot};
+use crate::runs::tests::retry_helpers::request_member_retry;
 use crate::runs::tests::retry_helpers::{
     claim_ready, retries_of, run_record, start_group_case, view_only,
 };
