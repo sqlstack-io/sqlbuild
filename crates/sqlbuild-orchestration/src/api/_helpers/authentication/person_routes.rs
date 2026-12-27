@@ -8,7 +8,15 @@ use dagnet_server::api::constants::PASSWORD_BODY_BYTES;
 use dagnet_store::store::models::ControlStore;
 /// Person operations; the caller layers the authentication that identifies the person.
 pub(crate) fn person_routes() -> Router<ControlStore> {
-    dagnet_server::api::main::transport::person_routes::person_routes::<Action,crate::api::models::ServerFacts,crate::node_states::models::NodeStatesWatch>(SERVICE_KEY_PREFIX,dagnet_core::redaction::main::redact_text::redact_text)
+    let routes = dagnet_server::api::main::transport::person_routes::person_routes::<
+        Action,
+        crate::api::models::ServerFacts,
+        crate::node_states::models::NodeStatesWatch,
+    >(
+        SERVICE_KEY_PREFIX,
+        dagnet_core::redaction::main::redact_text::redact_text,
+    );
+    routes
         .route(
             "/api/admin/locations/{location_id}/targets/{target}/roles",
             get(crate::api::_helpers::resources::administrators::definitions),
@@ -53,7 +61,11 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             "/api/control/locations/{location_id}/targets/{target}/warehouse-syncs",
             post(crate::api::_helpers::resources::person_location_work::request_sync),
         )
-        .merge(dagnet_server::api::main::transport::republish_routes::republish_routes::<crate::platform::models::LocationWorkRecord>())
+        .merge(
+            dagnet_server::api::main::transport::republish_routes::republish_routes::<
+                crate::platform::models::LocationWorkRecord,
+            >(),
+        )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/discovered",
             get(crate::api::_helpers::resources::person_republish::discovered),
@@ -238,9 +250,11 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             "/api/control/locations/{location_id}/targets/{target}/microbatches/{model}",
             get(crate::api::_helpers::resources::person_maintenance::coverage),
         )
-        .merge(dagnet_server::api::main::transport::person_read_routes::person_read_routes::<
-            Action,
-            crate::runs::models::SqlRunHost,
-        >())
+        .merge(
+            dagnet_server::api::main::transport::person_read_routes::person_read_routes::<
+                Action,
+                crate::runs::models::SqlRunHost,
+            >(),
+        )
         .layer(DefaultBodyLimit::max(PASSWORD_BODY_BYTES))
 }

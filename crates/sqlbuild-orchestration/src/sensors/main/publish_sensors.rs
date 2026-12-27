@@ -13,12 +13,13 @@ pub(crate) async fn publish_sensors(
     snapshot: &SnapshotRecord,
     definitions: &Definitions,
 ) -> Result<ControlTransaction, ControlError> {
-    let (mut transaction, started) = dagnet_server::sensors::main::publish_sensors::publish_sensors(
-        transaction,
-        snapshot,
-        &definitions.sensors,
-    )
-    .await?;
+    let (mut transaction, started) =
+        dagnet_server::sensors::main::publish_sensors::publish_sensors(
+            transaction,
+            snapshot,
+            &definitions.sensors,
+        )
+        .await?;
     let sources: Vec<_> = started
         .into_iter()
         .filter_map(|(name, trigger_id)| {

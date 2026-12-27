@@ -28,7 +28,11 @@ pub(crate) fn anonymous_routes(store: &ControlStore) -> (Router, Router) {
                 crate::runs::models::SqlRunHost,
             >(),
         )
-        .merge(dagnet_server::api::main::transport::output_lines_route::output_lines_route::<crate::authorization::models::Action>())
+        .merge(
+            dagnet_server::api::main::transport::output_lines_route::output_lines_route::<
+                crate::authorization::models::Action,
+            >(),
+        )
         .with_state(store.clone());
     (republish, run_reads)
 }
