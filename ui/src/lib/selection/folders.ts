@@ -1,7 +1,7 @@
 // A top-level folder of the catalog (as the Overview and cost pages group nodes) as a selection, so
 // links to "this folder" open the selection bar on exactly its nodes. Pure.
 
-import type { CatalogNode } from '$lib/api';
+import type { CatalogNode } from '@sqlstack/dagnet-ui/catalog/types';
 import { shortName } from '$lib/build-area/labels';
 import { inexactDirs } from '@sqlstack/dagnet-ui/catalog/folder-tree';
 import { topFolder } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
