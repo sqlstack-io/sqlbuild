@@ -49,6 +49,8 @@ from tests.unit.src.sqlbuild.compiler.pipeline.main.helpers import (
             expected_phases=(
                 ("Project compile", None),
                 ("Project compile", 2.0),
+                ("Model contracts", None),
+                ("Model contracts", 0.0),
                 ("Rules", None),
                 ("Rules", 1.0),
             ),

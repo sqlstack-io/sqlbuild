@@ -616,7 +616,7 @@ EVOLVED_DECIMAL_PROJECT_FILES: dict[str, str] = {
     "sql/models/payments.sql": _PAYMENTS_MODEL.replace(
         "    amount (type DECIMAL(10,2)),\n",
         "    amount (type DECIMAL(10,2)),\n    fee (type DECIMAL(10,2)),\n",
-    ).replace("SELECT payment_id, amount FROM", "SELECT payment_id, amount, 0.1 AS fee FROM"),
+    ).replace("SELECT payment_id, amount FROM", "SELECT payment_id, amount, CAST(0.1 AS DECIMAL(10,2)) AS fee FROM"),
 }
 PAYMENT_ROWS_SQL: str = (
     "SELECT payment_id, amount, typeof(amount) FROM analytics__payments ORDER BY payment_id"
