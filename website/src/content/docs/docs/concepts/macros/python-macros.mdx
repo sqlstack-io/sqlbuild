@@ -153,7 +153,7 @@ Python implementation details.
 
 A public function defined inside a top-level `if`, `try`, `with`, loop, or `match` block is an error
 that names its line; prefix it with `_`. Other names bound inside such a block, such as an optional
-import's `except ImportError: yaml = None` fallback, are not macros and need no prefix.
+import's `except ImportError: yaml = None` fallback, need no prefix unless they hold a function.
 
 Imported functions are not re-exported as new macros from the importing file.
 
