@@ -17,6 +17,13 @@ pub(crate) struct WatchdogTestCase {
     pub(crate) expected_low_horizons: usize,
 }
 
+pub(crate) struct RetentionStepNamesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The operations whose writer turns a retention pass adds.
+    pub(crate) expected_operations: &'static [&'static str],
+}
+
 pub(crate) struct LocationWatchdogTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
