@@ -22,11 +22,12 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use crate::compile_command::constants::WRITE_STARTED_ATTR;
 use crate::compile_command::main::artifacts::failed_headers::failed_headers;
-use crate::compile_command::main::artifacts::marked_model_not_rerun::marked_model_not_rerun;
 use crate::compile_command::main::artifacts::moved_failed_output::moved_failed_output;
 use crate::compile_command::main::artifacts::newest_output_at_compiled::newest_output_at_compiled;
 use crate::compile_command::main::artifacts::remove_failed_compile::remove_failed_compile;
+use crate::compile_command::main::artifacts::undo_failed_write::undo_failed_write;
 use crate::compile_command::main::invocation::compile_reuse_timings::compile_reuse_timings;
 use crate::compile_command::main::invocation::format_compile_json_with_notice::format_compile_json_with_notice;
 use crate::compile_command::main::invocation::format_compile_text::format_compile_text;
@@ -42,14 +43,12 @@ use crate::compile_driver::_helpers::stages::phases::write_artifacts;
 use crate::compile_driver::_helpers::stages::phases::write_dag_artifact;
 use crate::rules::main::checking::format_skipped_type_proof_rules::format_skipped_type_proof_rules;
 use crate::rules::main::configuration::rules_config_of::rules_config_of;
-use sqlbuild_core::full_compile::constants::STORED_PROBLEMS_ELSEWHERE;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::boundary::models::Status;
 use sqlbuild_python_base::build_progress::main::transient_status::status_reporter::status_reporter;
-use sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported;
 use sqlbuild_python_base::compile_context::main::delta::injection::injection;
 use sqlbuild_python_base::compile_context::main::input_reads::record_compile_input_reads::record_compile_input_reads;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
@@ -250,71 +249,72 @@ fn compiled_with_status<'py>(
     let compiled_paths: Vec<String> = model_paths(&project)?;
     let delta_model_paths: Option<Vec<String>> =
         injection().map(|injection| injection.project_model_paths.clone());
-    if let Some(all_paths) = &delta_model_paths
-        && !analysis_failed
-        && marked_model_not_rerun(
-            &target,
-            &compiled_paths.iter().cloned().collect(),
-            all_paths,
-        )?
-    {
-        return Err(delta_unsupported(STORED_PROBLEMS_ELSEWHERE));
-    }
     let skip_write: bool = native_field(request, "profile_flags")?
         .getattr("skip_write")?
         .is_truthy()?;
-    if !skip_write {
-        newest_output_at_compiled(&target, analysis_failed, delta_model_paths.is_some())?;
-    }
-    let manifest_requested: bool = native_field(request, "manifest")?.is_truthy()?;
-    let manifest: Bound<'py, PyAny> =
-        manifest_payload(manifest_requested && !analysis_failed, &analysis, status)?;
-    let dag_path: Bound<'py, PyAny> = if analysis_failed {
-        py.None().into_bound(py)
-    } else {
-        native_field(request, "dag_path")?
-    };
-    let recorder: Option<&Py<CompileArtifactWrites>> = Some(&recorders.artifact_writes);
-    write_dag_artifact((&dag_path, &project_dir), (&analysis, recorder), status)?;
-    let headers: Option<HashMap<String, String>> = if analysis_failed {
-        Some(failed_headers(
-            &native_field(&analysis, "diagnostics")?,
-            &project_dir,
-        )?)
-    } else {
-        None
-    };
-    let (written, write_ms): (Bound<'py, PyAny>, i64) = write_artifacts(
-        (skip_write, headers.as_ref(), &project_dir),
-        (&analysis, &manifest),
-        (prepared_artifacts, recorder),
-        status,
-    )?;
-    let written: Bound<'py, PyAny> = if skip_write {
-        written
-    } else if let Some(headers) = &headers {
-        let failing: Vec<String> = moved_failed_output(
-            &target,
-            (
-                delta_model_paths.as_deref().unwrap_or(&compiled_paths),
-                headers,
-            ),
-            recorder,
-            py,
+    let write_output = || -> PyResult<(Bound<'py, PyAny>, i64)> {
+        if !skip_write {
+            newest_output_at_compiled(&target, analysis_failed, delta_model_paths.is_some())?;
+        }
+        let manifest_requested: bool = native_field(request, "manifest")?.is_truthy()?;
+        let manifest: Bound<'py, PyAny> =
+            manifest_payload(manifest_requested && !analysis_failed, &analysis, status)?;
+        let dag_path: Bound<'py, PyAny> = if analysis_failed {
+            py.None().into_bound(py)
+        } else {
+            native_field(request, "dag_path")?
+        };
+        let recorder: Option<&Py<CompileArtifactWrites>> = Some(&recorders.artifact_writes);
+        write_dag_artifact((&dag_path, &project_dir), (&analysis, recorder), status)?;
+        let headers: Option<HashMap<String, String>> = if analysis_failed {
+            Some(failed_headers(
+                &native_field(&analysis, "diagnostics")?,
+                &project_dir,
+            )?)
+        } else {
+            None
+        };
+        let (written, write_ms): (Bound<'py, PyAny>, i64) = write_artifacts(
+            (skip_write, headers.as_ref(), &project_dir),
+            (&analysis, &manifest),
+            (prepared_artifacts, recorder),
+            status,
         )?;
-        replaced(
-            &written,
-            &[
+        let written: Bound<'py, PyAny> = if skip_write {
+            written
+        } else if let Some(headers) = &headers {
+            let failing: Vec<String> = moved_failed_output(
+                &target,
                 (
-                    "failed_compile",
-                    PyBool::new(py, true).to_owned().into_any(),
+                    delta_model_paths.as_deref().unwrap_or(&compiled_paths),
+                    headers,
                 ),
-                ("failed_model_sql", PyTuple::new(py, failing)?.into_any()),
-            ],
-        )?
-    } else {
-        remove_failed_compile(&target)?;
-        written
+                recorder,
+                py,
+            )?;
+            replaced(
+                &written,
+                &[
+                    (
+                        "failed_compile",
+                        PyBool::new(py, true).to_owned().into_any(),
+                    ),
+                    ("failed_model_sql", PyTuple::new(py, failing)?.into_any()),
+                ],
+            )?
+        } else {
+            remove_failed_compile(&target)?;
+            written
+        };
+        Ok((written, write_ms))
+    };
+    let (written, write_ms): (Bound<'py, PyAny>, i64) = match write_output() {
+        Ok(output) => output,
+        Err(error) => {
+            let _ = undo_failed_write(&target);
+            let _ = error.value(py).setattr(WRITE_STARTED_ATTR, true);
+            return Err(error);
+        }
     };
     let timings: Bound<'py, PyDict> = timings_ms(
         (&analysis, write_ms),

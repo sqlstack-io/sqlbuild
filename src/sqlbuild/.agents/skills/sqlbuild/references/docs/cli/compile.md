@@ -156,8 +156,8 @@ Full compile: sqlbuild_project.toml changed
 
 Structural edits run a full compile: added, deleted or renamed files; config, YAML or macro
 changes; header changes beyond `description`/`columns`/`audits`/`contract`/`view` ↔ `table`; a
-change to a model's `audits` or column audits in a project with jobs or sensors; and an edit that
-leaves alone a model with errors from the previous compile.
+change to a model's `audits` or column audits in a project with jobs or sensors; and a compile that
+passes after one that found errors. Edits that still leave errors stay delta compiles.
 
 A full compile after an edit a delta compile should handle prints a warning naming the edited
 files, so you can report it:

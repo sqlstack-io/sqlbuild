@@ -44,6 +44,7 @@ use crate::bindings::_helpers::cli::termination::{
 };
 use sqlbuild_python_compile::compile_command::constants::COMPILE_COMMAND_NAME;
 use sqlbuild_python_compile::compile_command::main::invocation::format_compile_error_json::format_compile_error_json;
+use sqlbuild_python_compile::compile_command::constants::WRITE_STARTED_ATTR;
 use sqlbuild_python_compile::compile_command::main::invocation::with_nothing_written::with_nothing_written;
 use crate::bindings::_helpers::cost_report::attribution::take_cost_status;
 use crate::bindings::_helpers::cost_report::deferred::collect_deferred_cost_after_finish;
@@ -212,7 +213,10 @@ fn print_expected_error(
         Some(notice) => format!("{text}\n\n{notice}"),
         None => text,
     };
-    let text: String = if invocation.command_is("compile") && !machine_output(invocation)? {
+    let text: String = if invocation.command_is("compile")
+        && !machine_output(invocation)?
+        && error.getattr_opt(WRITE_STARTED_ATTR)?.is_none()
+    {
         with_nothing_written(text, style)
     } else {
         text

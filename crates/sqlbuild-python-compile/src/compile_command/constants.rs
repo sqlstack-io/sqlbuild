@@ -63,6 +63,9 @@ pub(crate) const COMPILED_DIRECTORY_NAME: &str = "compiled";
 /// Where a write that found errors keeps the last passing `target/compiled/` until it moves back.
 pub(crate) const LAST_PASSING_DIRECTORY_NAME: &str = ".compiled-last-pass";
 
+/// Set on an error a compile raised once it started writing `target/`.
+pub const WRITE_STARTED_ATTR: &str = "sqb_compile_write_started";
+
 /// The last line of a `sqb compile` that failed before writing anything.
 pub(crate) const COMPILE_NOTHING_WRITTEN: (&str, &str) = ("Project compiled", "nothing written");
 

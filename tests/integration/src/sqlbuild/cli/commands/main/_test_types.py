@@ -1436,6 +1436,21 @@ class ErrorCompileEditsTestCase:
 
 
 @dataclass(frozen=True)
+class StoppedErrorWriteTestCase:
+    description: str
+    added_model: str
+    blocked_output: str
+
+
+@dataclass(frozen=True)
+class FailingFixCompileTestCase:
+    description: str
+    failing_select: str
+    fix_select: str
+    downstream_model: str
+
+
+@dataclass(frozen=True)
 class RuleFailureArtifactsTestCase:
     description: str
     open_orders_sql: str
