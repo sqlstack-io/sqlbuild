@@ -3,27 +3,11 @@
 
 import type { CatalogNode } from '$lib/api';
 import { shortName } from '$lib/build-area/labels';
+import { inexactDirs } from '@sqlstack/dagnet-ui/catalog/folder-tree';
 import { topFolder } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 import { canSelectByPath } from '$lib/project-layout';
 
 const dirOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
-
-/**
- * Of `dirs`, those a `path:` selector would over-select: a node sits somewhere under one but doesn't
- * `belong` to it, such as another group's node, or a source declared in a .yml file there. One pass
- * over the nodes, plus one per folder depth.
- */
-export function inexactDirs(nodes: readonly CatalogNode[], dirs: ReadonlySet<string>, belongs: (n: CatalogNode, dir: string) => boolean): Set<string> {
-	const inexact = new Set<string>();
-	for (const n of nodes) {
-		const parts = dirOf(n.path).split('/');
-		for (let i = 1; i <= parts.length; i++) {
-			const dir = parts.slice(0, i).join('/');
-			if (dirs.has(dir) && !belongs(n, dir)) inexact.add(dir);
-		}
-	}
-	return inexact;
-}
 
 /** The longest folder every one of `dirs` is in, or `''`. */
 function commonDir(dirs: string[]): string {

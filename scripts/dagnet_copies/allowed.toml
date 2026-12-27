@@ -1,7 +1,2 @@
 # Copies SQLBuild keeps of DagNet functions, each with why. The check fails when an entry stops matching,
 # so remove an entry once SQLBuild calls DagNet's function instead.
-
-[[allowed]]
-path = "ui/src/lib/selection/folders.ts"
-function = "inexactDirs"
-reason = "DagNet keeps inexactDirs private to its folder tree; call it once dagnet-ui exports it."
