@@ -10,6 +10,7 @@ use crate::helpers::{api_ready, start_control_in, wait_for_exit};
 use crate::test_types::NetworkKeyTestCase;
 use crate::test_types::{
     ProxyCliTestCase, ProxyRemotePeerTestCase, ProxyStartupTestCase, ServerConfigurationTestCase,
+    SessionStartupTestCase,
 };
 
 #[test]
@@ -63,6 +64,76 @@ fn given_an_owner_configured_proxy_when_requests_carry_a_subject_then_only_expli
             let machine = client.get(format!("{url}/api/locations/{}/health", uuid::Uuid::now_v7()))
                 .header("x-sqb-user", test_case.subject).send().await.expect("machine boundary");
             assert_eq!(machine.status(), StatusCode::UNAUTHORIZED);
+            #[cfg(unix)]
+            crate::helpers::terminate(&mut control).await;
+        });
+    }
+}
+
+#[test]
+fn given_cli_session_minutes_when_starting_with_or_without_login_then_the_server_listens() {
+    let password = &["--password-origin", "https://control.example.com"];
+    let test_cases = [
+        SessionStartupTestCase {
+            description: "four without login",
+            minutes: 4,
+            arguments: &[],
+            expected_status: StatusCode::NOT_FOUND,
+        },
+        SessionStartupTestCase {
+            description: "five without login",
+            minutes: 5,
+            arguments: &[],
+            expected_status: StatusCode::NOT_FOUND,
+        },
+        SessionStartupTestCase {
+            description: "four with login",
+            minutes: 4,
+            arguments: password,
+            expected_status: StatusCode::UNAUTHORIZED,
+        },
+        SessionStartupTestCase {
+            description: "five with login",
+            minutes: 5,
+            arguments: password,
+            expected_status: StatusCode::UNAUTHORIZED,
+        },
+    ];
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    for test_case in test_cases {
+        runtime.block_on(async {
+            let directory = tempfile::tempdir().expect("server directory");
+            std::fs::write(
+                directory.path().join("server.toml"),
+                format!("[server]\ncli_session_minutes = {}\n", test_case.minutes),
+            )
+            .expect("server settings");
+            let mut args = vec![
+                "server",
+                "--port",
+                "0",
+                "--no-scheduler",
+                "--config",
+                "server.toml",
+            ];
+            args.extend_from_slice(test_case.arguments);
+            let mut control = start_control_in(directory, &args);
+            let url = api_ready(&mut control).await;
+            let session = Client::new()
+                .get(format!("{url}/api/auth/session"))
+                .header(header::HOST, "control.example.com")
+                .send()
+                .await
+                .expect("session response");
+            assert_eq!(
+                session.status(),
+                test_case.expected_status,
+                "{}",
+                test_case.description
+            );
             #[cfg(unix)]
             crate::helpers::terminate(&mut control).await;
         });

@@ -1,9 +1,9 @@
 import type { components } from '$control/schema.d.ts';
 import { isActiveRun, isUnfinishedNode } from '$lib/status';
 import { shellQuote } from '$lib/run/command';
-import { queueEntriesOf as queueEntriesWith, requesterOf, runMatches, runRowPageOver as rowPageWith, toRuns as toRunsWith } from '@sqlstack/dagnet-ui/run-wire';
+import { queueEntriesOf as queueEntriesWith, requesterOf, runRowPageOver as rowPageWith, toRuns as toRunsWith } from '@sqlstack/dagnet-ui/run-wire';
 import type { Capability, Principal } from './types';
-import type { AdhocRunCheck, CancelProgress, GroupPlanMember, GroupPlanWaits, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRowPage, RunRowQuery, RunTabCounts, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
+import type { AdhocRunCheck, CancelProgress, GroupPlanMember, GroupPlanWaits, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRowPage, RunRowQuery, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
 import { RECALL_EVENT_TYPES, SCHEDULER_FACTS, variablesOf } from './types/operate';
 
 export { RUN_WINDOW, fullWindow, parseRunCursor, toUnreadableRuns, windowEnd } from '@sqlstack/dagnet-ui/run-wire';
@@ -323,14 +323,6 @@ export function runsMatching(runs: Run[], query: RunListQuery): Run[] {
 
 /** A page over the loaded windows, newest first; once they run out and the oldest was full, the next page loads one more window. */
 export const runRowPageOver = (windows: Wire['RunListing'][], locationId: string, query: RunRowQuery): RunRowPage => rowPageWith(windows, locationId, query, toRun);
-
-export function runTabCountsOf(wires: Wire['RunRecord'][], locationId: string, query: RunRowQuery): RunTabCounts {
-	const runs = toRuns(wires, locationId).filter((run) => runMatches(run, query));
-	return {
-		active: runs.filter((r) => isActiveRun(r.status)).length,
-		queued: runs.filter((r) => r.status === 'queued').length
-	};
-}
 
 function nodeStatus(status: string): RunNodeStatus {
 	return (['pending', 'running', 'success', 'warn', 'failed', 'skipped', 'cancelled'] as const).find((s) => s === status) ?? 'not_run';

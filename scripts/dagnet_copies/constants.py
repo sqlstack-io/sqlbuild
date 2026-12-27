@@ -15,6 +15,14 @@ UI: Language = Language(
     min_size_ratio=0.75,
     ignored=frozenset(),
 )
+UI_SAME_NAME_SIMILARITY: float = 0.7
+UI_IMPORT: re.Pattern[str] = re.compile(
+    r"import\s*\{([^{}]+)\}\s*from\s*['\"]@sqlstack/(?:dagnet-ui|ui-kit)/[^'\"]+['\"]"
+)
+UI_FORWARD: re.Pattern[str] = re.compile(
+    r"export\s+const\s+(\w+)\s*=\s*\(\s*(\w+)\s*(?::[^(),;]+)?\)\s*"
+    r"(?::[^=;]+)?=>\s*(\w+)\(\s*\2\s*\)\s*;"
+)
 RUST_TRAIT_METHODS_EVERY_HOST_WRITES: frozenset[str] = frozenset({"register", "as_str", "fmt"})
 RUST: Language = Language(
     name="rust",

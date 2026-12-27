@@ -10,9 +10,11 @@ use dagnet_server::declarations::main::publish_jobs::publish_jobs;
 use dagnet_server::declarations::main::publish_schedules::publish_schedules;
 use dagnet_server::platform::models::SnapshotRecord;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::models::ControlTransaction;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+use uuid::Uuid;
 
-/// Publishes jobs, then schedules (retiring the target's triggers), then sensors.
+/// Publishes jobs, schedules and sensors, then appends calendar events in schedule-name order.
 pub(crate) async fn publish_projections(
     transaction: ControlTransaction,
     snapshot: &SnapshotRecord,
@@ -31,7 +33,24 @@ pub(crate) async fn publish_projections(
         std::mem::take(&mut definitions.triggers),
     )
     .await?;
-    let transaction = publish_sensors(transaction, snapshot, &definitions).await?;
+    let mut transaction = publish_sensors(transaction, snapshot, &definitions).await?;
+    let mut dropped: Vec<_> = dropped.into_iter().collect();
+    if dropped.len() > 1 {
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            "SELECT trigger_id, name FROM sqb_triggers WHERE snapshot_id=$1 AND kind='schedule'",
+            vec![Parameter::Id(snapshot.snapshot_id)],
+        )
+        .await?;
+        let mut names: std::collections::BTreeMap<Uuid, String> = std::collections::BTreeMap::new();
+        for row in rows {
+            let id = serde_json::from_value::<Uuid>(row["trigger_id"].clone())
+                .map_err(|error| ControlError::Schema(error.to_string()))?;
+            names.insert(id, row["name"].as_str().unwrap_or_default().to_owned());
+        }
+        dropped.sort_by_key(|(id, _)| names.get(id));
+    }
     let problems: Vec<(PlatformEvent, Option<PlatformEvent>, Option<DateTime<Utc>>)> = dropped
         .into_iter()
         .map(|(trigger_id, times)| {
