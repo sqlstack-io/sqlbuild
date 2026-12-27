@@ -10,8 +10,6 @@ export { RUN_WINDOW, fullWindow, parseRunCursor, toUnreadableRuns, windowEnd } f
 
 type Wire = components['schemas'];
 
-/** The server lists at most this many runs per request; tabs, filters and pages apply to them. */
-
 const PERSON = 'principal:';
 
 /** The location's answer to a plan request: the plan, `sqb plan`'s own error, or a superseded plan. */
