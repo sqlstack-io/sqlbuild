@@ -259,25 +259,6 @@ impl dagnet_server::runs::types::RunHost for SqlRunHost {
         .await
     }
 
-    async fn authorize_run_cancel(
-        transaction: dagnet_store::store::models::ControlTransaction,
-        credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
-        run_id: Uuid,
-    ) -> Result<
-        (
-            dagnet_store::store::models::ControlTransaction,
-            dagnet_auth::credentials::models::AuditContext,
-        ),
-        dagnet_store::store::errors::ControlError,
-    > {
-        crate::runs::_helpers::requests::permissions::authorize_run_cancel(
-            transaction,
-            credentials,
-            run_id,
-        )
-        .await
-    }
-
     async fn authorize_action(
         transaction: dagnet_store::store::models::ControlTransaction,
         credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),

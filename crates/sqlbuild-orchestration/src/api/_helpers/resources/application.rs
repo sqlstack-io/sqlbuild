@@ -11,7 +11,6 @@ use crate::api::_helpers::resources::ui_assets::UI_ASSETS;
 use crate::api::main::openapi_document::openapi_document;
 use crate::api::models::ServerFacts;
 use crate::health::models::RequestRecording;
-use crate::liveness::models::Liveness;
 use crate::node_states::types::NodeStateCache;
 use crate::runs::types::RunHandoff;
 use dagnet_server::api::main::transport::health_routes::health_routes;
@@ -19,6 +18,7 @@ use dagnet_server::api::main::transport::time_request::time_request;
 use dagnet_server::api::models::ChangeFeed;
 use dagnet_server::api::models::DevelopmentScope;
 use dagnet_server::changes::types::ChangeMessage;
+use dagnet_server::health::models::Liveness;
 use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::models::ControlStore;
 
@@ -41,7 +41,7 @@ pub(crate) fn application_router(
         queue: recorded,
         dropped: Arc::clone(&facts.health.dropped_requests),
     };
-    let liveness = crate::liveness::main::server_liveness::server_liveness(store);
+    let liveness = Liveness::server(store);
     let application = router(store, feed.clone())
         .merge(health_routes())
         .merge(authentication_routes.layer(Extension(feed)))

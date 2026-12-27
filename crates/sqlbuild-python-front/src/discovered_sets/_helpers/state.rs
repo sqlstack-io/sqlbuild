@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock};
 
-use sqlbuild_orchestration::discovered_sets::types::DiscoveredSets;
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 
 use crate::discovered_sets::models::DiscoverySource;
 use crate::discovered_sets::types::DiscoverRunner;

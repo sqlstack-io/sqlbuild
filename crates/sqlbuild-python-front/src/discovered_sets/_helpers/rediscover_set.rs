@@ -1,8 +1,8 @@
 //! One discover function called again, as a location's `check_every` does, without publishing.
 
+use dagnet_server::discovered_sets::models::DiscoveredSet;
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use sqlbuild_orchestration::discovered_sets::models::DiscoveredSet;
-use sqlbuild_orchestration::discovered_sets::types::DiscoveredSets;
 
 use crate::discovered_sets::_helpers::live_sets::live_set;
 use crate::discovered_sets::models::{LiveDiscovery, Rediscover};

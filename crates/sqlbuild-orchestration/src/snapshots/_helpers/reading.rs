@@ -3,19 +3,13 @@
 use std::collections::BTreeMap;
 
 use crate::snapshots::models::SnapshotNode;
+use dagnet_server::snapshots::main::read_bodies::read_bodies;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decompress::decompress;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
-use serde::de::DeserializeOwned;
-use serde_json::Value;
 use uuid::Uuid;
-
-fn decode_body<T: DeserializeOwned>(value: &Value) -> Result<T, ControlError> {
-    serde_json::from_slice(&decompress(value)?)
-        .map_err(|error| ControlError::Invalid(error.to_string()))
-}
 
 /// One snapshot's keyed bodies, all of them or only the listed keys; an empty list reads none.
 pub(crate) async fn query_bodies<K: ToString>(
@@ -41,18 +35,6 @@ pub(crate) async fn query_bodies<K: ToString>(
 
 pub(crate) fn read_nodes(rows: Vec<Row>) -> Result<BTreeMap<String, SnapshotNode>, ControlError> {
     read_bodies(rows, "node_key")
-}
-
-pub(crate) fn read_bodies<T: DeserializeOwned>(
-    rows: Vec<Row>,
-    key: &str,
-) -> Result<BTreeMap<String, T>, ControlError> {
-    rows.into_iter()
-        .map(|row| {
-            let body: T = decode_body(&row["body"])?;
-            Ok((row[key].as_str().unwrap_or_default().to_owned(), body))
-        })
-        .collect()
 }
 
 pub(crate) fn attach_sources(

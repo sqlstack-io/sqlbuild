@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use crate::discovered_sets::_helpers::item_graph::item_parents;
-use crate::discovered_sets::models::DiscoveredResult;
+use dagnet_server::discovered_sets::models::DiscoveredResult;
 
 /// The IDs of the items of `result` that depend on no other item of it.
 pub fn item_roots(result: &DiscoveredResult) -> BTreeSet<String> {

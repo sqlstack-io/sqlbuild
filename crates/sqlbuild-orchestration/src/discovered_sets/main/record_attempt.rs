@@ -5,7 +5,9 @@ use dagnet_core::redaction::main::redact_text::redact_text;
 
 use crate::discovered_sets::_helpers::digest::discovered_digest;
 use crate::discovered_sets::_helpers::problems::discovered_problem;
-use crate::discovered_sets::models::{DiscoveredResult, DiscoveredSet, DiscoveredSetStatus};
+use dagnet_server::discovered_sets::models::{
+    DiscoveredResult, DiscoveredSet, DiscoveredSetStatus,
+};
 
 /// `previous` after an attempt at `now` that returned `attempt`; a result that is not a valid set fails like an error.
 pub fn record_attempt(

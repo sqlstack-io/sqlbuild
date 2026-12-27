@@ -59,7 +59,7 @@ pub(crate) async fn execution(
 pub(crate) async fn report(
     (State(store), Extension(liveness)): (
         State<ControlStore>,
-        Extension<crate::liveness::models::Liveness>,
+        Extension<dagnet_server::health::models::Liveness>,
     ),
     (Extension(identity), Extension(facts)): (Extension<TokenIdentity>, Extension<ServerFacts>),
     Path(run_id): Path<Uuid>,
@@ -72,7 +72,7 @@ pub(crate) async fn report(
     )?;
     let applied = if matches!(request.change, crate::runs::models::RunChange::Started) {
         liveness
-            .started((run_id, claim_id), request.event_id)
+            .started::<SqlRunHost>((run_id, claim_id), request.event_id)
             .await?
     } else {
         change_run_linked::<SqlRunHost>(
@@ -117,7 +117,7 @@ pub(crate) async fn report_batch(
     responses((status = 200, body = HeartbeatResponse), (status = 401, description = "Invalid credential"),
         (status = 403, description = "Run not authorized")), security(("bearer" = [])))]
 pub(crate) async fn heartbeat(
-    Extension(store): Extension<crate::liveness::models::Liveness>,
+    Extension(store): Extension<dagnet_server::health::models::Liveness>,
     (Extension(identity), Extension(facts)): (Extension<TokenIdentity>, Extension<ServerFacts>),
     Path(run_id): Path<Uuid>,
 ) -> Result<Json<HeartbeatResponse>, ApiError> {

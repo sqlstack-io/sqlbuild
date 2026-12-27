@@ -317,7 +317,7 @@ pub(crate) struct LocationLoad {
     pub(crate) published: Option<PublishedGeneration>,
     pub(crate) rules: Option<sqlbuild_orchestration::platform::models::LocationRuleFailure>,
     /// The discovered sets the compile used; empty in a project without discover functions.
-    pub(crate) discovered: sqlbuild_orchestration::discovered_sets::types::DiscoveredSets,
+    pub(crate) discovered: dagnet_server::discovered_sets::types::DiscoveredSets,
     /// Each discover function's file, relative to the project.
     pub(crate) discover_files: std::collections::BTreeMap<String, String>,
     /// Why nothing was published, redacted; null after a publication or a rules failure.

@@ -8,9 +8,9 @@ use crate::api::_helpers::resources::{
     warehouse_metadata,
 };
 use crate::api::constants::MACHINE_RELEASE;
-use crate::liveness::models::Liveness;
 use dagnet_server::api::main::machine::machine_routes::machine_routes;
 use dagnet_server::api::models::ChangeFeed;
+use dagnet_server::health::models::Liveness;
 use dagnet_store::store::models::ControlStore;
 
 pub(crate) fn router(

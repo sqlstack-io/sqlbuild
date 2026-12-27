@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use crate::snapshots::_helpers::reading::read_bodies;
+use dagnet_server::snapshots::main::read_bodies::read_bodies;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::types::Row;
 

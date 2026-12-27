@@ -258,8 +258,8 @@ pub(super) fn stamps(
 
 /// A published load whose `orders_plan`, checked every 15 minutes and defined in `PLAN_FILE`, has `ids`.
 pub(super) fn discovered_load(ids: &[&str]) -> crate::native_commands::models::LocationLoad {
+    use dagnet_server::discovered_sets::models::{DiscoveredItem, DiscoveredResult};
     use sqlbuild_orchestration::discovered_sets::main::record_attempt::record_attempt;
-    use sqlbuild_orchestration::discovered_sets::models::{DiscoveredItem, DiscoveredResult};
     let at: DateTime<Utc> = Utc
         .with_ymd_and_hms(2026, 11, 21, 9, 0, 0)
         .single()

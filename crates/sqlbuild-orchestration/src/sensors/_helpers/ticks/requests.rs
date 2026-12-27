@@ -44,21 +44,10 @@ async fn queue_sensor_run(
     mut requests: SensorRequests,
 ) -> Result<(ControlTransaction, SensorRequests), ControlError> {
     let (run_key, job_key) = (run.run_key.as_str(), run.job.as_str());
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT run_id FROM sqb_run_requests WHERE trigger_id=$1 AND job_key=$2 AND run_key=$3",
-        vec![
-            Parameter::Id(evaluation.trigger_id),
-            Parameter::Text(job_key.into()),
-            Parameter::Text(run_key.into()),
-        ],
-    )
-    .await?;
-    if let Some(row) = rows.into_iter().next() {
-        requests.run_ids.push(
-            serde_json::from_value(row["run_id"].clone())
-                .map_err(|error| ControlError::Invalid(error.to_string()))?,
-        );
+    let (transaction, reused) = requests
+        .reuse_existing(transaction, evaluation.trigger_id, run)
+        .await?;
+    if reused {
         return Ok((transaction, requests));
     }
     let (transaction, overlap) = job_overlap(transaction, evaluation, job_key).await?;

@@ -1,6 +1,6 @@
 //! Frozen run requests and the run, node and claim records the control store keeps.
 
-use crate::discovered_sets::types::DiscoveredSets;
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
