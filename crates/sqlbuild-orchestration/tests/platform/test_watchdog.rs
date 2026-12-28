@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::platform::_helpers::maintenance::retention::retain;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
@@ -17,6 +17,7 @@ use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{Parameter, TransactionMode};
+use dagnet_store::writer_summary::main::writer_summary::writer_summary;
 use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
@@ -26,7 +27,9 @@ use crate::control_store::tests::store_helpers::{
 };
 use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::tests::helpers::{retained_platform_facts, snapshot, stopped, wait_for_scans};
-use crate::platform::tests::test_types::{LocationWatchdogTestCase, Observation, WatchdogTestCase};
+use crate::platform::tests::test_types::{
+    LocationWatchdogTestCase, Observation, RetentionStepNamesTestCase, WatchdogTestCase,
+};
 
 #[test]
 fn given_two_server_replicas_when_scheduling_is_stalled_then_health_facts_are_durable_deduplicated_and_independent_of_leadership()
@@ -467,6 +470,62 @@ fn given_stale_location_sessions_when_watchdogs_scan_then_latest_target_liveness
                 test_case.description
             );
             close_store(second).await;
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_retention_pass_when_it_takes_writer_turns_then_each_turn_names_its_retention_step() {
+    let test_cases = [RetentionStepNamesTestCase {
+        description: "SQLite",
+        backend: Backend::Sqlite,
+        expected_operations: &[
+            "pruning location history",
+            "pruning plan diffs",
+            "pruning platform events",
+            "pruning platform heartbeats",
+            "pruning run logs",
+            "pruning server requests",
+            "pruning the security audit",
+            "pruning warehouse statistics",
+        ],
+    }];
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let turns = || -> BTreeMap<String, u64> {
+                store
+                    .writer_activity()
+                    .expect("writer activity")
+                    .and_then(|activity| writer_summary(&activity))
+                    .map(|summary| {
+                        summary
+                            .operations
+                            .into_iter()
+                            .map(|operation| (operation.operation, operation.turns))
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            let before = turns();
+            retain(store, Default::default(), &[])
+                .await
+                .expect("retention pass");
+            let added: Vec<String> = turns()
+                .into_iter()
+                .filter(|(operation, count)| before.get(operation) != Some(count))
+                .map(|(operation, _)| operation)
+                .collect();
+            assert_eq!(
+                added, test_case.expected_operations,
+                "{}: every writer turn of a retention pass names its step",
+                test_case.description
+            );
             close_test_store(fixture).await;
         });
     }
