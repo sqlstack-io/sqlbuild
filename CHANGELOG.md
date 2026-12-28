@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.415.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.415.1...v0.415.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* delete expired platform events through an index ([#2826](https://github.com/sqlstack-io/sqlbuild/issues/2826)) ([cd86bf6](https://github.com/sqlstack-io/sqlbuild/commit/cd86bf66c27c9b306d1dd0dd0ba7da7d564db919))
+
 ## [0.415.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.415.0...v0.415.1) (2026-12-27)
 
 
