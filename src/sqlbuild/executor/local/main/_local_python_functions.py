@@ -34,5 +34,6 @@ def local_python_functions(
             schema=None,
             time_zone=None,
             function_sources=python_function_sources(found),
+            sql_function_keys={},
         ).register_functions,
     )

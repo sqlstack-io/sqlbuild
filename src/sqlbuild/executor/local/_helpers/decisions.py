@@ -18,12 +18,17 @@ from packaging.version import InvalidVersion, Version
 
 from sqlbuild._native import (
     CompiledResourceType,
+    Dialect,
     SqlTestPlanEntry,
     render_sql_test_comparison_segments,
+    resolve_table_function_references,
+    resolve_udf_references,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.executor.local._helpers.conversion import (
     check_all,
+    converted_function,
     local_check,
     use_conversion_cache,
     use_local_inputs,
@@ -31,7 +36,14 @@ from sqlbuild.executor.local._helpers.conversion import (
 )
 from sqlbuild.executor.local._helpers.local_inputs import local_inputs
 from sqlbuild.executor.local._helpers.positions import placed_refusal
-from sqlbuild.executor.local._helpers.schema import project_schema, python_functions
+from sqlbuild.executor.local._helpers.schema import (
+    called_functions,
+    function_name,
+    project_schema,
+    python_functions,
+    reads_no_table,
+    sql_functions,
+)
 from sqlbuild.executor.local._helpers.seeds import local_seed_cast
 from sqlbuild.executor.local._helpers.session import session_time_zone
 from sqlbuild.executor.local.constants import (
@@ -46,6 +58,7 @@ from sqlbuild.executor.local.constants import (
     UNMOCKED_RELATION_HELP,
 )
 from sqlbuild.executor.local.models import (
+    ConvertedFunctionSql,
     ConvertedSql,
     DecisionContext,
     LocalRefusal,
@@ -94,19 +107,42 @@ def decision_context(
             allow=local_test_allow,
         )
     )
+    if dialect == CONVERTED_DIALECT:
+        context = replace(
+            context,
+            schema=project_schema(project),
+            function_bodies=_function_bodies(project=project, adapter=adapter),
+        )
     rendered: dict[str, tuple[str, list[tuple[int, int, str]]]] = {
         entry.name: _rendered(entry=entry, context=context)
         for entry in test_entries
         if not _blocking_functions(entry=entry, context=context)
     }
-    schema: dict[str, Any] = project_schema(project) if dialect == CONVERTED_DIALECT else {}
     _ = check_all(
         sqls=[sql for sql, _segments in rendered.values()],
-        schema=schema,
+        schema=context.schema,
         time_zone=context.time_zone,
         convert=dialect == CONVERTED_DIALECT,
     )
-    return replace(context, schema=schema, rendered=rendered)
+    return replace(context, rendered=rendered)
+
+
+def _function_bodies(*, project: Any, adapter: BaseAdapter) -> dict[str, str]:
+    """Each locally run SQL function's body, its calls naming the functions they call, as built."""
+
+    functions: tuple[Any, ...] = tuple(getattr(project, "functions", ()))
+    locations: dict[str, Any] = {function.name: function.destination for function in functions}
+    dialect: Dialect = Dialect(adapter)
+    return {
+        function.name: resolve_table_function_references(
+            query_sql=resolve_udf_references(
+                query_sql=function.body_sql, function_locations=locations, dialect=dialect
+            ),
+            function_locations=locations,
+            dialect=dialect,
+        )
+        for function in sql_functions(functions)
+    }
 
 
 def decide_each(
@@ -146,8 +182,10 @@ def _blocking_functions(*, entry: SqlTestPlanEntry, context: DecisionContext) ->
     refusals: list[LocalRefusal] = []
     for key in entry.function_deps:
         function: Any = context.functions.get(key.name)
-        if context.dialect == CONVERTED_DIALECT and key.name in context.python_functions:
-            reason: str | None = python_function_mismatch(context.functions[key.name])
+        if context.dialect == CONVERTED_DIALECT and function is not None:
+            reason: str | None = _converted_function_mismatch(
+                function=function, context=context, calling=frozenset()
+            )
             if reason is not None:
                 refusals.append(_function_refusal(function=key.name, reason=reason))
             continue
@@ -158,6 +196,40 @@ def _blocking_functions(*, entry: SqlTestPlanEntry, context: DecisionContext) ->
                 )
             )
     return refusals
+
+
+def _converted_function_mismatch(
+    *, function: Any, context: DecisionContext, calling: frozenset[str]
+) -> str | None:
+    """Why a function can't run in DuckDB: a SQL one's body must read no table and convert."""
+
+    if function.name in context.python_functions:
+        return python_function_mismatch(function)
+    if function.language != FunctionLanguage.SQL or not reads_no_table(function):
+        return "whose temporary copy needs the warehouse"
+    copy: ConvertedFunctionSql = converted_function(
+        name=function_name(function),
+        body=context.function_bodies[function.name],
+        schema=context.schema,
+        time_zone=context.time_zone,
+    )
+    if not copy.statements:
+        return (
+            f"whose body in {Path(function.relative_path).as_posix()} SQLBabel cannot convert: "
+            f"{copy.code or 'refused'}: {copy.reason}"
+        )
+    for callee_name in called_functions(function):
+        callee: Any = context.functions.get(callee_name)
+        if callee is None or callee_name in calling:
+            continue
+        if callee_name in context.python_functions:
+            return f"which calls Python function {callee_name}, which a DuckDB macro cannot call"
+        reason: str | None = _converted_function_mismatch(
+            function=callee, context=context, calling=calling | {function.name}
+        )
+        if reason is not None:
+            return f"which calls function {callee_name}, {reason}"
+    return None
 
 
 def python_function_mismatch(function: Any) -> str | None:

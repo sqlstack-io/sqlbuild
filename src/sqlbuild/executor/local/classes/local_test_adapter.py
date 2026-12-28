@@ -15,7 +15,7 @@ from sqlbuild.adapter.contract.models import FunctionDefinition, TemporaryFuncti
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError, LocalRunRefusedError
-from sqlbuild.executor.local._helpers.conversion import converted
+from sqlbuild.executor.local._helpers.conversion import converted, converted_function
 from sqlbuild.executor.local._helpers.runtime import local_run_refusal
 from sqlbuild.executor.local.constants import (
     CANNOT_RUN_LOCALLY_CODE,
@@ -26,7 +26,7 @@ from sqlbuild.executor.local.constants import (
     SQLBABEL_FUNCTION_CATEGORY,
     SQLBABEL_PREFIX,
 )
-from sqlbuild.executor.local.models import ConvertedSql
+from sqlbuild.executor.local.models import ConvertedFunctionSql, ConvertedSql
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 
 _INVALIDATED_MARKER: str = "database has been invalidated"
@@ -43,6 +43,7 @@ class LocalTestAdapter(DuckDbAdapter):
         schema: Mapping[str, Any] | None,
         time_zone: str | None,
         function_sources: Mapping[str, tuple[Path, str]],
+        sql_function_keys: Mapping[str, str],
     ) -> None:
         super().__init__()
         self._project_adapter: BaseAdapter = project_adapter
@@ -52,6 +53,8 @@ class LocalTestAdapter(DuckDbAdapter):
         self._macros_lock: threading.Lock = threading.Lock()
         self._macros: dict[int, set[str]] = {}
         self._function_sources: Mapping[str, tuple[Path, str]] = function_sources
+        self._sql_function_keys: Mapping[str, str] = sql_function_keys
+        self._function_statements: dict[str, None] = {}
         self._handlers: dict[str, Callable[..., Any]] = {}
         self._functions: dict[int, set[str]] = {}
 
@@ -64,11 +67,23 @@ class LocalTestAdapter(DuckDbAdapter):
     def render_create_temporary_function(
         self, *, name: str, definition: FunctionDefinition
     ) -> TemporaryFunction | None:
-        """A converted test's Python function needs no copy: each statement registers its own."""
+        """A Python function needs no copy; a SQL one's is its converted body's DuckDB macro."""
 
-        if self._dialect == CONVERTED_DIALECT and definition.language == FunctionLanguage.PYTHON:
+        if self._dialect != CONVERTED_DIALECT:
+            return super().render_create_temporary_function(name=name, definition=definition)
+        if definition.language == FunctionLanguage.PYTHON:
             return TemporaryFunction(target=definition.destination, statements=())
-        return super().render_create_temporary_function(name=name, definition=definition)
+        key: str | None = self._sql_function_keys.get(definition.destination)
+        if key is None:
+            return None
+        function: ConvertedFunctionSql = converted_function(
+            name=key, body=definition.body_sql, schema=self._schema or {}, time_zone=self._time_zone
+        )
+        if not function.statements:
+            return None
+        with self._macros_lock:
+            self._function_statements.update(dict.fromkeys(function.statements))
+        return TemporaryFunction(target=definition.destination, statements=function.statements)
 
     def create_sql_test_output(self, *, connection: Any, sql: str, name: str) -> str | None:
         """Compare inline: each comparison converts as one statement."""
@@ -109,12 +124,15 @@ class LocalTestAdapter(DuckDbAdapter):
         with self._macros_lock:
             self._macros.pop(id(connection), None)
             self._functions.pop(id(connection), None)
+            functions: tuple[str, ...] = tuple(self._function_statements)
         with StatementLifecycle.run_on_scope(LOCAL_RUN_ON):
-            for sql in LOCAL_SESSION_SQL:
+            for sql in (*LOCAL_SESSION_SQL, *functions):
                 _ = super().execute(connection=connection, sql=sql)
 
     def _converted_execute(self, *, connection: Any, sql: str) -> Any:
-        if self._dialect != CONVERTED_DIALECT or sql in LOCAL_SESSION_SQL:
+        with self._macros_lock:
+            converted_already: bool = sql in self._function_statements
+        if self._dialect != CONVERTED_DIALECT or sql in LOCAL_SESSION_SQL or converted_already:
             return super().execute(connection=connection, sql=sql)
         conversion: ConvertedSql = converted(
             sql=sql, schema=self._schema, time_zone=self._time_zone, path="test.sql"
