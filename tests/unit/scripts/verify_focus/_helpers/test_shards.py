@@ -49,7 +49,9 @@ from tests.unit.scripts.verify_focus._helpers.helpers import ALL_TARGETS, MAKEFI
         ),
         FocusTestCase(
             description="contract and type checks, which the offline BigQuery E2Es guard",
-            changed=("crates/sqlbuild-analysis/src/analysis_route/_helpers/dialects/tsql_dialect.rs",),
+            changed=(
+                "crates/sqlbuild-analysis/src/analysis_route/_helpers/dialects/tsql_dialect.rs",
+            ),
             expected_shards=("CLI commands",),
         ),
         FocusTestCase(
