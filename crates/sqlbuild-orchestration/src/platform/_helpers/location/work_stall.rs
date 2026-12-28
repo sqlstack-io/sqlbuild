@@ -1,8 +1,6 @@
 //! Plans and republishes whose location stopped reporting fail instead of waiting out their deadline, decided on the database clock.
 use crate::platform::types::StoredLocationWork;
 
-use crate::platform::models::LocationWorkRecord;
-use dagnet_server::platform::models::StalledRow;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -18,8 +16,8 @@ use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::Parameter;
 use dagnet_store::store::models::TransactionMode;
-use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The result stalled `work` finishes with: a plan error report or a failed republish.
 pub(crate) fn stalled_result(work: &StoredLocationWork) -> LocationWorkResult {
@@ -72,12 +70,6 @@ pub(crate) fn stalled_result(work: &StoredLocationWork) -> LocationWorkResult {
             error: message,
         },
     }
-}
-pub(crate) async fn stalled_rows(
-    transaction: ControlTransaction,
-    scope: Option<(Uuid, &str)>,
-) -> Result<(ControlTransaction, Vec<StalledRow<LocationWorkRecord>>), ControlError> {
-    dagnet_server::platform::main::work::stalled_rows::stalled_rows(transaction, scope).await
 }
 /// Recheck a newly observed stall under the writer before showing a terminal result.
 pub(in crate::platform) async fn fence_stall(

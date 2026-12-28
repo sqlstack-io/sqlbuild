@@ -1,5 +1,6 @@
 //! Independent check health survives non-decisive outcomes, other scopes and cursor replay.
 
+use crate::declarations::models::TriggerRecord;
 use std::cell::Cell;
 use std::time::Duration;
 
@@ -9,7 +10,6 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::sensors::tests::helpers::{DRAIN_TICKS, drain_sensor};
@@ -18,6 +18,7 @@ use crate::sensors::tests::test_types::SensorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::scheduler::models::TriggerChange;
@@ -128,7 +129,7 @@ fn given_independent_check_failures_when_nondecisive_results_arrive_then_only_ex
                     .count(),
                 1
             );
-            let triggers = list_triggers(store, location, "development")
+            let triggers = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers");
             let mut queued = 0;

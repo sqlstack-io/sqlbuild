@@ -1,3 +1,4 @@
+import { byPlace, earliest, membersOf, calendarEnd, droppedTimes, skippedByPlace } from '@sqlstack/dagnet-ui/problems';
 import type { components } from '$control/schema.d.ts';
 import { formatClock, formatStamp } from '@sqlstack/ui-kit/time';
 import { locationKey as keyOf } from './http-client';
@@ -7,9 +8,6 @@ import type { PlatformEventRecord } from './types/platform';
 type Wire = components['schemas'];
 
 const placeOf = (name: string, target: string) => `${name} · ${target}`;
-/** Dropped calendar times a message names before `and N more`. */
-const DROPPED_TIMES_NAMED = 10;
-
 /** What failed, by state, for a failing location's banner. */
 const FAILED: Record<string, string> = {
 	falling_back: 'latest code failed to load',
@@ -172,42 +170,31 @@ export function toPlatformEvents(problems: Wire['PlatformProblems'], now: number
 			message: `${forwarding.name} failing since ${formatClock(forwarding.since, now)}: ${forwarding.reason}.`
 		});
 	}
-	const late = new Map<string, Wire['OverdueTick'][]>();
-	for (const tick of problems.overdue_ticks) {
-		const key = keyOf(tick.location_id, tick.target);
-		late.set(key, [...(late.get(key) ?? []), tick]);
-	}
-	for (const [key, ticks] of late) {
-		const oldest = ticks.reduce((a, b) => (a.scheduled_for <= b.scheduled_for ? a : b));
+	for (const [key, ticks] of byPlace(problems.overdue_ticks)) {
+		const oldest = earliest(ticks, (item) => item.scheduled_for);
 		const place = placeOf(oldest.location_name, oldest.target);
 		events.push({
 			id: `late:${key}`,
 			kind: 'tick_overdue',
 			...tierOf(oldest.tier),
 			occurredAt: oldest.scheduled_for,
-			members: [...new Set(ticks.map((t) => t.trigger_id))].sort(),
+			members: membersOf(ticks),
 			active: true,
 			locationId: key,
 			subject: place,
 			message: ticks.length === 1 ? `${oldest.name} in ${place} is late.` : `${ticks.length} schedules in ${place} are late, starting with ${oldest.name}.`
 		});
 	}
-	const low = new Map<string, Wire['LowCalendar'][]>();
-	for (const calendar of problems.low_calendars ?? []) {
-		const key = keyOf(calendar.location_id, calendar.target);
-		low.set(key, [...(low.get(key) ?? []), calendar]);
-	}
-	for (const [key, calendars] of low) {
+	for (const [key, calendars] of byPlace(problems.low_calendars)) {
 		const first = calendars[0];
 		const place = placeOf(first.location_name, first.target);
-		const ends = (c: Wire['LowCalendar']) => c.horizon_end ?? c.refresh_at;
-		const soonest = calendars.reduce((a, b) => (ends(a) <= ends(b) ? a : b));
+		const soonest = earliest(calendars, calendarEnd);
 		events.push({
 			id: `calendar:${key}`,
 			kind: 'calendar_horizon_low',
 			...tierOf(soonest.tier),
-			occurredAt: ends(soonest),
-			members: [...new Set(calendars.map((c) => c.trigger_id))].sort(),
+			occurredAt: calendarEnd(soonest),
+			members: membersOf(calendars),
 			active: true,
 			locationId: key,
 			subject: place,
@@ -217,20 +204,15 @@ export function toPlatformEvents(problems: Wire['PlatformProblems'], now: number
 					: `${calendars.length} calendars in ${place} are running out of dates, starting with ${soonest.name}.`
 		});
 	}
-	const skipped = new Map<string, Wire['SkippedTrigger'][]>();
-	for (const trigger of problems.skipped_triggers ?? []) {
-		const key = keyOf(trigger.location_id, trigger.target);
-		skipped.set(key, [...(skipped.get(key) ?? []), trigger]);
-	}
-	for (const [key, triggers] of skipped) {
-		const first = triggers.reduce((a, b) => (a.skipped_at <= b.skipped_at ? a : b));
+	for (const [key, triggers] of byPlace(problems.skipped_triggers)) {
+		const first = earliest(triggers, (item) => item.skipped_at);
 		const place = placeOf(first.location_name, first.target);
 		events.push({
 			id: `skipped:${key}`,
 			kind: 'trigger_skipped',
 			...tierOf(first.tier),
 			occurredAt: first.skipped_at,
-			members: [...new Set(triggers.map((t) => t.trigger_id))].sort(),
+			members: membersOf(triggers),
 			active: true,
 			locationId: key,
 			subject: place,
@@ -240,20 +222,15 @@ export function toPlatformEvents(problems: Wire['PlatformProblems'], now: number
 					: `${triggers.length} triggers in ${place} need attention, starting with ${first.name}: ${first.reason}.`
 		});
 	}
-	const rechecked = new Map<string, Wire['RecheckedSensor'][]>();
-	for (const sensor of problems.rechecked_sensors ?? []) {
-		const key = keyOf(sensor.location_id, sensor.target);
-		rechecked.set(key, [...(rechecked.get(key) ?? []), sensor]);
-	}
-	for (const [key, sensors] of rechecked) {
-		const first = sensors.reduce((a, b) => (a.rechecked_at <= b.rechecked_at ? a : b));
+	for (const [key, sensors] of byPlace(problems.rechecked_sensors)) {
+		const first = earliest(sensors, (item) => item.rechecked_at);
 		const place = placeOf(first.location_name, first.target);
 		events.push({
 			id: `rechecked:${key}`,
 			kind: 'sensor_rechecked',
 			...tierOf(first.tier),
 			occurredAt: first.rechecked_at,
-			members: [...new Set(sensors.map((s) => s.trigger_id))].sort(),
+			members: membersOf(sensors),
 			active: true,
 			locationId: key,
 			subject: place,
@@ -263,20 +240,15 @@ export function toPlatformEvents(problems: Wire['PlatformProblems'], now: number
 					: `${sensors.length} sensors in ${place} are being checked again from scratch, starting with ${first.name}: their last checks were recorded by an earlier SQLBuild release and can’t be read.`
 		});
 	}
-	const dropped = new Map<string, Wire['DroppedCalendarTimes'][]>();
-	for (const calendar of problems.dropped_calendar_times ?? []) {
-		const key = keyOf(calendar.location_id, calendar.target);
-		dropped.set(key, [...(dropped.get(key) ?? []), calendar]);
-	}
-	for (const [key, calendars] of dropped) {
-		const first = calendars.reduce((a, b) => (a.dropped_at <= b.dropped_at ? a : b));
+	for (const [key, calendars] of byPlace(problems.dropped_calendar_times)) {
+		const first = earliest(calendars, (item) => item.dropped_at);
 		const place = placeOf(first.location_name, first.target);
 		events.push({
 			id: `dropped:${key}`,
 			kind: 'calendar_times_dropped',
 			...tierOf(first.tier),
 			occurredAt: first.dropped_at,
-			members: [...new Set(calendars.map((c) => c.trigger_id))].sort(),
+			members: membersOf(calendars),
 			active: true,
 			locationId: key,
 			subject: place,
@@ -286,13 +258,8 @@ export function toPlatformEvents(problems: Wire['PlatformProblems'], now: number
 					: `${calendars.length} calendars in ${place} dropped pending times, starting with ${first.name}, which won’t tick ${droppedTimes(first.times)}.`
 		});
 	}
-	const unread = new Map<string, Wire['SkippedEvent'][]>();
-	for (const event of problems.skipped_events ?? []) {
-		const key = event.location_id && event.target ? keyOf(event.location_id, event.target) : '';
-		unread.set(key, [...(unread.get(key) ?? []), event]);
-	}
-	for (const [key, items] of unread) {
-		const first = items.reduce((a, b) => (a.skipped_at <= b.skipped_at ? a : b));
+	for (const [key, items] of skippedByPlace(problems.skipped_events)) {
+		const first = earliest(items, (item) => item.skipped_at);
 		const place = first.location_name && first.target ? placeOf(first.location_name, first.target) : null;
 		const what = items.length === 1 ? `A stored ${first.event_type} event` : `${items.length} stored events, starting with a ${first.event_type} event,`;
 		events.push({
@@ -308,12 +275,6 @@ export function toPlatformEvents(problems: Wire['PlatformProblems'], now: number
 		});
 	}
 	return events;
-}
-
-/** The first few dropped calendar times, then how many more. */
-function droppedTimes(times: string[]): string {
-	const named = times.slice(0, DROPPED_TIMES_NAMED).join(', ');
-	return times.length > DROPPED_TIMES_NAMED ? `${named} and ${times.length - DROPPED_TIMES_NAMED} more` : named;
 }
 
 /** Stored events newest first; an open problem marks the newest stored event of its kind and place as ongoing, or comes first when none was stored. An event that can't be read is a row of its own, so it never hides the others. */

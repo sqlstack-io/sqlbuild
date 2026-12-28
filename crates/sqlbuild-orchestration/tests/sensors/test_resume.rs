@@ -1,19 +1,19 @@
 //! A paused sensor turned back on catches up on, or skips, the events from while it was paused, exactly as chosen; a new sensor starts from now.
 
+use crate::declarations::models::TriggerRecord;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::tests::role_helpers::{credentials, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::scheduler::main::change_person_triggers::change_person_triggers;
 use dagnet_server::scheduler::models::{TriggerBatchOutcome, TriggerChange, TriggerChangeRequest};
 
 use crate::authorization::models::Action;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::models::SensorDefinition;
 use crate::sensors::tests::helpers::{
     append_events, change, complete_starting_job, completed_events, drain_sensor, snapshot,
@@ -26,6 +26,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::scheduler::models::{SensorChoiceNeeded, SensorResume};
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use dagnet_server::sensors::main::read_person_sensor::read_person_sensor;
 use dagnet_server::sensors::models::PausedBacklog;
 
@@ -119,7 +120,7 @@ fn given_a_paused_sensor_with_missed_events_when_an_operator_turns_it_on_then_it
             publish_snapshot(store, &input)
                 .await
                 .expect("publish sensor");
-            let trigger = list_triggers(store, roles.location_id, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, roles.location_id, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
@@ -128,12 +129,15 @@ fn given_a_paused_sensor_with_missed_events_when_an_operator_turns_it_on_then_it
                 .expect("elect")
                 .expect("leader");
             append_events(store, test_case.in_flight.clone(), chrono::Utc::now()).await;
-            let in_flight: Vec<_> =
-                begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                    .await
-                    .expect("request")
-                    .into_iter()
-                    .collect();
+            let in_flight: Vec<_> = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request")
+            .into_iter()
+            .collect();
             change(store, trigger.trigger_id, TriggerChange::Pause).await;
             append_events(store, test_case.paused_events.clone(), chrono::Utc::now()).await;
             let paused = read_person_sensor::<Action, SensorDefinition>(
@@ -243,7 +247,7 @@ fn given_a_new_paused_or_polling_sensor_when_a_deploy_turns_it_on_or_gives_it_a_
             publish_snapshot(store, &input)
                 .await
                 .expect("publish a new paused sensor");
-            let trigger = list_triggers(store, roles.location_id, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, roles.location_id, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
@@ -326,7 +330,7 @@ fn given_a_batch_turning_on_paused_sensors_when_one_in_the_middle_needs_a_choice
                 .iter()
                 .map(|name| (*name).to_owned())
                 .zip(
-                    list_triggers(store, roles.location_id, "development")
+                    list_triggers::<TriggerRecord>(store, roles.location_id, "development")
                         .await
                         .expect("triggers")
                         .into_iter()

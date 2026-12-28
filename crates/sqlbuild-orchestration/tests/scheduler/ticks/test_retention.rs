@@ -1,5 +1,6 @@
 //! Expired covered ticks go; a cursor reset replays only the latest occurrence and recreates nothing.
 
+use crate::declarations::models::TriggerRecord;
 use crate::scheduler::models::ProjectScheduler;
 use chrono::{Datelike, DurationRound, TimeDelta, Utc};
 use dagnet_server::scheduler::models::SchedulerState;
@@ -9,9 +10,8 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::{
-    change_trigger::change_trigger, list_triggers::list_triggers,
-};
+use crate::declarations::main::triggers::change_trigger::change_trigger;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
 use crate::runs::main::listings::list_runs::list_runs;
@@ -65,7 +65,7 @@ fn given_expired_covered_ticks_when_pruned_and_cursor_reset_then_run_linked_and_
             publish_snapshot(store, &snapshot(location))
                 .await
                 .expect("publication");
-            let trigger_id = list_triggers(store, location, "development")
+            let trigger_id = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("trigger")[0]
                 .trigger_id;
@@ -195,7 +195,7 @@ fn given_expired_covered_ticks_when_pruned_and_cursor_reset_then_run_linked_and_
                 test_case.expected_survivors,
                 "the replayed tick already exists, so nothing is recreated"
             );
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("trigger")
                 .remove(0);
@@ -257,7 +257,7 @@ fn given_an_old_yearly_schedule_when_first_evaluated_then_latest_catch_up_ticks_
                     "schedule": {"kind": "cron", "expression": format!("0 0 {} {} *", latest.day(), latest.month()), "timezone": "UTC"}}}),
             );
             publish_snapshot(store, &input).await.expect("publication");
-            let trigger_id = list_triggers(store, location, "development")
+            let trigger_id = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("trigger")[0]
                 .trigger_id;
@@ -300,7 +300,7 @@ fn given_an_old_yearly_schedule_when_first_evaluated_then_latest_catch_up_ticks_
                 "{}",
                 test_case.description
             );
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("trigger")
                 .remove(0);

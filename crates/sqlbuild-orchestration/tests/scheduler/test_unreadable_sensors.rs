@@ -5,6 +5,7 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::scheduler::models::ProjectScheduler;
+use crate::sensors::models::SensorDefinition;
 use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
@@ -17,10 +18,10 @@ use crate::scheduler::tests::contracts::test_types::{
     FailedAttemptsTestCase, FailedSensorTestCase, SensorRecheckTestCase, UnreadableSensorTestCase,
     UnreadableSkipTestCase,
 };
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::complete_starting_job;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::Parameter;
 
@@ -203,10 +204,11 @@ fn given_a_sensor_whose_last_check_is_unreadable_when_it_is_checked_again_then_i
             let (state, trigger_id) =
                 sensor_due_again(store, roles.location_id, EARLIER_CHECK).await;
             let lease = state.lease().cloned().expect("leader");
-            let request = begin_sensor_evaluation(store, &lease, (trigger_id, None))
-                .await
-                .expect("begin the re-check")
-                .expect("the sensor is due");
+            let request =
+                begin_sensor_evaluation::<SensorDefinition>(store, &lease, (trigger_id, None))
+                    .await
+                    .expect("begin the re-check")
+                    .expect("the sensor is due");
             let while_checking = trigger_problems(store, credentials(&roles.administrator)).await;
             complete_starting_job(store, &lease, &request)
                 .await

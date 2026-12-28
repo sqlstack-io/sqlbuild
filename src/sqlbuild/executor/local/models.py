@@ -116,6 +116,8 @@ class DecisionContext:
     project_dir: Path
     compiled_paths: Mapping[str, str]
     python_functions: frozenset[str] = frozenset()
+    function_bodies: Mapping[str, str] = field(default_factory=dict)
+    """Each locally run SQL function's body by name, its calls naming the functions they call."""
 
 
 @dataclass(frozen=True)
@@ -129,6 +131,15 @@ class ConvertedSql:
     rendered: str
     relied_on: tuple[str, ...] = ()
     python_functions: tuple[Mapping[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
+class ConvertedFunctionSql:
+    """A project SQL function as DuckDB statements creating its macro, or SQLBabel's refusal."""
+
+    statements: tuple[str, ...]
+    code: str | None = None
+    reason: str | None = None
 
 
 @dataclass(frozen=True)

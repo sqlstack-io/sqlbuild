@@ -1,3 +1,5 @@
+use crate::declarations::models::TriggerRecord;
+use crate::sensors::models::SensorDefinition;
 use std::time::Duration;
 
 use chrono::TimeDelta;
@@ -10,18 +12,18 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::platform::_helpers::maintenance::retention::retain;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::complete_starting_job;
 use crate::sensors::tests::helpers::{append_events, change, evaluations, snapshot};
 use crate::sensors::tests::test_types::SensorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::scheduler::models::TriggerChange;
 use dagnet_server::scheduler::models::TriggerStatus;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use dagnet_server::sensors::models::{AbandonReason, SensorEvaluationOutcome};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -60,7 +62,7 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
             publish_snapshot(store, &input)
                 .await
                 .expect("publish sensor");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
@@ -69,10 +71,14 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
                 .await
                 .expect("elect")
                 .expect("leader");
-            let pending = begin_sensor_evaluation(store, &first, (trigger.trigger_id, None))
-                .await
-                .expect("request")
-                .expect("due");
+            let pending = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &first,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request")
+            .expect("due");
             expire_lease(store).await;
             let replica = second_store(store).await;
             let successor = acquire_lease(&replica, (Uuid::now_v7(), None))
@@ -84,10 +90,14 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
                 Err(ControlError::Fenced(_))
             ));
             assert!(
-                begin_sensor_evaluation(&replica, &successor, (trigger.trigger_id, None))
-                    .await
-                    .expect("recover abandoned attempt")
-                    .is_none(),
+                begin_sensor_evaluation::<SensorDefinition>(
+                    &replica,
+                    &successor,
+                    (trigger.trigger_id, None)
+                )
+                .await
+                .expect("recover abandoned attempt")
+                .is_none(),
                 "a crash still counts toward the minimum interval"
             );
             assert!(matches!(
@@ -101,10 +111,14 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
                 }
             ));
             tokio::time::sleep(Duration::from_secs(1)).await;
-            let requested = begin_sensor_evaluation(store, &successor, (trigger.trigger_id, None))
-                .await
-                .expect("new request")
-                .expect("due");
+            let requested = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &successor,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("new request")
+            .expect("due");
             assert_ne!(pending.evaluation_id, requested.evaluation_id);
             let mut forged = requested.clone();
             forged.cursor.event_storage_id = 999;
@@ -133,17 +147,21 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
                 .await
                 .expect("redeploy paused sensor");
             assert_eq!(
-                list_triggers(store, location, "development")
+                list_triggers::<TriggerRecord>(store, location, "development")
                     .await
                     .expect("preserved override")[0]
                     .status,
                 TriggerStatus::Paused
             );
             assert!(
-                begin_sensor_evaluation(store, &successor, (trigger.trigger_id, None))
-                    .await
-                    .expect("paused")
-                    .is_none()
+                begin_sensor_evaluation::<SensorDefinition>(
+                    store,
+                    &successor,
+                    (trigger.trigger_id, None)
+                )
+                .await
+                .expect("paused")
+                .is_none()
             );
             change(
                 store,
@@ -152,10 +170,14 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
             )
             .await;
             tokio::time::sleep(Duration::from_secs(1)).await;
-            let current = begin_sensor_evaluation(store, &successor, (trigger.trigger_id, None))
-                .await
-                .expect("code default")
-                .expect("running");
+            let current = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &successor,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("code default")
+            .expect("running");
             assert_eq!(
                 complete_starting_job(store, &successor, &current)
                     .await
@@ -165,11 +187,14 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
                 test_case.description
             );
             append_events(store, 2..3, chrono::Utc::now()).await;
-            let before_reset =
-                begin_sensor_evaluation(store, &successor, (trigger.trigger_id, None))
-                    .await
-                    .expect("request before reset")
-                    .expect("a new event is due at once after a delivered one");
+            let before_reset = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &successor,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request before reset")
+            .expect("a new event is due at once after a delivered one");
             change(store, trigger.trigger_id, TriggerChange::ResetCursor).await;
             assert_eq!(
                 complete_starting_job(store, &successor, &before_reset)
@@ -188,11 +213,14 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
                 }
             ));
             tokio::time::sleep(Duration::from_secs(1)).await;
-            let before_pause =
-                begin_sensor_evaluation(store, &successor, (trigger.trigger_id, None))
-                    .await
-                    .expect("request before pause")
-                    .expect("due");
+            let before_pause = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &successor,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request before pause")
+            .expect("due");
             change(store, trigger.trigger_id, TriggerChange::Pause).await;
             assert_eq!(
                 complete_starting_job(store, &successor, &before_pause)
@@ -217,18 +245,26 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
             )
             .await;
             tokio::time::sleep(Duration::from_secs(1)).await;
-            let delayed = begin_sensor_evaluation(store, &successor, (trigger.trigger_id, None))
-                .await
-                .expect("request delayed evaluation")
-                .expect("due");
+            let delayed = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &successor,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request delayed evaluation")
+            .expect("due");
             tokio::time::sleep(Duration::from_secs(1)).await;
             complete_starting_job(store, &successor, &delayed)
                 .await
                 .expect("complete the replayed first event");
-            let immediate = begin_sensor_evaluation(store, &successor, (trigger.trigger_id, None))
-                .await
-                .expect("the next event is due at once")
-                .expect("already due");
+            let immediate = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &successor,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("the next event is due at once")
+            .expect("already due");
             assert_ne!(immediate.evaluation_id, delayed.evaluation_id);
             complete_starting_job(store, &successor, &immediate)
                 .await

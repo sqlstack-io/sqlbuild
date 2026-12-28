@@ -10,17 +10,17 @@ use crate::authorization::types::PermissionScope;
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::lifecycle::pinned_jobs::{build_settings, narrow_pinned_jobs};
 use crate::runs::_helpers::requests::permissions::authorize_execution;
-use dagnet_server::runs::constants::{RETRY_ACTOR, UNFINISHED_NODE_STATUSES};
+use dagnet_server::runs::constants::RETRY_ACTOR;
 
-use crate::runs::models::{RunCommand, RunRequest};
+use crate::runs::models::{RunCommand, RunRequest, SqlRunHost};
 use crate::snapshots::constants::SOURCE_KEY_PREFIX;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::snapshots::main::write_sets::needed_functions::needed_functions;
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::requests::narrow_rerun::narrow_rerun;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::{RunKind, RunOrigin};
 use dagnet_store::store::errors::ControlError;
@@ -97,44 +97,20 @@ async fn freeze(
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let mut frozen: RunRequest = from_value(source["request_json"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    let named: BTreeSet<&str> = request.nodes.iter().map(String::as_str).collect();
-    if !named.is_empty() {
-        if request.from_failure {
-            return Err(ControlError::Invalid(
-                "rerun either named nodes or from failure".into(),
-            ));
-        }
-        if let Some(credentials) = credentials {
-            (transaction, _) = authorize_listing::<crate::authorization::models::Action>(
-                transaction,
-                (context, credentials),
-                (frozen.location_id, &frozen.target),
-                DefaultRole::None,
-            )
-            .await?;
-        }
-        frozen.selection.retain(|key| named.contains(key.as_str()));
-    }
-    if request.from_failure {
-        let rows;
-        (transaction, rows) = query(
-            transaction,
-            &format!(
-                "SELECT node_key FROM {{prefix}}run_nodes WHERE run_id=$1 AND kind='node' AND status IN ({UNFINISHED_NODE_STATUSES})"
-            ),
-            vec![Parameter::Id(request.source_run_id)],
-        )
-        .await?;
-        let failed: BTreeSet<_> = rows
-            .iter()
-            .filter_map(|row| row["node_key"].as_str())
-            .collect();
-        frozen.selection.retain(|key| failed.contains(key.as_str()));
-    }
-    if !named.is_empty() || request.from_failure {
+    let narrowed;
+    (transaction, narrowed) = narrow_rerun::<SqlRunHost, Action>(
+        transaction,
+        (context, credentials),
+        (
+            request,
+            (frozen.location_id, &frozen.target),
+            &mut frozen.selection,
+        ),
+    )
+    .await?;
+    if !request.nodes.is_empty() || request.from_failure {
         frozen.member_audits.clear();
     }
-    let narrowed: usize = frozen.selection.len();
     (transaction, (frozen.selection, frozen.write_set)) =
         rerun_scope(transaction, &frozen, &frozen.selection).await?;
     narrow_pinned_jobs(&mut frozen);
@@ -159,21 +135,10 @@ async fn freeze(
         .await?;
         frozen.requested_by.clone_from(&context.actor);
     }
-    if !status.is_terminal() && !under_way {
-        return Err(ControlError::Invalid(
-            "rerun requires a terminal source run".into(),
-        ));
-    }
-    if request.from_failure && frozen.selection.is_empty() {
-        return Err(ControlError::Invalid(
-            "source run has no failed, cancelled, skipped or unreached nodes".into(),
-        ));
-    }
-    if narrowed != named.len() && !named.is_empty() {
-        return Err(ControlError::Invalid(
-            "rerun nodes must be in the source run's selection".into(),
-        ));
-    }
+    narrowed.validate(
+        status.is_terminal() || under_way,
+        frozen.selection.is_empty(),
+    )?;
     Ok((transaction, (context, frozen)))
 }
 

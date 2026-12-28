@@ -1,5 +1,6 @@
 //! Location credentials can observe only their own runs; they cannot request or mutate work.
 
+use crate::runs::models::SqlRunHost;
 use dagnet_server::api::main::machine::require_location::require_location;
 use dagnet_server::api::main::machine::require_resource::require_resource;
 use dagnet_server::api::models::ReadResource;
@@ -15,9 +16,7 @@ use crate::api::models::{
     RunRecallQuery, ServerFacts,
 };
 use crate::run_output::models::{RecallDeliveryCursor, RecallDeliveryPage};
-use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::main::listings::recall_deliveries::recall_deliveries as list_recall_deliveries;
 use crate::runs::main::listings::recall_delivery_page::recall_delivery_page as read_recall_delivery_page;
 use crate::runs::models::{RunListing, RunNodeRecord};
 use crate::store_recall::main::list_recall_invocations::list_recall_invocations;
@@ -27,6 +26,8 @@ use dagnet_auth::credentials::models::TokenIdentity;
 use dagnet_server::api::models::ReadQuery;
 use dagnet_server::evidence::main::run_invocations::run_invocations;
 use dagnet_server::runs::constants::RECALL_DELIVERY_RUNS_PER_PAGE;
+use dagnet_server::runs::main::lifecycle::list_run_nodes::list_run_nodes;
+use dagnet_server::runs::main::recall_delivery::recall_deliveries::recall_deliveries as list_recall_deliveries;
 use dagnet_server::runs::models::{
     RecallDeliveryInvocation, RecallDeliveryRunCursor, RecallDeliveryRunsPage, RecallDeliveryWindow,
 };
@@ -66,7 +67,7 @@ pub(crate) async fn nodes(
 ) -> Result<Json<Vec<RunNodeRecord>>, ApiError> {
     require_location(&identity, location_id)?;
     require_resource(&store, (location_id, &target), (ReadResource::Run, run_id)).await?;
-    Ok(Json(list_run_nodes(&store, run_id).await?))
+    Ok(Json(list_run_nodes::<SqlRunHost>(&store, run_id).await?))
 }
 
 #[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/runs/{run_id}/invocations",
@@ -151,7 +152,7 @@ pub(crate) async fn recall_deliveries(
         run_log_days: None,
     };
     Ok(Json(
-        list_recall_deliveries(&store, (location_id, &target), &window)
+        list_recall_deliveries::<SqlRunHost>(&store, (location_id, &target), &window)
             .await?
             .invocations,
     ))
@@ -204,7 +205,7 @@ pub(crate) async fn recall_delivery_runs(
         run_log_days: Some(facts.run_logs.days()),
     };
     Ok(Json(
-        list_recall_deliveries(&store, (location_id, &target), &window).await?,
+        list_recall_deliveries::<SqlRunHost>(&store, (location_id, &target), &window).await?,
     ))
 }
 

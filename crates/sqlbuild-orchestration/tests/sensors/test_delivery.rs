@@ -1,3 +1,5 @@
+use crate::declarations::models::TriggerRecord;
+use crate::sensors::models::SensorDefinition;
 use std::collections::BTreeSet;
 
 use chrono::{DurationRound, TimeDelta, Utc};
@@ -12,20 +14,20 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
 use crate::runs::tests::helpers::selected_nodes;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::{append_events, change, evaluations, snapshot};
 use crate::sensors::tests::helpers::{complete_starting_job, drain_sensor};
 use crate::sensors::tests::test_types::SensorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::scheduler::models::TriggerChange;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use dagnet_server::sensors::models::SensorEvaluationOutcome;
 use dagnet_store::store::testing::{set_database_clock, with_database_clock};
 
@@ -62,7 +64,7 @@ fn given_paged_platform_events_when_sensor_publication_fails_then_retry_is_atomi
                 publish_snapshot(store, &snapshot(location))
                     .await
                     .expect("publish sensor");
-                let trigger = list_triggers(store, location, "development")
+                let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                     .await
                     .expect("triggers")
                     .remove(0);
@@ -71,15 +73,23 @@ fn given_paged_platform_events_when_sensor_publication_fails_then_retry_is_atomi
                     .expect("elect")
                     .expect("leader");
                 append_events(store, 0..105, now).await;
-                let requested = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                    .await
-                    .expect("request")
-                    .expect("due");
+                let requested = begin_sensor_evaluation::<SensorDefinition>(
+                    store,
+                    &lease,
+                    (trigger.trigger_id, None),
+                )
+                .await
+                .expect("request")
+                .expect("due");
                 let replica = second_store(store).await;
                 assert_eq!(
-                    begin_sensor_evaluation(&replica, &lease, (trigger.trigger_id, None))
-                        .await
-                        .expect("recover pending"),
+                    begin_sensor_evaluation::<SensorDefinition>(
+                        &replica,
+                        &lease,
+                        (trigger.trigger_id, None)
+                    )
+                    .await
+                    .expect("recover pending"),
                     Some(requested.clone())
                 );
                 for table in [
@@ -143,10 +153,14 @@ fn given_paged_platform_events_when_sensor_publication_fails_then_retry_is_atomi
                 );
                 change(store, trigger.trigger_id, TriggerChange::ResetCursor).await;
                 set_database_clock(now + TimeDelta::seconds(1));
-                let replay = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                    .await
-                    .expect("replay")
-                    .expect("due");
+                let replay = begin_sensor_evaluation::<SensorDefinition>(
+                    store,
+                    &lease,
+                    (trigger.trigger_id, None),
+                )
+                .await
+                .expect("replay")
+                .expect("due");
                 assert_eq!(replay.cursor.event_storage_id, 0);
                 assert_eq!(
                     complete_starting_job(store, &lease, &replay)
@@ -226,7 +240,7 @@ fn given_a_skip_overlap_job_with_an_active_run_when_a_sensor_matches_then_it_rec
             publish_snapshot(store, &input)
                 .await
                 .expect("publish sensor");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
@@ -263,10 +277,14 @@ fn given_a_skip_overlap_job_with_an_active_run_when_a_sensor_matches_then_it_rec
                 .expect("leader");
             // The first fixture event is a tick-overdue event, which the sensor matches.
             append_events(store, 0..1, Utc::now()).await;
-            let requested = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("request")
-                .expect("due");
+            let requested = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request")
+            .expect("due");
             assert_eq!(
                 complete_starting_job(store, &lease, &requested)
                     .await

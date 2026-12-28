@@ -2,9 +2,9 @@
 
 use uuid::Uuid;
 
-use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::_helpers::lifecycle::withheld_vars::shown_run;
-use crate::runs::models::RunListing;
+use crate::runs::models::{RunListing, RunRecord, SqlRunHost};
+use dagnet_server::runs::main::lifecycle::list_runs_in::list_runs_in;
 use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -18,17 +18,13 @@ pub async fn list_runs(
     limit: u32,
 ) -> Result<RunListing, ControlError> {
     let transaction = begin(store, TransactionMode::Read).await?;
-    let (transaction, mut runs) = list_runs_in(
+    let (transaction, (runs, unreadable)) = list_runs_in::<SqlRunHost>(
         transaction,
         (location_id, target),
         RunsListing::Newest(limit, None),
     )
     .await?;
     commit(transaction).await?;
-    runs.runs = runs
-        .runs
-        .into_iter()
-        .map(|run| shown_run(run, false))
-        .collect();
-    Ok(runs)
+    let runs: Vec<RunRecord> = runs.into_iter().map(|run| shown_run(run, false)).collect();
+    Ok(RunListing { runs, unreadable })
 }

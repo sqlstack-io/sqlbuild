@@ -12,13 +12,11 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::{
     execution::run_execution::run_execution, listings::list_runs::list_runs,
     requests::request_job_run::request_job_run,
 };
 use crate::runs::models::JobRunRequest;
-use crate::runs::models::RunListing;
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
 use crate::runs::tests::helpers::{rows, snapshot};
 use crate::runs::tests::retry_helpers::request_member_retry;
@@ -37,6 +35,7 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::{QueueWait, RunStatus};
 use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::lifecycle::list_runs_in::list_runs_in;
 use dagnet_server::runs::main::lifecycle::run_family_in::run_family_in;
 use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
 use dagnet_server::runs::models::NodeOutcome;
@@ -175,8 +174,8 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
                 test_case.description
             );
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, RunListing { runs: queued, .. }) =
-                list_runs_in(transaction, scope, RunsListing::Queue(20))
+            let (transaction, (queued, _)) =
+                list_runs_in::<SqlRunHost>(transaction, scope, RunsListing::Queue(20))
                     .await
                     .expect("queue");
             commit(transaction).await.expect("commit");

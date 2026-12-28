@@ -3,6 +3,7 @@
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::lost_runs::main::confirm_statements_stopped::confirm_statements_stopped;
 use dagnet_server::lost_runs::models::{ConfirmStoppedRequest, ConfirmedFrom};
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::scheduler::models::TriggerChangeRequest;
@@ -12,9 +13,9 @@ use sqlbuild_orchestration::declarations::main::triggers::change_trigger::change
 use sqlbuild_orchestration::platform::main::work::location_work::location_work;
 use sqlbuild_orchestration::platform::main::work::request_location_work::request_location_work;
 use sqlbuild_orchestration::platform::models::LocationWorkRequest;
-use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
 use sqlbuild_orchestration::runs::main::requests::request_job_run::request_job_run;
 use sqlbuild_orchestration::runs::main::requests::request_rerun::request_rerun;
+use sqlbuild_orchestration::runs::models::SqlRunHost;
 use sqlbuild_orchestration::runs::models::{JobRunRequest, RunChange, RunChangeRequest};
 use uuid::Uuid;
 
@@ -96,7 +97,7 @@ pub(crate) async fn request_cancellation(
         event_id,
         run_id,
         forced: force,
-        applied: change_run(store, RunAuthority::Operator(context), &request).await?,
+        applied: change_run::<SqlRunHost>(store, RunAuthority::Operator(context), &request).await?,
     })
 }
 
@@ -110,12 +111,9 @@ pub(crate) async fn confirm_stopped(
         reason,
         from: ConfirmedFrom::Cli,
     };
-    let confirmed = confirm_statements_stopped::<sqlbuild_orchestration::runs::models::SqlRunHost>(
-        store,
-        (context, None),
-        (run_id, &request),
-    )
-    .await?;
+    let confirmed =
+        confirm_statements_stopped::<SqlRunHost>(store, (context, None), (run_id, &request))
+            .await?;
     Ok(AdminDone::StoppedConfirmed {
         run_id,
         applied: confirmed.applied,

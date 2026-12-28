@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::snapshots::_helpers::reading::{query_bodies, read_nodes};
+use crate::snapshots::_helpers::reading::query_bodies;
 use crate::snapshots::models::SnapshotNode;
+use dagnet_server::snapshots::main::read_bodies::read_bodies;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
@@ -27,7 +28,8 @@ pub(crate) async fn read_snapshot_nodes(
         Some(selection),
     )
     .await?;
-    let nodes = tokio::task::spawn_blocking(move || read_nodes(rows)).await??;
+    let nodes = tokio::task::spawn_blocking(move || read_bodies::<SnapshotNode>(rows, "node_key"))
+        .await??;
     #[cfg(test)]
     crate::snapshots::_helpers::whole_snapshot::count_decoded(nodes.len());
     Ok((transaction, nodes))

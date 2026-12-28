@@ -1,16 +1,17 @@
 //! The event a sensor is stuck on can be skipped while a tick for it is still in flight, as a timing-out or paused sensor's usually is.
 
+use crate::declarations::models::TriggerRecord;
+use crate::sensors::models::SensorDefinition;
 use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::change_trigger::change_trigger;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::{
     answer_sensor, append_events, change, complete_starting_job, evaluations, snapshot,
     stand_in_outcome,
@@ -20,6 +21,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::scheduler::models::SensorResume;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use dagnet_server::sensors::main::complete_sensor::complete_sensor;
 use dagnet_server::sensors::models::{AbandonReason, SensorEvaluationOutcome};
 use dagnet_store::store::main::begin::begin;
@@ -61,7 +63,7 @@ fn given_a_tick_in_flight_on_the_stuck_event_when_an_operator_skips_it_then_the_
             publish_snapshot(store, &snapshot(location))
                 .await
                 .expect("publish");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
@@ -70,10 +72,14 @@ fn given_a_tick_in_flight_on_the_stuck_event_when_an_operator_skips_it_then_the_
                 .expect("elect")
                 .expect("leader");
             append_events(store, 0..3, chrono::Utc::now()).await;
-            let in_flight = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("request")
-                .expect("due");
+            let in_flight = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request")
+            .expect("due");
             let stuck = in_flight
                 .event
                 .as_ref()
@@ -109,10 +115,14 @@ fn given_a_tick_in_flight_on_the_stuck_event_when_an_operator_skips_it_then_the_
             for after in test_case.after_skip {
                 change(store, trigger.trigger_id, after.clone()).await;
             }
-            let next = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("request next")
-                .expect("due at once");
+            let next = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request next")
+            .expect("due at once");
             let started = complete_starting_job(store, &lease, &next)
                 .await
                 .expect("next");

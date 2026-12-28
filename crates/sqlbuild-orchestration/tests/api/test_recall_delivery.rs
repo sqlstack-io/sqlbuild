@@ -11,7 +11,6 @@ use sqlbuild_recall::writer::main::delivered_invocations::delivered_invocations;
 use uuid::Uuid;
 
 use crate::platform::main::work::connect_location_work::connect_location_work;
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::models::{RunChange, RunChangeRequest, SqlRunHost};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -22,6 +21,7 @@ use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::runs::constants::NODE_WAITS_CLEARED_EVENT;
 use dagnet_server::runs::constants::NODE_WAITS_EVENT;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::main::recall_delivery::listed_ranges::listed_ranges;
 use dagnet_server::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
@@ -154,7 +154,7 @@ fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_targ
                 .expect("location client");
             let foreign = connect_location_work((&api.url, &other_bearer), other)
                 .expect("other location client");
-            change_run(
+            change_run::<SqlRunHost>(
                 store,
                 RunAuthority::Scheduler(&lease),
                 &RunChangeRequest {

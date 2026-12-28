@@ -1,5 +1,6 @@
 //! A group's run events fire for a full run and a rerun of what a run left unfinished; a filtered run fires only sensors that ask for it.
 
+use crate::declarations::models::TriggerRecord;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -9,7 +10,6 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::tests::group_filter_helpers::{
     publish_filter_group, request_filtered_group, run_group_rounds,
@@ -19,6 +19,7 @@ use crate::sensors::tests::helpers::evaluate_sensors;
 use crate::sensors::tests::test_types::GroupScopeSensorTestCase;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunOutcome;
@@ -76,7 +77,7 @@ fn given_sensors_on_a_groups_success_when_its_failures_rerun_and_a_filter_run_su
                 .await
                 .expect("elect")
                 .expect("leader");
-            let triggers = list_triggers(store, location, "development")
+            let triggers = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers");
             let mut fired: BTreeMap<String, usize> = BTreeMap::new();

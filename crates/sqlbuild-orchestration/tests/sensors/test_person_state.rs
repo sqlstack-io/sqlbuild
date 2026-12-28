@@ -1,5 +1,6 @@
 //! A person reads a sensor's cursor, checks and run requests behind the listing gate; custom values pass through secret redaction.
 
+use crate::declarations::models::TriggerRecord;
 use std::time::Duration;
 
 use chrono::Utc;
@@ -12,9 +13,7 @@ use crate::authorization::tests::role_helpers::{
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::models::SensorDefinition;
 use crate::sensors::tests::helpers::complete_starting_job;
 use crate::sensors::tests::helpers::{append_events, snapshot};
@@ -25,6 +24,8 @@ use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use dagnet_server::sensors::main::read_person_sensor::read_person_sensor;
 use dagnet_server::sensors::models::PersonSensorCursor;
 use dagnet_store::store::errors::ControlError;
@@ -66,7 +67,7 @@ fn given_a_checked_sensor_when_people_read_its_state_then_listing_view_gates_it_
             publish_snapshot(store, &input)
                 .await
                 .expect("publish sensor");
-            let trigger = list_triggers(store, roles.location_id, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, roles.location_id, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
@@ -75,18 +76,26 @@ fn given_a_checked_sensor_when_people_read_its_state_then_listing_view_gates_it_
                 .expect("elect")
                 .expect("leader");
             append_events(store, 0..105, Utc::now()).await;
-            let first = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("request")
-                .expect("due");
+            let first = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request")
+            .expect("due");
             let first_runs = complete_starting_job(store, &lease, &first)
                 .await
                 .expect("first page");
             tokio::time::sleep(Duration::from_secs(1)).await;
-            let second = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("next page")
-                .expect("due");
+            let second = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("next page")
+            .expect("due");
             let second_runs = complete_starting_job(store, &lease, &second)
                 .await
                 .expect("second page");
@@ -158,7 +167,7 @@ fn given_a_checked_sensor_when_people_read_its_state_then_listing_view_gates_it_
                 .await
                 .expect("administrator")
                 .expect("published sensor");
-            let listed = list_triggers(store, roles.location_id, "development")
+            let listed = list_triggers::<TriggerRecord>(store, roles.location_id, "development")
                 .await
                 .expect("triggers")
                 .remove(0);

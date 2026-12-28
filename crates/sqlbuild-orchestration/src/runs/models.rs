@@ -369,7 +369,7 @@ pub struct RunNarrowing {
 
 /// What a run of one published job executes: its command, the flags it freezes, and the nodes it writes.
 #[derive(Debug)]
-pub(crate) struct FrozenJobInputs {
+pub struct FrozenJobInputs {
     pub(crate) command: RunCommand,
     pub(crate) settings: BTreeMap<String, serde_json::Value>,
     pub(crate) write_set: BTreeSet<String>,

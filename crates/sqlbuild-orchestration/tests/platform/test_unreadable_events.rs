@@ -1,3 +1,4 @@
+use crate::declarations::models::TriggerRecord;
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
@@ -9,7 +10,6 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::platform::tests::helpers::read_person_problems;
 use crate::platform::tests::helpers::{drain_webhook, receive_webhook};
 use crate::platform::tests::test_types::{UnreadableEventTestCase, WebhookReceiver, WebhookState};
@@ -25,6 +25,7 @@ use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::acknowledgements::models::SkippedEvent;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::events::models::ControlEvent;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -99,7 +100,7 @@ fn given_an_unreadable_run_failure_before_good_events_when_webhooks_and_sensors_
             publish_snapshot(store, &input)
                 .await
                 .expect("publish sensor");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers")
                 .remove(0);

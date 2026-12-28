@@ -1,5 +1,6 @@
 //! A sub-second trigger start or cursor never moves a cron tick off its whole-second occurrence.
 
+use crate::declarations::models::TriggerRecord;
 use chrono::{DurationRound, TimeDelta, Timelike, Utc};
 use serde_json::json;
 use uuid::Uuid;
@@ -7,13 +8,13 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
 use crate::scheduler::tests::contracts::ticks::helpers::{set_trigger_state, snapshot, tick_times};
 use crate::scheduler::tests::contracts::ticks::test_types::FirstTickPrecisionTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 
 #[test]
 fn given_a_sub_second_trigger_start_or_cursor_when_evaluated_then_cron_ticks_land_on_whole_seconds_once()
@@ -59,7 +60,7 @@ fn given_a_sub_second_trigger_start_or_cursor_when_evaluated_then_cron_ticks_lan
                     "schedule": {"kind": "cron", "expression": case["expression"], "timezone": "UTC"}}}),
             );
             publish_snapshot(store, &input).await.expect("publication");
-            let trigger_id = list_triggers(store, location, "development")
+            let trigger_id = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("trigger")[0]
                 .trigger_id;

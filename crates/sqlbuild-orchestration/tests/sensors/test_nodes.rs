@@ -1,6 +1,8 @@
 //! Real lifecycle facts exercise any-run rebuilds, early delivery and paged atomic recovery.
 
+use crate::declarations::models::TriggerRecord;
 use crate::runs::models::SqlRunHost;
+use crate::sensors::models::SensorDefinition;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -16,24 +18,24 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::{
-    execution::change_run::change_run, listings::list_runs::list_runs,
-    requests::request_job_run::request_job_run,
+    listings::list_runs::list_runs, requests::request_job_run::request_job_run,
 };
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::{change, finish_run, snapshot};
 use crate::sensors::tests::helpers::{complete_starting_job, drain_sensor};
 use crate::sensors::tests::test_types::SensorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::scheduler::models::TriggerChange;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 
 #[test]
 fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queue_once_per_finish()
@@ -93,7 +95,7 @@ fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queu
                 .expect("elect")
                 .expect("leader");
             let holder = hold_lease(store, &lease);
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
@@ -231,24 +233,30 @@ fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queu
                 let mut wrong = request.clone();
                 wrong.claim_id = Some(Uuid::now_v7());
                 assert!(
-                    change_run(store, authority, &wrong).await.is_err(),
+                    change_run::<SqlRunHost>(store, authority, &wrong)
+                        .await
+                        .is_err(),
                     "another claim cannot supply start/finish evidence"
                 );
                 assert!(
-                    change_run(store, authority, &request)
+                    change_run::<SqlRunHost>(store, authority, &request)
                         .await
                         .expect("worker fact")
                 );
                 assert!(
-                    !change_run(store, authority, &request)
+                    !change_run::<SqlRunHost>(store, authority, &request)
                         .await
                         .expect("duplicate worker fact")
                 );
             }
-            let pending = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("request evaluation")
-                .expect("due");
+            let pending = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request evaluation")
+            .expect("due");
             let replica = second_store(store).await;
             let fault = TransactionFault {
                 description: "node cursor rollback",
@@ -274,9 +282,13 @@ fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queu
                     .all(|run| run.job_key.as_deref() != Some("inventory"))
             );
             assert_eq!(
-                begin_sensor_evaluation(&replica, &lease, (trigger.trigger_id, None))
-                    .await
-                    .expect("recover pending"),
+                begin_sensor_evaluation::<SensorDefinition>(
+                    &replica,
+                    &lease,
+                    (trigger.trigger_id, None)
+                )
+                .await
+                .expect("recover pending"),
                 Some(pending.clone())
             );
             assert_eq!(
@@ -319,7 +331,7 @@ fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queu
                     soft_skip: false,
                 },
             ] {
-                change_run(
+                change_run::<SqlRunHost>(
                     store,
                     authority,
                     &RunChangeRequest {

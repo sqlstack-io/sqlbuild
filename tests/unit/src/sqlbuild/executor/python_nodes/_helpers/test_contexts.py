@@ -142,6 +142,9 @@ def test_given_asset_context_when_building_results_then_returns_result_and_skip_
         metadata={"cursor": "2026-05-30"},
     )
 
+    empty: dict[str, object] = {}
+    assert context.result(metadata=empty).metadata is empty
+    assert context.skip(reason="empty").mode is SkipMode.SOFT
     assert result == PythonNodeResult(
         payload=test_case.expected_execute_result,
         metadata={"format": "parquet"},

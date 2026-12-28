@@ -1,5 +1,6 @@
 //! A sink is failing while its newest run lost events, since the first lossy run in a row; a clean run clears it.
 
+use crate::runs::models::SqlRunHost;
 use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
@@ -14,9 +15,9 @@ use crate::platform::tests::test_types::{
     FailingSinkTestCase, LocationSinkTestCase, StoredSinkTestCase,
 };
 use crate::run_output::tests::helpers::claimed_run;
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -103,7 +104,7 @@ fn given_a_run_whose_sink_failed_when_the_store_is_scanned_then_the_sink_is_fail
                     teardown_failures: vec![],
                 },
             ] {
-                change_run(
+                change_run::<SqlRunHost>(
                     store,
                     RunAuthority::Worker {
                         run_id: claim.request.run_id,

@@ -11,7 +11,6 @@ use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::costliest_writer_turn;
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest, RunClaim};
@@ -25,6 +24,7 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::main::lifecycle::finished_failure::finished_failure;
 use dagnet_server::runs::models::NodeOutcome;
@@ -141,7 +141,7 @@ async fn next_member(store: &ControlStore, lease: &SchedulerLease, location: Uui
 
 /// The worker running `claim` reports `change`.
 async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
-    change_run(
+    change_run::<SqlRunHost>(
         store,
         RunAuthority::Worker {
             run_id: claim.request.run_id,
@@ -161,7 +161,7 @@ async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
 /// The operator cancels a run.
 pub(crate) async fn cancel_run(store: &ControlStore, run_id: Uuid) {
     let context = operator();
-    change_run(
+    change_run::<SqlRunHost>(
         store,
         RunAuthority::Operator(&context),
         &RunChangeRequest {

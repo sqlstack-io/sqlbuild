@@ -1,5 +1,6 @@
 //! Snapshot GC keeps the newest generations and every referenced snapshot, and collects content.
 
+use crate::declarations::models::TriggerRecord;
 use chrono::TimeDelta;
 use serde_json::json;
 use uuid::Uuid;
@@ -7,7 +8,6 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::tests::helpers::{request, request_run};
 use crate::scheduler::tests::contracts::ticks::helpers::snapshot;
 use crate::snapshots::main::publication::prune_snapshots::prune_snapshots;
@@ -24,6 +24,7 @@ use crate::snapshots::tests::test_types::{
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::main::ingest::prune_state_history::prune_state_history;
 use crate::warehouse_metadata::models::StateHistoryRetention;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::runs::main::history::snapshot_files_kept::snapshot_files_kept;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::write::write;
@@ -89,7 +90,7 @@ fn given_twelve_snapshots_when_collected_then_ten_newest_and_run_referenced_snap
                     .await
                     .expect("publish");
             }
-            let triggers = list_triggers(store, location, "development")
+            let triggers = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers before collection");
             assert_eq!(retention_counts(store).await, (12, 0));
@@ -129,7 +130,7 @@ fn given_twelve_snapshots_when_collected_then_ten_newest_and_run_referenced_snap
             );
             assert_eq!(retention_counts(store).await.1, 0);
             assert_eq!(
-                list_triggers(store, location, "development")
+                list_triggers::<TriggerRecord>(store, location, "development")
                     .await
                     .expect("triggers after collection"),
                 triggers,

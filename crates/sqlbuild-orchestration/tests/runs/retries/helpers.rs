@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{
     RunChange, RunChangeRequest, RunClaim, RunFamily, RunNodeChanges, RunNodeRecord, RunRecord,
@@ -18,6 +17,7 @@ use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::lost_runs::models::StaleClaimTimeout;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::main::lifecycle::node_changes_in::node_changes_in;
 use dagnet_server::runs::main::lifecycle::run_family_in::run_family_in;
@@ -37,7 +37,7 @@ use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// The worker of `claim` reports `change`, boxed so a test awaiting many reports keeps a small debug stack frame.
 pub(crate) async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
-    Box::pin(change_run(
+    Box::pin(change_run::<SqlRunHost>(
         store,
         RunAuthority::Worker {
             run_id: claim.request.run_id,

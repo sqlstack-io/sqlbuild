@@ -5,9 +5,7 @@ use crate::runs::models::SqlRunHost;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::authorization::tests::location_helpers::create_location;
-use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::_helpers::requests::publication::publish_request;
-use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::models::RunListing;
 use crate::runs::models::{AdhocCheck, AdhocCheckRequest, AdhocRunRequest, RunCommand, RunRequest};
 use crate::runs::tests::test_types::{AdhocCommandTestCase, AdhocPeople};
@@ -23,6 +21,8 @@ use dagnet_auth::credentials::main::identities::create_principal::create_princip
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use dagnet_server::declarations::models::PoolSlots;
+use dagnet_server::runs::main::lifecycle::list_run_nodes::list_run_nodes;
+use dagnet_server::runs::main::lifecycle::list_runs_in::list_runs_in;
 use dagnet_server::runs::models::{RunKind, RunOrigin};
 use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::errors::ControlError;
@@ -75,7 +75,7 @@ pub(crate) async fn request_runs(store: &ControlStore, requests: &[RunRequest]) 
 
 /// The nodes a run selects, as its page reads them: the run's own node rows.
 pub(crate) async fn selected_nodes(store: &ControlStore, run_id: Uuid) -> BTreeSet<String> {
-    list_run_nodes(store, run_id)
+    list_run_nodes::<SqlRunHost>(store, run_id)
         .await
         .expect("run nodes")
         .into_iter()
@@ -920,11 +920,12 @@ pub(crate) async fn listed(
     listing: RunsListing,
 ) -> RunListing {
     let transaction = begin(store, TransactionMode::Read).await.expect("read");
-    let (transaction, listed) = list_runs_in(transaction, (location, "development"), listing)
-        .await
-        .expect("listing");
+    let (transaction, (runs, unreadable)) =
+        list_runs_in::<SqlRunHost>(transaction, (location, "development"), listing)
+            .await
+            .expect("listing");
     commit(transaction).await.expect("commit");
-    listed
+    RunListing { runs, unreadable }
 }
 
 /// The run numbers listed and the run numbers marked unreadable.
@@ -1202,11 +1203,9 @@ pub(crate) async fn trigger_rows_read(
     crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes(store, published.snapshot_id)
         .await
         .expect("decode the snapshot once, as the publication's background decode would");
-    let trigger = crate::declarations::main::triggers::list_triggers::list_triggers(
-        store,
-        location,
-        "development",
-    )
+    let trigger = dagnet_server::declarations::main::list_triggers::list_triggers::<
+        crate::declarations::models::TriggerRecord,
+    >(store, location, "development")
     .await
     .expect("trigger")[0]
         .trigger_id;

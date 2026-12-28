@@ -2,10 +2,13 @@
 
 use uuid::Uuid;
 
-use crate::platform::_helpers::location::work_stall::{stalled_result, stalled_rows};
+use crate::platform::_helpers::location::work_stall::stalled_result;
 use crate::platform::_helpers::plans::plan_errors::finish_work_with_errors;
 use crate::platform::main::work::_cancel_unread_plans::cancel_unread_plans;
+use crate::platform::models::LocationWorkRecord;
 use crate::platform::models::LocationWorkResult;
+use dagnet_server::platform::main::work::stalled_rows::stalled_rows;
+use dagnet_server::platform::models::StalledRow;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
@@ -14,7 +17,8 @@ pub(crate) async fn fail_stalled_work(
     transaction: ControlTransaction,
     scope: Option<(Uuid, &str)>,
 ) -> Result<(ControlTransaction, usize), ControlError> {
-    let (transaction, rows) = stalled_rows(transaction, scope).await?;
+    let (transaction, rows) =
+        stalled_rows::<StalledRow<LocationWorkRecord>>(transaction, scope).await?;
     let failed: usize = rows.len();
     let results: Vec<(Uuid, LocationWorkResult)> = rows
         .into_iter()

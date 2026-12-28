@@ -16,6 +16,7 @@ use dagnet_commands::dev_session::models::LocationPipes;
 use dagnet_commands::server_config::main::control_url_file::control_url_file;
 use dagnet_commands::terminal::constants::UNCAUGHT_EXCEPTION_STATUS;
 use dagnet_commands::terminal::models::LostStdout;
+use sqlbuild_orchestration::scheduler::models::ProjectScheduler;
 
 use crate::native_commands::_helpers::command::init::run_init;
 use crate::native_commands::_helpers::command::package::installed_package;
@@ -120,6 +121,7 @@ use dagnet_server::launchers::main::terminate_child::terminate_child;
 use dagnet_server::launchers::models::Launchers;
 use dagnet_server::platform::models::LocationWorkPoll;
 use dagnet_server::run_output::models::OutputStore;
+use dagnet_server::scheduler::main::run_scheduler::run_scheduler;
 use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_server::worker::main::parse_max_cancel_grace::parse_max_cancel_grace;
 use dagnet_store::store::errors::ControlError;
@@ -152,7 +154,6 @@ use sqlbuild_orchestration::platform::models::{
 use sqlbuild_orchestration::run_output::main::open_output_store::open_output_store;
 use sqlbuild_orchestration::run_output::models::OutputSettings;
 use sqlbuild_orchestration::runs::types::RunHandoff;
-use sqlbuild_orchestration::scheduler::main::run_scheduler::run_scheduler;
 use sqlbuild_orchestration::store_migrations::main::migrate_store::migrate_store;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
@@ -280,7 +281,7 @@ pub(crate) async fn run_development_roles(
         let scheduler_store = store.clone();
         let origin = Some(url.clone());
         roles.spawn(Some("scheduler"), async move {
-            run_scheduler(
+            run_scheduler::<ProjectScheduler>(
                 &scheduler_store,
                 SchedulerState::new(health.server_id())
                     .with_origin(origin)

@@ -10,7 +10,6 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::constants::RUN_LAUNCHED_EVENT;
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::runs::tests::helpers::{connection_document, queue, request, snapshot};
 use crate::runs::tests::test_types::LaunchEventTestCase;
@@ -21,6 +20,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
 use dagnet_server::runs::models::RunAuthority;
@@ -88,7 +88,7 @@ fn given_a_launched_run_when_its_events_are_read_then_the_launch_names_a_contain
                 .await
                 .expect("claim")
                 .expect("claimable");
-            change_run(
+            change_run::<SqlRunHost>(
                 store,
                 RunAuthority::Scheduler(&lease),
                 &RunChangeRequest {

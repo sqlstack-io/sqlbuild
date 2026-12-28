@@ -8,7 +8,6 @@ use std::num::NonZeroU32;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::lease_helpers::extend_lease_through_test;
 use crate::run_output::models::{RecallBatch, RecallRecord};
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
@@ -21,6 +20,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
@@ -223,7 +223,7 @@ async fn finish_reporting(
         help: None,
     });
     for change in changes {
-        change_run(
+        change_run::<SqlRunHost>(
             store,
             RunAuthority::Worker {
                 run_id: claim.request.run_id,
@@ -363,11 +363,9 @@ pub(crate) async fn queue_start_by_group(
     )
     .await
     .expect("request group");
-    let trigger = crate::declarations::main::triggers::list_triggers::list_triggers(
-        store,
-        location,
-        "development",
-    )
+    let trigger = dagnet_server::declarations::main::list_triggers::list_triggers::<
+        crate::declarations::models::TriggerRecord,
+    >(store, location, "development")
     .await
     .expect("triggers")[0]
         .trigger_id;
@@ -631,7 +629,7 @@ pub(crate) async fn wait_out_retry_delay(
 
 /// The claimed run's worker reports `change`.
 pub(crate) async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
-    change_run(
+    change_run::<SqlRunHost>(
         store,
         RunAuthority::Worker {
             run_id: claim.request.run_id,
@@ -933,18 +931,18 @@ pub(crate) async fn queued_not_before(
     )
     .await
     .expect("begin");
-    let (transaction, queue) = crate::runs::_helpers::lifecycle::reads::list_runs_in(
-        transaction,
-        (location, "development"),
-        dagnet_server::runs::types::RunsListing::Queue(10),
-    )
-    .await
-    .expect("queue");
+    let (transaction, (queue, _)) =
+        dagnet_server::runs::main::lifecycle::list_runs_in::list_runs_in::<SqlRunHost>(
+            transaction,
+            (location, "development"),
+            dagnet_server::runs::types::RunsListing::Queue(10),
+        )
+        .await
+        .expect("queue");
     dagnet_store::store::main::commit::commit(transaction)
         .await
         .expect("commit");
     let waits = queue
-        .runs
         .into_iter()
         .filter(|queued| queued.job_key.as_deref() == Some(job))
         .flat_map(|queued| queued.queue.map(|state| state.waits).unwrap_or_default());
