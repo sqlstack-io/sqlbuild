@@ -449,7 +449,7 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
             expected_completion="Plan complete",
         ),
         InPlaceRouteTestCase(
-            description="a key with a space: Snowflake still reads it in place, its path quoted",
+            description="a key with a space: Snowflake still reads it in place",
             connection_config=_FILE_STAGE,
             load_lines="  in_place_only: true\n",
             column_lines="",
@@ -778,18 +778,21 @@ def test_given_a_cursor_window_when_building_a_load_with_a_cursor_then_it_loads_
             description="fail refuses a loaded file rewritten in place and keeps its rows",
             setting="fail",
             expected_exit_codes=(0, 1),
+            expected_second_output="1.csv was rewritten in place since it was loaded",
             expected_ids=(1, 2),
         ),
         ChangedFileLoadTestCase(
             description="append loads the rewritten file's rows beside the old ones",
             setting="append",
             expected_exit_codes=(0, 0),
+            expected_second_output="",
             expected_ids=(1, 2, 3),
         ),
         ChangedFileLoadTestCase(
             description="replace swaps the file's old rows for its new ones",
             setting="replace",
             expected_exit_codes=(0, 0),
+            expected_second_output="",
             expected_ids=(3,),
         ),
     ],
@@ -816,6 +819,7 @@ def test_given_a_loaded_file_rewritten_in_place_when_building_then_on_changed_fi
     assert tuple(run.exit_code for run in runs) == test_case.expected_exit_codes, [
         run.output for run in runs
     ]
+    assert test_case.expected_second_output in runs[1].output, runs[1].output
     assert tuple(row[0] for row in loaded) == test_case.expected_ids, test_case.description
 
 

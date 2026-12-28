@@ -32,6 +32,8 @@ class ChangedFileLoadTestCase:
     description: str
     setting: str
     expected_exit_codes: tuple[int, int]
+    # What the second build says of the rewritten file; empty when it says nothing.
+    expected_second_output: str
     expected_ids: tuple[int, ...]
 
 
