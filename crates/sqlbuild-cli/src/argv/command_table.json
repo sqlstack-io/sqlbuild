@@ -53,7 +53,7 @@
        {"shared": "help"},
        {"kind": "store", "dest": "person_action", "choices": ["sql", "sync"], "help": "sql: inspect published raw and compiled SQL; sync: ask the location to read SQLBuild's state and catalog from the warehouse now", "group": 0},
        {"kind": "store", "dest": "person_node", "nargs": "?", "help": "for sql: exact published node key, for example model:orders (not a selector)", "group": 0},
-       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin used by sqb login; plain HTTP needs --allow-http-login", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin used by sqb login; plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
        {"shared": "login_ca"},
        {"shared": "allow_http_login"},
        {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
@@ -74,7 +74,7 @@
        {"shared": "runs_status"},
        {"shared": "runs_job"},
        {"shared": "runs_limit"},
-       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; a sqb login session over plain HTTP needs --allow-http-login", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; a sqb login session over plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
        {"shared": "login_ca"},
        {"shared": "allow_http_login"},
        {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
@@ -96,7 +96,7 @@
        {"shared": "logs_stream"},
        {"shared": "logs_tail"},
        {"shared": "logs_follow"},
-       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; a sqb login session over plain HTTP needs --allow-http-login", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; a sqb login session over plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
        {"shared": "login_ca"},
        {"shared": "allow_http_login"},
        {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
@@ -139,7 +139,7 @@
       "actions": [
        {"shared": "help"},
        {"shared": "login_action"},
-       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; plain HTTP needs --allow-http-login", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
        {"shared": "login_ca"},
        {"shared": "allow_http_login"},
        {"shared": "login_no_browser"}
@@ -154,7 +154,7 @@
       "groups": [{"title": "positional arguments"}, {"title": "options"}],
       "actions": [
        {"shared": "help"},
-       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; plain HTTP needs --allow-http-login", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
        {"shared": "login_ca"},
        {"shared": "allow_http_login"}
       ]

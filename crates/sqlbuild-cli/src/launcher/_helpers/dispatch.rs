@@ -25,9 +25,10 @@ use crate::native_commands::main::run_native_invocation::run_native_invocation;
 use crate::native_commands::main::run_person_invocation::run_person_invocation;
 use crate::native_commands::main::run_sensor_invocation::run_sensor_invocation;
 use crate::native_commands::models::NativeParse;
+use crate::person_login::main::login_target::login_target;
 use crate::replay::main::serve_reused_compile::serve_reused_compile;
 use dagnet_commands::argv::main::text::text;
-use dagnet_commands::argv::models::Stream;
+use dagnet_commands::argv::models::{Stream, Value};
 use dagnet_commands::person_login::main::resolve_control::resolve_control;
 use dagnet_commands::person_login::main::run_login_invocation::run_login_invocation;
 use dagnet_commands::terminal::main::write_output::write_output;
@@ -103,6 +104,29 @@ pub(crate) fn launch(arguments: Vec<OsString>, started: (Instant, SystemTime)) -
             namespace.clone(),
         ) {
             Ok(resolved) => *namespace = resolved,
+            Err(error) => {
+                drop(write_output(&[(
+                    Stream::Stderr,
+                    &format!("sqb: {error}\n"),
+                )]));
+                return 2;
+            }
+        }
+    }
+    if let Ok(NativeParse::Invocation { namespace, .. }) = &mut native
+        && matches!(
+            text(namespace, "command").as_deref(),
+            Some("login" | "logout")
+        )
+        && text(namespace, "target").is_none()
+    {
+        let project_dir: String = text(namespace, "project_dir").unwrap_or_default();
+        match std::env::current_dir()
+            .map_err(|error| error.to_string())
+            .and_then(|directory| login_target(&directory.join(project_dir)))
+        {
+            Ok(Some(target)) => namespace.set("target", Value::Str(target)),
+            Ok(None) => {}
             Err(error) => {
                 drop(write_output(&[(
                     Stream::Stderr,

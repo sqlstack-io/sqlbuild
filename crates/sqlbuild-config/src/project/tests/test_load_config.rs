@@ -1291,23 +1291,18 @@ fn given_target_control_when_loading_then_only_a_project_http_consent_loads() {
     for test_case in test_cases {
         let (_directory, paths) = project_directory(test_case.project, test_case.local);
 
-        let failure = first_failure(&paths).map(|failure| format!("{failure:?}"));
+        let failure: Option<String> = first_failure(&paths).map(|failure| format!("{failure:?}"));
 
-        match (failure, test_case.expected_fragment) {
-            (None, None) => {}
-            (Some(failure), Some(fragment)) => {
-                assert!(
-                    failure.contains(fragment),
-                    "{}: {failure}",
-                    test_case.description
-                );
-            }
-            (failure, expected) => {
-                panic!(
-                    "{}: {failure:?}, expected {expected:?}",
-                    test_case.description
-                )
-            }
-        }
+        let matched: Option<bool> = failure.as_deref().map(|failure| {
+            test_case
+                .expected_fragment
+                .is_some_and(|fragment| failure.contains(fragment))
+        });
+        assert_eq!(
+            matched,
+            test_case.expected_fragment.map(|_| true),
+            "{}: {failure:?}",
+            test_case.description
+        );
     }
 }
