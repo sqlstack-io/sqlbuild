@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.416.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.416.1...v0.416.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* list unsynced state tables as unknown in a janitor plan from the copy ([#2845](https://github.com/sqlstack-io/sqlbuild/issues/2845)) ([229e1a2](https://github.com/sqlstack-io/sqlbuild/commit/229e1a231287c34cc5850faea5c8107fc8aebea4))
+* read source files in folders below sql/sources ([#2847](https://github.com/sqlstack-io/sqlbuild/issues/2847)) ([d0a3ccc](https://github.com/sqlstack-io/sqlbuild/commit/d0a3ccce7bd57422a7a8b4a2cbb42ed43f34f999))
+
 ## [0.416.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.416.0...v0.416.1) (2026-12-28)
 
 
