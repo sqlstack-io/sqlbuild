@@ -1,5 +1,5 @@
 use crate::analysis_route::models::{
-    DuckDbDialect, PostgresDialect, SnowflakeDialect, SqliteDialect, TypeMatch,
+    DuckDbDialect, PostgresDialect, SnowflakeDialect, SqliteDialect, TsqlDialect, TypeMatch,
 };
 use crate::analysis_route::tests::test_types::EngineTypeMatchTestCase;
 use crate::analysis_route::types::NativeDialect;
@@ -422,6 +422,83 @@ fn given_postgres_contract_types_when_matching_then_unbounded_strings_are_one_ty
     for test_case in test_cases {
         assert_eq!(
             PostgresDialect.type_match(test_case.declared, Some(test_case.inferred), false),
+            TypeMatch::Compared {
+                same_type: test_case.expected_same_type,
+                nullable_into_non_null: false,
+            },
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_sql_server_contract_types_when_matching_then_text_types_are_one_type_of_any_length() {
+    let test_cases = [
+        EngineTypeMatchTestCase {
+            description: "a VARCHAR with a length meets a bare VARCHAR",
+            declared: "VARCHAR",
+            inferred: "VARCHAR(8)",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "a shorter declared length leaves the run to check each value",
+            declared: "VARCHAR(5)",
+            inferred: "VARCHAR(8)",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "VARCHAR(MAX) holds any VARCHAR",
+            declared: "VARCHAR(MAX)",
+            inferred: "VARCHAR(8)",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "NVARCHAR meets VARCHAR, the run checks the characters",
+            declared: "VARCHAR",
+            inferred: "NVARCHAR(8)",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "NVARCHAR(MAX) holds any NVARCHAR",
+            declared: "NVARCHAR(MAX)",
+            inferred: "NVARCHAR(8)",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "a fixed-length CHAR meets VARCHAR",
+            declared: "CHAR(3)",
+            inferred: "VARCHAR(8)",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "TEXT meets NVARCHAR",
+            declared: "TEXT",
+            inferred: "NVARCHAR(20)",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "text is not an integer",
+            declared: "VARCHAR",
+            inferred: "INT",
+            expected_same_type: false,
+        },
+        EngineTypeMatchTestCase {
+            description: "text is not binary",
+            declared: "VARCHAR(8)",
+            inferred: "VARBINARY(8)",
+            expected_same_type: false,
+        },
+        EngineTypeMatchTestCase {
+            description: "text is not a unique identifier",
+            declared: "NVARCHAR(36)",
+            inferred: "UNIQUEIDENTIFIER",
+            expected_same_type: false,
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            TsqlDialect.type_match(test_case.declared, Some(test_case.inferred), false),
             TypeMatch::Compared {
                 same_type: test_case.expected_same_type,
                 nullable_into_non_null: false,
