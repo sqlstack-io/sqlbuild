@@ -123,7 +123,8 @@ project and does not change it:
 - Python functions in `sql/functions/python/edge_*.py`, tagged `edge_case`, and their tests in
   `tests/unit/functions/python/test_edge_*.sql`;
 - a SQL function calling another, `sql/functions/sql/edge_cases/edge_next_two_quantities.sql`,
-  whose test `tests/unit/functions/sql/test_edge_next_two_quantities__adds_two.sql` runs locally;
+  whose test `tests/unit/functions/sql/edge_cases/test_edge_next_two_quantities__adds_two.sql` runs locally
+  and reads `rpt_edge_scheduled_function`, which calls it;
 - a SQL table function, `sql/functions/sql/edge_basket_lines_for.sql`, and a JavaScript function,
   `edge_running_peaks`, that a pre-hook of `int_edge_basket_running_peaks` creates
   (`sql/models/intermediate/edge_cases/_sqlbuild/_hooks/sql/`) and SQLBuild does not declare;
