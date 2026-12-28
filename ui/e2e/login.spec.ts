@@ -7,7 +7,7 @@ test('sign-in clears rejected passwords and returns to the requested page on suc
 		return route.fulfill({ status: username === 'reader' && password === 'second' ? 204 : 401 });
 	});
 	await page.goto('/login?next=%2Fstatus%3Fmock%3D1');
-	await expect(page).toHaveTitle('Sign in · SQLBuild');
+	await expect(page).toHaveTitle('Sign In · SQLBuild');
 	await page.getByLabel('Name').fill('reader');
 	const password = page.getByLabel('Password');
 	const submit = page.getByRole('button', { name: 'Sign in' });
