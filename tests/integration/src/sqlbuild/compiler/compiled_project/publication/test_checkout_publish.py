@@ -173,7 +173,9 @@ def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_
             _ = wait_for_generation(api, target, test_case.expected_generation, process, log)
             run_orders()
             current: dict[str, object] = current_snapshot(api, target)["record"]
-        (folder / "sql/models/local.sql").write_text("SELECT 3 AS local_id")
+        (folder / "sql/models/local.sql").write_text(
+            "MODEL (description 'Local.');\nSELECT 3 AS local_id\n"
+        )
         with location_process(serving, log, tmp_path / "stdout", env=location_env):
             (project / "sql/models/orders.sql").write_text(
                 "MODEL (description 'Orders.'); SELECT FROM"

@@ -33,6 +33,7 @@ export const CAPABILITIES = [
 	'run.adhoc',
 	'connection.test',
 	'location.republish',
+	'snapshot.publish',
 	'data.preview',
 	'plan.preview',
 	'location.manage',
