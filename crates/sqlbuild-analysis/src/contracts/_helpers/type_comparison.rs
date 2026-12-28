@@ -57,17 +57,29 @@ impl<'a> TypeComparer<'a> {
         }
     }
 
-    /// Compare two types as the dialect's native module does.
-    pub(crate) fn types_equal(&self, left: &str, right: &str) -> TypeComparison {
+    /// Compare a declared type with an inferred one as the dialect's native module does for a model contract.
+    pub(crate) fn types_equal(&self, declared: &str, inferred: &str) -> TypeComparison {
         match self.route {
             AnalysisRoute::Unavailable => TypeComparison::NotCompared,
             AnalysisRoute::Native(dialect) => {
-                match self.native_match(dialect, left, Some(right), false) {
+                match self.native_match(dialect, declared, Some(inferred), false) {
                     TypeMatch::NotCompared { .. } => TypeComparison::NotCompared,
                     TypeMatch::Compared {
                         same_type: true, ..
                     } => TypeComparison::Equal,
-                    TypeMatch::Compared { .. } => TypeComparison::Different,
+                    TypeMatch::Compared { .. } => {
+                        match (
+                            dialect.normalize_type(declared),
+                            dialect.normalize_type(inferred),
+                        ) {
+                            (Some(declared), Some(inferred))
+                                if dialect.contract_same_type(&declared, &inferred) =>
+                            {
+                                TypeComparison::Equal
+                            }
+                            _ => TypeComparison::Different,
+                        }
+                    }
                 }
             }
         }

@@ -124,6 +124,11 @@ pub trait NativeDialect: Sync {
     fn casts_losslessly(&self, _declared: &NormalizedType, _inferred: &NormalizedType) -> bool {
         false
     }
+
+    /// Whether a model contract counts two types the engine stores differently as one, leaving what differs to the run's checks.
+    fn contract_same_type(&self, _declared: &NormalizedType, _inferred: &NormalizedType) -> bool {
+        false
+    }
 }
 
 /// The relations a model's analysis reads, built from its binding schema when needed.

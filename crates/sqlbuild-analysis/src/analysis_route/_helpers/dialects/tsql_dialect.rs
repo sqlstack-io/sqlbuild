@@ -61,8 +61,13 @@ impl NativeDialect for TsqlDialect {
         &SQL_SERVER
     }
 
-    /// Whether the engine stores both types as one, its defaults met; any two text types are one, whatever their length.
+    /// Whether the engine stores both types as one, its defaults met.
     fn same_type(&self, declared: &NormalizedType, inferred: &NormalizedType) -> bool {
+        tsql_engine_type(declared) == tsql_engine_type(inferred)
+    }
+
+    /// Any two text types, whatever their length: the run checks each value's length and characters.
+    fn contract_same_type(&self, declared: &NormalizedType, inferred: &NormalizedType) -> bool {
         let text = |normalized: &NormalizedType| {
             let base: &str = normalized
                 .normalized_name
@@ -70,8 +75,7 @@ impl NativeDialect for TsqlDialect {
                 .map_or(normalized.normalized_name.as_str(), |(base, _)| base);
             normalized.family == TypeFamily::String && TSQL_TEXT_TYPES.contains(&base.trim())
         };
-        tsql_engine_type(declared) == tsql_engine_type(inferred)
-            || (text(declared) && text(inferred))
+        text(declared) && text(inferred)
     }
 
     /// The type spelt with Polyglot's T-SQL canonical names; `None` for a type neither SQL Server nor SQLBuild knows.

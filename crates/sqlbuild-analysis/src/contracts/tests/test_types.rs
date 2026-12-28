@@ -30,6 +30,14 @@ pub(crate) struct CaseOnlyNameTestCase {
     pub(crate) expected_lines: &'static [&'static str],
 }
 
+pub(crate) struct SqlServerTextTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) declared: &'static str,
+    pub(crate) inferred: &'static str,
+    /// Whether the contract reports the declared type as a mismatch (K002).
+    pub(crate) expected_mismatch: bool,
+}
+
 pub(crate) struct UnknownDialectTestCase {
     pub(crate) description: &'static str,
     pub(crate) dialect: &'static str,

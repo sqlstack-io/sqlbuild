@@ -433,66 +433,30 @@ fn given_postgres_contract_types_when_matching_then_unbounded_strings_are_one_ty
 }
 
 #[test]
-fn given_sql_server_contract_types_when_matching_then_text_types_are_one_type_of_any_length() {
+fn given_sql_server_text_types_when_matching_engine_types_then_lengths_and_unicode_still_differ() {
     let test_cases = [
         EngineTypeMatchTestCase {
-            description: "a VARCHAR with a length meets a bare VARCHAR",
-            declared: "VARCHAR",
-            inferred: "VARCHAR(8)",
+            description: "the same text type is one type",
+            declared: "NVARCHAR(8)",
+            inferred: "NVARCHAR(8)",
             expected_same_type: true,
         },
         EngineTypeMatchTestCase {
-            description: "a shorter declared length leaves the run to check each value",
+            description: "a shorter length is another type",
             declared: "VARCHAR(5)",
             inferred: "VARCHAR(8)",
-            expected_same_type: true,
+            expected_same_type: false,
         },
         EngineTypeMatchTestCase {
-            description: "VARCHAR(MAX) holds any VARCHAR",
-            declared: "VARCHAR(MAX)",
-            inferred: "VARCHAR(8)",
-            expected_same_type: true,
+            description: "Unicode text of any length is another type",
+            declared: "VARCHAR(5)",
+            inferred: "NVARCHAR(MAX)",
+            expected_same_type: false,
         },
         EngineTypeMatchTestCase {
-            description: "NVARCHAR meets VARCHAR, the run checks the characters",
-            declared: "VARCHAR",
-            inferred: "NVARCHAR(8)",
-            expected_same_type: true,
-        },
-        EngineTypeMatchTestCase {
-            description: "NVARCHAR(MAX) holds any NVARCHAR",
-            declared: "NVARCHAR(MAX)",
-            inferred: "NVARCHAR(8)",
-            expected_same_type: true,
-        },
-        EngineTypeMatchTestCase {
-            description: "a fixed-length CHAR meets VARCHAR",
+            description: "fixed-length text is another type",
             declared: "CHAR(3)",
             inferred: "VARCHAR(8)",
-            expected_same_type: true,
-        },
-        EngineTypeMatchTestCase {
-            description: "TEXT meets NVARCHAR",
-            declared: "TEXT",
-            inferred: "NVARCHAR(20)",
-            expected_same_type: true,
-        },
-        EngineTypeMatchTestCase {
-            description: "text is not an integer",
-            declared: "VARCHAR",
-            inferred: "INT",
-            expected_same_type: false,
-        },
-        EngineTypeMatchTestCase {
-            description: "text is not binary",
-            declared: "VARCHAR(8)",
-            inferred: "VARBINARY(8)",
-            expected_same_type: false,
-        },
-        EngineTypeMatchTestCase {
-            description: "text is not a unique identifier",
-            declared: "NVARCHAR(36)",
-            inferred: "UNIQUEIDENTIFIER",
             expected_same_type: false,
         },
     ];
