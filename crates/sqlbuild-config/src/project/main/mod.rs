@@ -16,5 +16,4 @@ pub mod snippet_help_text;
 pub mod sql_analysis_off_guidance;
 pub mod sync_interval_seconds;
 pub mod sync_retry_seconds;
-pub mod target_allows_http_login;
 pub mod unsupported_target_warehouse;

@@ -4,10 +4,8 @@ use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
-use sqlbuild_config::project::main::project_config_paths::project_config_paths;
-use sqlbuild_config::project::main::target_allows_http_login::target_allows_http_login;
-
 use crate::native_commands::main::effective_target::effective_target;
+use crate::person_login::main::project_http_consent::project_http_consent;
 use crate::run_selectors::models::PastRunSource;
 
 /// The `--server` with its `--ca-cert` and `--location-id` on the project's target, plain HTTP only when that target allows it, else the local `recall_store`; why neither works when that's so.
@@ -36,7 +34,8 @@ pub fn past_run_source(
     };
     match effective_target(project_dir, selected_target) {
         Ok(Some(target)) => {
-            match target_allows_http_login(&project_config_paths(project_dir), &target) {
+            let location = location_id.to_string();
+            match project_http_consent("runs", project_dir, (&origin, &location, &target)) {
                 Ok(allow_http_login) => PastRunSource::Server {
                     origin,
                     ca,
@@ -44,7 +43,7 @@ pub fn past_run_source(
                     location_id,
                     target,
                 },
-                Err(_) => unavailable("project configuration is invalid; run sqb debug"),
+                Err(error) => PastRunSource::Unavailable(error.to_string()),
             }
         }
         Ok(None) => unavailable("--server needs a target; pass --target"),

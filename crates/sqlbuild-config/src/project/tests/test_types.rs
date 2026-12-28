@@ -89,6 +89,6 @@ pub(crate) struct TargetControlTestCase {
     pub(crate) description: &'static str,
     pub(crate) project: &'static str,
     pub(crate) local: &'static str,
-    /// Whether the `prod` target consents to plain-HTTP sign-in, or a fragment of the loading error.
-    pub(crate) expected: Result<bool, &'static str>,
+    /// A fragment of the loading error, or `None` when the project loads.
+    pub(crate) expected_fragment: Option<&'static str>,
 }

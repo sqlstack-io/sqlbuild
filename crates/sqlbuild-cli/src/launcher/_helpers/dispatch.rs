@@ -16,7 +16,7 @@ use crate::launcher::_helpers::messages::{
 };
 use crate::launcher::constants::{
     ALLOCATOR_PURGE_DELAY, HANDOFF_FAILURE_EXIT_CODE, LAUNCH_RECORD_OPTION, PYTHON_CLI_SCRIPT,
-    VERSION_OPTIONS,
+    SERVER_COMMANDS, VERSION_OPTIONS,
 };
 use crate::native_commands::main::parse_native_invocation::parse_native_invocation;
 use crate::native_commands::main::run_control_invocation::run_control_invocation;
@@ -26,7 +26,11 @@ use crate::native_commands::main::run_person_invocation::run_person_invocation;
 use crate::native_commands::main::run_sensor_invocation::run_sensor_invocation;
 use crate::native_commands::models::NativeParse;
 use crate::replay::main::serve_reused_compile::serve_reused_compile;
+use dagnet_commands::argv::main::text::text;
+use dagnet_commands::argv::models::Stream;
+use dagnet_commands::person_login::main::resolve_control::resolve_control;
 use dagnet_commands::person_login::main::run_login_invocation::run_login_invocation;
+use dagnet_commands::terminal::main::write_output::write_output;
 
 /// The launch record path and key for these arguments, when the directory is known.
 fn launch_record(
@@ -86,9 +90,27 @@ pub(crate) fn launch(arguments: Vec<OsString>, started: (Instant, SystemTime)) -
     if let Err(code) = load_project_env_file(&arguments) {
         return code;
     }
-    let native = parse_native_invocation(&arguments);
+    let mut native = parse_native_invocation(&arguments);
     if let Ok(NativeParse::Exit(code)) = &native {
         return *code;
+    }
+    if let Ok(NativeParse::Invocation { namespace, .. }) = &mut native
+        && text(namespace, "command")
+            .is_some_and(|command| SERVER_COMMANDS.contains(&command.as_str()))
+    {
+        match resolve_control(
+            crate::person_login::constants::LOGIN_HOST,
+            namespace.clone(),
+        ) {
+            Ok(resolved) => *namespace = resolved,
+            Err(error) => {
+                drop(write_output(&[(
+                    Stream::Stderr,
+                    &format!("sqb: {error}\n"),
+                )]));
+                return 2;
+            }
+        }
     }
     if let Ok(NativeParse::Invocation { namespace, .. }) = &native
         && let Some(code) =

@@ -24,10 +24,9 @@ use crate::project::_helpers::targets::{
 };
 use crate::project::_helpers::values::is_truthy;
 use crate::project::constants::{
-    ALLOW_HTTP_LOGIN_KEY, ALLOW_MISSING_SECRETS_KEY, ENV_FILE_KEY, EXTRA_PATHS_KEY,
-    LOCAL_CONFIG_FILENAME, PARENT_SEGMENT, POOLS_KEY, PROJECT_TOP_LEVEL_KEYS,
-    QUERY_CHANGE_TRACKING_KEY, REQUIRE_SQL_ANALYSIS_KEY, SHARED_POLICY_SETTINGS, SQL_ANALYSIS_KEY,
-    TARGET_CONTROL_KEY,
+    ALLOW_MISSING_SECRETS_KEY, ENV_FILE_KEY, EXTRA_PATHS_KEY, LOCAL_CONFIG_FILENAME,
+    PARENT_SEGMENT, POOLS_KEY, PROJECT_TOP_LEVEL_KEYS, QUERY_CHANGE_TRACKING_KEY,
+    REQUIRE_SQL_ANALYSIS_KEY, SHARED_POLICY_SETTINGS, SQL_ANALYSIS_KEY,
 };
 use crate::project::errors::{ConfigFailure, FailureClass, LoadFailure, MessagePiece};
 use crate::project::models::{
@@ -546,24 +545,6 @@ pub(crate) fn project_top_level_keys(paths: &ConfigPaths) -> Result<(), LoadFail
 /// `[control]` of `sqlbuild_project.toml`.
 pub(crate) fn control_config(paths: &ConfigPaths) -> Result<ControlConfig, LoadFailure> {
     project_section(paths, "control", load_control)
-}
-
-/// Whether `[targets.<target>.control] allow_http_login` of `sqlbuild_project.toml` is `true`.
-pub(crate) fn target_allows_http_login(
-    paths: &ConfigPaths,
-    target: &str,
-) -> Result<bool, LoadFailure> {
-    let table = load_toml_mapping(paths, PROJECT_FILE)?;
-    let control = get(table.as_map().unwrap_or_default(), "targets")
-        .and_then(ConfigValue::as_map)
-        .and_then(|targets| get(targets, target))
-        .and_then(ConfigValue::as_map)
-        .and_then(|fields| get(fields, TARGET_CONTROL_KEY))
-        .and_then(ConfigValue::as_map);
-    Ok(matches!(
-        control.and_then(|control| get(control, ALLOW_HTTP_LOGIN_KEY)),
-        Some(ConfigValue::Bool(true))
-    ))
 }
 
 /// `[changes]` of `sqlbuild_project.toml`.

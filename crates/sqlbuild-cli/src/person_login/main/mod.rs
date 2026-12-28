@@ -1,3 +1,4 @@
+pub(crate) mod project_http_consent;
 pub(crate) mod read_node_sql;
 pub(crate) mod read_past_runs;
 pub(crate) mod read_sensor_events;

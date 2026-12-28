@@ -39,20 +39,25 @@ server sets `allow_http_login` in its [`server.toml`](/docs/concepts/orchestrati
 allow_http_login = true
 ```
 
-Outside a project, pass `--allow-http-login` to each command that signs in:
-
-```bash
-sqb login --server http://control.internal.example.com:8000 --allow-http-login
-sqb runs --server http://control.internal.example.com:8000 --allow-http-login \
-  --location-id "$LOCATION_ID" --target production
-```
-
-Inside a project, the target's setting is the only consent, and the flag is ignored:
+Each command that signs in then needs your consent too. Inside a project, set it once on the
+target, and `--allow-http-login` doesn't change it:
 
 ```toml
 [targets.production.control]
 allow_http_login = true
 ```
+
+Outside a project, pass `--allow-http-login` to `sqb login`, `sqb logout`, `sqb runs`, `sqb logs`,
+`sqb control`, `sqb sensor` and `sqb location`:
+
+```bash
+sqb runs --server http://control.internal.example.com:8000 --allow-http-login \
+  --location-id "$LOCATION_ID" --target production
+```
+
+Run selectors with `--server` on `plan`, `build`, `test`, `check` and `audit`, and the warehouse
+sync a signed-in `sqb build` asks for, always read the target's setting. Commands given
+`--target` use that target's setting.
 
 Every command that signs in over plain HTTP prints a warning, because anyone who can read the
 network traffic can read the session. An HTTP session ends after 15 idle minutes instead of 60.
@@ -61,10 +66,6 @@ network traffic can read the session. An HTTP session ends after 15 idle minutes
 | --- | --- |
 | `plain-HTTP sign-in requires allow_http_login = true in [targets.<name>.control]; outside a project it requires --allow-http-login` | Inside a project, set it on the target; outside one, pass `--allow-http-login` |
 | `this server does not allow plain-HTTP sign-in` | Set `allow_http_login = true` under `[server]`, or serve over HTTPS |
-
-`sqb login`, `sqb logout`, `sqb runs`, `sqb logs`, `sqb control`, `sqb sensor` and `sqb location`
-take `--allow-http-login`. Run selectors with `--server` on `plan`, `build`, `test`, `check` and
-`audit`, and the warehouse sync a signed-in `sqb build` asks for, read the target's setting.
 
 ## Check your saved session
 

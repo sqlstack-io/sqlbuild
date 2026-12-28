@@ -192,20 +192,22 @@ def test_given_both_sides_consent_when_signing_in_over_http_then_each_command_ne
         runs_refused = sqb(reads, outside, home)
         runs_allowed = sqb([*reads, "--allow-http-login"], outside, home)
         project_files(project, origin, allow_http_login=False)
+        runs_flag_in_project = sqb([*reads, "--allow-http-login"], project, home)
         login_with_flag_only = sqb(
             ["login", "--server", origin, "--allow-http-login", "--no-browser"], project, home
         )
         sync_refused = sqb(["--no-color", "build"], project, home, timeout=120)
         project_files(project, origin, allow_http_login=True)
-        runs_in_project = sqb(reads, project, home)
+        runs_setting_only = sqb(reads, project, home)
         sync_allowed = sqb(["--no-color", "build"], project, home, timeout=120)
 
-    assert (runs_refused.returncode, CONSENT_REFUSAL in runs_refused.stderr) == (1, True), (
-        runs_refused.stderr
-    )
-    assert (runs_allowed.returncode, WARNING in runs_allowed.stderr) == (0, True), (
-        runs_allowed.stderr
-    )
+    # Without consent a read sends no credentials over plain HTTP, and the server refuses it.
+    for anonymous in (runs_refused, runs_flag_in_project):
+        assert (anonymous.returncode != 0, WARNING in anonymous.stderr) == (True, False), (
+            anonymous.stderr
+        )
+    for signed_in in (runs_allowed, runs_setting_only):
+        assert (signed_in.returncode, WARNING in signed_in.stderr) == (0, True), signed_in.stderr
     assert (
         login_with_flag_only.returncode,
         CONSENT_REFUSAL in login_with_flag_only.stderr,
@@ -214,9 +216,6 @@ def test_given_both_sides_consent_when_signing_in_over_http_then_each_command_ne
         sync_refused.returncode,
         f"Warehouse sync skipped: {CONSENT_REFUSAL}" in sync_refused.stderr,
     ) == (0, True), sync_refused.stderr
-    assert (runs_in_project.returncode, WARNING in runs_in_project.stderr) == (0, True), (
-        runs_in_project.stderr
-    )
     assert (
         sync_allowed.returncode,
         f"{WARNING} to anyone who can read network traffic.\nWarehouse sync" in sync_allowed.stderr,
