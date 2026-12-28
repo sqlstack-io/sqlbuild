@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -25,6 +26,7 @@ from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     AssetDependencyBuildTestCase,
     CancelledPlanTestCase,
+    ChangedFileLoadTestCase,
     DeltaCompileTestCase,
     DependsOnEdgeTestCase,
     DependsOnRefusalTestCase,
@@ -32,6 +34,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     InterruptedLoadTestCase,
     LoadBuildTestCase,
     LoadPlanTestCase,
+    MissingPartitionTestCase,
     MissingTableTestCase,
     PhysicalTableTestCase,
     RaisedAfterCommitTestCase,
@@ -84,6 +87,8 @@ sources:
   - name: lake__orders
     description: Orders in the lake
 """
+# One order file under the lake's `src/`.
+_ONE_ORDER: tuple[tuple[str, str], ...] = (("src/1.csv", "id,amount\n1,10\n"),)
 # A Snowflake session staging through the user stage, with an existing stage over the lake
 # that the lake connection lists.
 _FILE_STAGE: dict[str, object] = {
@@ -142,6 +147,28 @@ sources:
 _DAILY_CURSOR_LOAD: str = _DAILY_LOAD.replace(
     "  table_name:", "  cursor_column: day\n  table_name:"
 )
+# A files load appending each file once, `SETTING` its `on_changed_files`.
+_CHANGED_FILES_LOAD: str = """load:
+  name: shop
+  kind: files
+  connection: landing
+  path: orders/
+  format: csv
+  write_strategy: append
+  on_changed_files: SETTING
+  table_name: shop__orders
+sources:
+  - name: shop__orders
+    description: Orders
+"""
+# The daily cursor load by date, replacing the last three days on each load, `SETTING` its
+# `on_missing_partitions`.
+_MISSING_PARTITIONS_LOAD: str = _DAILY_CURSOR_LOAD.replace("day: bigint", "day: date").replace(
+    "write_strategy: append",
+    "write_strategy: delete_insert\n  lookback: 3d\n  on_missing_partitions: SETTING",
+)
+# What a plan warns of a loaded day of the range whose folder is gone.
+_MISSING_PARTITION_WARNING: str = "1 partition has rows in the table but no files (day=2026-01-02"
 _TABLE_OVERRIDE: str = (
     _FILES_LOAD
     + """  table_name: shop__orders
@@ -364,6 +391,8 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
             "SQLLoad's refusal and its fix, and exits 1",
             connection_config={},
             load_lines="",
+            column_lines="",
+            files=_ONE_ORDER,
             expected_line_fragment="no external stage covers it",
             expected_exit_code=1,
             expected_completion="Plan failed with errors",
@@ -381,6 +410,8 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
                 }
             },
             load_lines="",
+            column_lines="",
+            files=_ONE_ORDER,
             expected_line_fragment="Snowflake COPYs directly from s3://lake-bucket/src/",
             expected_exit_code=0,
             expected_completion="Plan complete",
@@ -390,6 +421,8 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
             "through the lake connection",
             connection_config=_FILE_STAGE,
             load_lines="",
+            column_lines="",
+            files=_ONE_ORDER,
             expected_line_fragment="Snowflake COPYs directly from s3://lake-bucket/src/",
             expected_exit_code=0,
             expected_completion="Plan complete",
@@ -399,6 +432,8 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
             "the loader, so the plan refuses",
             connection_config={"load_method": {"type": "internal_user_stage"}},
             load_lines="  in_place_only: true\n",
+            column_lines="",
+            files=_ONE_ORDER,
             expected_line_fragment="in_place_only: the destination would not read the files in place",
             expected_exit_code=1,
             expected_completion="Plan failed with errors",
@@ -407,6 +442,29 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
             description="in_place_only with a file_stage over the files: the plan reads them in place",
             connection_config=_FILE_STAGE,
             load_lines="  in_place_only: true\n",
+            column_lines="",
+            files=_ONE_ORDER,
+            expected_line_fragment="Snowflake COPYs directly from s3://lake-bucket/src/",
+            expected_exit_code=0,
+            expected_completion="Plan complete",
+        ),
+        InPlaceRouteTestCase(
+            description="a key with a space: Snowflake still reads it in place, its path quoted",
+            connection_config=_FILE_STAGE,
+            load_lines="  in_place_only: true\n",
+            column_lines="",
+            files=(("src/New York/1.csv", "id,amount\n1,10\n"),),
+            expected_line_fragment="Snowflake COPYs directly from s3://lake-bucket/src/",
+            expected_exit_code=0,
+            expected_completion="Plan complete",
+        ),
+        InPlaceRouteTestCase(
+            description="a CSV column that looks like a number pinned to text: Snowflake still "
+            "reads the files in place",
+            connection_config=_FILE_STAGE,
+            load_lines="  in_place_only: true\n",
+            column_lines="    columns:\n      - name: code\n        type: TEXT\n",
+            files=(("src/1.csv", "id,code\n1,1001\n2,1002\n"),),
             expected_line_fragment="Snowflake COPYs directly from s3://lake-bucket/src/",
             expected_exit_code=0,
             expected_completion="Plan complete",
@@ -439,13 +497,14 @@ def test_given_files_snowflake_reads_in_place_when_planning_then_the_plan_shows_
         )
 
     monkeypatch.setattr(plan_loads_module, "load_sessions", snowflake_sessions)
-    with stub_bucket("lake-bucket", {"src/1.csv": "id,amount\n1,10\n"}) as endpoint:
+    with stub_bucket("lake-bucket", dict(test_case.files)) as endpoint:
         connection_config.update(
             json.loads(json.dumps(test_case.connection_config).replace("ENDPOINT", endpoint))
         )
         project_dir: Path = write_project(
             root=tmp_path,
-            sources_yml=_LAKE_LOAD.replace("sources:", f"{test_case.load_lines}sources:", 1),
+            sources_yml=_LAKE_LOAD.replace("sources:", f"{test_case.load_lines}sources:", 1)
+            + test_case.column_lines,
             models={},
         )
         with (project_dir / "sqlbuild_project.toml").open("a") as project_file:
@@ -710,6 +769,95 @@ def test_given_a_cursor_window_when_building_a_load_with_a_cursor_then_it_loads_
     assert test_case.expected_plan_fragment in plan.output, plan.output
     assert run.exit_code == 0, run.output
     assert tuple(row[0] for row in loaded) == test_case.expected_ids, test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ChangedFileLoadTestCase(
+            description="fail refuses a loaded file rewritten in place and keeps its rows",
+            setting="fail",
+            expected_exit_codes=(0, 1),
+            expected_ids=(1, 2),
+        ),
+        ChangedFileLoadTestCase(
+            description="append loads the rewritten file's rows beside the old ones",
+            setting="append",
+            expected_exit_codes=(0, 0),
+            expected_ids=(1, 2, 3),
+        ),
+        ChangedFileLoadTestCase(
+            description="replace swaps the file's old rows for its new ones",
+            setting="replace",
+            expected_exit_codes=(0, 0),
+            expected_ids=(3,),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_loaded_file_rewritten_in_place_when_building_then_on_changed_files_decides_its_rows(
+    test_case: ChangedFileLoadTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = write_project(
+        root=tmp_path,
+        sources_yml=_CHANGED_FILES_LOAD.replace("SETTING", test_case.setting),
+        models={},
+    )
+    runs: list[CliRun] = []
+    for text in ("id,name\n1,first\n2,second\n", "id,name\n3,third rewritten\n"):
+        land_file(root=tmp_path, name="1.csv", text=text)
+        runs.append(
+            run_sqb(project_dir=project_dir, args=("build", "--select", "load:shop"), capsys=capsys)
+        )
+    loaded: list[tuple[Any, ...]] = query(
+        project_dir=project_dir, sql="SELECT id FROM raw.shop__orders ORDER BY id"
+    )
+
+    assert tuple(run.exit_code for run in runs) == test_case.expected_exit_codes, [
+        run.output for run in runs
+    ]
+    assert tuple(row[0] for row in loaded) == test_case.expected_ids, test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MissingPartitionTestCase(
+            description="warn names the day of the range that has rows but no files",
+            setting="warn",
+            expected_warned=True,
+        ),
+        MissingPartitionTestCase(
+            description="ignore keeps the day's rows silently",
+            setting="ignore",
+            expected_warned=False,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_loaded_day_whose_folder_left_when_planning_then_on_missing_partitions_decides_the_warning(
+    test_case: MissingPartitionTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = write_project(
+        root=tmp_path,
+        sources_yml=_MISSING_PARTITIONS_LOAD.replace("SETTING", test_case.setting),
+        models={},
+    )
+    land_days(root=tmp_path, days=3, folder="2026-01-{day:02d}")
+    built: CliRun = run_sqb(
+        project_dir=project_dir, args=("build", "--select", "load:shop"), capsys=capsys
+    )
+    # The 2nd's folder empties and the 3rd's file changes, so the next load reads the range again.
+    days: Path = tmp_path / "landing" / "orders"
+    shutil.rmtree(days / "day=2026-01-02")
+    (days / "day=2026-01-03" / "1.csv").write_text("id,name\n4,order 4 again\n")
+
+    plan: CliRun = run_sqb(
+        project_dir=project_dir, args=("plan", "--select", "load:shop"), capsys=capsys
+    )
+
+    assert (built.exit_code, plan.exit_code) == (0, 0), [built.output, plan.output]
+    assert (_MISSING_PARTITION_WARNING in plan.output) == test_case.expected_warned, plan.output
 
 
 @pytest.mark.parametrize(

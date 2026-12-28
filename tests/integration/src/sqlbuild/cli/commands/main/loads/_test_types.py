@@ -26,6 +26,25 @@ class LoadBuildTestCase:
 
 
 @dataclass(frozen=True)
+class ChangedFileLoadTestCase:
+    """A loaded file rewritten under one `on_changed_files`: each build's exit code, ids loaded."""
+
+    description: str
+    setting: str
+    expected_exit_codes: tuple[int, int]
+    expected_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class MissingPartitionTestCase:
+    """A loaded day whose folder left, planned under one `on_missing_partitions` setting."""
+
+    description: str
+    setting: str
+    expected_warned: bool
+
+
+@dataclass(frozen=True)
 class WindowedLoadTestCase:
     """A cursor window over a daily load: its plan line and the days a build loads."""
 
@@ -66,6 +85,10 @@ class InPlaceRouteTestCase:
     connection_config: dict[str, object]
     # YAML lines added to the files load, such as its `in_place_only`.
     load_lines: str
+    # YAML lines added under the source, such as its `columns` and their pinned types.
+    column_lines: str
+    # The bucket's files under `src/`: key to text.
+    files: tuple[tuple[str, str], ...]
     expected_line_fragment: str
     expected_exit_code: int
     expected_completion: str
