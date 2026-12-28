@@ -44,8 +44,8 @@ FROM __source("raw_events")
 ```
 
 - `append_cursor_inclusive` defaults to `true` (`>=`, avoiding missed late rows at the boundary);
-  set `false` (`>`) when cursor values are strictly unique. Empty tables always use inclusive
-  bounds.
+  set `false` (`>`) when cursor values are strictly unique. Empty tables, and a `cursor_start`
+  raised past the table's last cursor value, always use inclusive bounds.
 - Writing a row at or past the window end fails with `R012` without writing rows
   ([Rows outside the window](#rows-outside-the-window)).
 - A `unique_key` on an append model is used only for row matching in
@@ -223,9 +223,9 @@ as it is in a [loader's](/docs/concepts/python-nodes/loaders#loading-a-chosen-wi
 - **Listed vs. unlisted inputs:** Only inputs listed in `cursor_inputs` bound the replay window;
   unlisted lookup/dimension tables are read in full and do not trigger rewrites outside the window.
 - **Empty inputs:** Normal incremental runs succeed with `no input rows` and audit the existing
-  table; partial empty inputs wait unless `cursor_watermark_mode any` is set; first builds create
-  an empty table; full rebuilds fail rather than wiping an existing table. Unreadable cursor
-  bounds fail planning with `S302`.
+  table; partial empty inputs wait unless `cursor_watermark_mode any` is set; first builds and
+  `--full-refresh` create an empty table; other full rebuilds fail rather than wiping an existing
+  table. Unreadable cursor bounds fail planning with `S302`.
 
 ### Cursor bounds in model SQL
 
@@ -239,10 +239,10 @@ WHERE ordered_at >= __cursor_start()
 ```
 
 `__cursor_start()` (inclusive) and `__cursor_end()` (exclusive) reflect floors, lookback, replay
-policy, and CLI overrides. On a non-microbatch full build without CLI bounds, they span the type's
-full range (`(unbounded)` in `sqb plan`) from `cursor_start` if set; a first build that creates the
-table starts there too, so set `cursor_start` before doing arithmetic on `__cursor_start()`. In
-microbatch mode they resolve to each batch's bounds.
+policy, and CLI overrides. A non-microbatch full build without CLI bounds or `cursor_start` spans
+the type's full range (`(unbounded)` in `sqb plan`); with `cursor_start`, it and a first build run
+from the floor to the inputs' current maximum, so set `cursor_start` before doing arithmetic on
+`__cursor_start()`. In microbatch mode they resolve to each batch's bounds.
 
 ### Lookback
 

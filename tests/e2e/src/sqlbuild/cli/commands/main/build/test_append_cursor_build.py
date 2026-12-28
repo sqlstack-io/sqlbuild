@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 from textwrap import dedent
@@ -10,7 +11,12 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     AppendCursorBuildE2ETestCase,
+    EmptyFloorRefreshE2ETestCase,
+    FormatChangeRefreshE2ETestCase,
+    FullRefreshCursorFloorE2ETestCase,
+    FullRefreshFloorPlanE2ETestCase,
     HandFilteredCursorE2ETestCase,
+    RaisedCursorFloorE2ETestCase,
     TimestampCursorBuildOverrideE2ETestCase,
     UntypedCursorOverrideSelectionE2ETestCase,
 )
@@ -22,6 +28,8 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 )
 
 _HAND_FILTERED_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/hand_filtered_cursor"
+_CURSOR_FLOOR_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/full_refresh_cursor_floor"
+_EVENTS_FROM_FLOOR: tuple[tuple[int, int, int], ...] = ((3, 30, 300), (4, 40, 400))
 _ALL_ORDERS: tuple[tuple[int, int], ...] = ((1, 10), (2, 20), (3, 30))
 _SUB_SECOND_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/sub_second_append_cursor"
 _SUB_SECOND_FIXTURE_FILES: tuple[str, ...] = (
@@ -685,6 +693,244 @@ def test_given_a_hand_filtered_cursor_when_building_its_table_then_the_filter_re
     rows: list[tuple[object, ...]] = query_duckdb(
         db_path=project_dir / "shop.duckdb",
         sql="SELECT order_id, updated_at FROM main.latest_orders ORDER BY order_id",
+    )
+    assert tuple(rows) == test_case.expected_rows, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FullRefreshCursorFloorE2ETestCase(
+            description="an append full refresh keeps the cursor_start floor",
+            model="appended_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+        ),
+        FullRefreshCursorFloorE2ETestCase(
+            description="a merge full refresh keeps the cursor_start floor",
+            model="merged_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+        ),
+        FullRefreshCursorFloorE2ETestCase(
+            description="a delete_insert full refresh keeps the cursor_start floor",
+            model="replaced_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+        ),
+        FullRefreshCursorFloorE2ETestCase(
+            description="an exclusive append full refresh keeps the cursor_start floor",
+            model="resumed_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+        ),
+        FullRefreshCursorFloorE2ETestCase(
+            description="an append full refresh of the model alone keeps the cursor_start floor",
+            model="appended_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+            selection=("--select", "appended_events"),
+        ),
+        FullRefreshCursorFloorE2ETestCase(
+            description="a merge full refresh of the model alone keeps the cursor_start floor",
+            model="merged_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+            selection=("--select", "merged_events"),
+        ),
+        FullRefreshCursorFloorE2ETestCase(
+            description="a delete_insert full refresh of the model alone keeps the cursor_start floor",
+            model="replaced_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+            selection=("--select", "replaced_events"),
+        ),
+        FullRefreshCursorFloorE2ETestCase(
+            description="an exclusive append full refresh of the model alone keeps the cursor_start floor",
+            model="resumed_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+            selection=("--select", "resumed_events"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cursor_start_floor_when_full_refreshing_then_rows_before_it_stay_out(
+    test_case: FullRefreshCursorFloorE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = tmp_path / "full_refresh_cursor_floor"
+    shutil.copytree(_CURSOR_FLOOR_FIXTURE, project_dir)
+    first: object = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
+    assert first.returncode == 0, first.stdout + first.stderr
+
+    refresh: object = run_sqb(
+        command=("--no-color", "build", "--full-refresh", *test_case.selection),
+        project_dir=project_dir,
+    )
+
+    output: str = refresh.stdout + refresh.stderr
+    assert refresh.returncode == 0, output
+    rows: list[tuple[object, ...]] = query_duckdb(
+        db_path=project_dir / "shop.duckdb",
+        sql=f"SELECT order_id, event_id, amount FROM main.{test_case.model} ORDER BY order_id",
+    )
+    assert tuple(rows) == test_case.expected_rows, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        EmptyFloorRefreshE2ETestCase(
+            description="every strategy rebuilds its table empty", expected_counts=(0, 0, 0, 0)
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cursor_start_floor_when_full_refreshing_empty_inputs_then_each_table_rebuilds_empty(
+    test_case: EmptyFloorRefreshE2ETestCase, tmp_path: Path
+) -> None:
+    """A full refresh replaces the table on purpose, so inputs emptied since the last build empty it."""
+    project_dir: Path = tmp_path / "full_refresh_cursor_floor"
+    shutil.copytree(_CURSOR_FLOOR_FIXTURE, project_dir)
+    first: object = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
+    assert first.returncode == 0, first.stdout + first.stderr
+    seed: Path = project_dir / "sql/seeds/order_events.csv"
+    _ = seed.write_text(seed.read_text().splitlines()[0] + "\n")
+
+    refresh: object = run_sqb(
+        command=("--no-color", "build", "--full-refresh"), project_dir=project_dir
+    )
+
+    output: str = refresh.stdout + refresh.stderr
+    assert refresh.returncode == 0, output
+    counts: list[tuple[object, ...]] = query_duckdb(
+        db_path=project_dir / "shop.duckdb",
+        sql="SELECT (SELECT COUNT(*) FROM main.appended_events), "
+        "(SELECT COUNT(*) FROM main.merged_events), (SELECT COUNT(*) FROM main.replaced_events), "
+        "(SELECT COUNT(*) FROM main.resumed_events)",
+    )
+    assert counts == [test_case.expected_counts], output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RaisedCursorFloorE2ETestCase(
+            description="new rows load in the same build",
+            before_build=("--no-color", "plan"),
+            build_args=(),
+            expected_rows=(*_EVENTS_FROM_FLOOR, (5, 50, 500), (6, 60, 600)),
+        ),
+        RaisedCursorFloorE2ETestCase(
+            description="new rows load in an earlier build",
+            before_build=("--no-color", "build", "--select", "order_events"),
+            build_args=("--select", "resumed_events"),
+            expected_rows=(*_EVENTS_FROM_FLOOR, (5, 50, 500), (6, 60, 600)),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_exclusive_append_when_its_cursor_start_rises_past_the_table_then_the_floor_row_loads(
+    test_case: RaisedCursorFloorE2ETestCase, tmp_path: Path
+) -> None:
+    """The floor is inclusive even where an exclusive append would resume after the table's last row."""
+    project_dir: Path = tmp_path / "full_refresh_cursor_floor"
+    shutil.copytree(_CURSOR_FLOOR_FIXTURE, project_dir)
+    first: object = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
+    assert first.returncode == 0, first.stdout + first.stderr
+    model: Path = project_dir / "sql/models/resumed_events.sql"
+    _ = model.write_text(model.read_text().replace("cursor_start 25,", "cursor_start 50,"))
+    seed: Path = project_dir / "sql/seeds/order_events.csv"
+    _ = seed.write_text(seed.read_text() + "5,50,500\n6,60,600\n")
+    before: object = run_sqb(command=test_case.before_build, project_dir=project_dir)
+    assert before.returncode == 0, before.stdout + before.stderr
+
+    raised: object = run_sqb(
+        command=("--no-color", "build", *test_case.build_args), project_dir=project_dir
+    )
+
+    output: str = raised.stdout + raised.stderr
+    assert raised.returncode == 0, output
+    rows: list[tuple[object, ...]] = query_duckdb(
+        db_path=project_dir / "shop.duckdb",
+        sql="SELECT order_id, event_id, amount FROM main.resumed_events ORDER BY order_id",
+    )
+    assert tuple(rows) == test_case.expected_rows, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FullRefreshFloorPlanE2ETestCase(
+            description="an append plans from its floor to its input's last event",
+            model="appended_events",
+            expected_bounds={"start": "25", "end": "41"},
+            expected_batch_count=None,
+        ),
+        FullRefreshFloorPlanE2ETestCase(
+            description="a microbatch plans one batch per day from its floor",
+            model="batched_events",
+            expected_bounds={"start": "2024-01-02T00:00:00", "end": "2024-01-05T00:00:00"},
+            expected_batch_count=3,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cursor_start_floor_when_planning_a_full_refresh_then_the_window_starts_at_the_floor(
+    test_case: FullRefreshFloorPlanE2ETestCase, tmp_path: Path
+) -> None:
+    """The plan shows the window the refresh loads, not the table's last value or no window."""
+    project_dir: Path = tmp_path / "full_refresh_cursor_floor"
+    shutil.copytree(_CURSOR_FLOOR_FIXTURE, project_dir)
+    first: object = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
+    assert first.returncode == 0, first.stdout + first.stderr
+
+    plan: object = run_sqb(
+        command=("plan", "--full-refresh", "--select", test_case.model, "--json"),
+        project_dir=project_dir,
+    )
+
+    assert plan.returncode == 0, plan.stdout + plan.stderr
+    cursor: dict[str, object] = json.loads(plan.stdout)["models"][0]["cursor"]
+    assert (cursor["resolved_bounds"], cursor["planned_batch_count"]) == (
+        test_case.expected_bounds,
+        test_case.expected_batch_count,
+    ), plan.stdout
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FormatChangeRefreshE2ETestCase(
+            description="dashed days become compact days",
+            new_format="%Y%m%d",
+            expected_rows=(("20240103", 30), ("20240104", 40)),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cursor_start_floor_when_the_cursor_format_changes_then_a_full_refresh_rebuilds(
+    test_case: FormatChangeRefreshE2ETestCase, tmp_path: Path
+) -> None:
+    """A full refresh replaces the table, so it never reads cursor values in the old format."""
+    project_dir: Path = tmp_path / "full_refresh_cursor_floor"
+    shutil.copytree(_CURSOR_FLOOR_FIXTURE, project_dir)
+    first: object = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
+    assert first.returncode == 0, first.stdout + first.stderr
+    model: Path = project_dir / "sql/models/formatted_events.sql"
+    _ = model.write_text(model.read_text().replace("'%Y-%m-%d'", f"'{test_case.new_format}'"))
+    seed: Path = project_dir / "sql/seeds/daily_events.csv"
+    header, *events = seed.read_text().splitlines()
+    _ = seed.write_text(
+        "\n".join((header, *(event.replace("-", "", 2) for event in events))) + "\n"
+    )
+    reseeded: object = run_sqb(
+        command=("--no-color", "build", "--select", "daily_events"), project_dir=project_dir
+    )
+    assert reseeded.returncode == 0, reseeded.stdout + reseeded.stderr
+
+    refresh: object = run_sqb(
+        command=("--no-color", "build", "--full-refresh", "--select", "formatted_events"),
+        project_dir=project_dir,
+    )
+
+    output: str = refresh.stdout + refresh.stderr
+    assert refresh.returncode == 0, output
+    rows: list[tuple[object, ...]] = query_duckdb(
+        db_path=project_dir / "shop.duckdb",
+        sql="SELECT event_day, amount FROM main.formatted_events ORDER BY event_day",
     )
     assert tuple(rows) == test_case.expected_rows, output
 

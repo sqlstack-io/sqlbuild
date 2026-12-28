@@ -332,13 +332,14 @@ pub(crate) async fn seed_ended_runs(
         )
         .await
         .expect("claim");
+        commit(transaction).await.expect("commit");
         let started = Parameter::Time(STARTED_AT.parse().expect("start"));
         for (invocation_id, _) in
             std::iter::once((scheduler.clone(), false)).chain(sessions.clone())
         {
             for sql in [SEEDED_EVENTS, SEEDED_OUTPUT] {
-                (transaction, _) = query(
-                    transaction,
+                seed_in_own_write(
+                    store,
                     sql,
                     vec![
                         Parameter::Text(invocation_id.clone()),
@@ -346,10 +347,10 @@ pub(crate) async fn seed_ended_runs(
                         Parameter::Integer(i64::try_from(rows).expect("rows")),
                     ],
                 )
-                .await
-                .expect("seeded rows");
+                .await;
             }
         }
+        let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
         (transaction, _) = query(
             transaction,
             SEEDED_EVENT,
@@ -375,6 +376,15 @@ pub(crate) async fn seed_ended_runs(
         commit(transaction).await.expect("commit");
     }
     ended_at
+}
+
+/// Run one bulk seeding statement in a write of its own, so seeding a heavy history never holds the writer past its budget.
+async fn seed_in_own_write(store: &ControlStore, sql: &str, parameters: Vec<Parameter>) {
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    let (transaction, _) = query(transaction, sql, parameters)
+        .await
+        .expect("seeded rows");
+    commit(transaction).await.expect("commit");
 }
 
 /// One event `$1` of type `$2` in invocation `$3`, started at `$4`, with payload `$5`.
