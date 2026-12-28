@@ -69,6 +69,13 @@ def test_given_a_finished_server_run_when_its_location_delivers_then_the_target_
         expected: dict[str, int] = dict.fromkeys(listed, test_case.expected_copies)
         assert target_recall_copies(worker.project, listed) == expected
         assert target_recall_events(worker.project, listed) > 0
+        # A scheduled run is recorded as the command it ran, marked as orchestrated.
+        assert recall_view_rows(
+            worker.project.parent / "recall.sqlite3",
+            "SELECT invocation_id, command, subcommand, origin FROM invocations "
+            "WHERE invocation_id IN (?)",
+            listed,
+        ) == sorted((invocation, "build", None, "orchestrated") for invocation in listed)
         # A later pass finds nothing missing and copies nothing again.
         settled: list[dict[str, Any]] = wait_for_recall_delivery(
             worker, len(reports), lambda report: report["missing"] == 0

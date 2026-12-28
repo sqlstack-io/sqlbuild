@@ -10,6 +10,15 @@ pub struct ErrorText {
     pub help: Option<String>,
 }
 
+/// One counted failure of a build, as `Failed (N):` lists it: its full name, its code and message when it recorded them, and the short reason the list shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FailedItem {
+    pub name: String,
+    pub code: Option<String>,
+    pub message: Option<String>,
+    pub reason: String,
+}
+
 /// Why a result was skipped.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SkipText {

@@ -8,7 +8,7 @@ use crate::build_progress::constants::{
     SKIPPED_CAUSE_CAP, SKIPPED_EXAMPLE_NAMES, WARN,
 };
 use crate::build_progress::models::{
-    AuditResultText, BuildResultText, ErrorText, PythonNodeText, SkipText, StatusCounts,
+    AuditResultText, BuildResultText, ErrorText, FailedItem, PythonNodeText, SkipText, StatusCounts,
 };
 use crate::cli_text::models::{CliStyle, SummaryCount};
 use crate::run_output::main::render_failed_list::render_failed_list;
@@ -468,50 +468,47 @@ fn audit_label(audit: &AuditResultText) -> String {
     }
 }
 
-/// One `(name, short reason)` per counted failure for `Failed (N):`: failed nodes, then failed tests and audits.
-pub(crate) fn failed_items(
-    result: &BuildResultText,
-    python: &[PythonNodeText],
-) -> Vec<(String, String)> {
-    let reason = |error: &ErrorText| {
-        error
+/// Each counted failure for `Failed (N):`, in its order: failed nodes, then failed tests and audits. An audit that found rows says what it found, its message also naming the audit.
+pub(crate) fn failed_items(result: &BuildResultText, python: &[PythonNodeText]) -> Vec<FailedItem> {
+    let coded = |name: &str, error: &ErrorText| FailedItem {
+        name: name.to_owned(),
+        code: error.code.clone(),
+        message: error.message.clone(),
+        reason: error
             .message
             .as_deref()
             .map_or_else(String::new, |message| {
                 short_reason(error.code.as_deref(), message)
-            })
+            }),
     };
-    let message_reason = |message: Option<&String>| {
-        message.map_or_else(String::new, |text| short_reason(None, text))
+    let uncoded = |name: &str, message: Option<&String>| FailedItem {
+        name: name.to_owned(),
+        code: None,
+        message: message.cloned(),
+        reason: message.map_or_else(String::new, |text| short_reason(None, text)),
     };
-    let mut items: Vec<(String, String)> = Vec::new();
+    let mut items: Vec<FailedItem> = Vec::new();
     for load in result.loads.iter().filter(|load| load.status == FAILED) {
-        items.push((
-            load.source_name.clone(),
-            message_reason(load.error_message.as_ref()),
-        ));
+        items.push(uncoded(&load.source_name, load.error_message.as_ref()));
     }
     for seed in result.seeds.iter().filter(|seed| seed.status == FAILED) {
-        items.push((seed.name.clone(), reason(&seed.error)));
+        items.push(coded(&seed.name, &seed.error));
     }
     for model in result.models.iter().filter(|model| model.status == FAILED) {
-        items.push((model.name.clone(), reason(&model.error)));
+        items.push(coded(&model.name, &model.error));
     }
     for function in result
         .functions
         .iter()
         .filter(|function| function.status == FAILED)
     {
-        items.push((function.name.clone(), reason(&function.error)));
+        items.push(coded(&function.name, &function.error));
     }
     for node in python.iter().filter(|node| node.status == FAILED) {
-        items.push((
-            node.name.clone(),
-            message_reason(node.error_message.as_ref()),
-        ));
+        items.push(uncoded(&node.name, node.error_message.as_ref()));
     }
     for test in result.tests.iter().filter(|test| test.outcome != PASS) {
-        items.push((test.label.clone(), reason(&test.error)));
+        items.push(coded(&test.label, &test.error));
     }
     for audit in build_audits(result).filter(|audit| audit_failed(audit)) {
         let found: String = match &audit.execution_error {
@@ -523,7 +520,18 @@ pub(crate) fn failed_items(
                 if audit.row_count == 1 { "row" } else { "rows" }
             ),
         };
-        items.push((audit_label(audit), found));
+        let name: String = audit_label(audit);
+        items.push(FailedItem {
+            message: Some(
+                audit
+                    .execution_error
+                    .clone()
+                    .unwrap_or_else(|| format!("{name}: {found}")),
+            ),
+            name,
+            code: None,
+            reason: found,
+        });
     }
     items
 }
@@ -540,7 +548,10 @@ pub(crate) fn footer_sections(
     lines.extend(python_failure_details(python, style));
     lines.extend(not_run_details(result, style));
     lines.extend(skipped_rollup(result, python, style));
-    let failed: Vec<(String, String)> = failed_items(result, python);
+    let failed: Vec<(String, String)> = failed_items(result, python)
+        .into_iter()
+        .map(|item| (item.name, item.reason))
+        .collect();
     lines.extend(
         render_failed_list(&failed, false, style)
             .lines()
