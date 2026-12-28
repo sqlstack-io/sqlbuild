@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.416.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.416.0...v0.416.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* keep the cursor_start floor on full refreshes and when it rises past an exclusive append's last row. A floored full refresh now applies future-cursor safety as a first build does. ([7e1b0d9](https://github.com/sqlstack-io/sqlbuild/commit/7e1b0d98ce02a1bdddb95aa2069858c0f358c55e))
+
 ## [0.416.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.415.2...v0.416.0) (2026-12-28)
 
 
