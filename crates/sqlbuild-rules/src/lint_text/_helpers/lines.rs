@@ -1,25 +1,12 @@
 //! Python `str.splitlines(keepends=True)` lines with character offsets.
 
+use dagnet_core::text::constants::LINE_BOUNDARIES;
+
 /// One line: its text without the ending, and its character range including the ending.
 pub(crate) struct LineSpan<'a> {
     pub(crate) content: &'a str,
     pub(crate) start: usize,
     pub(crate) end: usize,
-}
-
-fn is_line_boundary(character: char) -> bool {
-    matches!(
-        character,
-        '\n' | '\r'
-            | '\u{0b}'
-            | '\u{0c}'
-            | '\u{1c}'
-            | '\u{1d}'
-            | '\u{1e}'
-            | '\u{85}'
-            | '\u{2028}'
-            | '\u{2029}'
-    )
 }
 
 /// Lines as Python's `splitlines` finds them; `\r\n` ends one line.
@@ -31,7 +18,7 @@ pub(crate) fn line_spans(text: &str) -> Vec<LineSpan<'_>> {
     let mut characters = text.char_indices().peekable();
     while let Some((index, character)) = characters.next() {
         position += 1;
-        if !is_line_boundary(character) {
+        if !LINE_BOUNDARIES.contains(&character) {
             continue;
         }
         let content: &str = &text[byte_start..index];

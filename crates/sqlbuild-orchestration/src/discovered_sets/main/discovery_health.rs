@@ -1,8 +1,8 @@
 //! What a location's health reports of its discovered sets.
 
 use crate::discovered_sets::_helpers::item_graph::item_count;
-use crate::discovered_sets::types::DiscoveredSets;
 use crate::platform::models::DiscoveryHealth;
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 
 /// Each set's status, error, item count and last good time, by name.
 pub fn discovery_health(sets: &DiscoveredSets) -> Vec<DiscoveryHealth> {

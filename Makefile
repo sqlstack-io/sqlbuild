@@ -168,6 +168,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_manifest_artifact_gating.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_materialization_type_change.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_model_config_build.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_model_contract_errors.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_no_tests_no_audits_flags.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_plan_command_surface.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_python_hooks.py \
@@ -222,6 +223,7 @@ E2E_DUCKDB_BUILD_INCREMENTAL_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_cursor_observations.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_cursor_runtime_failures.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_text_cursor_windows.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_offset_cursor_start.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_decimal_widening.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_dropped_relation_rebuild.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_empty_cursor_inputs.py \

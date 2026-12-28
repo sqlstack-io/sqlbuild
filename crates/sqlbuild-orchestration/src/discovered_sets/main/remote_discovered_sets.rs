@@ -6,10 +6,10 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::discovered_sets::constants::DISCOVERED_DOCUMENT;
-use crate::discovered_sets::types::DiscoveredSets;
 use dagnet_api::api::errors::ClientError;
 use dagnet_api::api::main::client_response::client_response;
 use dagnet_api::api::main::connect_client::connect_client;
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 
 /// The sets the current snapshot of `target` saved; empty when there is none or it saved none.
 pub async fn remote_discovered_sets(

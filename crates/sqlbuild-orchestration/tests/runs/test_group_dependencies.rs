@@ -551,7 +551,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
 #[test]
 fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_learns_how_the_nodes_the_retry_left_out_ended()
  {
-    use crate::runs::main::requests::request_member_retry::request_member_retry;
+    use crate::runs::tests::retry_helpers::request_member_retry;
     use crate::runs::tests::retry_helpers::{member_retry, report_member, skipped_because};
     use dagnet_server::runs::models::RetryMemberScope;
 

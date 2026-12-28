@@ -8,11 +8,11 @@ use uuid::Uuid;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::execution::run_execution::run_execution;
-use crate::runs::main::requests::request_member_cancel::request_member_cancel;
-use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::RunChange;
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
 use crate::runs::tests::helpers::rows;
+use crate::runs::tests::retry_helpers::request_member_cancel;
+use crate::runs::tests::retry_helpers::request_member_retry;
 use crate::runs::tests::retry_helpers::{
     claim_ready, member, member_cancel, member_retry, refusal, report, run_record, skipped_because,
     start_group_case, start_member_retry_group, view_only,

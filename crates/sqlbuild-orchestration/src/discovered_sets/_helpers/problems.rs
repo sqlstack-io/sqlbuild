@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::discovered_sets::_helpers::item_graph::{cycle_member, item_parents};
 use crate::discovered_sets::constants::{ITEM_ID_MAX_CHARS, ITEM_ID_PUNCTUATION};
-use crate::discovered_sets::models::DiscoveredResult;
+use dagnet_server::discovered_sets::models::DiscoveredResult;
 
 /// The first problem with `result`, or `None` when its items form a set.
 pub(crate) fn discovered_problem(result: &DiscoveredResult) -> Option<String> {

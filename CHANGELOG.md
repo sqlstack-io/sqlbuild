@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.415.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.415.0...v0.415.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* read a cursor bound written with a UTC offset as its UTC instant ([#2827](https://github.com/sqlstack-io/sqlbuild/issues/2827)) ([bee7dcf](https://github.com/sqlstack-io/sqlbuild/commit/bee7dcf1e5cc1157a14f2d4a6f4048296a64679e))
+
+## [0.415.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.414.0...v0.415.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* `sqb plan`, `sqb build`, `sqb preview`, `sqb load` and `sqb review` now stop on the model contract errors `sqb compile` reports, and a code location refuses to load a project with one
+
+### Bug Fixes
+
+* `sqb plan`, `sqb build`, `sqb preview`, `sqb load` and `sqb review` now stop on the model contract errors `sqb compile` reports, and a code location refuses to load a project with one ([1040668](https://github.com/sqlstack-io/sqlbuild/commit/1040668c17349f28fba22c39defc0a80c0821c59))
+* on PostgreSQL, `TEXT` and a `VARCHAR` without a length are one type in contract checks ([1040668](https://github.com/sqlstack-io/sqlbuild/commit/1040668c17349f28fba22c39defc0a80c0821c59))
+* on SQLite, a declared integer type matches any integer type the query produces ([1040668](https://github.com/sqlstack-io/sqlbuild/commit/1040668c17349f28fba22c39defc0a80c0821c59))
+
 ## [0.414.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.413.1...v0.414.0) (2026-12-27)
 
 

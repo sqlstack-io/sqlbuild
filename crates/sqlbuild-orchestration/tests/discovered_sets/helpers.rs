@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, TimeZone, Utc};
 
-use crate::discovered_sets::models::{DiscoveredItem, DiscoveredResult, ItemDependency};
+use dagnet_server::discovered_sets::models::{DiscoveredItem, DiscoveredResult, ItemDependency};
 
 /// A set of `(id, the item IDs it waits on)`.
 pub(crate) fn set(items: &[(&str, &[&str])]) -> DiscoveredResult {

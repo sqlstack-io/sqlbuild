@@ -1,6 +1,5 @@
 //! Person reads of run nodes and their errors, node run history, catalog nodes, jobs and one job's declaration, triggers, ticks and publications; refusal precedes every lookup, so unknown objects look forbidden.
 
-use crate::authorization::models::Action;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
@@ -9,14 +8,11 @@ use dagnet_server::api::main::transport::not_found::not_found;
 use dagnet_server::scheduler::models::SensorEventsQuery;
 use uuid::Uuid;
 
-use crate::api::models::{
-    CostQuery, LostRunBlocks, RunStatementsQuery, ServerFacts, StatementSqlQuery,
-};
+use crate::api::models::{CostQuery, LostRunBlocks, RunStatementsQuery, StatementSqlQuery};
 use crate::declarations::models::{JobDetailRecord, JobRecord, PersonTriggerRecord};
 use crate::node_states::models::NodeStatesRecord;
 use crate::platform::models::{PersonLocationHealth, PlatformProblems};
 use crate::runs::main::listings::list_person_run_warehouses::list_person_run_warehouses;
-use crate::runs::models::SqlRunHost;
 use crate::runs::models::{
     RunEventRecord, RunFamily, RunIgnoredAuditFailure, RunNodeChanges, RunNodeRecord,
 };
@@ -36,7 +32,6 @@ use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_server::declarations::models::ProvidersRead;
 use dagnet_server::group_outcomes::models::JobGroupRootFailure;
-use dagnet_server::runs::main::lifecycle::read_person_lost_run_blocks::read_person_lost_run_blocks;
 use dagnet_server::runs::models::RunEdgeRecord;
 use dagnet_server::runs::models::{
     NodeRunRecord, RunNodeErrorRead, RunNodeErrorsRequest, RunNodeFailure,
@@ -132,22 +127,7 @@ fn _schema_run_events() {}
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn lost_run_blocks(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    (Extension(default_role), Extension(facts)): (Extension<DefaultRole>, Extension<ServerFacts>),
-    Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<LostRunBlocks>, ApiError> {
-    read_person_lost_run_blocks::<Action, SqlRunHost>(
-        &store,
-        (&context, principal),
-        (location_id, &target, run_id),
-        (default_role, facts.stale_claim_timeout),
-    )
-    .await?
-    .map(|blocks| Json(LostRunBlocks::from(blocks)))
-    .ok_or_else(|| not_found("run not found"))
-}
+fn _schema_lost_run_blocks() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/statements", operation_id = "listPersonRunStatements",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path),
@@ -422,6 +402,17 @@ fn _schema_sensor_events() {}
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 fn _schema_snapshots() {}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/snapshot-documents/{kind}", operation_id = "readPersonSnapshotDocument",
+    params(("location_id" = Uuid, Path), ("target" = String, Path),
+        ("kind" = String, Path, description = "SQLBuild serves only `semantic`"),
+        ("If-None-Match" = Option<String>, Header, description = "An ETag from an earlier response")),
+    responses((status = 200, body = serde_json::Value, description = "The semantic document for readers of every current node", headers(("ETag" = String))),
+        (status = 304, description = "The snapshot has not changed", headers(("ETag" = String))),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 404, description = "Unknown kind or no published document")), security(("session" = []), ("cliSession" = [])))]
+fn _schema_snapshot_document() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/health", operation_id = "readPersonLocationHealth",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),

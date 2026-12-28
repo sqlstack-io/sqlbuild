@@ -551,10 +551,10 @@ def test_given_upstream_column_added_when_downstream_selects_star_then_no_replay
     "test_case",
     [
         OwnChangePlanBuildTestCase(
-            description="own contract column type change follows replay_on_change full",
+            description="own column type change in contract and SQL follows replay_on_change full",
             expected_plan_fragments=("down                 full rebuild",),
             unexpected_plan_fragments=("S203",),
-            expected_reasons={"down": "config_changed"},
+            expected_reasons={"down": "query_changed"},
             expected_rows={},
         )
     ],

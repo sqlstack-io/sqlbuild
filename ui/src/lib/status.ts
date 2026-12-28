@@ -1,6 +1,6 @@
 import { runStatusLabel } from '@sqlstack/dagnet-ui/run-status';
 import { plural } from '@sqlstack/ui-kit/counts';
-import type { NodeOutcome, RunStatus, TickOutcome, TriggerState } from '$lib/api/types';
+import type { RunStatus, TickOutcome, TriggerState } from '$lib/api/types';
 export { staleReasonLabel } from '@sqlstack/dagnet-ui/catalog/build-status';
 import { staleReasonLabel } from '@sqlstack/dagnet-ui/catalog/build-status';
 export { staleReasonDetail } from '@sqlstack/dagnet-ui/catalog/build-status';
@@ -33,18 +33,6 @@ export const triggerStateLabel: Record<TriggerState, string> = {
 
 export { checkOutcomeTone, checkOutcomeLabel } from '@sqlstack/dagnet-ui/checks';
 
-export const nodeOutcomeTone: Record<NodeOutcome, string> = {
-	success: 'var(--sb-success)',
-	warn: 'var(--sb-warning)',
-	failed: 'var(--sb-error)',
-	skipped: 'var(--sb-text-faint)'
-};
-
-export const nodeOutcomeLabel: Record<NodeOutcome, string> = {
-	success: 'Success',
-	warn: 'Warning',
-	failed: 'Failed',
-	skipped: 'Skipped'
-};
+export { nodeOutcomeTone, nodeOutcomeLabel } from '@sqlstack/dagnet-ui/catalog/build-status';
 
 export { formatNodeCounts, runKindLabel, runOriginLabel, runKindOriginLabel } from '@sqlstack/dagnet-ui/run-labels';

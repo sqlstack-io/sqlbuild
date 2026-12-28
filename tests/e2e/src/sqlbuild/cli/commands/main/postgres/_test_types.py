@@ -614,3 +614,11 @@ class PostgresCaseCollisionE2ETestCase:
     description: str
     models: dict[str, str]
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PostgresOffsetCursorStartE2ETestCase:
+    """Two builds of the offset cursor_start edge case on Postgres and each model's event IDs."""
+
+    description: str
+    expected_ids: dict[str, tuple[int, ...]]

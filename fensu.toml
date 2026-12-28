@@ -285,7 +285,7 @@ reason = "Native code resolves these through the sqlbuild._native_host name tabl
 
 [[targets.python.dead_code.roots]]
 modules = ["sqlbuild.compiler.python_nodes._helpers.user_inventory"]
-symbols = ["python_identity_pass", "python_node_dependency_key", "python_node_identity"]
+symbols = ["python_node_dependency_key", "python_node_identity"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
@@ -1553,11 +1553,6 @@ symbols = ["apply_asset"]
 reason = "apply_asset takes @asset's public keywords one for one, so both signatures stay readable side by side."
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
-path = "src/sqlbuild/discovery.py"
-symbols = ["discover"]
-reason = "Bare @discover is evaluated by Python as discover(function), requiring positional function calling."
-[[targets.python.rule_exceptions]]
-rule = "FFS120"
 path = "src/sqlbuild/hooks.py"
 symbols = ["hook"]
 reason = "Bare @hook is evaluated by Python as hook(function), requiring positional function calling."
@@ -1641,9 +1636,19 @@ path = "src/sqlbuild/discovery.py"
 reason = "Documented public sqlbuild.discovery facade over the dagnet SDK that implements it, so user imports stay unchanged."
 
 [[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/discovery.py"
+reason = "Public discovery imports must resolve to the shared decorators without wrapping them."
+
+[[targets.python.rule_exceptions]]
 rule = "FFR307"
 path = "src/sqlbuild/factories.py"
 reason = "Documented public sqlbuild.factories facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/factories.py"
+reason = "Public factory imports must resolve to the shared decorators without wrapping them."
 
 [[targets.python.rule_exceptions]]
 rule = "FFR307"
@@ -1872,7 +1877,7 @@ allowed_paths = [
 [targets.rust.rule_options.XSB084]
 liveness_paths = [
     "crates/sqlbuild-orchestration/src/worker/main/start_worker.rs=The worker must report startup over its bound client, never through the control writer.",
-    "crates/sqlbuild-orchestration/src/runs/main/execution/heartbeat_run.rs=An ordinary heartbeat must not wait for the control writer.",
+    "crates/sqlbuild-orchestration/src/api/_helpers/resources/run_heartbeat.rs=An ordinary heartbeat must not wait for the control writer.",
 ]
 
 [targets.rust.rule_options.XSB083]
@@ -2344,7 +2349,6 @@ edge_paths = [
 pending_budgets = [
     "crates/sqlbuild-python-base/src/boundary/_helpers/config_values.rs=13",
     "crates/sqlbuild-python-base/src/boundary/_helpers/python_calls.rs=11",
-    "crates/sqlbuild-python-base/src/boundary/_helpers/text_units.rs=1",
     "crates/sqlbuild-python-base/src/boundary/main/imported.rs=1",
     "crates/sqlbuild-python-base/src/boundary/models.rs=2",
     "crates/sqlbuild-python-base/src/build_command/_helpers/support.rs=7",
@@ -4046,10 +4050,6 @@ paths = ["crates/sqlbuild-python-compile/src/rules/_helpers/sql/sql_test_objects
 reason = "Each parses one closed string set into its own enum: SQL test modes, directly tested resource kinds, and Python node kinds. Only the match-or-ValueError shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/declarations/main/jobs/published_job.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_current_record.rs"]
-reason = "Each reads at most one row of its own table by its own key: a published job, one stream of a run's output, the current snapshot record. Only the query-then-take-the-first shape is alike."
-
-[[dupes.allowlist]]
 paths = ["src/sqlbuild/executor/python_nodes/_helpers/ingress_execution.py", "src/sqlbuild/executor/python_nodes/classes/read_side_python_execution_tracker.py"]
 reason = "Each finalizes a successful Python node for its own executor, ingress callbacks or the read-side tracker, which own different result stores and identity recorders. Only the scope-and-fingerprint shape is alike."
 
@@ -4106,10 +4106,6 @@ reason = "decode_roles mirrors DagNet's custom-role decoder but returns SQLBuild
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/work.rs"]
 reason = "apply_result mirrors DagNet's sensor tick result handling but takes SQLBuild's SensorEvaluationRequest and location-work records; it goes once sensor ticks move onto DagNet's sensor work types."
-
-[[dupes.allowlist]]
-paths = ["src/sqlbuild/python_nodes/_helpers/cancel_grace.py"]
-reason = "cancel_grace_seconds mirrors DagNet's parser but raises SQLBuild's native PythonNodeDiscoveryError, a different class from DagNet's; it goes once both raise one shared PythonNodeDiscoveryError class."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-base/src/frontier/main/json_text.rs", "crates/sqlbuild-python-base/src/python_values/_helpers/values.rs"]

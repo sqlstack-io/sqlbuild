@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { DEMO } from '$lib/api';
 	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
-	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { launches } from '@sqlstack/dagnet-ui/launches.svelte';
@@ -74,20 +73,6 @@
 		launches.delete(runId);
 		if (plan) void goto(to(plan), { replaceState: true });
 	}
-	$effect(() => {
-		if (detail && launches.has(runId)) launches.delete(runId);
-	});
-	// The server's answer reads the run again, so a run that started shows even while the change feed is down. The
-	// launch goes once that read settles, so a later reload of a run it couldn't read doesn't bring the card back.
-	let readAfterStart = false;
-	$effect(() => {
-		const loading = view.detailRes.loading;
-		if (!launch?.started) return;
-		if (!readAfterStart) {
-			readAfterStart = true;
-			untrack(() => view.detailRes.refresh());
-		} else if (!loading) launches.delete(runId);
-	});
 	const cantRun = $derived(detail ? runDetailCantRun(detail) : []);
 	const nodes = $derived(view.nodes);
 	const names = $derived([...new Map(nodes.map((n) => [nodeLabel(n.nodeKey), { value: nodeLabel(n.nodeKey), hint: n.jobKey ?? '' }])).values()]);

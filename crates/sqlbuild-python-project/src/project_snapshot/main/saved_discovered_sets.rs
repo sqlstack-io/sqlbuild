@@ -1,10 +1,10 @@
 //! The discovered sets a claimed run's snapshot saved, read before the worker compiles.
 
+use dagnet_server::discovered_sets::models::DiscoveredSet;
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::{PyResult, Python};
 use serde_json::Value;
-use sqlbuild_orchestration::discovered_sets::models::DiscoveredSet;
-use sqlbuild_orchestration::discovered_sets::types::DiscoveredSets;
 use sqlbuild_orchestration::worker::main::connect_worker::connect_worker;
 use sqlbuild_orchestration::worker::main::fetch_execution::fetch_execution;
 use sqlbuild_python_base::invocation_phases::constants::DISCOVERED_SET_PHASE;

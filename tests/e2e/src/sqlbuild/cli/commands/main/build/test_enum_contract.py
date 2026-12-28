@@ -11,7 +11,11 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     EnumContractBuildE2ETestCase,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    execute_duckdb,
+    prepare_inline_project,
+    run_sqb,
+)
 
 
 @pytest.mark.parametrize(
@@ -45,8 +49,10 @@ def test_given_enum_typed_contract_when_value_is_invalid_then_build_fails_audit(
             ).strip()
             + "\n",
             "sql/models/_enums/fulfillment_method.sql": "ENUM (name fulfillment_method, members [DELIVERY, PICKUP]);\n",
+            "sql/sources/raw.yml": "sources:\n  - name: raw_orders\n    description: Orders.\n"
+            "    schema: main\n    table: raw_orders\n",
             "sql/models/orders.sql": dedent(
-                f"""
+                """
                 MODEL (description "Test model orders.",
                   materialized table,
                   contract enforced,
@@ -55,11 +61,17 @@ def test_given_enum_typed_contract_when_value_is_invalid_then_build_fails_audit(
                   ),
                 );
 
-                SELECT '{test_case.selected_member}' AS fulfillment_method
+                SELECT fulfillment_method FROM __source("raw_orders")
                 """
             ).strip()
             + "\n",
         },
+    )
+
+    execute_duckdb(
+        db_path=project_dir / "enum_contract.duckdb",
+        sql="CREATE TABLE raw_orders (fulfillment_method VARCHAR); "
+        f"INSERT INTO raw_orders VALUES ('{test_case.selected_member}')",
     )
 
     result: subprocess.CompletedProcess[str] = run_sqb(

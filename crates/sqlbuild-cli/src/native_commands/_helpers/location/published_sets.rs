@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use sqlbuild_orchestration::discovered_sets::types::DiscoveredSets;
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 
 /// The latest publication's generation and the sets its compile used.
 pub(crate) static PUBLISHED_SETS: Mutex<Option<(i64, Arc<DiscoveredSets>)>> = Mutex::new(None);
