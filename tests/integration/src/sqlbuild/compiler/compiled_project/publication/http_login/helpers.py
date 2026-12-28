@@ -45,6 +45,14 @@ def http_server(root: Path, *, allow_http_login: bool) -> tuple[str, tuple[str, 
     return origin, ("--config", str(path), "--port", str(port))
 
 
+def client_environment(home: Path) -> dict[str, str]:
+    """The client's environment with its saved sessions under `home`, in a file rather than an OS credential store, which CI's sessions keep locked."""
+    values: dict[str, str] = environment({"HOME": str(home)})
+    _ = values.pop("DBUS_SESSION_BUS_ADDRESS", None)
+    _ = values.pop("XDG_RUNTIME_DIR", None)
+    return values
+
+
 def sqb(
     arguments: list[str], cwd: Path, home: Path, timeout: int = 30
 ) -> subprocess.CompletedProcess[str]:
@@ -54,7 +62,7 @@ def sqb(
     return subprocess.run(
         [binary, *arguments],
         cwd=cwd,
-        env=environment({"HOME": str(home)}),
+        env=client_environment(home),
         text=True,
         capture_output=True,
         timeout=timeout,
@@ -69,7 +77,7 @@ def sign_in(origin: str, project: Path, home: Path, log: Path) -> int | None:
     client: Any = build_opener(HTTPCookieProcessor())
     client.addheaders = [("X-SQB-User", "orders-person")]
     command: list[str] = [binary, "login", "--server", origin, "--allow-http-login", "--no-browser"]
-    with pending_login(command, environment({"HOME": str(home)}), project, log) as (process, url):
+    with pending_login(command, client_environment(home), project, log) as (process, url):
         status, _ = request(
             client,
             f"{origin}/api/auth/cli/approve",
