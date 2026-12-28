@@ -84,3 +84,11 @@ pub(crate) struct EnvFileConfigErrorTestCase {
     pub(crate) local: &'static str,
     pub(crate) expected_fragment: &'static str,
 }
+
+pub(crate) struct TargetControlTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) project: &'static str,
+    pub(crate) local: &'static str,
+    /// Whether the `prod` target consents to plain-HTTP sign-in, or a fragment of the loading error.
+    pub(crate) expected: Result<bool, &'static str>,
+}

@@ -1,13 +1,13 @@
 //! The post-build sync's phases: read the configured location, sign in, and ask for the sync.
 use dagnet_commands::person_login::main::connect::connect;
 use dagnet_commands::person_login::main::load_credential::load_credential;
+use dagnet_commands::person_login::main::resolve_origin::resolve_origin;
 
 use std::env::VarError;
 use std::path::{Path, PathBuf};
 
 use sqlbuild_config::project::main::load_control_config::load_control_config;
 use sqlbuild_config::project::main::project_config_paths::project_config_paths;
-use sqlbuild_orchestration::api::main::parse_origin::parse_origin;
 
 use crate::person_login::_helpers::transport;
 use crate::person_login::constants::{
@@ -41,12 +41,12 @@ fn setting(name: &str, configured: Option<String>) -> Result<Option<String>, std
     }
 }
 
-/// Signs in with the stored session and asks for the sync; `None` when nobody is signed in to the server.
+/// Signs in with the stored session and asks for the sync, over plain HTTP only when the target allows it; `None` when nobody is signed in to the server.
 pub(crate) fn sign_in_and_sync(
     (server, location): (String, String),
-    target: &str,
+    (target, allow_http_login): (&str, bool),
 ) -> Result<Option<String>, std::io::Error> {
-    let origin = parse_origin(&server, "CLI").map_err(std::io::Error::other)?;
+    let origin = resolve_origin(&server, allow_http_login)?;
     let Some(credential) = load_credential(crate::person_login::constants::LOGIN_HOST, &origin)?
     else {
         return Ok(None);

@@ -22,14 +22,17 @@ pub(crate) fn past_runs<T>(
         PastRunSource::Server {
             origin,
             ca,
+            allow_http_login,
             location_id,
             target,
-        } => Ok(
-            server_runs((origin, ca.as_deref()), (*location_id, target), ids)?
-                .into_iter()
-                .map(|(id, run)| (id, from_server(run)))
-                .collect(),
-        ),
+        } => Ok(server_runs(
+            (origin, ca.as_deref(), *allow_http_login),
+            (*location_id, target),
+            ids,
+        )?
+        .into_iter()
+        .map(|(id, run)| (id, from_server(run)))
+        .collect()),
         PastRunSource::Recall { store } => {
             let store = open_sqlite_store(store, OpenMode::ReadOnly).map_err(|error| {
                 format!(

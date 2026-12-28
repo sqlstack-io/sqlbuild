@@ -5,6 +5,7 @@ use crate::project::main::load_dynamic_config::load_dynamic_config;
 use crate::project::main::load_git_config::load_git_config;
 use crate::project::main::load_pool_limits::load_pool_limits;
 use crate::project::main::load_review_config::load_review_config;
+use crate::project::main::target_allows_http_login::target_allows_http_login;
 use crate::project::models::ConfigFile;
 use crate::project::models::{ChangesConfig, ControlConfig, DynamicConfig, ReviewConfig};
 use crate::project::tests::helpers::{failure_at, first_failure, project_directory};
@@ -12,7 +13,7 @@ use crate::project::tests::test_types::{
     ChangesConfigTestCase, ControlConfigTestCase, DynamicConfigErrorTestCase,
     DynamicConfigTestCase, EnvFileConfigErrorTestCase, GitBaseRefTestCase, PoolsErrorTestCase,
     PoolsTestCase, ProjectAcceptedTestCase, ProjectFailureTestCase, ReviewConfigErrorTestCase,
-    ReviewConfigTestCase,
+    ReviewConfigTestCase, TargetControlTestCase,
 };
 
 const PROJECT: &str = "name = 'orders'\nadapter = 'duckdb'\n";
@@ -1252,5 +1253,77 @@ fn given_target_sinks_when_loading_then_only_valid_sink_tables_load() {
             "{}",
             test_case.description
         );
+    }
+}
+
+#[test]
+fn given_target_control_when_loading_then_only_a_project_http_consent_loads() {
+    const PROJECT: &str =
+        "name = 'orders'\nadapter = 'duckdb'\n[targets.prod]\nschema = 'analytics'\n";
+    let test_cases = [
+        TargetControlTestCase {
+            description: "a target that consents",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.prod.control]\nallow_http_login = true\n",
+            local: "",
+            expected: Ok(true),
+        },
+        TargetControlTestCase {
+            description: "another target's consent",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.prod]\nschema = 'analytics'\n\
+                      [targets.dev.control]\nallow_http_login = true\n",
+            local: "",
+            expected: Ok(false),
+        },
+        TargetControlTestCase {
+            description: "no control table",
+            project: PROJECT,
+            local: "",
+            expected: Ok(false),
+        },
+        TargetControlTestCase {
+            description: "a consent that is not a boolean",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.prod.control]\nallow_http_login = 'yes'\n",
+            local: "",
+            expected: Err("targets.prod.control.allow_http_login must be true or false"),
+        },
+        TargetControlTestCase {
+            description: "a server, which [control] sets",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.prod.control]\n\
+                      server = 'http://control.internal'\n",
+            local: "",
+            expected: Err("targets.prod.control contains unknown key(s): server"),
+        },
+        TargetControlTestCase {
+            description: "a local file consenting",
+            project: PROJECT,
+            local: "[targets.prod.control]\nallow_http_login = true\n",
+            expected: Err("targets.prod.control is project configuration; set it in \
+                           sqlbuild_project.toml"),
+        },
+    ];
+    for test_case in test_cases {
+        let (_directory, paths) = project_directory(test_case.project, test_case.local);
+
+        let outcome = match first_failure(&paths) {
+            Some(failure) => Err(format!("{failure:?}")),
+            None => Ok(target_allows_http_login(&paths, "prod").expect(test_case.description)),
+        };
+
+        match (outcome, test_case.expected) {
+            (Ok(allowed), Ok(expected)) => {
+                assert_eq!(allowed, expected, "{}", test_case.description);
+            }
+            (Err(failure), Err(fragment)) => {
+                assert!(
+                    failure.contains(fragment),
+                    "{}: {failure}",
+                    test_case.description
+                );
+            }
+            (outcome, expected) => panic!(
+                "{}: {outcome:?}, expected {expected:?}",
+                test_case.description
+            ),
+        }
     }
 }

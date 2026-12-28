@@ -11,6 +11,7 @@ use sqlbuild_recall::settings::models::{RecallSettings, StoreLocation};
 use crate::job_settings::main::with_job_scope::with_job_scope;
 use crate::planner_selection::_helpers::past_runs::with_past_run_source;
 use crate::planner_selection::constants::BUILD_COMMANDS;
+use sqlbuild_python_base::records::main::fields::attribute_flag::attribute_flag;
 use sqlbuild_python_base::records::main::fields::attribute_text::attribute_text;
 
 /// Run `run` with jobs from `project_dir` on `args`' target (`--to` for a clone), clone jobs refused when the command builds, and past runs from its `--server`, else the local SQLite Recall store `recall` names.
@@ -48,6 +49,7 @@ fn command_source(
         (
             text("login_server")?,
             text("login_ca")?.map(PathBuf::from),
+            attribute_flag(args, "allow_http_login")?,
             text("person_location")?,
         ),
         (project_dir, selected_target),

@@ -985,6 +985,14 @@ class CliLoginTestCase:
 
 
 @dataclass(frozen=True)
+class HttpLoginTestCase:
+    description: str
+    server_allows: bool
+    person_consents: bool
+    expected_fragment: str
+
+
+@dataclass(frozen=True)
 class CliCleanupTestCase:
     description: str
     server: str
