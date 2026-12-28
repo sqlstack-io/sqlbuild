@@ -50,6 +50,10 @@ proxy_logout_url = "https://sign-in.example.com/logout"
 - The live-update SSE stream sends `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering:
   no` with 15s keep-alives so proxies do not buffer or compress it.
 - `sqb login` still requires an `https://` URL; code locations and workers use bearer tokens.
+  On a plain-HTTP server, scripts can use a service account key in `SQLBUILD_API_KEY`, which
+  prints a warning when it is sent to another host. Deploy scripts can also republish with no
+  credentials when the server sets `allow_anonymous_republish`; see
+  [Republish without credentials](../../cli/location.md#republish-without-credentials).
 
 ## OIDC groups (beta)
 
