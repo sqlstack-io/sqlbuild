@@ -980,7 +980,7 @@
           "name": "create-service-account",
           "parser": {
            "prog": "sqb admin create-service-account",
-           "description": "Add a service account with a built-in role everywhere and print its API key once, alone on stdout; store it now, it isn't shown again. Only the key's hash is kept.",
+           "description": "Add a service account and print its API key once, alone on stdout; store it now, it isn't shown again. Only the key's hash is kept.",
            "groups": [
             {
              "title": "positional arguments"
@@ -1010,12 +1010,15 @@
               "viewer",
               "operator",
               "developer",
-              "admin"
+              "admin",
+              "publisher"
              ],
              "required": true,
-             "help": "built-in role everywhere",
+             "help": "built-in role everywhere or publisher for one location and target",
              "group": 1
             },
+            {"kind": "store", "options": ["--location-id"], "dest": "publish_location", "help": "location UUID for a publish-only key", "group": 1},
+            {"kind": "store", "options": ["--target"], "dest": "publish_target", "help": "target for a publish-only key", "group": 1},
             {
              "kind": "store",
              "options": [
