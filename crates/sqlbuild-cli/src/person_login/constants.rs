@@ -14,6 +14,9 @@ pub(crate) const LOGIN_HOST: dagnet_commands::person_login::models::LoginHost =
 pub(super) const CONTROL_SERVER_ENV: &str = "SQLBUILD_CONTROL_SERVER";
 pub(super) const CONTROL_LOCATION_ENV: &str = "SQLBUILD_CONTROL_LOCATION";
 pub(super) const CONTROL_CA_CERT_ENV: &str = "SQLBUILD_CONTROL_CA_CERT";
+/// What a command signed in over plain HTTP prints first, as DagNet's sign-in commands do.
+pub(super) const PLAIN_HTTP_WARNING: &str =
+    "Warning: plain HTTP exposes your CLI session to anyone who can read network traffic.\n";
 /// A post-build sync request gives up after this long so the build's exit is never held.
 pub(super) const BUILD_SYNC_SECONDS: u64 = 5;
 

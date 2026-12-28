@@ -10,15 +10,10 @@ use sqlbuild_config::project::main::target_allows_http_login::target_allows_http
 use crate::native_commands::main::effective_target::effective_target;
 use crate::run_selectors::models::PastRunSource;
 
-/// The `--server` with its `--ca-cert`, `--allow-http-login` and `--location-id` on the project's target, else the local `recall_store`; why neither works when that's so.
+/// The `--server` with its `--ca-cert` and `--location-id` on the project's target, plain HTTP only when that target allows it, else the local `recall_store`; why neither works when that's so.
 #[must_use]
 pub fn past_run_source(
-    (server, ca, allow_http_login, location): (
-        Option<String>,
-        Option<PathBuf>,
-        bool,
-        Option<String>,
-    ),
+    (server, ca, location): (Option<String>, Option<PathBuf>, Option<String>),
     (project_dir, selected_target): (&Path, Option<String>),
     recall_store: Option<PathBuf>,
 ) -> PastRunSource {
@@ -42,10 +37,10 @@ pub fn past_run_source(
     match effective_target(project_dir, selected_target) {
         Ok(Some(target)) => {
             match target_allows_http_login(&project_config_paths(project_dir), &target) {
-                Ok(configured) => PastRunSource::Server {
+                Ok(allow_http_login) => PastRunSource::Server {
                     origin,
                     ca,
-                    allow_http_login: allow_http_login || configured,
+                    allow_http_login,
                     location_id,
                     target,
                 },

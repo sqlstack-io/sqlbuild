@@ -146,7 +146,22 @@ def test_given_a_plain_http_server_when_either_side_withholds_consent_then_login
     assert not (home / ".config/sqlbuild/credentials").exists(), test_case.description
 
 
-def test_given_both_sides_consent_when_signing_in_over_http_then_session_commands_need_consent_too(
+def project_files(project: Path, origin: str, *, allow_http_login: bool) -> None:
+    """A DuckDB project whose `[control]` server is `origin`, its target consenting or not."""
+    (project / "sql/models").mkdir(parents=True, exist_ok=True)
+    _ = (project / "sql/models/orders.sql").write_text(
+        "MODEL (description 'Orders.');\nSELECT 1 AS order_id\n"
+    )
+    _ = (project / "sqlbuild_project.toml").write_text(
+        'name = "orders"\nadapter = "duckdb"\ndefault_target = "development"\n'
+        '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+        '[targets.development]\nschema = "main"\n'
+        f"[targets.development.control]\nallow_http_login = {str(allow_http_login).lower()}\n"
+        f'[control]\nserver = "{origin}"\nlocation = "orders"\n'
+    )
+
+
+def test_given_both_sides_consent_when_signing_in_over_http_then_each_command_needs_its_own_consent(
     tmp_path: Path,
 ) -> None:
     binary: str | None = shutil.which("sqb")
@@ -154,27 +169,56 @@ def test_given_both_sides_consent_when_signing_in_over_http_then_session_command
     installation: tuple[Path, Path] = Path(binary), tmp_path
     home: Path = tmp_path / "person-home"
     home.mkdir()
-    project: Path = tmp_path / "empty-project"
+    outside: Path = tmp_path / "empty-project"
+    outside.mkdir()
+    project: Path = tmp_path / "orders"
     project.mkdir()
     origin, arguments = http_server(tmp_path, allow_http_login=True)
     successful(administer(installation, ["create-user", "orders-admin"]))
     location: dict[str, Any] = successful(administer(installation, ["create-location", "orders"]))
     with serve(installation, authentication_arguments=arguments):
         log: Path = tmp_path / "login.log"
-        assert sign_in(origin, project, home, log) == 0, log.read_text()
+        assert sign_in(origin, outside, home, log) == 0, log.read_text()
         assert WARNING in log.read_text()
-        common: list[str] = [
+        reads: list[str] = [
+            "runs",
             "--server",
             origin,
             "--location-id",
             location["location_id"],
             "--target",
-            "production",
+            "development",
         ]
-        refused: subprocess.CompletedProcess[str] = sqb(["runs", *common], project, home)
-        allowed: subprocess.CompletedProcess[str] = sqb(
-            ["runs", *common, "--allow-http-login"], project, home
+        runs_refused = sqb(reads, outside, home)
+        runs_allowed = sqb([*reads, "--allow-http-login"], outside, home)
+        project_files(project, origin, allow_http_login=False)
+        login_with_flag_only = sqb(
+            ["login", "--server", origin, "--allow-http-login", "--no-browser"], project, home
         )
+        sync_refused = sqb(["--no-color", "build"], project, home, timeout=120)
+        project_files(project, origin, allow_http_login=True)
+        runs_in_project = sqb(reads, project, home)
+        sync_allowed = sqb(["--no-color", "build"], project, home, timeout=120)
 
-    assert (refused.returncode, CONSENT_REFUSAL in refused.stderr) == (1, True), refused.stderr
-    assert (allowed.returncode, WARNING in allowed.stderr) == (0, True), allowed.stderr
+    assert (runs_refused.returncode, CONSENT_REFUSAL in runs_refused.stderr) == (1, True), (
+        runs_refused.stderr
+    )
+    assert (runs_allowed.returncode, WARNING in runs_allowed.stderr) == (0, True), (
+        runs_allowed.stderr
+    )
+    assert (
+        login_with_flag_only.returncode,
+        CONSENT_REFUSAL in login_with_flag_only.stderr,
+    ) == (1, True), login_with_flag_only.stderr
+    assert (
+        sync_refused.returncode,
+        f"Warehouse sync skipped: {CONSENT_REFUSAL}" in sync_refused.stderr,
+    ) == (0, True), sync_refused.stderr
+    assert (runs_in_project.returncode, WARNING in runs_in_project.stderr) == (0, True), (
+        runs_in_project.stderr
+    )
+    assert (
+        sync_allowed.returncode,
+        f"{WARNING} to anyone who can read network traffic.\nWarehouse sync" in sync_allowed.stderr,
+        CONSENT_REFUSAL in sync_allowed.stderr,
+    ) == (0, True, False), sync_allowed.stderr

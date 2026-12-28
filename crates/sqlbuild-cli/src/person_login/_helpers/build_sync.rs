@@ -11,7 +11,7 @@ use sqlbuild_config::project::main::project_config_paths::project_config_paths;
 
 use crate::person_login::_helpers::transport;
 use crate::person_login::constants::{
-    CONTROL_CA_CERT_ENV, CONTROL_LOCATION_ENV, CONTROL_SERVER_ENV,
+    CONTROL_CA_CERT_ENV, CONTROL_LOCATION_ENV, CONTROL_SERVER_ENV, PLAIN_HTTP_WARNING,
 };
 use dagnet_commands::person_login::models::{PersonClient, PersonCredential};
 
@@ -56,13 +56,16 @@ pub(crate) fn sign_in_and_sync(
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    runtime
-        .block_on(sync_location_target(
-            (&client, &credential),
-            (&location, target),
-            &origin,
-        ))
-        .map(Some)
+    let line = runtime.block_on(sync_location_target(
+        (&client, &credential),
+        (&location, target),
+        &origin,
+    ))?;
+    Ok(Some(if origin.starts_with("http://") {
+        format!("{PLAIN_HTTP_WARNING}{line}")
+    } else {
+        line
+    }))
 }
 
 async fn sync_location_target(

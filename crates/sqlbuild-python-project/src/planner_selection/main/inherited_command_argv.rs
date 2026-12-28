@@ -7,7 +7,6 @@ use pyo3::prelude::{Bound, PyAny, PyResult};
 use sqlbuild_cli::adhoc::main::reads_past_runs::reads_past_runs;
 use sqlbuild_cli::run_selectors::main::inherited_argv::inherited_argv;
 use sqlbuild_cli::run_selectors::main::past_run_source::past_run_source;
-use sqlbuild_python_base::records::main::fields::attribute_flag::attribute_flag;
 use sqlbuild_python_base::records::main::fields::attribute_text::attribute_text;
 use sqlbuild_recall::settings::main::resolve_recall_settings::resolve_recall_settings;
 use sqlbuild_recall::settings::models::{SettingsRequest, StoreLocation, StorePurpose};
@@ -30,7 +29,6 @@ pub fn inherited_command_argv(
     let server = (
         text("login_server")?,
         text("login_ca")?.map(PathBuf::from),
-        attribute_flag(args, "allow_http_login")?,
         text("person_location")?,
     );
     let source = || {
