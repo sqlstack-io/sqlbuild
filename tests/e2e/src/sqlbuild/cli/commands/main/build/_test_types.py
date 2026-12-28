@@ -3010,3 +3010,22 @@ class DuckdbDateArithmeticE2ETestCase:
     model: str
     query: str
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class GroupingAndExtractE2ETestCase:
+    description: str
+    # The model the build writes and the SQL reading it back, in any row order.
+    model: str
+    query: str
+    expected_rows: frozenset[tuple[object, ...]]
+
+
+@dataclass(frozen=True)
+class GroupingLineageE2ETestCase:
+    description: str
+    # The project file the edge case is compiled with, which names its adapter.
+    project: str
+    # `model.column` traced upstream, and the one input column and transform it comes from.
+    column: str
+    expected_trace: tuple[str, str]
