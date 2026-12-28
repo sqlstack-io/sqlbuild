@@ -89,6 +89,8 @@ await crawl({
 	},
 	async open(page, path) {
 		const route = routeOf(path);
+		// The crawl opens a page again to reach a tab it didn't show, so each open records its loads afresh.
+		Object.assign(reads.get(route) ?? reads.set(route, {}).get(route), { first: [], refresh: [] });
 		current.set(page, { route, visit: 'first' });
 		await page.goto(new URL(path, `${root.replace(/\/$/, '')}/`).href, { waitUntil: 'networkidle', timeout: 60_000 });
 		current.set(page, { route, visit: 'refresh' });

@@ -1,9 +1,12 @@
 //! A target aged to production size, served by a real API, and what each page of the web UI costs to read from it. `pages.json` holds the reads each page makes, recorded from the UI with `ui/scripts/record-page-reads.mjs`; this replays them as a signed-in person, in one tab or several at once, idle or while a group run writes its progress, and reports what the server recorded for them.
 
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+
 use std::time::{Duration, Instant};
+use tokio::task::JoinHandle;
 
 use chrono::Utc;
 use futures_util::future::{OptionFuture, join_all};
@@ -27,6 +30,37 @@ pub(crate) type PageReads = BTreeMap<String, BTreeMap<String, Vec<String>>>;
 /// How long PostgreSQL may keep a connection's table statistics before it reports them, once the connection is idle.
 const STATISTICS_FLUSH: Duration = Duration::from_millis(10_500);
 
+/// The server runtime's worker threads.
+const SERVER_THREADS: usize = 4;
+
+/// The stack each thread polls on: an unoptimised build's server and seeding frames need more than a thread's default 2 MiB.
+const STACK_BYTES: usize = 8 * 1024 * 1024;
+
+/// Events of the replayed run itself, as its scheduler records them: its start, then each of its job's 150 nodes starting and finishing.
+const RUN_EVENT_COUNT: i64 = 301;
+
+/// The replayed run's events, numbered `$3` to `$4` by the dialect's series and IDs `{uuid}`, in invocation order from `$2`, all at `$1` under invocation `$6` of run `$5`.
+const RUN_EVENTS: &str = "INSERT INTO recall_events (event_id, invocation_sequence, occurred_at, \
+    event_type, event_kind, severity, producer, event_schema_version, run_id, resource_kind, \
+    resource_name, payload, invocation_id, invocation_started_at, schema_version, \
+    producer_version, ingested_at, content_hash) \
+    SELECT {uuid}, $2 + i - $3, $1, CASE WHEN i = $3 THEN 'run_started' WHEN (i - $3) % 2 = 1 \
+    THEN 'run_node_started' ELSE 'run_node_finished' END, 'runtime', 'info', 'scheduler', 1, $5, \
+    'model', 'wide_' || (1000 + (i - $3 + 1) / 2), '{}', $6, $1, 1, '1', $1, 'run'";
+
+/// `future` on a runtime with worker threads of its own, as a server has, so ten tabs' reads are answered at once rather than queued behind one another on the test's thread.
+pub(crate) fn on_server_runtime<T>(future: impl Future<Output = T>) -> T {
+    stacker::grow(STACK_BYTES, || {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(SERVER_THREADS)
+            .thread_stack_size(STACK_BYTES)
+            .enable_all()
+            .build()
+            .expect("server runtime")
+            .block_on(Box::pin(future))
+    })
+}
+
 pub(crate) fn page_reads() -> PageReads {
     serde_json::from_str(include_str!("pages.json")).expect("recorded page reads")
 }
@@ -34,7 +68,36 @@ pub(crate) fn page_reads() -> PageReads {
 /// A store holding `test_case`'s history for the wide target, its people and a live reader session; nothing runs ANALYZE, as nothing does on a production store.
 pub(crate) async fn aged_target(store: &ControlStore, test_case: &PageReadsTestCase) -> AgedTarget {
     let (location, session_id) = seed_target(store).await;
-    let published = publish_snapshot(store, &wide_input(location))
+    // Keyed by kind and name, as a published project's nodes are, so the reads that split a key find its name.
+    let keyed = |names: &serde_json::Value| {
+        serde_json::json!(
+            names
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(serde_json::Value::as_str)
+                .map(|name| format!("model:{name}"))
+                .collect::<Vec<String>>()
+        )
+    };
+    let mut input = wide_input(location);
+    input.nodes = std::mem::take(&mut input.nodes)
+        .into_iter()
+        .map(|(name, mut node)| {
+            node.definition["deps"] = keyed(&node.definition["deps"]);
+            (format!("model:{name}"), node)
+        })
+        .collect();
+    let jobs = input
+        .documents
+        .get_mut("jobs")
+        .and_then(serde_json::Value::as_object_mut);
+    for job in jobs.into_iter().flat_map(|jobs| jobs.values_mut()) {
+        job["selection"] = keyed(&job["selection"]);
+    }
+    let group = &mut input.documents.entry("groups".into()).or_default()["nightly"];
+    group["selection"] = keyed(&group["selection"]);
+    let published = publish_snapshot(store, &input)
         .await
         .expect("wide snapshot");
     seed_recall_history(store, test_case.dialect, test_case.events, 0).await;
@@ -49,17 +112,37 @@ pub(crate) async fn aged_target(store: &ControlStore, test_case: &PageReadsTestC
         &test_case.history,
     )
     .await;
-    let rows = rows(
+    let runs = rows(
         store,
         "SELECT run_id FROM sqb_runs WHERE requested_by = 'history' ORDER BY queued_at DESC",
         vec![],
     )
     .await;
-    let run = serde_json::from_value(rows[0]["run_id"].clone()).expect("latest history run");
+    let run: Uuid = serde_json::from_value(runs[0]["run_id"].clone()).expect("latest history run");
+    write(
+        store,
+        &format!("{RUN_EVENTS} {}", test_case.dialect.series)
+            .replace("{uuid}", test_case.dialect.uuid),
+        vec![
+            Parameter::Time(Utc::now() - chrono::TimeDelta::minutes(5)),
+            Parameter::Integer(0),
+            Parameter::Integer(test_case.events + 1),
+            Parameter::Integer(test_case.events + RUN_EVENT_COUNT),
+            Parameter::Text(run.to_string()),
+            Parameter::Text(format!("scheduler/{run}")),
+        ],
+    )
+    .await;
     let keys = rows_of(
         store,
         "SELECT node_key FROM sqb_snapshot_nodes WHERE snapshot_id = $1",
         vec![Parameter::Id(published.snapshot_id)],
+    )
+    .await;
+    let triggers = rows(
+        store,
+        "SELECT trigger_id FROM sqb_triggers WHERE name = 'job_00_daily'",
+        vec![],
     )
     .await;
     AgedTarget {
@@ -67,19 +150,19 @@ pub(crate) async fn aged_target(store: &ControlStore, test_case: &PageReadsTestC
         run,
         snapshot: published.snapshot_id,
         node_keys: keys,
+        trigger: serde_json::from_value(triggers[0]["trigger_id"].clone())
+            .expect("the first job's schedule"),
     }
 }
 
 /// `read`'s path with the aged target's values in place of the names the recording gave them, or `None` when it names something the target has none of.
 pub(crate) fn resolved(read: &str, target: &AgedTarget) -> Option<String> {
     let path = read.strip_prefix("GET ")?;
-    let node = format!(
-        "model:{}",
-        target
-            .node_keys
-            .iter()
-            .find(|key| key.ends_with("wide_1000"))?
-    );
+    let node = target
+        .node_keys
+        .iter()
+        .find(|key| key.ends_with(":wide_1000"))?
+        .clone();
     let resolved = [
         ("{location}", target.location.to_string()),
         ("{target}", "development".to_owned()),
@@ -87,6 +170,8 @@ pub(crate) fn resolved(read: &str, target: &AgedTarget) -> Option<String> {
         ("{node}", node),
         ("{job}", "job_00".to_owned()),
         ("{job_group}", "nightly".to_owned()),
+        ("{check}", "wide_1000.valid".to_owned()),
+        ("{trigger}", target.trigger.to_string()),
         ("{snapshot}", target.snapshot.to_string()),
     ]
     .into_iter()
@@ -167,8 +252,9 @@ pub(crate) async fn visit(
         for (path, status, bytes, reason, ms) in answers {
             cost.requests += 1;
             cost.bytes += bytes;
-            cost.failed
-                .extend((!answered(&path, status)).then(|| format!("{status} {path}: {reason}")));
+            cost.failed.extend(
+                (!answered(&path, status, &reason)).then(|| format!("{status} {path}: {reason}")),
+            );
             // The first of equally slow reads stays the slowest.
             cost.slowest =
                 std::cmp::min_by_key(std::mem::take(&mut cost.slowest), (path, ms), |(_, ms)| {
@@ -176,15 +262,16 @@ pub(crate) async fn visit(
                 });
         }
     }
-    let (statements, store_ms) = recorded(store, started_at, cost.requests).await;
-    cost.statements = statements;
-    cost.store_ms = store_ms;
+    // Rows are counted before the visit's requests are looked up, so the lookups don't count.
     tokio::time::sleep(STATISTICS_FLUSH * u32::from(count_rows)).await;
     cost.rows_read = OptionFuture::from(count_rows.then(|| rows_read(store)))
         .await
         .flatten()
         .zip(rows_before)
         .map(|(after, before)| after - before);
+    let (statements, store_ms) = recorded(store, started_at, cost.requests).await;
+    cost.statements = statements;
+    cost.store_ms = store_ms;
     cost
 }
 
@@ -208,9 +295,12 @@ async fn failure_reason(request: RequestBuilder) -> String {
         .unwrap_or_default()
 }
 
-/// Whether `path` answered: with its body, or for `/api/health` with its report while a component is degraded, as the aged target's location, which never reports, is once silent for 90 seconds.
-fn answered(path: &str, status: StatusCode) -> bool {
-    status == StatusCode::OK || (path == "/api/health" && status == StatusCode::SERVICE_UNAVAILABLE)
+/// Whether `path` answered: with its body, or for `/api/health` with its report `body` while a component other than the control database is degraded, as the aged target's location, which never reports, is once silent for 90 seconds.
+fn answered(path: &str, status: StatusCode, body: &str) -> bool {
+    let degraded = serde_json::from_str::<serde_json::Value>(body)
+        .is_ok_and(|report| report["status"] == "degraded");
+    status == StatusCode::OK
+        || (path == "/api/health" && status == StatusCode::SERVICE_UNAVAILABLE && degraded)
 }
 
 /// The store statements and store time the server recorded for the `requests` it answered since `since`, once it has recorded them all; it records them in batches after answering, and every one, as this server keeps requests of any length.
@@ -257,12 +347,17 @@ async fn rows_read(store: &ControlStore) -> Option<i64> {
     rows[0]["rows_read"].as_i64()
 }
 
-/// While the returned switch is unset, a running group run on `target` writes its progress: a finished node every 20 ms, each in a write of its own, as workers report them.
-pub(crate) fn run_group(store: &ControlStore, target: &AgedTarget) -> Arc<AtomicBool> {
+/// Until the returned switch is set, then the returned writer ends, group runs on `target`, each requested as its latest history run was, write their progress: a finished node every 20 ms, each in a write of its own with the next storage ID, as workers report them, and each run ends once its nodes have.
+pub(crate) fn run_group(
+    store: &ControlStore,
+    target: &AgedTarget,
+) -> (Arc<AtomicBool>, JoinHandle<()>) {
     let stop = Arc::new(AtomicBool::new(false));
     let (store, stopping) = (store.clone(), stop.clone());
-    let (location, snapshot, keys) = (target.location, target.snapshot, target.node_keys.clone());
-    tokio::spawn(async move {
+    let (template, keys) = (target.run, target.node_keys.clone());
+    let writer = tokio::spawn(async move {
+        // Past every storage ID the seeded history used.
+        let mut storage_id = 1_000_000_000_i64;
         // Each pass is a group run of its own, so no node is reported twice for one run.
         for _ in 0_u64.. {
             let false = stopping.load(Ordering::Relaxed) else {
@@ -274,13 +369,13 @@ pub(crate) fn run_group(store: &ControlStore, target: &AgedTarget) -> Arc<Atomic
                 "INSERT INTO sqb_runs (run_id, location_id, target, snapshot_id, kind, origin, job_key, \
                  root_run_id, requested_by, selection_json, request_json, write_set_digest, status, \
                  queued_at, started_at, node_counts_json, ignored_audit_failures, last_event_storage_id) \
-                 VALUES ($1, $2, 'development', $3, 'group', 'schedule', 'nightly', $1, 'scheduler', \
-                 '[]', '{}', 'running', 'running', $4, $4, '{}', 0, 0)",
+                 SELECT $1, location_id, target, snapshot_id, 'group', 'schedule', 'nightly', $1, \
+                 'scheduler', selection_json, request_json, write_set_digest, 'running', $2, $2, '{}', \
+                 0, 0 FROM sqb_runs WHERE run_id = $3",
                 vec![
                     Parameter::Id(run_id),
-                    Parameter::Id(location),
-                    Parameter::Id(snapshot),
                     Parameter::Time(Utc::now()),
+                    Parameter::Id(template),
                 ],
             )
             .await;
@@ -288,23 +383,31 @@ pub(crate) fn run_group(store: &ControlStore, target: &AgedTarget) -> Arc<Atomic
                 let false = stopping.load(Ordering::Relaxed) else {
                     break;
                 };
+                storage_id += 1;
                 write(
                     &store,
                     "INSERT INTO sqb_run_nodes (run_id, node_key, status, writes, kind, started_at, \
-                     ended_at, rows_affected, warning_count) VALUES ($1, $2, 'success', TRUE, 'node', \
-                     $3, $3, 100, 0)",
+                     ended_at, rows_affected, warning_count, finished_storage_id, changed_storage_id) \
+                     VALUES ($1, $2, 'success', TRUE, 'node', $3, $3, 100, 0, $4, $4)",
                     vec![
                         Parameter::Id(run_id),
                         Parameter::Text(key.clone()),
                         Parameter::Time(Utc::now()),
+                        Parameter::Integer(storage_id),
                     ],
                 )
                 .await;
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
+            write(
+                &store,
+                "UPDATE sqb_runs SET status = 'success', ended_at = $2 WHERE run_id = $1",
+                vec![Parameter::Id(run_id), Parameter::Time(Utc::now())],
+            )
+            .await;
         }
     });
-    stop
+    (stop, writer)
 }
 
 /// A markdown table of `costs`, the costliest page first by store time, then rows read.

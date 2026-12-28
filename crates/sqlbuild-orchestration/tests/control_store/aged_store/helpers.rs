@@ -538,23 +538,24 @@ fn full_scans(plan: &str) -> Vec<String> {
         .collect()
 }
 
-/// Copies of run `$5`, one per row of the dialect's series, each an ended run of job `'job_' || i % 20` at `$1` less `i` seconds, its last event `$2`; one in 25 failed. `{uuid}` numbers each.
+/// Copies of run `$5`, one per row of the dialect's series, each an ended run of job `'job_' || i % 20` at `$1` less `i` seconds, its last event's storage ID `$2` less `i`, so later runs' are higher; one in 25 failed. `{uuid}` numbers each.
 const RUN_ROWS: &str = "INSERT INTO sqb_runs (run_id, location_id, target, snapshot_id, kind, origin, \
     job_key, root_run_id, requested_by, selection_json, request_json, write_set_digest, status, \
     queued_at, started_at, ended_at, node_counts_json, ignored_audit_failures, last_event_storage_id) \
     SELECT {uuid}, t.location_id, t.target, t.snapshot_id, t.kind, t.origin, \
     CASE WHEN i % 20 < 10 THEN 'job_0' ELSE 'job_' END || (i % 20), {uuid}, 'history', \
     t.selection_json, t.request_json, t.write_set_digest, \
-    CASE WHEN i % 25 = 0 THEN 'failed' ELSE 'success' END, {at}, {at}, {at}, t.node_counts_json, 0, $2 \
+    CASE WHEN i % 25 = 0 THEN 'failed' ELSE 'success' END, {at}, {at}, {at}, t.node_counts_json, 0, $2 - i \
     FROM sqb_runs t CROSS JOIN (SELECT i {series}) AS s WHERE t.run_id = $5";
 
 /// The run the history's runs copy, as the scheduler queues one.
 const TEMPLATE_RUN: u128 = 0x4157_0000;
 
-/// A finished node for each history run of job `$2` and each of the snapshot `$1`'s nodes from `$3` up to `$4`.
+/// A finished node for each history run of job `$2` and each of the snapshot `$1`'s nodes from `$3` up to `$4`, finished and changed at its run's last event, as a worker's report records them.
 const RUN_NODE_ROWS: &str = "INSERT INTO sqb_run_nodes (run_id, node_key, status, writes, kind, \
-    started_at, ended_at, rows_affected, warning_count) \
-    SELECT r.run_id, n.node_key, 'success', TRUE, 'node', r.started_at, r.ended_at, 100, 0 \
+    started_at, ended_at, rows_affected, warning_count, finished_storage_id, changed_storage_id) \
+    SELECT r.run_id, n.node_key, 'success', TRUE, 'node', r.started_at, r.ended_at, 100, 0, \
+    r.last_event_storage_id, r.last_event_storage_id \
     FROM sqb_runs r CROSS JOIN sqb_snapshot_nodes n WHERE r.requested_by = 'history' \
     AND r.job_key = $2 AND n.snapshot_id = $1 AND n.node_key >= $3 AND n.node_key < $4";
 
@@ -600,7 +601,7 @@ pub(crate) async fn seed_target_history(
             (location, snapshot_id),
             TEMPLATE_RUN,
             0,
-            &["wide_1000"],
+            &["model:wide_1000"],
         )],
     )
     .await;
@@ -612,7 +613,7 @@ pub(crate) async fn seed_target_history(
         seed(store, &runs_sql, |now| {
             vec![
                 Parameter::Time(now),
-                Parameter::Integer(0),
+                Parameter::Integer(size.runs + 1),
                 Parameter::Integer(first),
                 Parameter::Integer(last),
                 Parameter::Id(Uuid::from_u128(TEMPLATE_RUN)),

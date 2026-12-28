@@ -1345,6 +1345,8 @@ pub(crate) struct PageReadsTestCase {
     pub(crate) history: crate::control_store::tests::aged_store::test_types::AgedTargetHistory,
     /// Reads that don't answer, as `<page>: <status> <path>: <reason>`.
     pub(crate) expected_failed: &'static [&'static str],
+    /// Pages not replayed, as `<page> (<visit>)`, as they name something the aged target has none of.
+    pub(crate) expected_unresolved: &'static [&'static str],
 }
 
 /// What the replayed page reads name: the target, one of its history runs, models, jobs and the group.
@@ -1353,6 +1355,8 @@ pub(crate) struct AgedTarget {
     pub(crate) run: Uuid,
     pub(crate) snapshot: Uuid,
     pub(crate) node_keys: Vec<String>,
+    /// The first job's daily schedule.
+    pub(crate) trigger: Uuid,
 }
 
 /// What one visit to one page cost: its reads as the server recorded them, and as the visitor received them.

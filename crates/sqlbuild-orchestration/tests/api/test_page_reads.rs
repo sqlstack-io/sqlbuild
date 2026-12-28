@@ -4,17 +4,19 @@ use std::io::Write;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use futures_util::future::OptionFuture;
+
 use crate::api::models::ServerFacts;
 use crate::api::tests::helpers::{start_api_with_facts, stop_api};
 use crate::api::tests::page_reads_helpers::{
-    aged_target, counts_rows, page_reads, report, resolved, run_group, visit,
+    aged_target, counts_rows, on_server_runtime, page_reads, report, resolved, run_group, visit,
 };
 use crate::api::tests::test_types::PageReadsTestCase;
 use crate::api::tests::warehouse_history_helpers::{ORIGIN, login};
 use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use crate::control_store::tests::aged_store::helpers::{POSTGRES_AGED_STORE, SQLITE_AGED_STORE};
 use crate::control_store::tests::aged_store::test_types::AgedTargetHistory;
-use crate::control_store::tests::store_helpers::{close_test_store, open_test_store_with, run};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store_with};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::health::models::ServerRequestThreshold;
 use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
@@ -55,6 +57,7 @@ fn given_a_target_aged_to_production_size_when_each_page_is_visited_then_every_r
             events: 100_000,
             history: PULL_REQUEST_HISTORY,
             expected_failed: &[],
+            expected_unresolved: &[],
         },
         PageReadsTestCase {
             description: "SQLite, 100,000 Recall events",
@@ -64,6 +67,7 @@ fn given_a_target_aged_to_production_size_when_each_page_is_visited_then_every_r
             events: 100_000,
             history: PULL_REQUEST_HISTORY,
             expected_failed: &[],
+            expected_unresolved: &[],
         },
         PageReadsTestCase {
             description: "PostgreSQL, 5,000,000 Recall events",
@@ -73,6 +77,7 @@ fn given_a_target_aged_to_production_size_when_each_page_is_visited_then_every_r
             events: 5_000_000,
             history: NIGHTLY_HISTORY,
             expected_failed: &[],
+            expected_unresolved: &[],
         },
         PageReadsTestCase {
             description: "SQLite, 5,000,000 Recall events",
@@ -82,6 +87,7 @@ fn given_a_target_aged_to_production_size_when_each_page_is_visited_then_every_r
             events: 5_000_000,
             history: NIGHTLY_HISTORY,
             expected_failed: &[],
+            expected_unresolved: &[],
         },
     ];
     let gate = std::env::var(GATE_VARIABLE).unwrap_or_default();
@@ -89,7 +95,7 @@ fn given_a_target_aged_to_production_size_when_each_page_is_visited_then_every_r
         let true = test_case.gate == gate else {
             continue;
         };
-        run(async {
+        on_server_runtime(async {
             // Seeding writes a whole history at a time, past what one writer turn may take.
             let host = StoreHost {
                 stop_over_budget: |_| false,
@@ -150,9 +156,14 @@ fn given_a_target_aged_to_production_size_when_each_page_is_visited_then_every_r
                         }
                     }
                 }
-                group
-                    .iter()
-                    .for_each(|group| group.store(true, Ordering::Relaxed));
+                // The writer finishes its write before the next phase, and before the store closes.
+                OptionFuture::from(group.map(|(stop, writer)| {
+                    stop.store(true, Ordering::Relaxed);
+                    writer
+                }))
+                .await
+                .transpose()
+                .expect("the group run's writer");
             }
             let table = report(test_case.description, &costs);
             println!(
@@ -176,13 +187,26 @@ fn given_a_target_aged_to_production_size_when_each_page_is_visited_then_every_r
                         .map(move |read| format!("{}: {read}", cost.page))
                 })
                 .collect();
-            assert_eq!(
-                failed, test_case.expected_failed,
-                "{}: every page read answers on an aged store",
-                test_case.description
-            );
+            // Closed first, so a failing case leaves no aged database behind.
             stop_api(api).await;
             close_test_store(fixture_store).await;
+            assert_eq!(
+                (failed, unresolved),
+                (
+                    test_case
+                        .expected_failed
+                        .iter()
+                        .map(|read| (*read).to_owned())
+                        .collect(),
+                    test_case
+                        .expected_unresolved
+                        .iter()
+                        .map(|page| (*page).to_owned())
+                        .collect()
+                ),
+                "{}: every page read answers on an aged store, and every page is replayed but those naming what it has none of",
+                test_case.description
+            );
         });
     }
 }
