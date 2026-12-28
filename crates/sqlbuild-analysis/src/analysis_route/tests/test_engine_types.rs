@@ -1,5 +1,5 @@
 use crate::analysis_route::models::{
-    DuckDbDialect, PostgresDialect, SnowflakeDialect, SqliteDialect, TypeMatch,
+    DuckDbDialect, PostgresDialect, SnowflakeDialect, SqliteDialect, TsqlDialect, TypeMatch,
 };
 use crate::analysis_route::tests::test_types::EngineTypeMatchTestCase;
 use crate::analysis_route::types::NativeDialect;
@@ -422,6 +422,47 @@ fn given_postgres_contract_types_when_matching_then_unbounded_strings_are_one_ty
     for test_case in test_cases {
         assert_eq!(
             PostgresDialect.type_match(test_case.declared, Some(test_case.inferred), false),
+            TypeMatch::Compared {
+                same_type: test_case.expected_same_type,
+                nullable_into_non_null: false,
+            },
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_sql_server_text_types_when_matching_engine_types_then_lengths_and_unicode_still_differ() {
+    let test_cases = [
+        EngineTypeMatchTestCase {
+            description: "the same text type is one type",
+            declared: "NVARCHAR(8)",
+            inferred: "NVARCHAR(8)",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "a shorter length is another type",
+            declared: "VARCHAR(5)",
+            inferred: "VARCHAR(8)",
+            expected_same_type: false,
+        },
+        EngineTypeMatchTestCase {
+            description: "Unicode text of any length is another type",
+            declared: "VARCHAR(5)",
+            inferred: "NVARCHAR(MAX)",
+            expected_same_type: false,
+        },
+        EngineTypeMatchTestCase {
+            description: "fixed-length text is another type",
+            declared: "CHAR(3)",
+            inferred: "VARCHAR(8)",
+            expected_same_type: false,
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            TsqlDialect.type_match(test_case.declared, Some(test_case.inferred), false),
             TypeMatch::Compared {
                 same_type: test_case.expected_same_type,
                 nullable_into_non_null: false,

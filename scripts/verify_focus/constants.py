@@ -21,4 +21,12 @@ GUARDED_CODE: dict[str, tuple[str, ...]] = {
         "src/sqlbuild/executor/python_nodes/",
     ),
     "integrations": ("src/sqlbuild/integrations/",),
+    "CLI commands": (
+        "crates/sqlbuild-analysis/src/contracts/",
+        "crates/sqlbuild-analysis/src/analysis_route/",
+        "crates/sqlbuild-analysis/src/type_system/",
+        "crates/sqlbuild-analysis/src/warehouse_types/",
+        "crates/sqlbuild-python-compile/src/compile_driver/main/setup/checked_contracts.rs",
+        "src/sqlbuild/adapter/type_system/",
+    ),
 }

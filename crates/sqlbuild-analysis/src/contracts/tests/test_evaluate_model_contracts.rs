@@ -5,7 +5,7 @@ use crate::contracts::tests::helpers::{
 };
 use crate::contracts::tests::test_types::{
     CaseOnlyNameTestCase, CastingBuildTestCase, ContractTestCase, SharedTypesTestCase,
-    UnknownDialectTestCase,
+    SqlServerTextTestCase, UnknownDialectTestCase,
 };
 
 #[test]
@@ -583,6 +583,114 @@ fn given_snowflake_integer_precisions_when_a_build_casts_to_declared_types_then_
                 .flatten()
                 .any(|diagnostic| diagnostic.code == "K002"),
             test_case.expected_mismatch,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_sql_server_text_types_when_checking_a_contract_then_any_two_are_one_type_of_any_length() {
+    let test_cases = [
+        SqlServerTextTestCase {
+            description: "a VARCHAR with a length meets a bare VARCHAR",
+            declared: "VARCHAR",
+            inferred: "VARCHAR(8)",
+            expected_mismatch: false,
+        },
+        SqlServerTextTestCase {
+            description: "a shorter declared length leaves the run to check each value",
+            declared: "VARCHAR(5)",
+            inferred: "VARCHAR(8)",
+            expected_mismatch: false,
+        },
+        SqlServerTextTestCase {
+            description: "VARCHAR(MAX) holds any VARCHAR",
+            declared: "VARCHAR(MAX)",
+            inferred: "VARCHAR(8)",
+            expected_mismatch: false,
+        },
+        SqlServerTextTestCase {
+            description: "NVARCHAR meets VARCHAR, the run checks the characters",
+            declared: "VARCHAR(5)",
+            inferred: "NVARCHAR(MAX)",
+            expected_mismatch: false,
+        },
+        SqlServerTextTestCase {
+            description: "a fixed-length CHAR meets VARCHAR",
+            declared: "CHAR(3)",
+            inferred: "VARCHAR(8)",
+            expected_mismatch: false,
+        },
+        SqlServerTextTestCase {
+            description: "NCHAR meets NVARCHAR",
+            declared: "NCHAR(5)",
+            inferred: "NVARCHAR(20)",
+            expected_mismatch: false,
+        },
+        SqlServerTextTestCase {
+            description: "TEXT meets NVARCHAR",
+            declared: "TEXT",
+            inferred: "NVARCHAR(20)",
+            expected_mismatch: false,
+        },
+        SqlServerTextTestCase {
+            description: "NTEXT meets VARCHAR",
+            declared: "NTEXT",
+            inferred: "VARCHAR(8)",
+            expected_mismatch: false,
+        },
+        SqlServerTextTestCase {
+            description: "text is not an integer",
+            declared: "VARCHAR",
+            inferred: "INT",
+            expected_mismatch: true,
+        },
+        SqlServerTextTestCase {
+            description: "text is not a datetime",
+            declared: "VARCHAR(30)",
+            inferred: "DATETIME",
+            expected_mismatch: true,
+        },
+        SqlServerTextTestCase {
+            description: "text is not binary",
+            declared: "VARCHAR(8)",
+            inferred: "VARBINARY(8)",
+            expected_mismatch: true,
+        },
+        SqlServerTextTestCase {
+            description: "text is not a unique identifier",
+            declared: "NVARCHAR(36)",
+            inferred: "UNIQUEIDENTIFIER",
+            expected_mismatch: true,
+        },
+    ];
+    for test_case in test_cases {
+        let request = ContractRequest {
+            dialect: "tsql".to_owned(),
+            implicit_column_contracts: true,
+            staged_promotion: true,
+            models: vec![with_inferred(
+                model(
+                    Some("enforced"),
+                    Some(schema(
+                        vec![declared("tier", Some(test_case.declared), false)],
+                        false,
+                    )),
+                ),
+                vec![inferred("tier", Some(test_case.inferred), false)],
+            )],
+        };
+
+        let findings = evaluate_model_contracts(&request).map_err(|error| error.message());
+        assert_eq!(
+            findings.map(|models| {
+                models
+                    .iter()
+                    .flatten()
+                    .any(|diagnostic| diagnostic.code == "K002")
+            }),
+            Ok(test_case.expected_mismatch),
             "{}",
             test_case.description
         );

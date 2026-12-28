@@ -144,6 +144,10 @@ Details:
 - An existing incremental table whose column has another text type, such as `varchar`, keeps that
   type until a `--full-refresh` rebuilds the table.
 - With `contract enforced`, the stored `nvarchar(max)` satisfies the bare declaration.
+- Model contracts count `CHAR`, `NCHAR`, `NTEXT`, `NVARCHAR`, `TEXT` and `VARCHAR` of any length as
+  one type, so `K002` reports no text length or Unicode difference. Tables, incremental models and
+  snapshots check each value as below; a view keeps its query's text type. A number or date
+  declared as text is a `K002`.
 - A source column's declared type is still cast as written.
 - Model text that its column can't hold unchanged fails the build, naming the column, its type and
   one value. This covers longer text, trailing spaces that wouldn't fit, and characters a `varchar`
