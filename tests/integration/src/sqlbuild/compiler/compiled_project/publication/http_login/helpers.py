@@ -46,7 +46,10 @@ def http_server(root: Path, *, allow_http_login: bool) -> tuple[str, tuple[str, 
 
 
 def client_environment(home: Path) -> dict[str, str]:
-    """The client's environment with its saved sessions under `home`, in a file rather than an OS credential store, which CI's sessions keep locked."""
+    """The client's environment, its sessions saved to a file under `home`.
+
+    CI's session bus keeps its OS credential store locked, so the client goes without one.
+    """
     values: dict[str, str] = environment({"HOME": str(home)})
     _ = values.pop("DBUS_SESSION_BUS_ADDRESS", None)
     _ = values.pop("XDG_RUNTIME_DIR", None)
