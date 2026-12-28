@@ -187,7 +187,9 @@ bar(LENGTH(@value), 0, 10)
 
 - The declared type applies only where the expanded SQL's type is unknown, including a list
   literal such as `[]`, whose type analysis doesn't infer. A known type stands, even a close one such as `VARCHAR(100)` for
-  `returns VARCHAR(5)`, and contract checks report a mismatch with `K002`.
+  `returns VARCHAR(5)`, and contract checks report a mismatch with `K002`. On SQL Server, contracts
+  count any two text types as one, and tables, incremental models and snapshots check each value's
+  length when they build.
 - The type flows on as an inferred type would: through CTEs, `SELECT *`, subqueries, joins and each
   branch of a set operation, through operators and functions around the call, to contract checks
   (`K002`, `K003`), `SQBRCONTRACT105` and models that read the column.
