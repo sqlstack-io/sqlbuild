@@ -2,10 +2,26 @@ import { describe, expect, it } from 'vitest';
 import type { CatalogNode } from '$lib/api';
 import { folderCatalogHref, folderSelections } from './folders';
 import { withViewFields } from '$lib/build-area/status-fixtures';
+import { overviewGroups } from '$lib/api/http-overview';
 
 const node = (key: string, path: string, kind = 'table', group: string | null = null) => withViewFields(({ key, path, kind, group }) as unknown as CatalogNode);
 
 describe('folder selections', () => {
+	it('splits the Python branch on Overview without changing SQL or catalog folder links', () => {
+		const nodes = [node('model:orders', 'sql/models/marts/core/orders.sql'), node('asset:feed', 'python/nodes/shop/ingest/feed.py', 'asset'), node('asset:export', 'python/nodes/shop/output/export.py', 'asset')];
+		const { groups, byKey } = overviewGroups(nodes);
+		expect(groups.map((g) => g.group)).toEqual(['marts', 'python/ingest', 'python/output']);
+		expect(folderSelections(nodes, byKey).get('python/ingest')).toBe('path:python/nodes/shop/ingest');
+		expect(folderSelections(nodes).get('python')).toBe('path:python/nodes/shop');
+	});
+
+	it('links to only the pooled nodes even when they share a folder', () => {
+		const nodes = [node('model:orders', 'sql/models/marts/orders.sql'), { ...node('model:items', 'sql/models/marts/items.sql'), jobPools: ['bulk'] }];
+		const { by, byKey } = overviewGroups(nodes);
+		expect(by).toBe('Job pools');
+		expect(folderSelections(nodes, byKey).get('bulk')).toBe('items');
+	});
+
 	it('selects a folder by path when it holds exactly the group', () => {
 		const out = folderSelections([
 			node('model:orders', 'sql/models/marts/orders.sql'),
@@ -36,6 +52,6 @@ describe('folder selections', () => {
 	});
 
 	it('links to the catalog with the selection', () => {
-		expect(folderCatalogHref('path:sql/models/marts')).toBe('/catalog?select=path%3Asql%2Fmodels%2Fmarts');
+		expect(folderCatalogHref('path:sql/models/marts', 'marts')).toBe('/catalog?select=path%3Asql%2Fmodels%2Fmarts&buildGroup=marts');
 	});
 });
