@@ -23,6 +23,8 @@ pub(crate) struct AgedStoreDialect {
 pub(crate) struct AgedStore {
     pub(crate) fixture: TestStore,
     pub(crate) dialect: &'static AgedStoreDialect,
+    /// The numbers of the first history plan, the last history plan and the expired plans, whose diffs a pass must keep, keep and delete.
+    pub(crate) sampled_plans: [(i64, i64); 3],
 }
 
 /// A count of rows left after a pass, with the parameter it takes at the store's clock.
@@ -55,9 +57,11 @@ pub(crate) struct RetentionCostTestCase {
     pub(crate) expired: i64,
     /// How much more work, in percent of the smaller store's, any statement or writer turn may do on the larger.
     pub(crate) expected_most_growth_percent: u64,
-    pub(crate) expected_expired_left: [i64; 5],
-    /// History events, server requests, plans, location instances and sensor evaluations left in the smaller and the larger store.
-    pub(crate) expected_history_left: ([i64; 5], [i64; 5]),
+    pub(crate) expected_expired_left: [i64; 6],
+    /// History events, server requests, plans, plan diffs, location instances and sensor evaluations left in the smaller and the larger store.
+    pub(crate) expected_history_left: ([i64; 6], [i64; 6]),
+    /// Diffs left of the first history plan, the last history plan and the expired plans.
+    pub(crate) expected_sampled_diffs: [i64; 3],
 }
 
 /// What retention costs on an aged store and what a pass leaves.
@@ -65,8 +69,10 @@ pub(crate) struct RetentionCost {
     pub(crate) statements: Vec<StatementCost>,
     /// The most SQLite VM steps one retention writer turn took.
     pub(crate) costliest_turn: u64,
-    /// Rows past their horizon left after the pass: events, server requests, plans, location instances and sensor evaluations.
-    pub(crate) expired_left: [i64; 5],
+    /// Rows past their horizon left after the pass: events, server requests, plans, plan diffs, location instances and sensor evaluations.
+    pub(crate) expired_left: [i64; 6],
     /// History rows left after the pass, in the same order.
-    pub(crate) history_left: [i64; 5],
+    pub(crate) history_left: [i64; 6],
+    /// Diffs left of the plans `AgedStore::sampled_plans` names, found by request id.
+    pub(crate) sampled_diffs: [i64; 3],
 }

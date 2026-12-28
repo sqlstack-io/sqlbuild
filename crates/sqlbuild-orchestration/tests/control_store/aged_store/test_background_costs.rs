@@ -36,11 +36,12 @@ fn given_10_expired_rows_of_each_kind_among_100k_or_5m_history_events_when_reten
             history: (100_000, 5_000_000),
             expired: 10,
             expected_most_growth_percent: 150,
-            expected_expired_left: [0, 0, 0, 0, 0],
+            expected_expired_left: [0, 0, 0, 0, 0, 0],
             expected_history_left: (
-                [100_000, 20_000, 20_000, 10, 20_000],
-                [5_000_000, 1_000_000, 1_000_000, 10, 1_000_000],
+                [100_000, 20_000, 20_000, 20_000, 10, 20_000],
+                [5_000_000, 1_000_000, 1_000_000, 1_000_000, 10, 1_000_000],
             ),
+            expected_sampled_diffs: [1, 1, 0],
         },
         RetentionCostTestCase {
             description: "PostgreSQL",
@@ -49,11 +50,12 @@ fn given_10_expired_rows_of_each_kind_among_100k_or_5m_history_events_when_reten
             history: (100_000, 5_000_000),
             expired: 10,
             expected_most_growth_percent: 150,
-            expected_expired_left: [0, 0, 0, 0, 0],
+            expected_expired_left: [0, 0, 0, 0, 0, 0],
             expected_history_left: (
-                [100_000, 20_000, 20_000, 10, 20_000],
-                [5_000_000, 1_000_000, 1_000_000, 10, 1_000_000],
+                [100_000, 20_000, 20_000, 20_000, 10, 20_000],
+                [5_000_000, 1_000_000, 1_000_000, 1_000_000, 10, 1_000_000],
             ),
+            expected_sampled_diffs: [1, 1, 0],
         },
     ];
     let mut completed = 0;
@@ -78,13 +80,22 @@ fn given_10_expired_rows_of_each_kind_among_100k_or_5m_history_events_when_reten
                 test_case.expected_expired_left,
                 test_case.expected_expired_left
             ),
-            "{}: retention deletes every expired event, server request, plan, location instance and sensor evaluation",
+            "{}: retention deletes every expired event, server request, plan, plan diff, location instance and sensor evaluation",
             test_case.description
         );
         assert_eq!(
             (narrow.history_left, wide.history_left),
             test_case.expected_history_left,
             "{}: retention keeps every history row",
+            test_case.description
+        );
+        assert_eq!(
+            (narrow.sampled_diffs, wide.sampled_diffs),
+            (
+                test_case.expected_sampled_diffs,
+                test_case.expected_sampled_diffs
+            ),
+            "{}: the first and last history plans keep their diffs, and the expired plans' diffs are gone",
             test_case.description
         );
         assert_eq!(

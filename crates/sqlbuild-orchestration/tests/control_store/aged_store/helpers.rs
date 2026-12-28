@@ -261,7 +261,11 @@ pub(crate) async fn aged_store(
             .await;
         }
     }
-    Some(AgedStore { fixture, dialect })
+    Some(AgedStore {
+        fixture,
+        dialect,
+        sampled_plans: [(1, 1), (others, others), (others + 1, others + expired)],
+    })
 }
 
 /// Rows `first` to `last` in batches of `HISTORY_BATCH`, so no one statement holds the whole fixture.
@@ -323,17 +327,34 @@ pub(crate) async fn retention_cost(aged: AgedStore) -> RetentionCost {
     for (sql, parameter) in rows_left_counts() {
         left.push(rows_left(store, sql, parameter).await);
     }
+    let sampled_sql = format!(
+        "SELECT COUNT(*) AS left FROM sqb_plan_diffs WHERE request_id IN (SELECT {} {})",
+        aged.dialect.uuid, aged.dialect.series
+    )
+    .replace("$3", "$1")
+    .replace("$4", "$2");
+    let mut sampled_diffs = [0; 3];
+    for (sampled, (first, last)) in sampled_diffs.iter_mut().zip(aged.sampled_plans) {
+        let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+        let parameters = vec![Parameter::Integer(first), Parameter::Integer(last)];
+        let (transaction, rows) = query(transaction, &sampled_sql, parameters)
+            .await
+            .expect("count sampled diffs");
+        commit(transaction).await.expect("close read");
+        *sampled = rows[0]["left"].as_i64().expect("count");
+    }
     close_test_store(aged.fixture).await;
     RetentionCost {
         statements,
         costliest_turn,
-        expired_left: [left[0], left[2], left[4], left[6], left[8]],
-        history_left: [left[1], left[3], left[5], left[7], left[9]],
+        expired_left: [left[0], left[2], left[4], left[6], left[8], left[10]],
+        history_left: [left[1], left[3], left[5], left[7], left[9], left[11]],
+        sampled_diffs,
     }
 }
 
-/// Counts of the rows past their horizon, then the history rows, of each kind: events, server requests, plans, location instances and sensor evaluations, each with the parameter it takes at the store's clock.
-fn rows_left_counts() -> [RowsLeftCount; 10] {
+/// Counts of the rows past their horizon, then the history rows, of each kind: events, server requests, plans, plan diffs, location instances and sensor evaluations, each with the parameter it takes at the store's clock. A diff is history while its plan is.
+fn rows_left_counts() -> [RowsLeftCount; 12] {
     const EVENTS: &str = "SELECT COUNT(*) AS left FROM recall_events WHERE event_id LIKE $1";
     const REQUESTS: &str =
         "SELECT COUNT(*) AS left FROM recall_server_requests WHERE request_id LIKE $1";
@@ -350,6 +371,16 @@ fn rows_left_counts() -> [RowsLeftCount; 10] {
         ),
         (
             "SELECT COUNT(*) AS left FROM sqb_location_work WHERE expires_at >= $1",
+            |now| Parameter::Time(now - TimeDelta::days(LOCATION_RETENTION_DAYS)),
+        ),
+        (
+            "SELECT COUNT(*) AS left FROM sqb_plan_diffs d WHERE NOT EXISTS (SELECT 1 FROM \
+                sqb_location_work w WHERE w.request_id = d.request_id AND w.expires_at >= $1)",
+            |now| Parameter::Time(now - TimeDelta::days(LOCATION_RETENTION_DAYS)),
+        ),
+        (
+            "SELECT COUNT(*) AS left FROM sqb_plan_diffs d JOIN sqb_location_work w \
+                ON w.request_id = d.request_id WHERE w.expires_at >= $1",
             |now| Parameter::Time(now - TimeDelta::days(LOCATION_RETENTION_DAYS)),
         ),
         (

@@ -45,9 +45,9 @@ const PLATFORM_EVENTS: &str = "SELECT storage_id FROM recall_events \
 const SERVER_REQUEST_PAGE: &str = "SELECT request_id FROM recall_server_requests \
     WHERE requested_at<$1 ORDER BY requested_at LIMIT $2";
 
-/// A page of expired plans that still have diffs, oldest first, read through the work expiry index.
+/// A page of expired plans that still have diffs, oldest first, read through the work expiry index. `LIMIT 1 OFFSET 0` keeps the diff check a lookup per expired plan (SQLite needs the LIMIT; PostgreSQL keeps any check with an OFFSET as one): without it PostgreSQL may join the check as a hash over every diff when it has no statistics.
 const PLAN_DIFF_PAGE: &str = "SELECT w.request_id FROM sqb_location_work w WHERE w.expires_at<$1 \
-    AND EXISTS (SELECT 1 FROM sqb_plan_diffs d WHERE d.request_id=w.request_id) \
+    AND EXISTS (SELECT 1 FROM sqb_plan_diffs d WHERE d.request_id=w.request_id LIMIT 1 OFFSET 0) \
     ORDER BY w.expires_at LIMIT $2";
 
 /// Every paged deletion a retention pass drains, in the order it runs, each with the name its writer turns carry, the table, key and page of rows it deletes, and its horizon. Heartbeats only prove a replica was alive, so they go sooner than alerts; they go first, so the alert pass reads only rows it deletes. Recorded server requests go by age alone. The diffs of expired plans go before DagNet prunes their work. The aged-store budget test measures each entry, so a deletion added here is budgeted at history scale.
