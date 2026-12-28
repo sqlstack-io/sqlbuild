@@ -291,12 +291,12 @@ function entryOf(e: RunEvent, loadMs?: number, failure?: RunFailure | null): Log
  * `outcomes`, one line per node, and a failed audit's own query left to the audit's line.
  */
 export function logEntries(events: readonly RunEvent[], output: readonly (RunOutputLine & { runId: string })[], outcomes?: NodeOutcomes): LogEntry[] {
-	if (outcomes) {
+	if (outcomes || output.length) {
 		const runs = new Map<string, RunLog>();
 		const of = (runId: string) => runs.get(runId) ?? runs.set(runId, { id: runId, events: [], logs: [], output: [] }).get(runId)!;
 		for (const e of events) (of(e.runId).events as RunEvent[]).push(e);
 		for (const l of output) (of(l.runId).output as OutputLine[]).push(l);
-		return inTimeOrder(logParts([...runs.values()], outcomes, new Map()));
+		return inTimeOrder(logParts([...runs.values()], outcomes ?? { nodes: [], skipCause: () => null }, new Map()));
 	}
 	const nodeOf = (e: RunEvent) => `${e.runId}|${e.nodeKey}`;
 	const loads = loadTimes(events);
@@ -312,27 +312,7 @@ export function logEntries(events: readonly RunEvent[], output: readonly (RunOut
 		return [{ ...entry, text }];
 	});
 
-	const failing = new Set(fromEvents.filter((e) => e.level === 'error').map((e) => e.runId));
-	const lastStderr = new Map<string, number>();
-	output.forEach((l, i) => l.stream === 'stderr' && failing.has(l.runId) && lastStderr.set(l.runId, i));
-	const fromOutput = output.map(
-		(l, i): LogEntry => ({
-			id: `out-${l.runId}-${i}`,
-			runId: l.runId,
-			at: l.at,
-			nodeKey: null,
-			level: l.error ? 'error' : 'info',
-			category: 'output',
-			text: l.text,
-			title: l.stream,
-			tone: l.error ? 'var(--sb-error)' : l.stream === 'stderr' ? 'var(--sb-warning)' : 'var(--sb-text-faint)',
-			stream: l.stream,
-			statementId: null,
-			pinned: l.error || lastStderr.get(l.runId) === i
-		})
-	);
-	// A stable sort keeps each source's own order for equal times.
-	return [...fromEvents, ...fromOutput].sort((a, b) => a.at.localeCompare(b.at));
+	return fromEvents.sort((a, b) => a.at.localeCompare(b.at));
 }
 
 // ---- one line per node outcome ----

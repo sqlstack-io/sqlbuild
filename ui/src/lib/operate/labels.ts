@@ -4,7 +4,6 @@ import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
 
 import type {
 	NodeAction,
-	PoolUse,
 	RunEvent,
 	TriggerKind
 } from '$lib/api';
@@ -49,9 +48,6 @@ export { outcomeCounts } from '@sqlstack/dagnet-ui/run-failure';
 
 export { shortRunId };
 
-/** How many of the jobs sharing a pool are named before "+N more". */
-export const SHARED_SHOWN = 3;
-
 /** The docs page the Concurrency panel links to. */
 export const CONCURRENCY_DOCS = 'https://sqlbuild.com/docs/concepts/concurrency/';
 
@@ -61,25 +57,6 @@ export const CONCURRENCY_DOCS = 'https://sqlbuild.com/docs/concepts/concurrency/
  */
 export function runConcurrencyHelp(kind: 'job' | 'job_group'): string {
 	return kind === 'job_group' ? 'Members without their own limit run at most this many nodes together.' : "At most this many of the job's nodes run together in one run.";
-}
-
-/**
- * A pool the job takes, in plain words. Normally "supplier_api: takes 1 of 2", against the limit on
- * this server, with the cap as a quiet detail when the server lowered the project's limit. When the
- * job asks for more than this server allows, it takes the whole pool, and `clamped` says so: "Takes
- * the whole warehouse_heavy pool on this server (capped at 1; the project asks for 3)". The other
- * jobs and groups sharing it follow: the first `SHARED_SHOWN`, then `more`.
- */
-export function poolText(use: PoolUse): { text: string; detail: string | null; clamped: boolean; shared: string[]; more: number } {
-	const shared = use.sharedWith.slice(0, SHARED_SHOWN);
-	const more = use.sharedWith.length - shared.length;
-	if (use.clamped) {
-		// copy-allow: the Concurrency panel's wording, agreed with the product owner
-		return { text: `Takes the whole ${use.pool} pool on this server`, detail: `capped at ${use.serverLimit}; the project asks for ${use.amount}`, clamped: true, shared, more };
-	}
-	const capped = use.serverLimit < use.limit;
-	// copy-allow: the Concurrency panel's wording, agreed with the product owner
-	return { text: `${use.pool}: takes ${use.amount} of ${use.serverLimit}`, detail: capped ? `capped on this server; the project allows ${use.limit}` : null, clamped: false, shared, more };
 }
 
 export const triggerKindLabel: Record<TriggerKind, string> = {

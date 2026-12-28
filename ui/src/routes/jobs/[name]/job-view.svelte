@@ -27,7 +27,7 @@
 	import { isActiveRun, nodeOutcomeLabel, nodeOutcomeTone } from '$lib/status';
 	import { kindLine, shortName } from '$lib/build-area/labels';
 	import { planHref, selectionHref } from '$lib/run/command';
-	import { CONCURRENCY_DOCS, narrowingTag, poolText, runConcurrencyHelp } from '$lib/operate/labels';
+	import { CONCURRENCY_DOCS, narrowingTag, runConcurrencyHelp } from '$lib/operate/labels';
 	import ScopeGraph from '@sqlstack/dagnet-ui/lineage/scope-graph.svelte';
 	import MemberGraph from '@sqlstack/dagnet-ui/lineage/member-graph.svelte';
 	import { JOB_GRAPH_FOLDERS } from '$lib/app-hosts';
@@ -121,7 +121,6 @@
 		openNode: 'Open in Catalog ↗',
 		toggle: toggleTrigger,
 		narrowingTag,
-		poolText,
 		concurrencyHelp: runConcurrencyHelp,
 		concurrency: { help: "How this job's runs share the warehouse with other runs.", docs: CONCURRENCY_DOCS },
 		exclusive: { label: 'Shared tables', value: 'Exclusive · automatic', help: 'Never runs alongside runs writing the same tables.' },
