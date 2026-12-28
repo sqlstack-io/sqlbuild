@@ -30,6 +30,7 @@ from sqlbuild.executor.local.constants import (
     UTC_TIME_ZONE,
 )
 from sqlbuild.executor.local.models import (
+    ConvertedFunctionSql,
     ConvertedSql,
     LocalInputs,
     LocalSqlCheck,
@@ -44,6 +45,7 @@ _IDENTIFIER: re.Pattern[str] = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
 _CACHE_FORMAT: str = "sqlbuild-local-conversion/3"
 
 type _CheckKey = tuple[str, str, str, bool, str]
+type _FunctionKey = tuple[str, str, str, str, str]
 type _CheckJob = tuple[str, dict[str, Any] | None, dict[str, str], bool, LocalInputs]
 
 
@@ -53,6 +55,7 @@ class _LocalWork:
     def __init__(self) -> None:
         self._lock: threading.Lock = threading.Lock()
         self._checks: dict[_CheckKey, LocalSqlCheck] = {}
+        self._functions: dict[_FunctionKey, ConvertedFunctionSql] = {}
         self._schema_keys: dict[int, tuple[Mapping[str, Any], str]] = {}
         self._relation_names: dict[int, tuple[Mapping[str, Any], dict[str, list[str]]]] = {}
         self._slices: dict[int, dict[str, dict[str, Any]]] = {}
@@ -160,6 +163,14 @@ class _LocalWork:
             for name, count in counts.items():
                 self._counts[name] += count
 
+    def function(self, key: _FunctionKey) -> ConvertedFunctionSql | None:
+        with self._lock:
+            return self._functions.get(key)
+
+    def store_function(self, *, key: _FunctionKey, function: ConvertedFunctionSql) -> None:
+        with self._lock:
+            self._functions[key] = function
+
     def counts(self) -> LocalWorkCounts:
         with self._lock:
             return LocalWorkCounts(**self._counts)
@@ -199,6 +210,63 @@ def converted(
     if conversion is None:
         raise ExecutorInputError(f"SQL checked for conversion was not converted: {path}")
     return conversion
+
+
+def converted_function(
+    *, name: str, body: str, schema: Mapping[str, Any], time_zone: str | None
+) -> ConvertedFunctionSql:
+    """The project SQL function `name` as DuckDB statements creating its macro, once per body."""
+
+    inputs: LocalInputs = _WORK.inputs()
+    key: _FunctionKey = (
+        name,
+        body,
+        _WORK.schema_key(schema),
+        time_zone or UTC_TIME_ZONE,
+        inputs.digest,
+    )
+    cached: ConvertedFunctionSql | None = _WORK.function(key)
+    if cached is not None:
+        return cached
+    try:
+        function: Any = sqlbabel.convert_function(
+            name=name,
+            body=body,
+            options=convert_options(
+                inputs=inputs,
+                schema={**schema, "relations": {}},
+                session=_session(time_zone=time_zone),
+            ),
+        )
+        result: ConvertedFunctionSql = _function_sql(name=name, function=function)
+    except sqlbabel.SqlBabelError as error:
+        result = ConvertedFunctionSql(statements=(), reason=str(error))
+    except BaseException as error:
+        if not _is_panic(error):
+            raise
+        result = ConvertedFunctionSql(
+            statements=(), code=SQLBABEL_PANIC_CATEGORY, reason=str(error) or PANIC_EXCEPTION_NAME
+        )
+    _WORK.store_function(key=key, function=result)
+    return result
+
+
+def _function_sql(*, name: str, function: Any) -> ConvertedFunctionSql:
+    """The helper macros a converted body calls and its own macro, or its first refusal."""
+
+    if not function.converted:
+        first: Any = function.diagnostics[0]
+        return ConvertedFunctionSql(
+            statements=(), code=first.code, reason=first.label or first.message
+        )
+    quoted: str = '"' + name.replace('"', '""') + '"'
+    parameters: str = ", ".join(function.parameters)
+    return ConvertedFunctionSql(
+        statements=(
+            *function.macros,
+            f"CREATE OR REPLACE TEMP MACRO {quoted}({parameters}) AS {function.body}",
+        )
+    )
 
 
 def local_check(

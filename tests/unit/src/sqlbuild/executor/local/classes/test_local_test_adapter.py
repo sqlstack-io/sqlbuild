@@ -47,7 +47,11 @@ def test_given_a_query_duckdb_mis_executes_when_a_local_test_runs_it_then_its_se
     test_case: SessionQueryTestCase,
 ) -> None:
     adapter: LocalTestAdapter = LocalTestAdapter(
-        project_adapter=DuckDbAdapter(), schema=None, time_zone=None, function_sources={}
+        project_adapter=DuckDbAdapter(),
+        schema=None,
+        time_zone=None,
+        function_sources={},
+        sql_function_keys={},
     )
     connection: Any = adapter.connect({"database": ":memory:"})
     for sql in test_case.setup:
@@ -92,7 +96,11 @@ def test_given_sqlbabel_refuses_sql_a_local_test_runs_when_executed_then_the_err
     )
     monkeypatch.setattr(local_test_adapter, "converted", lambda **_: refused)
     adapter: LocalTestAdapter = LocalTestAdapter(
-        project_adapter=_ConvertingAdapter(), schema=None, time_zone=None, function_sources={}
+        project_adapter=_ConvertingAdapter(),
+        schema=None,
+        time_zone=None,
+        function_sources={},
+        sql_function_keys={},
     )
     connection: Any = adapter.connect({"database": ":memory:"})
 
