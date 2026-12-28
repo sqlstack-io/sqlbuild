@@ -239,11 +239,10 @@ WHERE ordered_at >= __cursor_start()
 ```
 
 `__cursor_start()` (inclusive) and `__cursor_end()` (exclusive) reflect floors, lookback, replay
-policy, and CLI overrides. On a non-microbatch full build without CLI bounds or `cursor_start`,
-they span the type's full range (`(unbounded)` in `sqb plan`). With `cursor_start` set, a full
-build and a first build both run from `cursor_start` to the inputs' current maximum, so set
-`cursor_start` before doing arithmetic on `__cursor_start()`. In microbatch mode they resolve to
-each batch's bounds.
+policy, and CLI overrides. A non-microbatch full build without CLI bounds or `cursor_start` spans
+the type's full range (`(unbounded)` in `sqb plan`); with `cursor_start`, it and a first build run
+from the floor to the inputs' current maximum, so set `cursor_start` before doing arithmetic on
+`__cursor_start()`. In microbatch mode they resolve to each batch's bounds.
 
 ### Lookback
 
