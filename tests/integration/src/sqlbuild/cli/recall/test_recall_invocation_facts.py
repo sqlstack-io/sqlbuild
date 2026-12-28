@@ -12,6 +12,7 @@ from tests.integration.src.sqlbuild.cli.recall._test_types import (
     InvocationOriginTestCase,
     InvocationPrefixTestCase,
     LatestInvocationTestCase,
+    NodeFailureTestCase,
 )
 from tests.integration.src.sqlbuild.cli.recall.helpers import (
     DEPLOYED_REVISION,
@@ -26,6 +27,10 @@ from tests.integration.src.sqlbuild.cli.recall.helpers import (
     worktree_project,
     write_project,
 )
+
+_ORDERS: str = "sql/models/orders.sql"
+_ORDERS_HEADER: str = 'MODEL (description "One row per order", materialized table);\n'
+
 
 BROKEN_TARGET: str = (
     "\n[connections.broken]\n"
@@ -153,6 +158,78 @@ def test_given_a_failed_command_when_recorded_then_its_cause_is_structured(
     assert failed.returncode != 0
     assert [row[:5] for row in recorded] == [test_case.expected_failure]
     assert str(recorded[0][5]).startswith(test_case.expected_message_prefix)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        NodeFailureTestCase(
+            description="a model that failed in the warehouse",
+            files={_ORDERS: _ORDERS_HEADER + "SELECT CAST('abc' AS INTEGER) AS order_id\n"},
+            expected_failure=["build", "failed", 1, None, "R002"],
+            expected_message_prefix="Conversion Error: Could not convert string 'abc'",
+            absent="[REDACTED]",
+        ),
+        NodeFailureTestCase(
+            description="a model whose error names a credential, recorded redacted",
+            files={
+                _ORDERS: _ORDERS_HEADER
+                + "SELECT CAST('postgres://shop:hunter2@db.example/orders' AS INTEGER) AS id\n"
+            },
+            expected_failure=["build", "failed", 1, None, "R002"],
+            expected_message_prefix="Conversion Error: Could not convert string 'postgres://shop:[REDACTED]",
+            absent="hunter2",
+        ),
+        NodeFailureTestCase(
+            description="a model whose error audit found rows, recorded with the audit's finding",
+            files={
+                _ORDERS: (
+                    'MODEL (description "One row per order", materialized table, '
+                    "columns (order_id (audits [not_null])));\n"
+                    "SELECT CAST(NULL AS INTEGER) AS order_id\n"
+                )
+            },
+            expected_failure=["build", "failed", 1, None, "R006"],
+            expected_message_prefix="not_null (order_id) found 1 row, severity error",
+            absent="[REDACTED]",
+        ),
+        NodeFailureTestCase(
+            description="a source audit that found rows, recorded naming the audit",
+            files={
+                "sql/sources/raw_orders.yml": (
+                    "sources:\n  - name: raw_orders\n    description: Orders as they land.\n"
+                    "    expression: |\n"
+                    "      SELECT * FROM (VALUES (CAST(NULL AS INTEGER)), (CAST(NULL AS INTEGER)))"
+                    " AS raw_orders(id)\n"
+                    "    columns:\n      - name: id\n        audits:\n          - not_null\n"
+                ),
+                _ORDERS: _ORDERS_HEADER + 'SELECT id AS order_id FROM __source("raw_orders")\n',
+            },
+            expected_failure=["build", "failed", 1, None, None],
+            expected_message_prefix="audit not_null (id) on raw_orders: 2 rows",
+            absent="[REDACTED]",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_build_whose_node_failed_when_recorded_then_its_first_failure_is_the_cause(
+    test_case: NodeFailureTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = write_project(tmp_path / "orders_shop")
+    for path, text in test_case.files.items():
+        (project_dir / path).parent.mkdir(parents=True, exist_ok=True)
+        _ = (project_dir / path).write_text(text, encoding="utf-8")
+
+    failed: subprocess.CompletedProcess[bytes] = run(project_dir, "build")
+    recorded: list[list[object]] = recall_rows(
+        project_dir,
+        "SELECT command, status, exit_code, error_type, error_code, error_message FROM invocations",
+    )
+
+    assert failed.returncode != 0
+    assert [row[:5] for row in recorded] == [test_case.expected_failure]
+    assert str(recorded[0][5]).startswith(test_case.expected_message_prefix), recorded
+    assert test_case.absent not in str(recorded[0][5]), recorded
 
 
 @pytest.mark.parametrize(

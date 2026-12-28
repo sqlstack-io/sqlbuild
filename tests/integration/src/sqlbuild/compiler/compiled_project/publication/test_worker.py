@@ -604,7 +604,7 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             ).fetchone() == (0,)
             launched: set[tuple[str, str | None]] = set()
             for (context,) in control.execute(
-                "SELECT external_context FROM recall_invocations WHERE command = 'location'"
+                "SELECT external_context FROM recall_invocations WHERE invocation_id LIKE 'worker/%'"
             ).fetchall():
                 integration: dict[str, Any] = json.loads(context)["integration"]
                 launched.add((integration["job_name"], integration.get("group_name")))

@@ -13,6 +13,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse._test_types import (
 from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
     delivery_flushes,
     execute_clickhouse_sql,
+    fetch_clickhouse_rows,
     live_worker_headers,
     orchestrated_headers,
     recall_store_toml,
@@ -127,6 +128,17 @@ def test_given_a_worker_whose_target_stores_recall_in_clickhouse_when_it_runs_th
         # The live copies carry the server's invocation IDs and are whole, so the location copies none again.
         assert orchestrated_headers(clickhouse_e2e_config, recall_database) == listed
         assert sum(report["delivered"] for report in reports) == 0, reports
+        # The live copy names the command the run ran, not the worker process's own.
+        named: set[tuple[object, ...]] = set(
+            fetch_clickhouse_rows(
+                config=clickhouse_e2e_config,
+                sql=f"SELECT 'header', command, subcommand FROM {recall_database}.recall_invocations "
+                "FINAL WHERE invocation_id LIKE 'worker/%' UNION ALL "
+                f"SELECT 'heartbeat', command, subcommand FROM {recall_database}.recall_heartbeats "
+                "FINAL WHERE invocation_id LIKE 'worker/%' AND command IS NOT NULL",
+            )
+        )
+        assert named == {("header", "build", None), ("heartbeat", "build", None)}
 
 
 @pytest.mark.parametrize(

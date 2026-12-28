@@ -4,6 +4,7 @@ pub mod check_callback;
 pub mod format_build_footer_with;
 pub mod format_execution_header;
 pub mod local_attempt;
+pub mod python_node_texts;
 pub mod register_audit_progress;
 pub mod register_build_callbacks;
 pub mod register_footer;

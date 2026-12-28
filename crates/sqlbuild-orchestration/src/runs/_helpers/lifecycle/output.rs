@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::control_store::constants::PROGRESS_NOTIFICATIONS;
 use crate::runs::constants::{OUTPUT_BATCH_BYTES, OUTPUT_BATCH_CHUNKS};
-use crate::runs::models::ClaimMetadata;
+use crate::runs::models::{ClaimMetadata, RunCommand};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
@@ -17,7 +17,7 @@ pub(crate) async fn claim_envelope(
     transaction: ControlTransaction,
     (run_id, claim_id): (Uuid, Uuid),
     notify: bool,
-) -> Result<(ControlTransaction, RowEnvelope), ControlError> {
+) -> Result<(ControlTransaction, (RowEnvelope, RunCommand)), ControlError> {
     let progress = if notify && transaction.is_postgres() {
         format!(", ({PROGRESS_NOTIFICATIONS}) AS notified")
     } else {
@@ -26,7 +26,8 @@ pub(crate) async fn claim_envelope(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT r.claimed_at, s.sqb_version{progress} FROM {{prefix}}runs r \
+            "SELECT r.claimed_at, s.sqb_version, r.request_json ->> 'command' AS command{progress} \
+         FROM {{prefix}}runs r \
          JOIN {{prefix}}snapshots s ON s.snapshot_id=r.snapshot_id \
          WHERE r.run_id=$1 AND r.worker_instance=$2"
         ),
@@ -38,7 +39,10 @@ pub(crate) async fn claim_envelope(
     })?)?;
     Ok((
         transaction,
-        claim_row_envelope(claim_id, (metadata.claimed_at, metadata.sqb_version)),
+        (
+            claim_row_envelope(claim_id, (metadata.claimed_at, metadata.sqb_version)),
+            metadata.command.unwrap_or_default(),
+        ),
     ))
 }
 
