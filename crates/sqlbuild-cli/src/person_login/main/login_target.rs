@@ -1,4 +1,4 @@
-//! The target whose consent `sqb login` and `sqb logout` read: the one the project's other commands use, so `sqlbuild_local.toml`'s `target` counts.
+//! The target whose consent `sqb login` and `sqb logout` read for a plain-HTTP server: the one the project's other commands use, so `sqlbuild_local.toml`'s `target` counts.
 
 use std::path::Path;
 

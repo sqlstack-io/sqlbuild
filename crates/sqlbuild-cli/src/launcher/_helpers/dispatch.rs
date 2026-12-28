@@ -119,6 +119,7 @@ pub(crate) fn launch(arguments: Vec<OsString>, started: (Instant, SystemTime)) -
             Some("login" | "logout")
         )
         && text(namespace, "target").is_none()
+        && text(namespace, "login_server").is_some_and(|server| server.starts_with("http://"))
     {
         let project_dir: String = text(namespace, "project_dir").unwrap_or_default();
         match std::env::current_dir()

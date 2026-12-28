@@ -169,7 +169,15 @@ def test_given_both_sides_consent_when_signing_in_over_http_then_each_command_ne
         login_local_target: subprocess.CompletedProcess[str] = sqb(
             ["login", "--server", origin, "--no-browser"], project, home
         )
+        _ = (project / "sqlbuild_local.toml").write_text('target = "missing"\n')
+        logout_https: subprocess.CompletedProcess[str] = sqb(
+            ["logout", "--server", "https://127.0.0.1:9"], project, home
+        )
 
+    # Over HTTPS the target plays no part, so a project that names an unknown one still signs out.
+    assert (logout_https.returncode, "unknown target" in logout_https.stderr) == (0, False), (
+        logout_https.stderr
+    )
     # Without consent, here or for another target, a read sends no credentials and the server refuses it.
     for anonymous in (runs_refused, runs_flag_in_project, runs_other_target):
         assert (
