@@ -50,6 +50,9 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
 use std::time::Duration;
 use tokio::time::Instant;
 
+/// Far above the time a shell reader takes to start and answer on a loaded machine.
+const REPLY_SECONDS: u64 = 30;
+
 #[test]
 fn given_failed_metadata_read_when_back_at_statistics_then_page_shrinks_until_scan_completes() {
     let test_cases = [
@@ -839,6 +842,7 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
             description: "a reader that cannot start names the start failure",
             script: directory.path().join("missing-reader"),
             kind: WarehouseHistoryKind::Fingerprints,
+            reply_seconds: REPLY_SECONDS,
             expected: |failure| matches!(failure, ReadFailure::ReaderStart(_)),
             expected_line: "Warehouse history read failed for fingerprints (2000-row page): the metadata reader did not start:",
         },
@@ -849,6 +853,7 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
                 r#"read line; echo '{"failed":{"reason":"permission denied for table _sqlbuild_audit_results","page_size":false}}'; read line"#,
             ),
             kind: WarehouseHistoryKind::AuditResults,
+            reply_seconds: REPLY_SECONDS,
             expected: |failure| {
                 *failure
                     == ReadFailure::Read(WarehouseHistoryFailure {
@@ -863,6 +868,7 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
             description: "a reader that never answers times out after the page allowance",
             script: reader("silent-reader", "read line; sleep 30"),
             kind: WarehouseHistoryKind::Catalog,
+            reply_seconds: 1,
             expected: |failure| *failure == ReadFailure::TimedOut(1),
             expected_line: "Warehouse history read failed for catalog (2000-row page): no reply within 1 s.",
         },
@@ -876,6 +882,7 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
                 ),
             ),
             kind: WarehouseHistoryKind::AuditResults,
+            reply_seconds: REPLY_SECONDS,
             expected: |failure| matches!(failure, ReadFailure::Read(read) if read.reason == "permission denied (start 2)"),
             expected_line: "Warehouse history read failed for audit results (2000-row page): permission denied (start 2).",
         },
@@ -889,6 +896,7 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
                 ),
             ),
             kind: WarehouseHistoryKind::AuditResults,
+            reply_seconds: REPLY_SECONDS,
             expected: |failure| matches!(failure, ReadFailure::Read(read) if read.reason == "permission denied (start 2)"),
             expected_line: "Warehouse history read failed for audit results (2000-row page): permission denied (start 2).",
         },
@@ -902,6 +910,7 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
                 ),
             ),
             kind: WarehouseHistoryKind::AuditResults,
+            reply_seconds: REPLY_SECONDS,
             expected: |failure| matches!(failure, ReadFailure::Read(read) if read.reason == "password authentication failed for user shop (start 2)"),
             expected_line: "Warehouse history read failed for audit results (2000-row page): password authentication failed for user shop (start 2).",
         },
@@ -930,7 +939,7 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
             .build()
             .expect("runtime")
             .block_on(read_metadata_page(
-                (&options, &test_case.script, 1),
+                (&options, &test_case.script, test_case.reply_seconds),
                 state,
                 std::future::pending(),
             ))

@@ -14,6 +14,7 @@ use sqlbuild_recall::schema::main::table_spec::table_spec;
 use crate::platform::_helpers::maintenance::lost_runs::record_lost_runs;
 use crate::platform::constants::{HEARTBEAT_RETENTION_DAYS, PLATFORM_ALERT_RETENTION_DAYS};
 use crate::platform::models::{ExpiredClaim, RetentionPolicies};
+use crate::platform::types::RetentionHorizon;
 use crate::runs::constants::{RUN_LOG_DIGEST_CHUNK, RUN_LOG_RETENTION_BATCH};
 use crate::runs::models::RunLogRetention;
 use crate::snapshots::main::publication::prune_snapshots::prune_snapshots;
@@ -40,28 +41,39 @@ const PLATFORM_HEARTBEATS: &str = "SELECT storage_id FROM recall_events \
 const PLATFORM_EVENTS: &str = "SELECT storage_id FROM recall_events \
     WHERE producer='platform' AND occurred_at<$1 ORDER BY occurred_at LIMIT $2";
 
-/// The platform event deletions in the order they run, each with the name its writer turns carry, the page of events it deletes and the days it keeps. Heartbeats only prove a replica was alive, so they go sooner than alerts; they go first, so the alert pass reads only rows it deletes.
-pub(crate) const PLATFORM_RETENTION: [(&str, &str, i64); 2] = [
+/// A page of recorded server requests past their horizon, oldest first, read through the request time index; no invocation owns them.
+const SERVER_REQUEST_PAGE: &str = "SELECT request_id FROM recall_server_requests \
+    WHERE requested_at<$1 ORDER BY requested_at LIMIT $2";
+
+/// A page of expired plans that still have diffs, oldest first, read through the work expiry index. `LIMIT 1 OFFSET 0` keeps the diff check a lookup per expired plan (SQLite needs the LIMIT; PostgreSQL keeps any check with an OFFSET as one): without it PostgreSQL may join the check as a hash over every diff when it has no statistics.
+const PLAN_DIFF_PAGE: &str = "SELECT w.request_id FROM sqb_location_work w WHERE w.expires_at<$1 \
+    AND EXISTS (SELECT 1 FROM sqb_plan_diffs d WHERE d.request_id=w.request_id LIMIT 1 OFFSET 0) \
+    ORDER BY w.expires_at LIMIT $2";
+
+/// Every paged deletion a retention pass drains, in the order it runs, each with the name its writer turns carry, the table, key and page of rows it deletes, and its horizon. Heartbeats only prove a replica was alive, so they go sooner than alerts; they go first, so the alert pass reads only rows it deletes. Recorded server requests go by age alone. The diffs of expired plans go before DagNet prunes their work. The aged-store budget test measures each entry, so a deletion added here is budgeted at history scale.
+pub(crate) const PAGED_RETENTION: [(&str, [&str; 3], RetentionHorizon); 4] = [
     (
         "pruning platform heartbeats",
-        PLATFORM_HEARTBEATS,
-        HEARTBEAT_RETENTION_DAYS,
+        ["recall_events", "storage_id", PLATFORM_HEARTBEATS],
+        |now, _| now - TimeDelta::days(HEARTBEAT_RETENTION_DAYS),
     ),
     (
         "pruning platform events",
-        PLATFORM_EVENTS,
-        PLATFORM_ALERT_RETENTION_DAYS,
+        ["recall_events", "storage_id", PLATFORM_EVENTS],
+        |now, _| now - TimeDelta::days(PLATFORM_ALERT_RETENTION_DAYS),
+    ),
+    (
+        "pruning server requests",
+        ["recall_server_requests", "request_id", SERVER_REQUEST_PAGE],
+        |now, server_requests| server_requests.cutoff(now),
+    ),
+    (
+        "pruning plan diffs",
+        ["sqb_plan_diffs", "request_id", PLAN_DIFF_PAGE],
+        |now, _| now - TimeDelta::days(LOCATION_RETENTION_DAYS),
     ),
 ];
 
-/// Recorded server requests go by age alone; no invocation owns them.
-const SERVER_REQUESTS: &str = "DELETE FROM recall_server_requests WHERE request_id IN (SELECT request_id \
-    FROM recall_server_requests WHERE requested_at<$1 ORDER BY requested_at LIMIT $2) RETURNING request_id";
-
-/// The diffs of expired plans go before their work, a page of plans at a time.
-const PLAN_DIFFS: &str = "DELETE FROM sqb_plan_diffs WHERE request_id IN (SELECT w.request_id \
-    FROM sqb_location_work w WHERE w.expires_at<$1 AND EXISTS (SELECT 1 FROM sqb_plan_diffs d \
-    WHERE d.request_id=w.request_id) ORDER BY w.expires_at LIMIT $2) RETURNING request_id";
 /// Claims of finished runs past either limit whose worker log is still stored, oldest first, each with its run and whether its target copies Recall to a store of its own. A target whose location reported copying Recall to its own store within the age limit keeps its runs by age alone, so a store that is down while many runs finish still receives them. Worker invocations are `worker/<claim>` and `worker/<claim>/<session>`; the stored logs, not every run ever finished, bound the read. A finished run no longer names its worker, so the scheduler's `run_claimed` event, whose ID is the claim, links the two. A run is past the count limit once it is no newer than its target's run just past it, read from the target's index, and each stored log's claim event is read by its key, so a pass costs the same however many runs finished before. `{claim_id}` and `{claimed_run_id}` are `logged.claim` and `claimed.run_id` as `claim_keys` gives them.
 const EXPIRED_CLAIMS: &str = "WITH logged AS (\
     SELECT DISTINCT substr(invocation_id, 8, 36) AS claim FROM recall_invocations \
@@ -133,31 +145,15 @@ pub(crate) async fn retain(
         Ok::<_, ControlError>(())
     })
     .await?;
-    for (name, sql, days) in PLATFORM_RETENTION {
+    for (name, deletion, horizon) in PAGED_RETENTION {
         named(
             name,
-            drain(store, &page_deletion(store, sql), |now| {
-                vec![Parameter::Time(now - TimeDelta::days(days))]
+            drain(store, &page_deletion(store, deletion), |now| {
+                vec![Parameter::Time(horizon(now, server_requests))]
             }),
         )
         .await?;
     }
-    named(
-        "pruning server requests",
-        drain(store, SERVER_REQUESTS, |now| {
-            vec![Parameter::Time(server_requests.cutoff(now))]
-        }),
-    )
-    .await?;
-    named(
-        "pruning plan diffs",
-        drain(store, PLAN_DIFFS, |now| {
-            vec![Parameter::Time(
-                now - TimeDelta::days(LOCATION_RETENTION_DAYS),
-            )]
-        }),
-    )
-    .await?;
     named("pruning location history", prune_location_history(store)).await?;
     Ok(named(
         "pruning the security audit",
@@ -212,14 +208,14 @@ pub(crate) async fn prune_run_logs(
     }
 }
 
-/// Delete the `recall_events` rows `page` selects by storage ID, returning each. PostgreSQL holds no statistics showing storage IDs are unique, so it reads a page given as `IN` by hashing every event; a page given as an array it plans as a few lookups on the storage index, however big the table.
-pub(crate) fn page_deletion(store: &ControlStore, page: &str) -> String {
-    let ids = if matches!(store, ControlStore::Postgres(_)) {
+/// Delete the rows of `table` whose `key` the `page` of keys selects, returning each key. Without statistics PostgreSQL may read a page given as `IN` by hashing every row of the table; a page given as an array it plans as a few lookups on the key's index, however big the table.
+pub(crate) fn page_deletion(store: &ControlStore, [table, key, page]: [&str; 3]) -> String {
+    let keys = if matches!(store, ControlStore::Postgres(_)) {
         format!("= ANY(ARRAY({page}))")
     } else {
         format!("IN ({page})")
     };
-    format!("DELETE FROM recall_events WHERE storage_id {ids} RETURNING storage_id")
+    format!("DELETE FROM {table} WHERE {key} {keys} RETURNING {key}")
 }
 
 /// `logged.claim` and `claimed.run_id` as the keys they look up: on PostgreSQL, the claim in the default collation of `recall_events.event_id` rather than the byte order of `invocation_id`, and the run ID cast to a UUID, with text that isn't one matching nothing rather than failing the read.

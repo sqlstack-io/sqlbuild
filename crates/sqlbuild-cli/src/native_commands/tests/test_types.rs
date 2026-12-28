@@ -272,6 +272,8 @@ pub(crate) struct ReadFailureTestCase {
     pub(crate) description: &'static str,
     pub(crate) script: std::path::PathBuf,
     pub(crate) kind: WarehouseHistoryKind,
+    /// Each reader start gets this long to answer; only the time-out case needs it short.
+    pub(crate) reply_seconds: u64,
     pub(crate) expected: fn(&crate::native_commands::models::ReadFailure) -> bool,
     pub(crate) expected_line: &'static str,
 }
