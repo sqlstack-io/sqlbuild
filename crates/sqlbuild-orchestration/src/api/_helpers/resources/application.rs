@@ -42,9 +42,14 @@ pub(crate) fn application_router(
         dropped: Arc::clone(&facts.health.dropped_requests),
     };
     let liveness = Liveness::server(store);
-    let application = router(store, feed.clone())
-        .merge(health_routes())
+    let application = router(store, feed.clone()).merge(health_routes());
+    let application = application
+        .merge(super::snapshots::checkout_routes(
+            store,
+            facts.publication_targets.clone(),
+        ))
         .merge(authentication_routes.layer(Extension(feed)))
+        .layer(Extension(facts.publication_targets.clone()))
         .route_layer(middleware::from_fn_with_state(
             recording,
             time_request::<RequestRecording>,

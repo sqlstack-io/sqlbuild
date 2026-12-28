@@ -489,6 +489,7 @@ fn given_frozen_plan_settings_when_building_the_plan_arguments_then_run_request_
         },
     ];
     let options = LocationServe {
+        checkout: None,
         project_dir: "/project".into(),
         server_url: "http://127.0.0.1:1".into(),
         location_id: uuid::Uuid::nil(),

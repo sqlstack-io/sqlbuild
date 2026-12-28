@@ -284,6 +284,13 @@ pub struct DockerImageSource {
     pub container: String,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct PublicationScope {
+    pub location_id: Uuid,
+    pub target: String,
+    pub publication_id: Option<Uuid>,
+}
+
 /// What the server was started with, reported by the settings read.
 #[derive(Clone, Debug, Default)]
 pub struct ServerFacts {
@@ -317,6 +324,7 @@ pub struct ServerFacts {
     pub origin: Option<String>,
     /// Where run output is kept; `None` on a server that keeps none, which refuses output reads and batches.
     pub output: Option<dagnet_server::run_output::models::OutputStore>,
+    pub publication_targets: dagnet_server::api::types::PublicationTargets,
     /// The server's health, kept in memory and shared with its scheduler.
     pub health: dagnet_server::health::models::ServerHealth,
 }

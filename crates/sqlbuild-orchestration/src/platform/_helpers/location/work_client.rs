@@ -22,6 +22,89 @@ use dagnet_server::platform::models::LocationWorkProgress;
 use dagnet_server::runs::models::{RecallDeliveryRunCursor, RecallDeliveryRunsPage};
 
 impl LocationWorkClient {
+    async fn checkout_read<T: serde::de::DeserializeOwned>(
+        &self,
+        target: &str,
+        key: &str,
+    ) -> Result<T, ClientError> {
+        let endpoint = self.connection.endpoint(&[
+            "api",
+            "v1",
+            "locations",
+            &self.location_id.to_string(),
+            "targets",
+            target,
+            "snapshots",
+            key,
+        ])?;
+        client_response(self.connection.client.get(endpoint)).await
+    }
+
+    pub async fn uploads(&self, target: &str) -> Result<bool, ClientError> {
+        self.checkout_read(target, "uploads").await
+    }
+
+    pub async fn pending_checkout(
+        &self,
+        target: &str,
+    ) -> Result<Option<crate::platform::models::Checkout>, ClientError> {
+        self.checkout_read(target, "pending").await
+    }
+
+    pub async fn active_checkout(
+        &self,
+        target: &str,
+    ) -> Result<
+        Option<(
+            dagnet_server::platform::models::SnapshotRecord,
+            Option<dagnet_store::snapshots::models::Source>,
+        )>,
+        ClientError,
+    > {
+        self.checkout_read(target, "active").await
+    }
+
+    pub async fn complete_checkout(
+        &self,
+        target: &str,
+        id: Uuid,
+        result: Result<&crate::snapshots::models::SnapshotInput, &str>,
+    ) -> Result<(), ClientError> {
+        let location = self.location_id.to_string();
+        let id = id.to_string();
+        let path = [
+            "api",
+            "v1",
+            "locations",
+            &location,
+            "targets",
+            target,
+            "snapshots",
+            "default",
+            "requests",
+            &id,
+            if result.is_ok() { "compiled" } else { "error" },
+        ];
+        match result {
+            Ok(input) => dagnet_server::platform::main::publication::send_snapshot::send_snapshot(
+                &self.connection,
+                &path,
+                input,
+            )
+            .await
+            .map(drop),
+            Err(message) => {
+                client_response(
+                    self.connection
+                        .client
+                        .post(self.connection.endpoint(&path)?)
+                        .json(message),
+                )
+                .await
+            }
+        }
+    }
+
     /// Follows `target`'s change feed, calling `wake` each time the server says work was queued for this location or the feed may have missed it, until the feed ends or reaches its time limit. A change notice it cannot read wakes it too, since it may have been about work; keepalives never do.
     pub async fn follow_work_wakes(
         &self,

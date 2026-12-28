@@ -917,6 +917,7 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
     ];
     for test_case in test_cases {
         let options = LocationServe {
+            checkout: None,
             project_dir: directory.path().to_path_buf(),
             server_url: "http://127.0.0.1:1".into(),
             location_id: uuid::Uuid::nil(),

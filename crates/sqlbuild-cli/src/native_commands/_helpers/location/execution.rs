@@ -1074,6 +1074,7 @@ pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, C
     let plan_slots = plan_slots_setting(environment_text(PLAN_SLOTS_ENV)?.as_deref(), project)
         .map_err(ControlError::Invalid)?;
     Ok(LocationServe {
+        checkout: None,
         safety_sync_seconds: safety_sync.unwrap_or(METADATA_SAFETY_SYNC_SECONDS),
         sync_retry_seconds: sync_retry.unwrap_or(METADATA_POLL_SECONDS),
         project_dir,
@@ -1201,8 +1202,18 @@ pub(crate) async fn check_location_connection(
 }
 
 pub(crate) fn location_child(options: &LocationServe, script: &Path) -> Command {
-    let mut command = Command::new(script);
+    let mut command = match &options.checkout {
+        Some((_, Some((interpreter, package)))) => {
+            Command::from(super::checkout::frozen_command(interpreter, package))
+        }
+        _ => Command::new(script),
+    };
     apply_environment_overlay(command.as_std_mut());
+    if options.checkout.is_some() {
+        command
+            .current_dir(&options.project_dir)
+            .env_remove("SQLBUILD_LOCATION_TOKEN");
+    }
     command.arg("--project-dir").arg(&options.project_dir);
     if terminal_columns().is_err() {
         command.env(COLUMNS_VARIABLE, FALLBACK_COLUMNS.to_string());

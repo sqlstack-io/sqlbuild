@@ -7,10 +7,10 @@ use crate::native_commands::_helpers::command::decision::{
     control_database, control_database_variable,
 };
 use dagnet_commands::argv::models::Namespace;
-use dagnet_commands::server_config::main::read_server_config::read_server_config;
+use dagnet_commands::server_config::main::read_publication_config::read_publication_config;
 use dagnet_store::migrations::models::StorePlan;
 pub(crate) fn migration_url(namespace: &Namespace) -> Result<String, ControlError> {
-    let config = read_server_config(namespace)?;
+    let config = read_publication_config(namespace)?;
     let url = control_database(
         namespace,
         &control_database_variable(namespace, &config.server),

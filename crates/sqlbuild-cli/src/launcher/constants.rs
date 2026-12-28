@@ -1,5 +1,9 @@
 //! Names the launcher shares with the Python CLI and its packaging.
 
+/// A supervised worker consumes its pinned source before loading the project.
+pub const WORKER_CHECKOUT: &str = "SQLBUILD_WORKER_CHECKOUT";
+pub const FROZEN_ENTRY: &str = "import sys; sys.path.append(sys.argv.pop(1)); from sqlbuild.cli.entry.main.launched import main; sys.exit(main())";
+
 /// The console script the `sqlbuild` wheel installs beside `sqb`; it runs the Python CLI.
 #[cfg(not(windows))]
 pub const PYTHON_CLI_SCRIPT: &str = "sqlbuild-python";

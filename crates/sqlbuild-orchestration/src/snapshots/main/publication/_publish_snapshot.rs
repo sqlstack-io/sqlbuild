@@ -19,6 +19,7 @@ pub(crate) async fn publish_snapshot_with_defaults(
     store: &ControlStore,
     input: &SnapshotInput,
     pause_new_triggers: bool,
+    publication: Option<Uuid>,
 ) -> Result<SnapshotRecord, ControlError> {
     let definitions = snapshot_definitions(input)?;
     let prepared: PreparedSnapshot = prepare_snapshot(input)?;
@@ -29,8 +30,31 @@ pub(crate) async fn publish_snapshot_with_defaults(
         &prepared,
     )
     .await?;
+    let (revision, dirty, author, environment) = if let Some(id) = publication {
+        let target = dagnet_store::snapshots::models::Target {
+            location_id: input.location_id,
+            target: input.target.clone(),
+            allow_named_snapshots: false,
+        };
+        let source;
+        (transaction, source) =
+            dagnet_store::snapshots::main::record_publication::record_publication(
+                transaction,
+                (&target, dagnet_store::snapshots::constants::DEFAULT, id),
+                Ok(input.generation),
+            )
+            .await?;
+        (source.commit, source.dirty, None, source.env_hash)
+    } else {
+        (
+            input.git_revision.clone(),
+            input.git_dirty,
+            input.git_author.clone(),
+            input.environment_hash.clone(),
+        )
+    };
     let record = SnapshotRecord {
-        snapshot_id: Uuid::now_v7(),
+        snapshot_id: publication.unwrap_or_else(Uuid::now_v7),
         location_id: input.location_id,
         target: input.target.clone(),
         generation: input.generation,
@@ -42,9 +66,9 @@ pub(crate) async fn publish_snapshot_with_defaults(
          environment_hash, sqb_version, manifest_digest, published_at) \
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)", vec![
             Parameter::Id(record.snapshot_id), Parameter::Id(input.location_id), Parameter::Text(input.target.clone()),
-            Parameter::Integer(input.generation), Parameter::OptionalText(input.git_revision.clone()), Parameter::Boolean(input.git_dirty),
-            Parameter::OptionalText(input.git_author.clone()), Parameter::OptionalText(input.image_id.clone()),
-            Parameter::Text(input.environment_hash.clone()), Parameter::Text(input.sqb_version.clone()),
+            Parameter::Integer(input.generation), Parameter::OptionalText(revision), Parameter::Boolean(dirty),
+            Parameter::OptionalText(author), Parameter::OptionalText(input.image_id.clone()),
+            Parameter::Text(environment), Parameter::Text(input.sqb_version.clone()),
             Parameter::Text(record.manifest_digest.clone()), Parameter::Time(record.published_at),
         ]).await?;
     transaction = store_snapshot(transaction, record.snapshot_id, staged).await?;
@@ -54,6 +78,7 @@ pub(crate) async fn publish_snapshot_with_defaults(
         .changes
         .insert(Change::Snapshot(input.location_id, input.target.clone()));
     commit(transaction).await?;
+    super::_warm_snapshot_nodes::warm_snapshot_nodes(store, record.snapshot_id);
     Ok(record)
 }
 

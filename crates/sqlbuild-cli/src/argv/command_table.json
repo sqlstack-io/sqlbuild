@@ -175,6 +175,24 @@
      }
     },
     {
+     "name": "publish",
+     "parser": {
+      "prog": "sqb publish",
+      "description": "Publish this checkout as the default snapshot and wait for the location to compile it.",
+      "groups": [{"title": "positional arguments"}, {"title": "options"}],
+      "actions": [
+       {"shared": "help"},
+       {"kind": "store", "options": ["--server"], "dest": "location_server_url", "help": "control API origin; SQLBUILD_API_KEY requires this or SQLBUILD_CONTROL_SERVER", "group": 1},
+       {"kind": "store", "options": ["--location-id"], "dest": "location_id", "help": "registered location name or UUID", "group": 1},
+       {"kind": "store", "options": ["--target"], "dest": "target", "help": "configured project target to compile (default: the project's default target)", "group": 1},
+       {"kind": "store", "options": ["--snapshot"], "dest": "snapshot", "help": "snapshot to publish (only default is available)", "group": 1},
+       {"kind": "store", "options": ["--project-dir", "--sqb-project-dir"], "dest": "project_dir", "default": {"suppress": true}, "help": "SQLBuild project directory (default: the current directory)", "group": 1},
+       {"shared": "login_no_browser"},
+       {"shared": "allow_http_login"}
+      ]
+     }
+    },
+    {
      "name": "location",
      "parser": {
       "prog": "sqb location",

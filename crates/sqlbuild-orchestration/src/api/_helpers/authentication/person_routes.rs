@@ -17,6 +17,7 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
         dagnet_core::redaction::main::redact_text::redact_text,
     );
     routes
+        .merge(dagnet_server::api::main::transport::publication_approval_routes::publication_approval_routes(Action::SnapshotPublish))
         .merge(
             dagnet_server::api::main::transport::run_page_routes::run_page_routes::<
                 Action,

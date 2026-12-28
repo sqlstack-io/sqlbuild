@@ -1,6 +1,6 @@
 //! Person login bounds and user-owned credential storage names.
 
-pub(crate) const LOGIN_HOST: dagnet_commands::person_login::models::LoginHost =
+pub const LOGIN_HOST: dagnet_commands::person_login::models::LoginHost =
     dagnet_commands::person_login::models::LoginHost {
         program: "sqb",
         key_env: crate::native_commands::constants::API_KEY_VARIABLE,

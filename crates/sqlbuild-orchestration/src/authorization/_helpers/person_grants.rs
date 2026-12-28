@@ -55,6 +55,7 @@ impl AccessAction for Action {
             Action::RunAdhoc,
             Action::ConnectionTest,
             Action::LocationRepublish,
+            Action::SnapshotPublish,
             Action::DataPreview,
             Action::UserManage,
             Action::RoleAssign,

@@ -282,6 +282,37 @@ fn same_schema(
     left.schema.eq_ignore_ascii_case(&right.schema) && database(left) == database(right)
 }
 
+pub(super) fn checked_snapshot<'py>(
+    py: Python<'py>,
+    arguments: &KeywordArguments<'py>,
+) -> PyResult<Result<(CompiledSnapshot<'py>, ProjectAdapter<'py>), LocationRuleFailure>> {
+    let directory = arguments
+        .value("project_dir")?
+        .extract::<std::path::PathBuf>()?;
+    let input = metadata(py, arguments, &directory)?;
+    let ((mut snapshot, blocked, compiled), project) = compile_location(py, arguments, &input)?;
+    checked_contracts(
+        &field(&compiled, "project")?,
+        &project.adapter,
+        (
+            &new_record_with(
+                py,
+                RecordId::CompilePipelineOptions,
+                &[("selected_target", arguments.value("selected_target")?)],
+            )?,
+            &py.None().into_bound(py),
+        ),
+    )?;
+    if let Some(failure) = load_rules(py, arguments, (&project, &compiled))? {
+        return Ok(Err(failure));
+    }
+    snapshot.input = add_connection(
+        snapshot.input,
+        (&project, &arguments.value("selected_target")?),
+    )?;
+    Ok(Ok(((snapshot, blocked, compiled), project)))
+}
+
 pub(super) fn publish_location<'py>(
     py: Python<'py>,
     (arguments, announce): (&KeywordArguments<'py>, bool),
@@ -303,30 +334,11 @@ pub(super) fn publish_location<'py>(
             "SQLBUILD_LOCATION_TOKEN must not be blank",
         ));
     }
-    let directory = arguments
-        .value("project_dir")?
-        .extract::<std::path::PathBuf>()?;
-    let input = metadata(py, arguments, &directory)?;
-    let ((mut snapshot, _, compiled), project) = compile_location(py, arguments, &input)?;
-    checked_contracts(
-        &field(&compiled, "project")?,
-        &project.adapter,
-        (
-            &new_record_with(
-                py,
-                RecordId::CompilePipelineOptions,
-                &[("selected_target", arguments.value("selected_target")?)],
-            )?,
-            &py.None().into_bound(py),
-        ),
-    )?;
-    if let Some(failure) = load_rules(py, arguments, (&project, &compiled))? {
-        return Ok(Err(failure));
-    }
-    snapshot.input = add_connection(
-        snapshot.input,
-        (&project, &arguments.value("selected_target")?),
-    )?;
+    let ((snapshot, _, compiled), project) = match checked_snapshot(py, arguments)? {
+        Ok(checked) => checked,
+        Err(failure) => return Ok(Err(failure)),
+    };
+    let input = &snapshot.input;
     let database_files: Vec<String> =
         target_database_files(&project, &arguments.value("selected_target")?)?;
     let mut locations: BTreeSet<_> = snapshot

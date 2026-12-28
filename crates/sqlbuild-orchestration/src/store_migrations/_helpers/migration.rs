@@ -1,6 +1,6 @@
 //! SQLBuild's control-store schema: its template, baseline and the numbered migrations to it.
 
-use dagnet_store::migrations::constants::CORE;
+use dagnet_store::migrations::constants::{CORE, PUBLICATIONS};
 use dagnet_store::migrations::models::{Component, Migration, Schema};
 
 use crate::control_store::constants::SQLBUILD_STORE_HOST;
@@ -276,12 +276,13 @@ pub(crate) const SQLBUILD_MIGRATIONS: &[Migration] = &[
     },
 ];
 
-/// SQLBuild's components: the core control plane, then SQLBuild's own tables and Recall, which reference it.
-pub(crate) const COMPONENTS: [Component<'static>; 2] = [
+/// Publication requests, SQLBuild's tables and Recall all reference the core control plane.
+pub(crate) const COMPONENTS: [Component<'static>; 3] = [
     Component {
         migrations: &CORE_MIGRATIONS,
         ..CORE
     },
+    PUBLICATIONS,
     Component {
         name: "sqlbuild",
         schema: SQLBUILD_SCHEMA,

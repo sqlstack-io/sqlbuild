@@ -2,6 +2,7 @@ pub(crate) mod command;
 mod constants;
 mod load_rules;
 mod models;
+pub(crate) mod publication;
 mod runtime;
 mod runtime_plan;
 mod runtime_resume;

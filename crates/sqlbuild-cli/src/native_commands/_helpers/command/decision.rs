@@ -135,6 +135,7 @@ pub(crate) fn control_api_settings(
                 scheduler_enabled(namespace, standalone, &config.server),
             ),
             output: None,
+            publication_targets: Default::default(),
             audit,
             statistics,
             snapshots,
