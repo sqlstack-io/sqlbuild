@@ -12,6 +12,8 @@ pub enum PastRunSource {
     Server {
         origin: String,
         ca: Option<PathBuf>,
+        /// Whether the session may sign in over plain HTTP, as the target's `[targets.<name>.control] allow_http_login` says.
+        allow_http_login: bool,
         location_id: Uuid,
         target: String,
     },

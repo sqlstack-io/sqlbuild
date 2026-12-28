@@ -8,9 +8,9 @@ use uuid::Uuid;
 
 use crate::person_login::_helpers::transport;
 
-/// What each run `ids` names did in the location and target, read with the saved session for `server`.
+/// What each run `ids` names did in the location and target, read with the saved session for `server`, over plain HTTP only with `allow_http_login`.
 pub(crate) fn read_past_runs(
-    server: (&str, Option<&Path>),
+    server: (&str, Option<&Path>, bool),
     (location, target): (Uuid, &str),
     ids: &[String],
 ) -> Result<PastRunsRead, std::io::Error> {

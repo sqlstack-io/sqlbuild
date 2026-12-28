@@ -65,6 +65,7 @@ pub(crate) fn application_router(
         .layer(Extension(facts.attention_snooze))
         .layer(Extension(facts.stale_claim_timeout))
         .layer(Extension(facts.output.clone()))
+        .layer(Extension(facts.cli_login))
         .layer(Extension(facts))
         .with_state(store.clone());
     (application, liveness)
