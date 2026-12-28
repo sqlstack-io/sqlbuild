@@ -2937,3 +2937,18 @@ class QuotedModelNamesE2ETestCase:
     description: str
     expected_rows: dict[str, list[tuple[object, ...]]]
     expected_relations: list[tuple[str]]
+
+
+# The events the offset cursor_start fixture's second build reads, in UTC.
+OFFSET_CURSOR_START_LATER_EVENTS: str = (
+    "id,seen_at\n20,2026-12-24 05:00:00\n3,2026-12-24 07:00:00\n21,2026-12-24 07:30:00\n"
+    "22,2026-12-24 09:00:00\n23,2026-12-24 11:00:00\n4,2026-12-24 20:00:00\n"
+)
+
+
+@dataclass(frozen=True)
+class OffsetCursorStartE2ETestCase:
+    """Two builds of the offset cursor_start edge case and each model's event IDs after them."""
+
+    description: str
+    expected_ids: dict[str, tuple[int, ...]]

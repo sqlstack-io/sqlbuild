@@ -3,14 +3,14 @@
 use crate::model_config::main::config::config_node::config_node;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::pyfunction;
-use pyo3::types::{PyString, PyTuple};
+use pyo3::types::{PyString, PyStringMethods, PyTuple};
 use sqlbuild_model_config::config_values::main::checked_cursor_bound::checked_cursor_bound;
 use sqlbuild_model_config::config_values::main::checked_flag::checked_flag;
 use sqlbuild_model_config::config_values::main::checked_integer::checked_integer;
 use sqlbuild_model_config::config_values::main::checked_texts::checked_texts;
 use sqlbuild_model_config::config_values::models::CursorBound;
 
-use crate::model_config::_helpers::config::typed_config::type_error;
+use crate::model_config::_helpers::config::typed_config::{type_error, utc_bound};
 use crate::model_config::types::PyConfigNode;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
@@ -109,7 +109,10 @@ pub(crate) fn config_cursor_bound<'py>(
         checked_cursor_bound(key, Some(&node)).map_err(|error| type_error(values.py(), &error))?;
     Ok(match checked {
         None => None,
-        Some(CursorBound::Dated(_)) => Some(value.call_method0(ISOFORMAT_METHOD)?),
-        Some(CursorBound::Stringified(_)) => Some(value.str()?.into_any()),
+        Some(CursorBound::Dated(_)) => Some(utc_bound(
+            values.py(),
+            &value.call_method0(ISOFORMAT_METHOD)?.extract::<String>()?,
+        )),
+        Some(CursorBound::Stringified(_)) => Some(utc_bound(values.py(), value.str()?.to_str()?)),
     })
 }
