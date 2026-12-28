@@ -270,6 +270,10 @@ class FailureCauseTestCase:
     args: tuple[str, ...]
     expected_failure: list[object]
     expected_message_prefix: str
+    # The orders model's query, when the case replaces it.
+    model_query: str | None = None
+    # Text the recorded message must not contain.
+    redacted: str | None = None
 
 
 @dataclass(frozen=True)

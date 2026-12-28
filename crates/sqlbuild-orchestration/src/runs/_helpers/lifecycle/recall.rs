@@ -8,18 +8,25 @@ use sqlbuild_recall::schema::models::Table;
 use sqlbuild_recall::store::models::InsertOutcome;
 
 use crate::run_output::models::RecallRecord;
-use crate::runs::constants::NAMESPACED_ID_HEX;
+use crate::runs::constants::{NAMESPACED_ID_HEX, WORKER_HOST_COMMAND};
+use crate::runs::models::RunCommand;
 use crate::store_recall::main::append_worker_records::append_worker_records;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-/// Recall statement projections join correlations globally, not only by invocation, so each ID is namespaced by its invocation. A 128-bit digest of the pair keeps it unique without storing the invocation in every ID column.
+/// Recall statement projections join correlations globally, not only by invocation, so each ID is namespaced by its invocation. A 128-bit digest of the pair keeps it unique without storing the invocation in every ID column. A header or heartbeat naming the worker process's own command names the run's `command` instead, so a scheduled build is found as a build.
 pub(crate) fn claim_record(
-    envelope: &RowEnvelope,
+    (envelope, command): (&RowEnvelope, RunCommand),
     record: &RecallRecord,
 ) -> Result<RecallRow, ControlError> {
     let mut values = record.values.clone();
+    if matches!(record.table, Table::Invocations | Table::Heartbeats)
+        && values.get("command") == Some(&RecallValue::Text(WORKER_HOST_COMMAND.into()))
+    {
+        values.insert("command".into(), RecallValue::Text(command.as_str().into()));
+        values.insert("subcommand".into(), RecallValue::Null);
+    }
     for name in [
         "event_id",
         "run_id",
