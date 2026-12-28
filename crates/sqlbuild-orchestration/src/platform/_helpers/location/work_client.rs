@@ -58,6 +58,7 @@ impl LocationWorkClient {
         Option<(
             dagnet_server::platform::models::SnapshotRecord,
             Option<dagnet_store::snapshots::models::Source>,
+            Vec<crate::warehouse_metadata::models::WarehouseStateLocation>,
         )>,
         ClientError,
     > {
@@ -83,7 +84,10 @@ impl LocationWorkClient {
             "default",
             "requests",
             &id,
-            if result.is_ok() { "compiled" } else { "error" },
+            match result {
+                Ok(_) => "compiled",
+                Err(_) => "error",
+            },
         ];
         match result {
             Ok(input) => dagnet_server::platform::main::publication::send_snapshot::send_snapshot(

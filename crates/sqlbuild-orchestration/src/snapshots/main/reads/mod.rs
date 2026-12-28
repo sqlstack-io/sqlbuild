@@ -11,3 +11,4 @@ pub(crate) mod read_snapshot_nodes;
 pub mod snapshot_cell;
 pub(crate) mod snapshot_database_files;
 pub(crate) mod snapshot_nodes;
+pub mod state_destinations;

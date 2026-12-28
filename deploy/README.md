@@ -108,7 +108,17 @@ into the location: workers inherit its mounts and filtered warehouse environment
 
 ## Redeploy without interrupting a run
 
-Build the new project into a new revision-tagged image. Set `SQLBUILD_LOCATION_IMAGE` to that
+For an upload target, deploy from the checkout and wait for the location to compile it:
+
+```sh
+sqb publish --target prod --server https://control.example.com --location-id orders
+```
+
+Set `artifact_store` under `[targets.prod]` in `server.toml` and make the store readable by the
+location and workers. See [checkout uploads](https://sqlbuild.com/docs/cli/publish/) for the
+lockfile and approval requirements. The location ignores folder edits on that target.
+
+For a folder target, build the project into a revision-tagged image. Set `SQLBUILD_LOCATION_IMAGE` to that
 image and update only the location:
 
 ```sh

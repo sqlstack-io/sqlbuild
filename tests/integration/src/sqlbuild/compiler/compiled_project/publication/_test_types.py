@@ -1473,6 +1473,13 @@ class WaitingRepublishTestCase:
 
 
 @dataclass(frozen=True)
+class CheckoutPublishTestCase:
+    description: str
+    target: str
+    expected_generation: int
+
+
+@dataclass(frozen=True)
 class KeyedRepublishTestCase:
     description: str
     role: str

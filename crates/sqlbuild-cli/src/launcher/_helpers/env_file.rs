@@ -81,6 +81,9 @@ pub(crate) fn load_project_env_file(arguments: &[OsString]) -> Result<(), i32> {
     let Some(command) = command_line_project(arguments) else {
         return Ok(());
     };
+    if command.command.as_deref() == Some(crate::launcher::constants::PUBLISH_COMMAND) {
+        return Ok(());
+    }
     let backend: Option<&str> = recall_backend(&command);
     let Ok(cwd) = std::env::current_dir() else {
         return Ok(());

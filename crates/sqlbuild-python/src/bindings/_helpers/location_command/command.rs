@@ -341,28 +341,7 @@ pub(super) fn publish_location<'py>(
     let input = &snapshot.input;
     let database_files: Vec<String> =
         target_database_files(&project, &arguments.value("selected_target")?)?;
-    let mut locations: BTreeSet<_> = snapshot
-        .input
-        .nodes
-        .values()
-        .filter_map(|node| {
-            let destination = &node.definition["destination"];
-            Some(WarehouseStateLocation {
-                database: destination["database"].as_str().map(str::to_owned),
-                schema: destination["schema"].as_str()?.to_owned(),
-            })
-        })
-        .collect();
-    let target_database: Option<String> =
-        field(&field(&compiled, "project")?, "effective_target_database")?.extract()?;
-    for own in own_tables_locations(&project, &compiled)? {
-        if !locations
-            .iter()
-            .any(|node| same_schema(node, &own, target_database.as_deref()))
-        {
-            locations.insert(own);
-        }
-    }
+    let locations = state_locations(&snapshot, &project, &compiled)?;
     let triggers: BTreeMap<String, TriggerDeclaration> = serde_json::from_value(
         snapshot
             .input
@@ -444,7 +423,7 @@ pub(super) fn publish_location<'py>(
         PublishedGeneration {
             record,
             refresh_at,
-            state_locations: locations.into_iter().collect(),
+            state_locations: locations,
             missing_secrets,
             secrets_needed_by,
         },
@@ -577,4 +556,26 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         ],
     )?;
     Ok(())
+}
+
+pub(super) fn state_locations<'py>(
+    snapshot: &NativeOrchestrationSnapshot,
+    project: &ProjectAdapter<'py>,
+    compiled: &Bound<'py, PyAny>,
+) -> PyResult<Vec<WarehouseStateLocation>> {
+    let mut locations =
+        sqlbuild_orchestration::snapshots::main::reads::state_destinations::state_destinations(
+            &snapshot.input.nodes,
+        );
+    let target_database: Option<String> =
+        field(&field(compiled, "project")?, "effective_target_database")?.extract()?;
+    for own in own_tables_locations(project, compiled)? {
+        if !locations
+            .iter()
+            .any(|node| same_schema(node, &own, target_database.as_deref()))
+        {
+            locations.insert(own);
+        }
+    }
+    Ok(locations.into_iter().collect())
 }

@@ -1202,16 +1202,24 @@ pub(crate) async fn check_location_connection(
 }
 
 pub(crate) fn location_child(options: &LocationServe, script: &Path) -> Command {
-    let mut command = match &options.checkout {
-        Some((_, Some((interpreter, package)))) => {
+    let mut command = match options
+        .checkout
+        .as_ref()
+        .and_then(|checkout| checkout.environment.as_ref())
+    {
+        Some((interpreter, package)) => {
             Command::from(super::checkout::frozen_command(interpreter, package))
         }
         _ => Command::new(script),
     };
     apply_environment_overlay(command.as_std_mut());
-    if options.checkout.is_some() {
+    if let Some(checkout) = &options.checkout {
         command
             .current_dir(&options.project_dir)
+            .env(
+                sqlbuild_core::process_environment::constants::PROJECT_STATE_DIR_VARIABLE,
+                &checkout.state_dir,
+            )
             .env_remove("SQLBUILD_LOCATION_TOKEN");
     }
     command.arg("--project-dir").arg(&options.project_dir);

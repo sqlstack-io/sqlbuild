@@ -1,6 +1,6 @@
 //! Mirror reads share database scoping and the keyset cursor; previews read each node's newest facts; a reconcile works on one state table's hashed rows in one physical namespace.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
@@ -314,16 +314,7 @@ pub(crate) async fn preview_synced_at(
         return Ok((transaction, None));
     };
     let nodes = snapshot_nodes(&transaction.store, current.snapshot_id).await?;
-    let schemas: BTreeSet<(Option<String>, String)> = nodes
-        .values()
-        .filter_map(|node| {
-            let destination = &node.definition["destination"];
-            Some((
-                destination["database"].as_str().map(str::to_owned),
-                destination["schema"].as_str()?.to_owned(),
-            ))
-        })
-        .collect();
+    let schemas = crate::snapshots::main::reads::state_destinations::state_destinations(&nodes);
     let today = transaction.now.date_naive();
     let days = 0..=LOCATION_RETENTION_DAYS;
     let invocations: Vec<Parameter> = days
@@ -358,7 +349,7 @@ pub(crate) async fn preview_synced_at(
         .map(|row| decode_row::<CleanSync>(row).map(clean_sync_entry))
         .collect::<Result<_, _>>()?;
     let mut oldest: Option<DateTime<Utc>> = None;
-    for (database, schema) in &schemas {
+    for crate::warehouse_metadata::models::WarehouseStateLocation { database, schema } in &schemas {
         for table in PREVIEW_REQUIRED_TABLES {
             let Some(at) = newest.get(&(database.clone(), schema.clone(), table.as_str().into()))
             else {

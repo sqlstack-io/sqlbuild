@@ -154,11 +154,19 @@ impl std::fmt::Debug for RecallDeliveries<'_> {
     }
 }
 
+#[derive(Debug, Clone)]
+pub(crate) struct PinnedCheckout {
+    pub(crate) generation: i64,
+    pub(crate) state_dir: PathBuf,
+    pub(crate) environment: Option<(PathBuf, PathBuf)>,
+    pub(crate) locations: Vec<WarehouseStateLocation>,
+}
+
 /// A long-running location owns no control-store credentials or executable user objects.
 #[derive(Debug, Clone)]
 pub(crate) struct LocationServe {
     /// A pinned generation. A pre-upload generation has no frozen environment yet.
-    pub(crate) checkout: Option<(i64, Option<(PathBuf, PathBuf)>)>,
+    pub(crate) checkout: Option<PinnedCheckout>,
     pub(crate) project_dir: PathBuf,
     pub(crate) server_url: String,
     pub(crate) location_id: uuid::Uuid,

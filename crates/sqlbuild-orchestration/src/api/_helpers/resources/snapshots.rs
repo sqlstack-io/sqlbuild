@@ -52,6 +52,7 @@ async fn active_checkout(
         Option<(
             SnapshotRecord,
             Option<dagnet_store::snapshots::models::Source>,
+            Vec<crate::warehouse_metadata::models::WarehouseStateLocation>,
         )>,
     >,
     ApiError,
@@ -65,13 +66,27 @@ async fn active_checkout(
         (location_id, &target, record.snapshot_id),
     )
     .await?;
-    Ok(Json(Some((record, source))))
+    let locations = if source.is_none() {
+        let nodes = crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes(
+            &store,
+            record.snapshot_id,
+        )
+        .await?;
+        crate::snapshots::main::reads::state_destinations::state_destinations(&nodes)
+            .into_iter()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(Json(Some((record, source, locations))))
 }
 
 async fn compile_error(
     State(store): State<ControlStore>,
-    Extension(identity): Extension<TokenIdentity>,
-    Extension(targets): Extension<dagnet_server::api::types::PublicationTargets>,
+    (Extension(identity), Extension(targets)): (
+        Extension<TokenIdentity>,
+        Extension<dagnet_server::api::types::PublicationTargets>,
+    ),
     Path((location_id, target, id)): Path<(Uuid, String, Uuid)>,
     Json(message): Json<String>,
 ) -> Result<Json<()>, ApiError> {
@@ -104,9 +119,10 @@ async fn compile_error(
         (status = 415, description = "Content encoding other than gzip")), security(("bearer" = [])))]
 pub(crate) async fn publish(
     State(store): State<ControlStore>,
-    (Extension(identity), Extension(images)): (
+    (Extension(identity), Extension(images), Extension(targets)): (
         Extension<TokenIdentity>,
         Extension<std::sync::Arc<Vec<DockerImageSource>>>,
+        Extension<dagnet_server::api::types::PublicationTargets>,
     ),
     (
         Path(PublicationScope {
@@ -114,12 +130,10 @@ pub(crate) async fn publish(
             target,
             publication_id,
         }),
-        Extension(targets),
         development,
         headers,
     ): (
         Path<PublicationScope>,
-        Extension<dagnet_server::api::types::PublicationTargets>,
         Option<Extension<DevelopmentScope>>,
         HeaderMap,
     ),
@@ -140,20 +154,18 @@ pub(crate) async fn publish(
     )
     .await?;
     if targets.contains_key(&target) != publication_id.is_some() {
-        let message = if publication_id.is_some() {
-            format!(
-                "Target {target} does not accept uploads. Set artifact_store under [targets.{target}] in server.toml."
-            )
-        } else {
-            format!(
-                "Target {target} has artifact_store configured. Use `sqb publish` instead of `sqb location publish`."
-            )
-        };
-        return Err(dagnet_store::store::errors::ControlError::Invalid(message).into());
+        if publication_id.is_some() {
+            return Err(
+                dagnet_server::api::main::transport::missing_store::missing_store(&target).into(),
+            );
+        }
+        return Err(dagnet_store::store::errors::ControlError::Invalid(format!(
+            "Target {target} has artifact_store configured. Use `sqb publish` instead of `sqb location publish`."
+        )).into());
     }
     let input = docker_image::pin(&images, input).await?;
     Ok(Json(if let Some(id) = publication_id {
-        crate::snapshots::main::publication::_publish_snapshot::publish_snapshot_with_defaults(
+        crate::snapshots::main::publication::publish_snapshot_with_defaults::publish_snapshot_with_defaults(
             &store,
             &input,
             pause_new,

@@ -1,5 +1,6 @@
 //! Names the launcher shares with the Python CLI and its packaging.
 
+pub const PUBLISH_COMMAND: &str = "publish";
 /// A supervised worker consumes its pinned source before loading the project.
 pub const WORKER_CHECKOUT: &str = "SQLBUILD_WORKER_CHECKOUT";
 pub const FROZEN_ENTRY: &str = "import sys; sys.path.append(sys.argv.pop(1)); from sqlbuild.cli.entry.main.launched import main; sys.exit(main())";

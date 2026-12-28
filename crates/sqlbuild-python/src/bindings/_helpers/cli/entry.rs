@@ -853,17 +853,18 @@ fn parsed_invocation<'py>(
             .get_item("location_command")?
             .is_some_and(|action| action.eq("execute").unwrap_or(false))
     {
-        crate::bindings::_helpers::location_command::publication::start_worker(
+        crate::bindings::_helpers::native_host::publication::start_worker(
             &namespace,
             argv.extract()?,
             &payload,
         )?;
     }
-    if namespace
-        .get_item("command")?
-        .is_some_and(|command| command.eq("publish").unwrap_or(false))
-    {
-        return match crate::bindings::_helpers::location_command::publication::publish(&namespace) {
+    if namespace.get_item("command")?.is_some_and(|command| {
+        command
+            .eq(sqlbuild_cli::launcher::constants::PUBLISH_COMMAND)
+            .unwrap_or(false)
+    }) {
+        return match crate::bindings::_helpers::native_host::publication::publish(&namespace) {
             Ok(()) => exit(py, 0),
             Err(error) if error.is_instance_of::<pyo3::exceptions::PyKeyboardInterrupt>(py) => {
                 Err(error)

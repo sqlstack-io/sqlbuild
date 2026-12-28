@@ -1,6 +1,6 @@
 //! Publish a generation using ordinary production trigger defaults.
 
-use crate::snapshots::main::publication::_publish_snapshot::publish_snapshot_with_defaults;
+use crate::snapshots::main::publication::publish_snapshot_with_defaults::publish_snapshot_with_defaults;
 use crate::snapshots::models::SnapshotInput;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;

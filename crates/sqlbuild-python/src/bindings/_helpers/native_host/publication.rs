@@ -3,11 +3,11 @@ use dagnet_commands::argv::main::{flag::flag, text::text};
 use dagnet_commands::argv::models::{Namespace, Value};
 use dagnet_commands::person_login::main::resolve_control::resolve_control;
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::*;
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyDictMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyFrozenSet};
 use sqlbuild_cli::person_login::constants::LOGIN_HOST;
 
-pub(super) fn layout(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
+fn layout(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
     py.import("dagnet.snapshots.models")?
         .getattr("ProjectLayout")?
         .call1((
@@ -18,7 +18,7 @@ pub(super) fn layout(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
 }
 
 /// Fetch with the installed host. Only the verified, frozen interpreter runs the checkout.
-pub(super) fn prepare(
+pub(crate) fn prepare(
     py: Python<'_>,
     location: &str,
     checkout: &serde_json::Value,
@@ -85,12 +85,18 @@ pub(crate) fn start_worker(
     let (project, interpreter, package) = prepare(py, &location, &checkout)?;
     let index = argv
         .iter()
-        .position(|arg| arg == "--project-dir")
+        .position(|arg| {
+            sqlbuild_cli::launcher::constants::PROJECT_DIR_OPTIONS.contains(&arg.as_str())
+        })
         .ok_or_else(|| PyValueError::new_err("Worker requires a project directory"))?;
-    *argv
+    let root = argv
         .get_mut(index + 1)
-        .ok_or_else(|| PyValueError::new_err("Missing worker directory"))? =
-        project.to_string_lossy().into_owned();
+        .ok_or_else(|| PyValueError::new_err("Missing worker directory"))?;
+    os.getattr("environ")?.set_item(
+        sqlbuild_core::process_environment::constants::PROJECT_STATE_DIR_VARIABLE,
+        root.as_str(),
+    )?;
+    *root = project.to_string_lossy().into_owned();
     let mut command = vec![
         interpreter.to_string_lossy().into_owned(),
         "-I".into(),

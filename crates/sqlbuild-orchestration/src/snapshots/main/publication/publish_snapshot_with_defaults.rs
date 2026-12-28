@@ -30,7 +30,7 @@ pub(crate) async fn publish_snapshot_with_defaults(
         &prepared,
     )
     .await?;
-    let (revision, dirty, author, environment) = if let Some(id) = publication {
+    if let Some(id) = publication {
         let target = dagnet_store::snapshots::models::Target {
             location_id: input.location_id,
             target: input.target.clone(),
@@ -44,15 +44,15 @@ pub(crate) async fn publish_snapshot_with_defaults(
                 Ok(input.generation),
             )
             .await?;
-        (source.commit, source.dirty, None, source.env_hash)
-    } else {
-        (
-            input.git_revision.clone(),
-            input.git_dirty,
-            input.git_author.clone(),
-            input.environment_hash.clone(),
-        )
-    };
+        if input.git_revision != source.commit
+            || input.git_dirty != source.dirty
+            || input.git_author.is_some()
+        {
+            return Err(ControlError::Invalid(
+                "Checkout provenance does not match the pending publication".into(),
+            ));
+        }
+    }
     let record = SnapshotRecord {
         snapshot_id: publication.unwrap_or_else(Uuid::now_v7),
         location_id: input.location_id,
@@ -66,9 +66,9 @@ pub(crate) async fn publish_snapshot_with_defaults(
          environment_hash, sqb_version, manifest_digest, published_at) \
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)", vec![
             Parameter::Id(record.snapshot_id), Parameter::Id(input.location_id), Parameter::Text(input.target.clone()),
-            Parameter::Integer(input.generation), Parameter::OptionalText(revision), Parameter::Boolean(dirty),
-            Parameter::OptionalText(author), Parameter::OptionalText(input.image_id.clone()),
-            Parameter::Text(environment), Parameter::Text(input.sqb_version.clone()),
+            Parameter::Integer(input.generation), Parameter::OptionalText(input.git_revision.clone()), Parameter::Boolean(input.git_dirty),
+            Parameter::OptionalText(input.git_author.clone()), Parameter::OptionalText(input.image_id.clone()),
+            Parameter::Text(input.environment_hash.clone()), Parameter::Text(input.sqb_version.clone()),
             Parameter::Text(record.manifest_digest.clone()), Parameter::Time(record.published_at),
         ]).await?;
     transaction = store_snapshot(transaction, record.snapshot_id, staged).await?;

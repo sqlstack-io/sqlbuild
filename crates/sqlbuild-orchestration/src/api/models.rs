@@ -284,7 +284,7 @@ pub struct DockerImageSource {
     pub container: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 pub(crate) struct PublicationScope {
     pub location_id: Uuid,
     pub target: String,

@@ -1,0 +1,36 @@
+---
+title: "sqb publish"
+description: "Deploy the current checkout as a target's default snapshot."
+sidebar:
+  label: "publish"
+---
+
+Run `sqb publish` in the project root to deploy the current checkout. The command waits for the
+location to compile it and prints the published generation.
+
+```bash
+sqb publish --target prod --server https://control.example.com --location-id orders
+```
+
+Configure [checkout uploads](/docs/concepts/orchestration/server#choose-how-a-target-gets-code)
+and start [`sqb location serve`](/docs/cli/location) for that target. Include `sqlbuild_project.toml`,
+`pyproject.toml` and `uv.lock` in the checkout. Install `uv` on the location and workers.
+
+Review the checkout and approve the publication in your browser. For automation, set
+`SQLBUILD_API_KEY` to a [publish-only key](/docs/concepts/orchestration/server-access#service-accounts)
+and specify `--server` or `SQLBUILD_CONTROL_SERVER` explicitly. Use HTTPS for a remote server.
+
+| Option | Meaning |
+| --- | --- |
+| `--target NAME` | Target to deploy. Defaults to the project's `default_target`. |
+| `--server URL` | Server origin. Overrides `SQLBUILD_CONTROL_SERVER` and `[control] server`. |
+| `--location-id NAME_OR_UUID` | Registered location. Overrides `SQLBUILD_CONTROL_LOCATION` and `[control] location`. |
+| `--project-dir PATH` | Checkout root. Defaults to the current directory. |
+| `--snapshot default` | Only `default` is available. SQLBuild refuses other names. |
+| `--no-browser` | Print the approval link without opening a browser. |
+| `--allow-http-login` | Allow sign-in over unencrypted HTTP. Anyone who can read the traffic can see the session. |
+
+The checkout includes uncommitted changes. SQLBuild respects `.gitignore` and excludes `.env`,
+configured environment files and `sqlbuild_local.toml`. Keep other secrets outside the checkout.
+An unchanged checkout skips the upload. If compilation fails, the command prints the error and
+exits nonzero. The last successful snapshot stays live.

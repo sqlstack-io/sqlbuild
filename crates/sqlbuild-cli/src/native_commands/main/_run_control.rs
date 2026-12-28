@@ -40,24 +40,6 @@ pub(crate) async fn run_control(
     config.server.cli_session_minutes = None;
     let address = control_address(namespace, standalone, &config.server)?;
     let (authentication, mut facts) = control_api_settings(namespace, standalone, &config)?;
-    for (name, settings) in config.targets.take().unwrap_or_default() {
-        if settings.allow_named_snapshots {
-            return Err(ControlError::Invalid(
-                "Named snapshots are not available for SQLBuild yet".into(),
-            ));
-        }
-        let objects = dagnet_server::run_output::main::open_output_store::open_output_store(
-            settings.artifact_store,
-            None,
-        )?;
-        std::sync::Arc::make_mut(&mut facts.publication_targets).insert(
-            name,
-            dagnet_server::api::models::PublicationStore {
-                objects,
-                allow_named_snapshots: false,
-            },
-        );
-    }
     let snapshot_files_days: u16 = snapshot_files_days(namespace, &config)?;
     let standby = match address {
         Some(address) => Some(

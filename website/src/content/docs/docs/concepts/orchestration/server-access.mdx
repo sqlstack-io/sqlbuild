@@ -76,6 +76,7 @@ sqb admin create-service-account orders-deploy --role developer --description "R
 
 | Command | Effect |
 | --- | --- |
+| `sqb admin create-service-account NAME --role publisher --location-id UUID --target prod` | Prints a key that can only [publish the default snapshot](/docs/cli/publish) for that location and target |
 | `sqb admin create-service-account NAME --role ROLE` | Creates an account (`viewer`, `operator`, `developer`, or `admin`) and prints its key (or import one with `--key-from-env VAR`) |
 | `sqb admin rotate-service-account NAME` | Issues a new key; optional `--overlap-minutes` (up to `1440`) keeps the previous key working |
 | `sqb admin disable-service-account NAME` / `enable-service-account NAME` | Revokes or restores the account's keys |

@@ -1,6 +1,6 @@
 //! Publication keeps development safety defaults inside the snapshot transaction; a published snapshot is decoded for its first reader in the background.
 
-use crate::snapshots::main::publication::_publish_snapshot::publish_snapshot_with_defaults;
+use crate::snapshots::main::publication::publish_snapshot_with_defaults::publish_snapshot_with_defaults;
 use crate::snapshots::models::SnapshotInput;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;

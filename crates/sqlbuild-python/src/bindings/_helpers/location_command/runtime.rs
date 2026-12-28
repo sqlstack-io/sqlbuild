@@ -85,7 +85,11 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                 let output = if let Some(checkout) = request.get("prepare_checkout") {
                     let arguments = location_arguments(py, Some(options.clone()))?;
                     let location: String = arguments.value("location_id")?.extract()?;
-                    serde_json::to_string(&super::publication::prepare(py, &location, checkout)?)
+                    serde_json::to_string(
+                        &crate::bindings::_helpers::native_host::publication::prepare(
+                            py, &location, checkout,
+                        )?,
+                    )
                 } else if let Some(generation) = request
                     .get("compile_checkout")
                     .and_then(serde_json::Value::as_i64)
@@ -101,7 +105,7 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                             seed: true,
                         },
                     )?;
-                    let ((snapshot, _, _), _) =
+                    let ((snapshot, _, compiled), project) =
                         with_set_retries(|| super::command::checked_snapshot(py, &arguments))?
                             .map_err(|failure| {
                                 PyValueError::new_err(format!(
@@ -109,7 +113,9 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                                     failure.finding_count
                                 ))
                             })?;
-                    serde_json::to_string(&snapshot.input)
+                    let locations =
+                        super::command::state_locations(&snapshot, &project, &compiled)?;
+                    serde_json::to_string(&(snapshot.input, locations))
                 } else if let Some(publication) = publication {
                     let generation: i64 = publication.generation;
                     options.set_item("generation", generation)?;
