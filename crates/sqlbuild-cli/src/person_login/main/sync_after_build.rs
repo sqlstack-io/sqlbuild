@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use crate::person_login::_helpers::build_sync::{configured_location, sign_in_and_sync};
 use crate::person_login::constants::BUILD_SYNC_SECONDS;
+use crate::person_login::main::project_http_consent::project_http_consent;
 
 /// One stderr line about the sync, or `None` when no location is configured or nobody is signed in.
 pub fn sync_after_build(project_dir: &Path, target: &str) -> Option<String> {
@@ -25,7 +26,10 @@ pub fn sync_after_build(project_dir: &Path, target: &str) -> Option<String> {
 
 fn request_sync(project_dir: &Path, target: &str) -> Option<String> {
     let outcome = match configured_location(project_dir) {
-        Ok(Some(configured)) => sign_in_and_sync(configured, target),
+        Ok(Some((server, location))) => {
+            project_http_consent("build", project_dir, (&server, &location, target))
+                .and_then(|allow| sign_in_and_sync((server, location), (target, allow)))
+        }
         Ok(None) => return None,
         Err(error) => Err(error),
     };

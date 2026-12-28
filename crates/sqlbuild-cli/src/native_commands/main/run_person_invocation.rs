@@ -1,5 +1,6 @@
 //! Person commands read and ask through the control server's HTTPS API, never privileged database access: `sqb control`, `sqb runs` and `sqb logs`.
 
+use dagnet_commands::argv::main::flag::flag;
 use dagnet_commands::argv::main::text::text;
 
 use dagnet_commands::terminal::main::write_output::write_output;
@@ -52,6 +53,7 @@ pub(crate) fn run_person_invocation(namespace: &Namespace) -> Option<i32> {
             (
                 &text(namespace, "login_server").unwrap_or_default(),
                 ca.as_deref(),
+                flag(namespace, "allow_http_login"),
             ),
             (
                 location,

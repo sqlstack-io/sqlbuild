@@ -14,12 +14,13 @@ use crate::project::_helpers::sections::{
 };
 use crate::project::_helpers::values::{int_below, is_int};
 use crate::project::constants::{
-    ALLOW_MISSING_SECRETS_KEY, BUILD_FUNCTIONS_KEY, CLONE_KEYS, CONCURRENCY_KEY,
-    CONFIRMATION_POLICIES, CONTEXT_PLACEHOLDER, DEFAULT_SCHEMA_KEY, ENV_FILE_KEY,
+    ALLOW_HTTP_LOGIN_KEY, ALLOW_MISSING_SECRETS_KEY, BUILD_FUNCTIONS_KEY, CLONE_KEYS,
+    CONCURRENCY_KEY, CONFIRMATION_POLICIES, CONTEXT_PLACEHOLDER, DEFAULT_SCHEMA_KEY, ENV_FILE_KEY,
     EXECUTION_LIMIT_KEYS, IGNORE_AUDIT_FAILURES_KEY, MAX_FULL_ROWS_KEY, MODEL_SINKS_KEY,
     PAUSE_DYNAMIC_KEY, PLAN_FROM_KEY, PLAN_FROM_SOURCES, POOLS_KEY, PRESERVE_VALUE,
-    RETENTION_MATERIALIZATIONS, RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, SINK_ENABLED_KEY, TARGET_KEYS,
-    TEST_RUN_ON_KEY, UNLIMITED_DIFF_FULL_ROWS, WAREHOUSE_GROUP_KEYS,
+    RETENTION_MATERIALIZATIONS, RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, SINK_ENABLED_KEY,
+    TARGET_CONTROL_KEY, TARGET_KEYS, TEST_RUN_ON_KEY, UNLIMITED_DIFF_FULL_ROWS,
+    WAREHOUSE_GROUP_KEYS,
 };
 use crate::project::errors::ConfigFailure;
 use crate::project::models::{Built, ConfigFile};
@@ -466,7 +467,34 @@ fn validate_target_keys(mapping: &Entries, target: TargetPlace<'_>) -> Result<()
         recall_section(recall, &format!("{label}.{RECALL_SECTION}"))
             .map_err(|message| ConfigFailure::at(target.file, message))?;
     }
+    if let Some(control) = get(mapping, TARGET_CONTROL_KEY) {
+        target_control(control, target)?;
+    }
     Ok(())
+}
+
+/// `[targets.<target>.control]`, which sign-in commands read from the project file: only the plain-HTTP consent.
+fn target_control(control: &ConfigValue, target: TargetPlace<'_>) -> Result<(), ConfigFailure> {
+    let label = format!("targets.{}.{TARGET_CONTROL_KEY}", target.name);
+    if matches!(target.file, ConfigFile::Local) {
+        return Err(ConfigFailure::at(
+            target.file,
+            format!("{label} is project configuration; set it in sqlbuild_project.toml"),
+        ));
+    }
+    let place = Place {
+        file: target.file,
+        label: &label,
+    };
+    let mapping = coerce_mapping(Some(control), place)?;
+    validate_allowed_keys(mapping, &[ALLOW_HTTP_LOGIN_KEY], place)?;
+    match get(mapping, ALLOW_HTTP_LOGIN_KEY) {
+        None | Some(ConfigValue::Bool(_)) => Ok(()),
+        Some(_) => Err(ConfigFailure::at(
+            target.file,
+            format!("{label}.{ALLOW_HTTP_LOGIN_KEY} must be true or false"),
+        )),
+    }
 }
 
 fn clone_mapping<'a>(mapping: &'a Entries, target: TargetPlace<'_>) -> Loaded<&'a Entries> {

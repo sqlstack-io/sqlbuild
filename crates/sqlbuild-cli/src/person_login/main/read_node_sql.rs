@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::person_login::_helpers::transport;
 
 pub(crate) fn read_node_sql(
-    server: (&str, Option<&Path>),
+    server: (&str, Option<&Path>, bool),
     (location, target, node): (Uuid, &str, &str),
 ) -> Result<Option<NodeSql>, std::io::Error> {
     if target.trim().is_empty() || node.trim().is_empty() {

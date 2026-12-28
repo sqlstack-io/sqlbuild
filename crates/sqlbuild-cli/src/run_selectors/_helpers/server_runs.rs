@@ -8,14 +8,14 @@ use uuid::Uuid;
 
 use crate::person_login::main::read_past_runs::read_past_runs;
 
-/// Each run `ids` names, as the server at `origin` reads it for `location_id`'s `target`, or why it can't.
+/// Each run `ids` names, as the server at `origin` (plain HTTP with `allow_http_login`) reads it for `location_id`'s `target`, or why it can't.
 pub(crate) fn server_runs(
-    (origin, ca): (&str, Option<&Path>),
+    (origin, ca, allow_http_login): (&str, Option<&Path>, bool),
     (location_id, target): (Uuid, &str),
     ids: &BTreeSet<String>,
 ) -> Result<PastRuns, String> {
     let ids: Vec<String> = ids.iter().cloned().collect();
-    let read = read_past_runs((origin, ca), (location_id, target), &ids)
+    let read = read_past_runs((origin, ca, allow_http_login), (location_id, target), &ids)
         .map_err(|error| error.to_string())?;
     match read.error {
         Some(error) => Err(error),

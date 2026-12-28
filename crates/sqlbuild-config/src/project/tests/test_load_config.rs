@@ -12,7 +12,7 @@ use crate::project::tests::test_types::{
     ChangesConfigTestCase, ControlConfigTestCase, DynamicConfigErrorTestCase,
     DynamicConfigTestCase, EnvFileConfigErrorTestCase, GitBaseRefTestCase, PoolsErrorTestCase,
     PoolsTestCase, ProjectAcceptedTestCase, ProjectFailureTestCase, ReviewConfigErrorTestCase,
-    ReviewConfigTestCase,
+    ReviewConfigTestCase, TargetControlTestCase,
 };
 
 const PROJECT: &str = "name = 'orders'\nadapter = 'duckdb'\n";
@@ -1250,6 +1250,58 @@ fn given_target_sinks_when_loading_then_only_valid_sink_tables_load() {
         assert_eq!(
             failure, test_case.expected_failure,
             "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_target_control_when_loading_then_only_a_project_http_consent_loads() {
+    const PROJECT: &str =
+        "name = 'orders'\nadapter = 'duckdb'\n[targets.prod]\nschema = 'analytics'\n";
+    let test_cases = [
+        TargetControlTestCase {
+            description: "a target that consents",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.prod.control]\nallow_http_login = true\n",
+            local: "",
+            expected_fragment: None,
+        },
+        TargetControlTestCase {
+            description: "a consent that is not a boolean",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.prod.control]\nallow_http_login = 'yes'\n",
+            local: "",
+            expected_fragment: Some("targets.prod.control.allow_http_login must be true or false"),
+        },
+        TargetControlTestCase {
+            description: "a server, which [control] sets",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.prod.control]\n\
+                      server = 'http://control.internal'\n",
+            local: "",
+            expected_fragment: Some("targets.prod.control contains unknown key(s): server"),
+        },
+        TargetControlTestCase {
+            description: "a local file consenting",
+            project: PROJECT,
+            local: "[targets.prod.control]\nallow_http_login = true\n",
+            expected_fragment: Some(
+                "targets.prod.control is project configuration; set it in sqlbuild_project.toml",
+            ),
+        },
+    ];
+    for test_case in test_cases {
+        let (_directory, paths) = project_directory(test_case.project, test_case.local);
+
+        let failure: Option<String> = first_failure(&paths).map(|failure| format!("{failure:?}"));
+
+        let matched: Option<bool> = failure.as_deref().map(|failure| {
+            test_case
+                .expected_fragment
+                .is_some_and(|fragment| failure.contains(fragment))
+        });
+        assert_eq!(
+            matched,
+            test_case.expected_fragment.map(|_| true),
+            "{}: {failure:?}",
             test_case.description
         );
     }

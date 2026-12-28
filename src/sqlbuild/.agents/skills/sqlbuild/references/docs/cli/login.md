@@ -30,6 +30,44 @@ Open the printed URL in your browser and compare its verification code with the 
 Keep the terminal running until it confirms completion. If the request expires or is cancelled,
 start `sqb login` again.
 
+## Sign in to a plain-HTTP server
+
+A server on a private network can take `sqb login` over plain HTTP when both sides allow it. The
+server sets `allow_http_login` in its [`server.toml`](../concepts/orchestration/server.md):
+
+```toml
+[server]
+allow_http_login = true
+```
+
+Each command that signs in then needs your consent too. Inside a project, set it once on the
+target, and `--allow-http-login` doesn't change it:
+
+```toml
+[targets.production.control]
+allow_http_login = true
+```
+
+Outside a project, pass `--allow-http-login` to `sqb login`, `sqb logout`, `sqb runs`, `sqb logs`,
+`sqb control`, `sqb sensor` and `sqb location`:
+
+```bash
+sqb runs --server http://control.internal.example.com:8000 --allow-http-login \
+  --location-id "$LOCATION_ID" --target production
+```
+
+Run selectors with `--server` on `plan`, `build`, `test`, `check` and `audit`, and the warehouse
+sync a signed-in `sqb build` asks for, always read the target's setting. Commands given
+`--target` use that target's setting.
+
+Every command that signs in over plain HTTP prints a warning, because anyone who can read the
+network traffic can read the session. An HTTP session ends after 15 idle minutes instead of 60.
+
+| Refusal | Fix |
+| --- | --- |
+| `plain-HTTP sign-in requires allow_http_login = true in [targets.<name>.control]; outside a project it requires --allow-http-login` | Inside a project, set it on the target; outside one, pass `--allow-http-login` |
+| `this server does not allow plain-HTTP sign-in` | Set `allow_http_login = true` under `[server]`, or serve over HTTPS |
+
 ## Check your saved session
 
 ```bash
@@ -57,8 +95,9 @@ store is an error: unlock it and retry. Credentials are never printed or written
 
 | Option | Purpose |
 | --- | --- |
-| `--server HTTPS_ORIGIN` | Required server origin, without a path, query or embedded credentials |
+| `--server ORIGIN` | Required server origin, without a path, query or embedded credentials; `https://`, or `http://` with `--allow-http-login` |
 | `--ca-cert PEM` | Trust an additional CA certificate for this server; certificate and hostname verification remain enabled |
+| `--allow-http-login` | Outside a project, sign in over plain HTTP when the server also allows it |
 | `--no-browser` | Print the confirmation URL without opening a browser; applies to sign-in |
 
 Lifecycle messages go to stderr. Successful login and logout leave stdout empty; status writes
