@@ -16,7 +16,7 @@ use crate::run_output::models::{RecallBatch, RecallRecord};
 use crate::runs::constants::RECALL_BATCH_ROWS;
 use crate::runs::main::execution::worker_sink_envelope::worker_sink_envelope;
 use crate::runs::main::execution::worker_sink_row::worker_sink_row;
-use crate::runs::models::RunExecution;
+use crate::runs::models::{RunCommand, RunExecution};
 use crate::worker::models::WorkerClient;
 use dagnet_api::api::constants::BODY_BYTES;
 
@@ -30,10 +30,11 @@ struct ClaimedSinkOpener {
     sink: Arc<dyn RecallStoreOpener>,
 }
 
-/// A sink whose rows are rewritten as the server rewrites the worker's rows.
+/// A sink whose rows are rewritten as the server rewrites the worker's rows of a run of `command`.
 struct ClaimedSinkStore {
     store: Box<dyn RecallStore>,
     envelope: RowEnvelope,
+    command: RunCommand,
 }
 
 struct WorkerRecallStore {
@@ -167,6 +168,7 @@ impl RecallStoreOpener for ClaimedSinkOpener {
         Ok(Box::new(ClaimedSinkStore {
             store: self.sink.open(&claimed, give_up)?,
             envelope: claimed,
+            command: execution.claim.request.command,
         }))
     }
 
@@ -187,7 +189,7 @@ impl RecallStore for ClaimedSinkStore {
     fn insert(&self, rows: &[RecallRow], give_up: Instant) -> Result<InsertOutcome, StoreError> {
         let claimed: Vec<RecallRow> = rows
             .iter()
-            .map(|row| worker_sink_row(&self.envelope, &transport_record(row)))
+            .map(|row| worker_sink_row((&self.envelope, self.command), &transport_record(row)))
             .collect::<Result<_, _>>()
             .map_err(|error| failure(error.to_string(), false))?;
         self.store.insert(&claimed, give_up)

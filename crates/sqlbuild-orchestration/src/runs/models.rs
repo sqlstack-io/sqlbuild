@@ -1247,6 +1247,8 @@ impl dagnet_server::runs::types::ChangeRequestFields for RunChangeRequest {
 pub(crate) struct ClaimMetadata {
     pub(crate) claimed_at: DateTime<Utc>,
     pub(crate) sqb_version: String,
+    /// The run's command; a stored request leaves out `build`.
+    pub(crate) command: Option<RunCommand>,
 }
 
 /// A person's command as argument tokens after `sqb`, never shell text; selectors resolve on the server.

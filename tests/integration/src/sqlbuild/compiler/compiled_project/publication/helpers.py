@@ -1642,7 +1642,8 @@ def worker_result(worker: ScheduledWorker, test_case: WorkerExecutionTestCase) -
             (f"scheduler/{run['run_id']}",),
         ).fetchone() == (1,)
         contexts: list[tuple[str | None, str | None]] = control.execute(
-            "SELECT external_context, origin FROM recall_invocations WHERE command = 'location'"
+            "SELECT external_context, origin FROM recall_invocations "
+            "WHERE invocation_id LIKE 'worker/%'"
         ).fetchall()
         assert contexts, log.read_text()
         assert all(context is not None for context, _ in contexts)

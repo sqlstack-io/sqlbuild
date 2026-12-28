@@ -154,6 +154,9 @@ record where they came from so local checks stay distinct from scheduled product
 
 - **`origin`:** `orchestrated` (SQLBuild server), `integration` (such as Dagster), `ci` (detected
   from standard CI environment variables), or `local`.
+- **`command`:** A SQLBuild server run records the command it ran, such as `build` or `clone`,
+  with no `subcommand`. Its `invocation_id` starts with `worker/`. Rows with command `location`
+  are server runs too; `origin = 'orchestrated'` finds every server run.
 - **`command_mode`:** For diagnostic commands such as `sqb debug`, distinguishes `config_only`
   (`--no-connection`) from `config_and_connection` without storing raw CLI arguments that could
   carry secrets.
