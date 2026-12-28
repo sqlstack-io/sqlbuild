@@ -1,21 +1,22 @@
 //! Trigger and failure fixtures exercise the scheduler's transactional tick boundary.
 
+use crate::declarations::models::TriggerRecord;
 use crate::scheduler::models::ProjectScheduler;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use chrono::{DateTime, DurationRound, SecondsFormat, TimeDelta, Timelike, Utc};
 
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
-use crate::scheduler::main::run_scheduler::run_scheduler;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
 use dagnet_control::scheduler::main::list_ticks::list_ticks;
 use dagnet_control::scheduler::models::{SchedulerLease, TickOutcome, TickRecord};
+use dagnet_server::declarations::main::list_triggers::list_triggers;
+use dagnet_server::scheduler::main::run_scheduler::run_scheduler;
 use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -211,7 +212,7 @@ pub(crate) async fn transaction_contract(backend: Backend) -> Option<(usize, usi
     publish_snapshot(store, &snapshot(location))
         .await
         .expect("publish job and trigger");
-    let trigger_id = list_triggers(store, location, "development")
+    let trigger_id = list_triggers::<TriggerRecord>(store, location, "development")
         .await
         .expect("published triggers")[0]
         .trigger_id;
@@ -251,7 +252,7 @@ pub(crate) async fn transaction_contract(backend: Backend) -> Option<(usize, usi
             point.description
         );
         assert!(
-            list_triggers(&second, location, "development")
+            list_triggers::<TriggerRecord>(&second, location, "development")
                 .await
                 .expect("rolled-back cursor")[0]
                 .last_tick_for
@@ -543,7 +544,7 @@ pub(crate) async fn fault_run(
             .collect(),
     );
     publish_snapshot(store, &input).await.expect("publication");
-    let trigger_ids: Vec<Uuid> = list_triggers(store, location, "development")
+    let trigger_ids: Vec<Uuid> = list_triggers::<TriggerRecord>(store, location, "development")
         .await
         .expect("triggers")
         .iter()
@@ -763,7 +764,7 @@ pub(crate) async fn run_scheduler_until(
         stop.send(true).expect("stop scheduler");
     };
     let (finished, ()) = tokio::join!(
-        run_scheduler(
+        run_scheduler::<ProjectScheduler>(
             store,
             SchedulerState::new(Uuid::now_v7()),
             shutdown,
@@ -799,7 +800,7 @@ pub(crate) async fn publish_calendar(
             "schedule": {"kind": "calendar", "times": times, "refresh_at": "2099-01-01T00:00:00Z"}}}),
     );
     publish_snapshot(store, &input).await.expect("publication");
-    list_triggers(store, location, "development")
+    list_triggers::<TriggerRecord>(store, location, "development")
         .await
         .expect("trigger")[0]
         .trigger_id

@@ -3,10 +3,10 @@
 use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::models::{RunChange, RunChangeRequest, RunClaim, RunRequest};
 use chrono::{TimeDelta, Utc};
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::models::ControlStore;
@@ -61,7 +61,7 @@ pub(crate) async fn start_run(
         .expect("claim queued run")
         .expect("run available");
     assert_eq!(claim.request.run_id, input.run_id);
-    change_run(
+    change_run::<SqlRunHost>(
         store,
         RunAuthority::Worker {
             run_id: input.run_id,

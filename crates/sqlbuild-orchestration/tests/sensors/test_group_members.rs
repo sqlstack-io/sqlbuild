@@ -1,5 +1,6 @@
 //! A member job's outcome inside a group run is a run event of that job, as soon as the member ends.
 
+use crate::declarations::models::TriggerRecord;
 use crate::runs::models::SqlRunHost;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
@@ -12,10 +13,8 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::{
-    execution::change_run::change_run, listings::list_runs::list_runs,
-    requests::request_job_run::request_job_run,
+    listings::list_runs::list_runs, requests::request_job_run::request_job_run,
 };
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest};
 use crate::runs::tests::claim_helpers::finish;
@@ -29,7 +28,9 @@ use crate::sensors::tests::test_types::{
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
@@ -194,7 +195,7 @@ fn given_a_member_job_watched_by_a_sensor_when_its_group_runs_then_the_member_ou
                 .await
                 .expect("advance group");
 
-            let triggers = list_triggers(store, location, "development")
+            let triggers = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers");
             let mut fired: BTreeMap<String, usize> = BTreeMap::new();
@@ -384,7 +385,7 @@ fn given_a_member_retried_inside_its_group_when_sensors_watch_it_then_only_its_f
                     help: None,
                 },
             ] {
-                change_run(
+                change_run::<SqlRunHost>(
                     store,
                     worker,
                     &RunChangeRequest {
@@ -397,7 +398,7 @@ fn given_a_member_retried_inside_its_group_when_sensors_watch_it_then_only_its_f
                 .await
                 .expect("first attempt");
             }
-            let triggers = list_triggers(store, location, "development")
+            let triggers = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers");
             let evaluate = async || {
@@ -433,7 +434,7 @@ fn given_a_member_retried_inside_its_group_when_sensors_watch_it_then_only_its_f
                     help: None,
                 },
             ] {
-                change_run(
+                change_run::<SqlRunHost>(
                     store,
                     worker,
                     &RunChangeRequest {
@@ -595,7 +596,7 @@ fn given_a_member_the_group_skips_when_sensors_and_alerts_watch_it_then_it_is_sk
                 "{}: only the failed member alerts",
                 test_case.description
             );
-            let triggers = list_triggers(store, location, "development")
+            let triggers = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers");
             let mut fired = evaluate_sensors(store, &lease, &triggers).await;
@@ -801,7 +802,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
                 exit_code: test_case.exit_code,
                 help: None,
             }]) {
-                change_run(
+                change_run::<SqlRunHost>(
                     store,
                     worker,
                     &RunChangeRequest {

@@ -10,8 +10,6 @@ use uuid::Uuid;
 use crate::authorization::tests::role_helpers::{credentials, orders_grant, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::models::RunChangeRequest;
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
 use crate::runs::tests::test_types::RunNodeErrorTestCase;
@@ -19,7 +17,9 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::lifecycle::list_run_nodes::list_run_nodes;
 use dagnet_server::runs::main::person::read_person_run_node_errors::read_person_run_node_errors;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::{RunNodeErrorKey, RunNodeErrorRead};
@@ -108,7 +108,7 @@ fn given_a_failed_node_when_people_read_its_error_then_only_evidence_on_that_nod
                     "claim_id": claim.claim_id, "change": change,
                 }))
                 .expect("a worker's report body");
-                change_run(
+                change_run::<SqlRunHost>(
                     store,
                     RunAuthority::Worker {
                         run_id,
@@ -205,7 +205,7 @@ fn given_a_failed_node_when_people_read_its_error_then_only_evidence_on_that_nod
                 "{}: warnings are redacted and a repeat is kept once",
                 test_case.description
             );
-            let counts: Vec<(String, i64)> = list_run_nodes(store, run_id)
+            let counts: Vec<(String, i64)> = list_run_nodes::<SqlRunHost>(store, run_id)
                 .await
                 .expect("run nodes")
                 .into_iter()
@@ -338,7 +338,7 @@ fn given_a_nul_in_a_failed_nodes_error_when_reported_then_its_failure_and_messag
                     run_id,
                     claim_id: claim.claim_id,
                 };
-                change_run(store, authority, &reported)
+                change_run::<SqlRunHost>(store, authority, &reported)
                     .await
                     .unwrap_or_else(|error| {
                         panic!("{}: the report was refused: {error}", test_case.description)

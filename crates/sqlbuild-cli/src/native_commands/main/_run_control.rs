@@ -1,12 +1,13 @@
 //! Supervise native API/scheduler roles together; a failed role stops its siblings.
 
 use dagnet_server::health::models::ServerHealth;
+use dagnet_server::scheduler::main::run_scheduler::run_scheduler;
 use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlPool;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::platform::main::installation::run_heartbeat::run_heartbeat;
-use sqlbuild_orchestration::scheduler::main::run_scheduler::run_scheduler;
+use sqlbuild_orchestration::scheduler::models::ProjectScheduler;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
@@ -126,7 +127,7 @@ fn start_scheduler(
         health.track_launcher();
     }
     tasks.spawn(async move {
-        run_scheduler(
+        run_scheduler::<ProjectScheduler>(
             &store,
             SchedulerState::new(health.server_id())
                 .with_origin(origin)

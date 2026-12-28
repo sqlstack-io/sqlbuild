@@ -1,5 +1,7 @@
 //! A production-sized job group run on a PostgreSQL control store reached over a network with round-trip latency, while simulated workers report and people watch.
 
+use crate::runs::models::SqlRunHost;
+use crate::scheduler::models::ProjectScheduler;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -20,8 +22,6 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::releases::constants::TEST_RELEASE;
 use crate::run_output::tests::helpers::{output_store, segment};
-use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::observe_run::observe_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::group_finish_helpers::node_finished;
@@ -32,7 +32,6 @@ use crate::runs::tests::load_gate_test_types::{
 use crate::runs::tests::location_sync_helpers::{
     build_history, location_client, sync_after, sync_history,
 };
-use crate::scheduler::main::run_scheduler::run_scheduler;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotInput;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -47,9 +46,12 @@ use dagnet_server::api::models::ApiAuthentication;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::health::models::ServerHealth;
 use dagnet_server::run_output::models::{OutputBatch, OutputStream};
+use dagnet_server::runs::main::execution::change_run::change_run;
+use dagnet_server::runs::main::liveness::observe_run::observe_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
+use dagnet_server::scheduler::main::run_scheduler::run_scheduler;
 use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
@@ -203,7 +205,9 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
             store.clone(),
             SchedulerState::new(health.server_id()).with_health(health.clone()),
         );
-        tokio::spawn(async move { run_scheduler(&store, state, stopping, launcher).await })
+        tokio::spawn(async move {
+            run_scheduler::<ProjectScheduler>(&store, state, stopping, launcher).await
+        })
     };
     let (group_status, ended) = group_end(&store, (group, &workers.tally), &scheduling).await;
     let cancelled: Option<(Instant, u64, u64)> =
@@ -373,7 +377,7 @@ async fn cancel_group(
             .unwrap_or_default()
     };
     let asked = Instant::now();
-    change_run(
+    change_run::<SqlRunHost>(
         &store,
         RunAuthority::Operator(&context),
         &RunChangeRequest {
@@ -399,7 +403,7 @@ pub(crate) async fn launch(
     workers: &LoadWorkers,
 ) -> Result<(), ControlError> {
     let (run_id, claim_id) = (claim.request.run_id, claim.claim_id);
-    change_run(
+    change_run::<SqlRunHost>(
         store,
         RunAuthority::Scheduler(lease),
         &RunChangeRequest {
@@ -573,7 +577,7 @@ async fn group_end<T>(
 ) -> (String, Instant) {
     let polls = GROUP_DEADLINE.as_millis() / GROUP_POLL.as_millis();
     for _ in 0..polls {
-        let status = observe_run(store, group)
+        let status = observe_run::<RunChangeRequest>(store, group)
             .await
             .expect("observe the group run")
             .status;
@@ -587,7 +591,7 @@ async fn group_end<T>(
         };
         tokio::time::sleep(GROUP_POLL).await;
     }
-    let status = observe_run(store, group)
+    let status = observe_run::<RunChangeRequest>(store, group)
         .await
         .expect("observe the group run")
         .status;

@@ -6,44 +6,14 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::runs::constants::LOADER_KEY_PREFIX;
-use crate::runs::models::{RunListing, RunNodeRecord, SqlRunHost};
 use crate::snapshots::constants::SOURCE_NODE_KIND;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::models::SnapshotNode;
 use dagnet_server::runs::models::RunEdgeRecord;
-use dagnet_server::runs::types::RunsListing;
 
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
-
-/// Newest first after an optional cursor, optionally only the runs with a row for one node, or the queue in claim order with each run's queue state.
-pub(crate) async fn list_runs_in(
-    transaction: ControlTransaction,
-    scope: (Uuid, &str),
-    listing: RunsListing,
-) -> Result<(ControlTransaction, RunListing), ControlError> {
-    let (transaction, (runs, unreadable)) =
-        dagnet_server::runs::main::lifecycle::list_runs_in::list_runs_in::<SqlRunHost>(
-            transaction,
-            scope,
-            listing,
-        )
-        .await?;
-    Ok((transaction, RunListing { runs, unreadable }))
-}
-
-/// The run's nodes, each with the materialization its snapshot gave it when the run was queued and, when a missing secret stopped it, that message.
-pub(crate) async fn run_nodes_in(
-    transaction: ControlTransaction,
-    run_id: Uuid,
-) -> Result<(ControlTransaction, Vec<RunNodeRecord>), ControlError> {
-    dagnet_server::runs::main::lifecycle::run_nodes_in::run_nodes_in::<SqlRunHost>(
-        transaction,
-        run_id,
-    )
-    .await
-}
 
 /// Edges between the nodes of the run and its member runs, from the snapshot each was pinned to. A run holds a managed source and its loader as one node, the source, as `sqb dag` draws them: the source reads what its loader reads, and a node reading a loader reads the run's sources that loader writes.
 pub(crate) async fn run_edges_in(

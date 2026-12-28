@@ -1,5 +1,7 @@
 //! Actual lifecycle facts feed scoped outcome selectors and atomic recovery on both stores.
 
+use crate::declarations::models::TriggerRecord;
+use crate::sensors::models::SensorDefinition;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
@@ -14,21 +16,21 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::{change, finish_claimed_run, finish_run, snapshot};
 use crate::sensors::tests::helpers::{complete_starting_job, drain_sensor};
 use crate::sensors::tests::test_types::{SensorExecutionTestCase, SensorTestCase};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::{NodeOutcome, RunKind, RunOrigin};
 use dagnet_server::scheduler::models::TriggerChange;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -453,7 +455,7 @@ fn given_terminal_jobs_and_groups_when_selectors_retry_then_outcomes_scope_and_r
                 sqlite_body: "SELECT RAISE(ABORT, 'injected sensor failure')",
                 postgres_body: "RAISE EXCEPTION 'injected sensor failure'",
             };
-            let triggers = list_triggers(store, location, "development")
+            let triggers = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers");
             for trigger in &triggers {
@@ -464,9 +466,13 @@ fn given_terminal_jobs_and_groups_when_selectors_retry_then_outcomes_scope_and_r
                     .into_iter()
                     .map(|run_id| format!("run:{run_id}:inventory"))
                     .collect();
-                let requested = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                    .await
-                    .expect("request");
+                let requested = begin_sensor_evaluation::<SensorDefinition>(
+                    store,
+                    &lease,
+                    (trigger.trigger_id, None),
+                )
+                .await
+                .expect("request");
                 let Some(requested) = requested else {
                     assert!(
                         wanted.is_empty(),
@@ -476,9 +482,13 @@ fn given_terminal_jobs_and_groups_when_selectors_retry_then_outcomes_scope_and_r
                     continue;
                 };
                 assert_eq!(
-                    begin_sensor_evaluation(&replica, &lease, (trigger.trigger_id, None))
-                        .await
-                        .expect("recover"),
+                    begin_sensor_evaluation::<SensorDefinition>(
+                        &replica,
+                        &lease,
+                        (trigger.trigger_id, None)
+                    )
+                    .await
+                    .expect("recover"),
                     Some(requested.clone())
                 );
                 install_fault(store, &fault).await;

@@ -5,10 +5,10 @@ use crate::scheduler::models::ProjectScheduler;
 use std::time::Duration;
 
 use crate::health::tests::helpers::read_timed_out;
-use crate::scheduler::main::run_scheduler::run_scheduler;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::health::models::ServerHealth;
+use dagnet_server::scheduler::main::run_scheduler::run_scheduler;
 use dagnet_server::scheduler::models::{SchedulerRetries, SchedulerState};
 use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
@@ -45,7 +45,8 @@ fn given_a_stuck_launcher_when_it_stalls_repeatedly_then_old_epochs_are_fenced_a
             let state = SchedulerState::new(Uuid::now_v7()).with_health(health.clone());
             let (stop, shutdown) = tokio::sync::watch::channel(false);
             let (sender, mut polls) = tokio::sync::mpsc::unbounded_channel();
-            let running = run_scheduler(store, state, shutdown, StalledLauncher(sender));
+            let running =
+                run_scheduler::<ProjectScheduler>(store, state, shutdown, StalledLauncher(sender));
             let observer = async {
                 let mut prior = Vec::new();
                 for epoch in test_case.expected_epochs {
@@ -159,8 +160,12 @@ fn given_embedded_and_standalone_schedulers_when_taking_over_then_only_one_drain
             .runs;
             assert_eq!(runs.len(), test_case.expected_runs);
             let (stop, shutdown) = tokio::sync::watch::channel(false);
-            let mut running =
-                Box::pin(run_scheduler(&second, second_state, shutdown, IdleLauncher));
+            let mut running = Box::pin(run_scheduler::<ProjectScheduler>(
+                &second,
+                second_state,
+                shutdown,
+                IdleLauncher,
+            ));
             tokio::select! {
                 result = &mut running => panic!("loop ended before shutdown: {result:?}"),
                 _ = tokio::time::sleep(Duration::from_millis(50)) => {},
@@ -203,7 +208,7 @@ fn given_a_leader_fenced_mid_cycle_when_the_loop_continues_then_it_rejoins_the_e
 
             let finished = tokio::time::timeout(
                 Duration::from_secs(30),
-                run_scheduler(
+                run_scheduler::<ProjectScheduler>(
                     store,
                     SchedulerState::new(Uuid::now_v7()),
                     shutdown,
@@ -256,7 +261,7 @@ fn given_a_cycle_stopped_at_the_statement_limit_when_the_loop_continues_then_it_
             let (stop, shutdown) = tokio::sync::watch::channel(false);
             let finished = tokio::time::timeout(
                 Duration::from_secs(30),
-                run_scheduler(
+                run_scheduler::<ProjectScheduler>(
                     store,
                     SchedulerState::new(Uuid::now_v7()).with_health(health.clone()),
                     shutdown,
@@ -412,7 +417,7 @@ fn given_the_same_step_fenced_three_times_in_a_row_when_the_loop_retries_then_th
 
             tokio::time::timeout(
                 Duration::from_secs(30),
-                run_scheduler(
+                run_scheduler::<ProjectScheduler>(
                     store,
                     SchedulerState::new(Uuid::now_v7()).with_health(health.clone()),
                     shutdown,

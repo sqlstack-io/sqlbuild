@@ -11,18 +11,18 @@ use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::RunReasonCode;
+use dagnet_server::snapshots::main::current_snapshot_record::current_snapshot_record;
 use dagnet_server::worker::constants::STOP_WAIT;
 use dagnet_server::worker::models::RunObservation;
 use dagnet_server::worker::models::WorkerSignal;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
-use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
 use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest, RunClaim};
-use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
 use uuid::Uuid;
 
 use crate::dev_stop::main::stop_switch::stop_switch;
@@ -298,7 +298,12 @@ pub(in crate::workers) async fn publish(
         claim_id: Some(claim.claim_id),
         change,
     };
-    Box::pin(change_run(store, RunAuthority::Scheduler(lease), &request)).await?;
+    Box::pin(change_run::<SqlRunHost>(
+        store,
+        RunAuthority::Scheduler(lease),
+        &request,
+    ))
+    .await?;
     log_end(&request);
     Ok(())
 }

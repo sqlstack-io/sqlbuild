@@ -1,18 +1,20 @@
 //! Only a polling sensor's function sees `ctx.cursor`; an event sensor's position belongs to the server.
 
+use crate::declarations::models::TriggerRecord;
+use crate::sensors::models::SensorDefinition;
 use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::{append_events, snapshot};
 use crate::sensors::tests::test_types::FunctionCursorTestCase;
 use crate::sensors::types::SensorEvaluationRequest;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
+use dagnet_server::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use dagnet_server::sensors::models::SensorCursor;
 
 #[test]
@@ -43,7 +45,7 @@ fn given_a_stored_scan_position_when_a_tick_calls_the_function_then_only_a_polli
             publish_snapshot(store, &snapshot(location))
                 .await
                 .expect("publish");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers")
                 .remove(0);
@@ -52,10 +54,14 @@ fn given_a_stored_scan_position_when_a_tick_calls_the_function_then_only_a_polli
                 .expect("elect")
                 .expect("leader");
             append_events(store, 0..1, chrono::Utc::now()).await;
-            let begun = begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
-                .await
-                .expect("request")
-                .expect("due");
+            let begun = begin_sensor_evaluation::<SensorDefinition>(
+                store,
+                &lease,
+                (trigger.trigger_id, None),
+            )
+            .await
+            .expect("request")
+            .expect("due");
             let request = SensorEvaluationRequest {
                 cursor: SensorCursor {
                     custom: Some("page-2".into()),

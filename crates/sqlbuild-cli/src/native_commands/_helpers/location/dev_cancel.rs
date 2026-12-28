@@ -1,14 +1,15 @@
 //! A stop with runs in flight cancels them first, through the workers' own SIGTERM path, so each ends Cancelled with its statements cancelled and its claims released.
 
+use sqlbuild_orchestration::runs::models::SqlRunHost;
 use std::time::Instant;
 
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::change_run::change_run;
+use dagnet_server::runs::main::liveness::observe_run::observe_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunKind;
 use dagnet_store::store::models::ControlStore;
-use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
-use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::main::listings::list_runs::list_runs;
 use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest, RunRecord};
 use tokio::sync::mpsc::UnboundedSender;
@@ -73,7 +74,7 @@ pub(crate) async fn cancel_active_runs(runs: &DevRuns, messages: &UnboundedSende
                 running_nodes(cancelling.running)
             ),
         }));
-        let requested = change_run(
+        let requested = change_run::<SqlRunHost>(
             &runs.store,
             RunAuthority::Operator(&context),
             &RunChangeRequest {
@@ -99,7 +100,7 @@ pub(crate) async fn cancel_active_runs(runs: &DevRuns, messages: &UnboundedSende
         tokio::time::sleep(CANCEL_POLL).await;
         let mut left: Vec<Cancelling> = Vec::new();
         for run in pending {
-            match observe_run(&runs.store, run.run_id).await {
+            match observe_run::<RunChangeRequest>(&runs.store, run.run_id).await {
                 Ok(state) if !open(state.status) => {
                     drop(messages.send(ScreenMessage::Stopped {
                         label: cancelled_line(&run),

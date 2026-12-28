@@ -1,5 +1,6 @@
 //! A run whose container API didn't answer, or whose launch was interrupted before its container started, keeps its claim and launches again, until its launcher's retry limits or the interrupted-launch limit end it.
 
+use sqlbuild_orchestration::runs::models::SqlRunHost;
 use std::io::Write;
 use std::time::Instant;
 
@@ -8,14 +9,14 @@ use dagnet_auth::credentials::main::tokens::reissue_run_token::reissue_run_token
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::change_run::change_run;
+use dagnet_server::runs::main::liveness::observe_run::observe_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::RunReasonCode;
 use dagnet_server::worker::models::RunObservation;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
-use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
-use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest};
 use uuid::Uuid;
 
@@ -34,7 +35,7 @@ impl ClaimedWorker {
         (bearer, reason): (&str, String),
     ) -> Result<bool, ControlError> {
         let run_id = self.claim.request.run_id;
-        if RunStatus::past_launch(observe_run(store, run_id).await?.status) {
+        if RunStatus::past_launch(observe_run::<RunChangeRequest>(store, run_id).await?.status) {
             self.hand_over();
             return Ok(false);
         }
@@ -123,7 +124,7 @@ async fn refused_as(
     moved_on: fn(RunStatus) -> bool,
 ) -> Result<bool, ControlError> {
     Ok(matches!(error, ControlError::Invalid(_))
-        && moved_on(observe_run(store, run_id).await?.status))
+        && moved_on(observe_run::<RunChangeRequest>(store, run_id).await?.status))
 }
 
 impl ClaimedWorker {
@@ -254,7 +255,7 @@ impl ClaimedWorker {
         .await?;
         let mut next: Option<u32> = None;
         for attempt in 2..=INTERRUPTED_LAUNCH_LIMIT {
-            let recorded = change_run(
+            let recorded = change_run::<SqlRunHost>(
                 store,
                 RunAuthority::Scheduler(lease),
                 &RunChangeRequest {

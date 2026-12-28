@@ -8,8 +8,6 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::observe_run::observe_run;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::runs::tests::load_gate_helpers::launch;
 use crate::snapshots::models::SnapshotInput;
@@ -18,7 +16,9 @@ use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::liveness::observe_run::observe_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::RunReasonCode;
@@ -160,7 +160,7 @@ impl dagnet_server::scheduler::types::RunLauncher for LoadLauncher {
         let active: Vec<Uuid> = self.workers.active().iter().copied().collect();
         for run_id in active {
             renewed = renewed_by(store, lease, renewed).await?;
-            observe_run(store, run_id).await?;
+            observe_run::<RunChangeRequest>(store, run_id).await?;
         }
         for _ in 0_u64.. {
             let true = self.workers.active().len() < self.workers.scenario.workers else {
@@ -215,7 +215,7 @@ async fn ended_before_start(
     lease: &SchedulerLease,
     (run_id, claim_id): (Uuid, Uuid),
 ) -> Result<(), ControlError> {
-    change_run(
+    change_run::<SqlRunHost>(
         store,
         RunAuthority::Scheduler(lease),
         &RunChangeRequest {

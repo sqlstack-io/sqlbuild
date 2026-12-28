@@ -1,5 +1,6 @@
 //! A rerun of an ad-hoc build keeps the jobs its selection pinned, narrowed to the nodes it reruns.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
@@ -12,7 +13,6 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::_helpers::requests::adhoc::permission_decisions;
 use crate::runs::_helpers::requests::permissions::authorize_execution;
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{PinnedJob, RunChange, RunChangeRequest, RunRequest};
 use crate::runs::tests::helpers::{adhoc_fixture, json_column, queue, request, rows, snapshot};
@@ -22,6 +22,7 @@ use crate::runs::tests::test_types::{
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::main::begin::begin;
@@ -105,7 +106,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_rerun_then_the_rerun_keeps_them_na
                     ("weekly", &["inventory"]),
                 ]);
                 queue(store, &source).await;
-                change_run(
+                change_run::<SqlRunHost>(
                     store,
                     RunAuthority::Operator(&owner),
                     &RunChangeRequest {
@@ -463,7 +464,7 @@ fn given_an_adhoc_build_whose_pinned_job_sets_load_sources_when_rerun_then_its_w
                 )]);
                 source.job_settings = job_settings;
                 queue(store, &source).await;
-                change_run(
+                change_run::<SqlRunHost>(
                     store,
                     RunAuthority::Operator(&owner),
                     &RunChangeRequest {

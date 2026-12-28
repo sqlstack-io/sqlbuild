@@ -12,7 +12,6 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::tests::helpers::deliver_all;
 use crate::platform::types::PlatformEvent;
-use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::RunRecord;
 use crate::runs::tests::group_versions::test_types::{
@@ -28,6 +27,7 @@ use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::VersionPolicy;
+use dagnet_server::runs::main::lifecycle::list_run_nodes::list_run_nodes;
 use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
 
 const MEMBER_REMOVED: &[(i64, &str, &str)] =
@@ -534,7 +534,7 @@ fn given_a_newer_version_that_widens_a_member_when_it_starts_then_it_moves_and_b
                     .find(|record| record.run_id == run_id)
                     .expect("listed run")
             };
-            let nodes: Vec<String> = list_run_nodes(store, marts.request.run_id)
+            let nodes: Vec<String> = list_run_nodes::<SqlRunHost>(store, marts.request.run_id)
                 .await
                 .expect("marts nodes")
                 .into_iter()

@@ -1,6 +1,7 @@
 //! Real HTTP reads keep both location and target scope, including guessed nested resource IDs.
 
 use crate::authorization::models::Action;
+use crate::declarations::models::TriggerRecord;
 use crate::runs::models::SqlRunHost;
 use crate::scheduler::tests::contracts::ticks::helpers::{calendar_text, calendar_time};
 use crate::warehouse_history::main::runs::read_person_run_statement_sql::read_person_run_statement_sql;
@@ -21,10 +22,9 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::declarations::main::triggers::change_trigger::change_trigger;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::runs::tests::helpers::request_run;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, evaluate_trigger};
@@ -39,6 +39,7 @@ use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
@@ -100,7 +101,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             let published = publish_snapshot(store, &input)
                 .await
                 .expect("publish declarations");
-            let trigger_id = list_triggers(store, location_id, "development")
+            let trigger_id = list_triggers::<TriggerRecord>(store, location_id, "development")
                 .await
                 .expect("trigger")[0]
                 .trigger_id;
@@ -109,7 +110,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             let foreign_snapshot = publish_snapshot(store, &foreign)
                 .await
                 .expect("publish other location");
-            let foreign_trigger = list_triggers(store, other, "development")
+            let foreign_trigger = list_triggers::<TriggerRecord>(store, other, "development")
                 .await
                 .expect("foreign trigger")[0]
                 .trigger_id;
@@ -827,7 +828,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 events
             );
             assert_eq!(read_json(&client, (&tick_path, &token.bearer)).await, ticks);
-            change_run(
+            change_run::<SqlRunHost>(
                 store,
                 RunAuthority::Scheduler(&lease),
                 &RunChangeRequest {

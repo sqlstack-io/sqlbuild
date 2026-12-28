@@ -1,6 +1,7 @@
 //! Person reads never queue behind writers, never use a revoked role, never answer without their audit record, and check and read in one read transaction; the location reader's reads take no writer turn.
 
 use crate::authorization::models::Action;
+use crate::declarations::models::TriggerRecord;
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -22,7 +23,6 @@ use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::fault_types::TransactionFault;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::main::work::read_republish::read_republish;
@@ -51,6 +51,7 @@ use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::run_output::constants::SEGMENT_BATCH;
 use dagnet_server::run_output::main::count_person_output_matches::count_person_output_matches;
 use dagnet_server::run_output::main::download_person_output::download_person_output;
@@ -564,7 +565,7 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
             let mut sensors = crate::sensors::tests::helpers::snapshot(roles.location_id);
             sensors.generation = 2;
             publish_snapshot(store, &sensors).await.expect("publish");
-            let trigger = list_triggers(store, roles.location_id, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, roles.location_id, "development")
                 .await
                 .expect("triggers")
                 .remove(0);

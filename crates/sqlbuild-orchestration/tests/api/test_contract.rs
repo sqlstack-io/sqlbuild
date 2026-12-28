@@ -2,7 +2,6 @@ use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunChangeRequest, RunExecution};
 use crate::runs::tests::helpers::request_run;
@@ -18,6 +17,7 @@ use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::platform::main::publication::next_remote_generation::next_remote_generation;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use reqwest::StatusCode;
@@ -616,7 +616,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     .expect("heartbeat response"),
                 json!({"cancel_requested": false, "waiting_nodes": []})
             );
-            change_run(store, RunAuthority::Operator(&audit), &cancellation)
+            change_run::<SqlRunHost>(store, RunAuthority::Operator(&audit), &cancellation)
                 .await
                 .expect("operator cancellation");
             let response: serde_json::Value = client

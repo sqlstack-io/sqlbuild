@@ -6,8 +6,8 @@ use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::runs::main::{
-    execution::change_run::change_run, listings::list_runs::list_runs,
-    requests::request_job_run::request_job_run, requests::request_rerun::request_rerun,
+    listings::list_runs::list_runs, requests::request_job_run::request_job_run,
+    requests::request_rerun::request_rerun,
 };
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest, RunWindow};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -16,6 +16,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
@@ -197,7 +198,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                     help: None,
                 });
                 for change in changes {
-                    change_run(
+                    change_run::<SqlRunHost>(
                         store,
                         RunAuthority::Worker {
                             run_id: claim.request.run_id,
@@ -556,7 +557,7 @@ fn given_cancelled_nodes_when_rerunning_from_failure_then_every_unfinished_node_
                     change,
                 };
                 let claimed = Some(source.claim_id);
-                change_run(store, worker(), &change(claimed, RunChange::Started))
+                change_run::<SqlRunHost>(store, worker(), &change(claimed, RunChange::Started))
                     .await
                     .expect("start");
                 for _ in 0..test_case.cancel_requests {
@@ -564,7 +565,7 @@ fn given_cancelled_nodes_when_rerunning_from_failure_then_every_unfinished_node_
                         actor: "test-operator".into(),
                         reason: "Stop".into(),
                     };
-                    change_run(
+                    change_run::<SqlRunHost>(
                         store,
                         RunAuthority::Operator(&context),
                         &change(None, requested),
@@ -587,7 +588,7 @@ fn given_cancelled_nodes_when_rerunning_from_failure_then_every_unfinished_node_
                         warnings: Vec::new(),
                         soft_skip: false,
                     };
-                    change_run(store, worker(), &change(claimed, finished))
+                    change_run::<SqlRunHost>(store, worker(), &change(claimed, finished))
                         .await
                         .expect("finish a node");
                 }
@@ -598,7 +599,7 @@ fn given_cancelled_nodes_when_rerunning_from_failure_then_every_unfinished_node_
                     exit_code: Some(1),
                     help: None,
                 };
-                change_run(store, worker(), &change(claimed, ended))
+                change_run::<SqlRunHost>(store, worker(), &change(claimed, ended))
                     .await
                     .expect("finish the run");
                 let retried: Vec<String> =
@@ -708,7 +709,7 @@ fn given_a_janitor_run_when_rerun_then_the_rerun_claims_its_whole_target_again()
                     help: None,
                 },
             ] {
-                change_run(
+                change_run::<SqlRunHost>(
                     store,
                     RunAuthority::Worker {
                         run_id: source_id,

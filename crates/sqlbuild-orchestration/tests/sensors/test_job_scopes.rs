@@ -1,5 +1,6 @@
 //! A job's run narrowed at launch is a partial run, so a sensor on the job's success ignores it.
 
+use crate::declarations::models::TriggerRecord;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -9,12 +10,12 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::tests::helpers::{evaluate_sensors, finish_narrowed_run, finish_run, snapshot};
 use crate::sensors::tests::test_types::JobScopeSensorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunOutcome;
 
@@ -66,7 +67,7 @@ fn given_a_sensor_on_a_jobs_success_when_a_run_narrowed_at_launch_and_a_full_run
                 .await
                 .expect("elect")
                 .expect("leader");
-            let triggers = list_triggers(store, location, "development")
+            let triggers = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("triggers");
             let mut fired: BTreeMap<String, usize> = BTreeMap::new();

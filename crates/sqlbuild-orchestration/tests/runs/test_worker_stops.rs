@@ -11,7 +11,6 @@ use crate::control_store::tests::store_helpers::close_test_store;
 use crate::control_store::tests::store_helpers::open_test_store;
 use crate::control_store::tests::store_helpers::run;
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::runs::tests::helpers::{queue, request, snapshot};
@@ -21,6 +20,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
@@ -84,7 +84,7 @@ fn given_a_cancelled_run_whose_worker_was_signalled_when_runs_are_listed_then_it
                         reason: "Stop the orders build".into(),
                     },
                 };
-                change_run(store, RunAuthority::Operator(&operator), &cancel)
+                change_run::<SqlRunHost>(store, RunAuthority::Operator(&operator), &cancel)
                     .await
                     .expect("cancel");
             }
@@ -103,7 +103,7 @@ fn given_a_cancelled_run_whose_worker_was_signalled_when_runs_are_listed_then_it
                     at: at.parse().expect("time"),
                     grace_seconds: 60,
                 });
-                change_run(store, RunAuthority::Scheduler(&lease), &signalled)
+                change_run::<SqlRunHost>(store, RunAuthority::Scheduler(&lease), &signalled)
                     .await
                     .expect("record the signal");
             }
@@ -114,7 +114,7 @@ fn given_a_cancelled_run_whose_worker_was_signalled_when_runs_are_listed_then_it
                 exit_code: Some(137),
                 help: None,
             });
-            change_run(store, RunAuthority::Scheduler(&lease), &finished)
+            change_run::<SqlRunHost>(store, RunAuthority::Scheduler(&lease), &finished)
                 .await
                 .expect("end the run");
             let listed: BTreeMap<Uuid, _> = list_runs(store, (location, "development"), 10)

@@ -347,8 +347,6 @@ pub(crate) fn widest_writer_turn(
 pub(crate) async fn reports_after_reissue(
     backend: crate::control_store::tests::store_test_types::Backend,
 ) -> Option<(bool, bool, bool, bool)> {
-    use crate::runs::main::execution::change_run::change_run;
-    use crate::runs::main::execution::observe_run::observe_run;
     use crate::runs::models::{RunChange, RunChangeRequest};
     use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
     use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -358,7 +356,9 @@ pub(crate) async fn reports_after_reissue(
     use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
     use dagnet_auth::credentials::main::tokens::reissue_run_token::reissue_run_token;
     use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+    use dagnet_server::runs::main::execution::change_run::change_run;
     use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+    use dagnet_server::runs::main::liveness::observe_run::observe_run;
     use dagnet_server::runs::models::RunAuthority;
     let fixture = crate::control_store::tests::store_helpers::open_test_store(backend).await?;
     let store = &fixture.store;
@@ -412,7 +412,7 @@ pub(crate) async fn reports_after_reissue(
     )
     .await
     .expect("first launch's credential");
-    change_run(
+    change_run::<SqlRunHost>(
         store,
         RunAuthority::Scheduler(&lease),
         &RunChangeRequest {
@@ -427,7 +427,7 @@ pub(crate) async fn reports_after_reissue(
     )
     .await
     .expect("the first launch's interruption");
-    let interrupted_while_waiting = observe_run(store, identity.0)
+    let interrupted_while_waiting = observe_run::<RunChangeRequest>(store, identity.0)
         .await
         .expect("observe the waiting run")
         .launch_interrupted_at
@@ -449,7 +449,7 @@ pub(crate) async fn reports_after_reissue(
         .report(started, RunChange::Started)
         .await
         .expect("the relaunched worker reports");
-    let interrupted_once_started = observe_run(store, identity.0)
+    let interrupted_once_started = observe_run::<RunChangeRequest>(store, identity.0)
         .await
         .expect("observe the started run")
         .launch_interrupted_at
@@ -509,7 +509,6 @@ pub(crate) async fn age_refusals(store: &ControlStore) {
 /// A run of `orders` on a freshly migrated `store`, claimed by a scheduler that keeps its lease and launched, with a worker token for it.
 pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
     use crate::authorization::tests::location_helpers::create_location;
-    use crate::runs::main::execution::change_run::change_run;
     use crate::runs::models::{RunChange, RunChangeRequest};
     use crate::runs::tests::helpers::{queue, request, snapshot};
     use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
@@ -517,6 +516,7 @@ pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
     use crate::store_migrations::main::migrate_store::migrate_store;
     use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
     use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+    use dagnet_server::runs::main::execution::change_run::change_run;
     use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
     use dagnet_server::runs::models::RunAuthority;
 
@@ -542,7 +542,7 @@ pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
             .expect("claim")
             .expect("work");
     let identity = (claim.request.run_id, claim.claim_id);
-    change_run(
+    change_run::<SqlRunHost>(
         store,
         RunAuthority::Scheduler(&lease),
         &RunChangeRequest {

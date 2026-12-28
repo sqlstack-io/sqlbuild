@@ -1,14 +1,15 @@
 //! Named work requires a trusted owner or live person authority and a target that checks in; a pending sync covers a repeated one.
 
+use crate::platform::types::StoredLocationWork;
 use chrono::Duration;
 use uuid::Uuid;
 
 use crate::platform::_helpers::location::connection_tests::authorize_connection_test;
 use crate::platform::main::work::enqueue_location_work::enqueue_location_work;
-use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWork, LocationWorkRequest};
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::platform::main::maintenance::require_checking_in::require_checking_in;
+use dagnet_server::platform::main::work::read_location_work::read_location_work;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -57,7 +58,8 @@ pub async fn request_location_work(
         (request.location_id, &request.target),
     )
     .await?;
-    let (transaction, previous) = read_location_work(transaction, request.request_id).await?;
+    let (transaction, previous) =
+        read_location_work::<StoredLocationWork>(transaction, request.request_id).await?;
     if let Some(previous) = previous {
         if previous.record.request_json != *request || previous.record.requested_by != context.actor
         {

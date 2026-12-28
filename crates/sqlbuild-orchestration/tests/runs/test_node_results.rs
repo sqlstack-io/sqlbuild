@@ -9,8 +9,6 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::models::{NodeAction, RunChange, RunChangeRequest, RunCommand};
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
 use crate::runs::tests::retry_helpers::{HeldNodes, apply_node_changes, node_changes};
@@ -20,7 +18,9 @@ use crate::runs::tests::test_types::{
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::lifecycle::list_run_nodes::list_run_nodes;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::models::Parameter;
@@ -199,7 +199,7 @@ fn given_a_run_reporting_what_each_node_did_when_its_nodes_are_listed_then_rows_
                 ),
                 finished("inventory", NodeOutcome::NotRun, (None, None), None),
             ] {
-                change_run(
+                change_run::<SqlRunHost>(
                     store,
                     RunAuthority::Worker {
                         run_id: claim.request.run_id,
@@ -215,7 +215,7 @@ fn given_a_run_reporting_what_each_node_did_when_its_nodes_are_listed_then_rows_
                 .await
                 .expect("worker fact");
             }
-            let nodes: Vec<_> = list_run_nodes(store, claim.request.run_id)
+            let nodes: Vec<_> = list_run_nodes::<SqlRunHost>(store, claim.request.run_id)
                 .await
                 .expect("nodes")
                 .into_iter()
@@ -333,7 +333,7 @@ fn given_nodes_failed_for_missing_secrets_when_listed_then_only_those_unstarted_
                     "claim_id": claim.claim_id, "change": change,
                 }))
                 .expect("a worker's report body");
-                change_run(
+                change_run::<SqlRunHost>(
                     store,
                     RunAuthority::Worker {
                         run_id: claim.request.run_id,
@@ -345,12 +345,13 @@ fn given_nodes_failed_for_missing_secrets_when_listed_then_only_those_unstarted_
                 .expect("worker fact");
             }
 
-            let nodes: Vec<(String, Option<String>)> = list_run_nodes(store, claim.request.run_id)
-                .await
-                .expect("nodes")
-                .into_iter()
-                .map(|node| (node.node_key, node.missing_secret))
-                .collect();
+            let nodes: Vec<(String, Option<String>)> =
+                list_run_nodes::<SqlRunHost>(store, claim.request.run_id)
+                    .await
+                    .expect("nodes")
+                    .into_iter()
+                    .map(|node| (node.node_key, node.missing_secret))
+                    .collect();
 
             let listed: Vec<(&str, Option<&str>)> = nodes
                 .iter()
@@ -552,7 +553,7 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
             );
             let mut refusal: Option<String> = None;
             for change in changes {
-                let result = change_run(
+                let result = change_run::<SqlRunHost>(
                     store,
                     worker,
                     &RunChangeRequest {
@@ -574,7 +575,7 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
                 test_case.description
             );
             let nodes: Vec<(String, String, Option<&str>)> =
-                list_run_nodes(store, claim.request.run_id)
+                list_run_nodes::<SqlRunHost>(store, claim.request.run_id)
                     .await
                     .expect("nodes")
                     .into_iter()

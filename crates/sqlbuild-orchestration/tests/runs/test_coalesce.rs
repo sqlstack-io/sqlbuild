@@ -1,7 +1,7 @@
+use crate::declarations::models::TriggerRecord;
 use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
-use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::tests::claim_helpers::succeed;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, evaluate_trigger};
@@ -10,6 +10,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_control::scheduler::main::list_ticks::list_ticks;
 use dagnet_control::scheduler::models::{TickDecision, TickOutcome};
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use serde_json::json;
 use uuid::Uuid;
@@ -60,7 +61,7 @@ fn given_coalescing_triggers_when_a_previous_run_has_been_claimed_then_new_ticks
             let published = publish_snapshot(store, &input)
                 .await
                 .expect("first calendar publication");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("trigger")[0]
                 .trigger_id;
@@ -155,7 +156,7 @@ fn given_a_skip_overlap_job_when_a_tick_falls_due_during_its_run_then_the_tick_i
             input.documents.insert("triggers".into(), json!({"daily_orders": {"description": "Refresh orders", "job_key": "orders", "starts_at": calendar_text(0),
                 "schedule": {"kind": "calendar", "times": [calendar_text(0)], "refresh_at": "2030-01-01T00:00:00Z"}}}));
             publish_snapshot(store, &input).await.expect("publish");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("trigger")[0]
                 .trigger_id;
@@ -352,7 +353,7 @@ fn given_a_queued_manual_run_of_a_job_when_its_schedule_ticks_then_only_a_run_of
             )
             .await
             .expect("queue the manual run");
-            let trigger = list_triggers(store, location, "development")
+            let trigger = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("trigger")[0]
                 .trigger_id;

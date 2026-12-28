@@ -1,11 +1,12 @@
 //! Development defaults share production transactions, identities and operator facts on both stores.
 
+use crate::declarations::models::TriggerRecord;
 use uuid::Uuid;
 
 use crate::api::models::ServerFacts;
 use crate::authorization::main::people::development_person::development_person;
 use crate::declarations::main::{
-    triggers::change_trigger::change_trigger, triggers::list_triggers::list_triggers,
+    triggers::change_trigger::change_trigger,
     triggers::pause_development_triggers::pause_development_triggers,
 };
 use crate::snapshots::main::{
@@ -16,6 +17,7 @@ use dagnet_auth::credentials::main::locations::development_location::development
 use dagnet_auth::credentials::main::locations::location_named::location_named;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin};
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::scheduler::models::TriggerStatus;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
@@ -181,7 +183,7 @@ fn given_development_when_defaults_publish_then_identity_audit_and_trigger_pause
                     .is_none()
             );
             assert!(
-                list_triggers(store, location, "development")
+                list_triggers::<TriggerRecord>(store, location, "development")
                     .await
                     .expect("no leaked trigger")
                     .is_empty()
@@ -195,7 +197,7 @@ fn given_development_when_defaults_publish_then_identity_audit_and_trigger_pause
                 .expect("publication")
                 .error_for_status()
                 .expect("publication succeeds after rollback");
-            let triggers = list_triggers(store, location, "development")
+            let triggers = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("paused projection");
             assert_eq!(triggers.len(), 1);
@@ -231,7 +233,7 @@ fn given_development_when_defaults_publish_then_identity_audit_and_trigger_pause
                 .expect("reload")
                 .error_for_status()
                 .expect("atomic default pause on reload");
-            let triggers = list_triggers(store, location, "development")
+            let triggers = list_triggers::<TriggerRecord>(store, location, "development")
                 .await
                 .expect("reloaded triggers");
             assert_eq!(
@@ -253,14 +255,14 @@ fn given_development_when_defaults_publish_then_identity_audit_and_trigger_pause
                 .await
                 .expect("restart pauses retained triggers");
             assert!(
-                list_triggers(store, location, "development")
+                list_triggers::<TriggerRecord>(store, location, "development")
                     .await
                     .expect("restart state")
                     .iter()
                     .all(|trigger| trigger.status == TriggerStatus::Paused)
             );
             assert_eq!(
-                list_triggers(store, other, "preview")
+                list_triggers::<TriggerRecord>(store, other, "preview")
                     .await
                     .expect("other scope unchanged")[0]
                     .status,

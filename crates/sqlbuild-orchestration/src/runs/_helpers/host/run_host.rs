@@ -1,5 +1,6 @@
 //! SQLBuild as the run core's host: where its runs' facts, definitions, permissions and requests come from.
 
+use crate::authorization::models::Action;
 use crate::runs::models::RunChange;
 use crate::runs::models::RunChangeRequest;
 use crate::runs::models::RunClaim;
@@ -13,6 +14,7 @@ use dagnet_server::groups::models::VersionPolicy;
 use dagnet_server::runs::models::RunOrigin;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::RunRetry;
+use dagnet_server::runs::types::RunPermission;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use uuid::Uuid;
@@ -232,10 +234,7 @@ impl dagnet_server::runs::types::RunHost for SqlRunHost {
         crate::runs::_helpers::requests::permissions::authorize_execution(
             transaction,
             credentials,
-            (
-                request,
-                crate::runs::_helpers::requests::permissions::run_action(action),
-            ),
+            (request, Action::for_run(action)),
         )
         .await
     }
@@ -251,10 +250,7 @@ impl dagnet_server::runs::types::RunHost for SqlRunHost {
         crate::runs::_helpers::requests::permissions::authorize_executions(
             transaction,
             credentials,
-            (
-                requests,
-                crate::runs::_helpers::requests::permissions::run_action(action),
-            ),
+            (requests, Action::for_run(action)),
         )
         .await
     }
@@ -272,7 +268,7 @@ impl dagnet_server::runs::types::RunHost for SqlRunHost {
                 transaction,
                 credentials,
                 &crate::authorization::types::PermissionScope::action(
-                    crate::runs::_helpers::requests::permissions::run_action(action),
+                    Action::for_run(action),
                     None,
                 ),
                 dagnet_server::api::models::DefaultRole::None,
@@ -448,7 +444,7 @@ impl dagnet_server::runs::types::RunHost for SqlRunHost {
         rows: Vec<dagnet_store::store::types::Row>,
     ) -> Result<Self::Definitions, dagnet_store::store::errors::ControlError> {
         let documents = tokio::task::spawn_blocking(move || {
-            crate::snapshots::main::reads::decode_documents::decode_documents(rows)
+            dagnet_server::snapshots::main::read_bodies::read_bodies(rows, "kind")
         })
         .await??;
         crate::declarations::models::Definitions::frozen(snapshot_id, &documents)
@@ -640,4 +636,9 @@ fn job_policy(
         return None;
     }
     definitions.groups.get(job_key)?.job.on_failure
+}
+
+impl RunPermission for Action {
+    const RERUN: Self = Self::RunRerun;
+    const CANCEL: Self = Self::RunCancel;
 }

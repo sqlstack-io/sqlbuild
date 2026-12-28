@@ -10,7 +10,9 @@ from datetime import datetime
 from threading import Event
 from typing import Any, ClassVar
 
+from dagnet.engine.classes.asset_results import AssetResults
 from dagnet.engine.classes.check_results import CheckResults
+from dagnet.engine.classes.skip_results import SkipResults
 from dagnet.engine.constants import CANCEL_GRACE_SECONDS
 from dagnet.provider.main.runtime import ProviderContainer, _empty_provider_container
 from dagnet.python_nodes.types import PythonCheckSeverity
@@ -226,8 +228,11 @@ class IngressCallbacks:
 
 
 @dataclass(frozen=True, kw_only=True)
-class BasePythonNodeContext(DependencyResultReader):
+class BasePythonNodeContext(DependencyResultReader, SkipResults[SkipMode, PythonNodeSkipResult]):
     """Shared runtime helpers for framework-owned Python nodes."""
+
+    _skip_type: ClassVar[type[PythonNodeSkipResult]] = PythonNodeSkipResult
+    _skip_mode: ClassVar[type[SkipMode]] = SkipMode
 
     adapter: BaseAdapter
     connection_config: dict[str, object]
@@ -319,21 +324,6 @@ class BasePythonNodeContext(DependencyResultReader):
             self.relation_guard.record_resolved(ref)
         return relation
 
-    def skip(
-        self,
-        *,
-        reason: str,
-        mode: SkipMode | str = SkipMode.SOFT,
-        metadata: dict[str, object] | None = None,
-    ) -> PythonNodeSkipResult:
-        """Return a skip signal for the current Python node."""
-
-        return PythonNodeSkipResult(
-            reason=reason,
-            mode=SkipMode(mode),
-            metadata={} if metadata is None else metadata,
-        )
-
 
 @dataclass(frozen=True)
 class DiscoveredContext:
@@ -345,9 +335,11 @@ class DiscoveredContext:
 
 
 @dataclass(frozen=True, kw_only=True)
-class AssetContext(BasePythonNodeContext):
+class AssetContext(BasePythonNodeContext, AssetResults[PythonNodeResult]):
     """Runtime context passed to a SQLBuild asset function."""
 
+    _asset_type: ClassVar[type[PythonNodeResult]] = PythonNodeResult
+    _keep_empty_metadata: ClassVar[bool] = True
     discovered: DiscoveredContext | None = None
     chain_run_id: str | None = None
 
@@ -356,21 +348,6 @@ class AssetContext(BasePythonNodeContext):
         """The server run ID of the rerun chain's first run, or the local run's outside a worker."""
 
         return self.chain_run_id or self.run_id
-
-    def result(
-        self,
-        *,
-        payload: object | None = None,
-        metadata: dict[str, object] | None = None,
-        materialized: bool | None = None,
-    ) -> PythonNodeResult:
-        """Return a successful asset result."""
-
-        return PythonNodeResult(
-            payload=payload,
-            metadata={} if metadata is None else metadata,
-            materialized=materialized,
-        )
 
 
 @dataclass(frozen=True, kw_only=True)

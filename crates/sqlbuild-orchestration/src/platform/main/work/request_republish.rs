@@ -1,5 +1,6 @@
 //! A person asks a location to compile and publish again; the request names them for the location, and joins a republish of the target still waiting to be claimed.
 
+use crate::platform::types::StoredLocationWork;
 use chrono::Duration;
 use uuid::Uuid;
 
@@ -7,7 +8,6 @@ use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
 use crate::platform::constants::REPUBLISH_EXPIRY_SECONDS;
 use crate::platform::main::work::enqueue_location_work::enqueue_location_work;
-use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::LocationWorkRecord;
 use crate::platform::models::{LocationWork, LocationWorkRequest};
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
@@ -18,6 +18,7 @@ use dagnet_server::platform::main::republish::{
     join_republish::join_republish, joined_republish::joined_republish,
     waiting_republish::waiting_republish,
 };
+use dagnet_server::platform::main::work::read_location_work::read_location_work;
 use dagnet_server::platform::models::PersonWorkRequest;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -47,7 +48,8 @@ pub async fn request_republish(
         reason: request.reason.clone(),
         work: LocationWork::Republish { requested_by },
     };
-    let (transaction, previous) = read_location_work(transaction, request.request_id).await?;
+    let (transaction, previous) =
+        read_location_work::<StoredLocationWork>(transaction, request.request_id).await?;
     if let Some(previous) = previous {
         if previous.record.request_json != work || previous.record.requested_by != context.actor {
             return Err(ControlError::Invalid(

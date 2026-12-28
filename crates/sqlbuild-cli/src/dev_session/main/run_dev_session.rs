@@ -1,10 +1,11 @@
 //! Feed the `sqb dev` screen from the location child, open the warehouse in the foreground and act on keys.
 
 use dagnet_commands::screen_text::models::WarehouseState;
+use dagnet_server::declarations::main::list_triggers::list_triggers;
 use dagnet_server::dev_events::models::DevControl;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
-use sqlbuild_orchestration::declarations::main::triggers::list_triggers::list_triggers;
+use sqlbuild_orchestration::declarations::models::TriggerRecord;
 use sqlbuild_orchestration::runs::main::listings::list_runs::list_runs;
 use tokio::sync::watch;
 use uuid::Uuid;
@@ -36,7 +37,10 @@ pub(crate) async fn run_dev_session(
     let store = &store;
     let target = dev.target.as_str();
     let published = |failing| async move {
-        feed_triggers(failing, list_triggers(store, location_id, target).await)
+        feed_triggers(
+            failing,
+            list_triggers::<TriggerRecord>(store, location_id, target).await,
+        )
     };
     let runs = |feed: RunFeed| async move {
         feed_runs(

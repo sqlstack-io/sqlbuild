@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 
 use crate::snapshots::models::SnapshotNode;
-use dagnet_server::snapshots::main::read_bodies::read_bodies;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decompress::decompress;
 use dagnet_store::store::main::query::query;
@@ -31,10 +30,6 @@ pub(crate) async fn query_bodies<K: ToString>(
         );
     }
     query(transaction, &format!("{select}{filter}"), parameters).await
-}
-
-pub(crate) fn read_nodes(rows: Vec<Row>) -> Result<BTreeMap<String, SnapshotNode>, ControlError> {
-    read_bodies(rows, "node_key")
 }
 
 pub(crate) fn attach_sources(
