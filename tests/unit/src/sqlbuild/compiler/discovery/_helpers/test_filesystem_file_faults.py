@@ -83,7 +83,7 @@ _MODULE_DISCOVERIES: dict[str, Callable[..., object]] = {
             expected_fault_paths=(Path("tests/scenarios/orders/_refunds.sql"),),
         ),
         DiscoverFileFaultsTestCase(
-            description="sources fault only top-level YAML files",
+            description="sources fault YAML files at any depth",
             discovery_name="sources",
             unreadable_files=(
                 "sql/sources/orders.yml",
@@ -93,6 +93,7 @@ _MODULE_DISCOVERIES: dict[str, Callable[..., object]] = {
             ),
             expected_fault_paths=(
                 Path("sql/sources/customers.yaml"),
+                Path("sql/sources/nested/products.yml"),
                 Path("sql/sources/orders.yml"),
             ),
         ),

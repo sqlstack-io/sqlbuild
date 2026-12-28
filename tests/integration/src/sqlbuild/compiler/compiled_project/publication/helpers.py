@@ -933,17 +933,26 @@ def plan_nodes(
 ) -> dict[str, str]:
     """Each node a person's plan of `command` names, with what it would do to it.
 
-    Plans once the copy it reads holds the catalog.
+    Plans once the copy it reads holds what the published job's run wrote.
     """
-    wait_for_table_sync(
-        worker.api,
-        "catalog",
-        worker.process,
-        worker.log.parent / "location.log",
-        after=datetime.fromtimestamp(0, UTC),
-    )
+    wait_for_copy_of_first_run(worker)
     document: dict[str, Any] = plan_document(worker, session, command)
     return {node["node"]: node["action"] for node in document["nodes"]}
+
+
+def wait_for_copy_of_first_run(worker: ScheduledWorker) -> None:
+    """Wait until the catalog and the state tables the published job wrote synced after its run."""
+    built: dict[str, Any] = wait_for_run(
+        worker.api, worker.process, worker.log, job_key="annual_orders_job"
+    )
+    for table in ("catalog", "consumption", "fingerprints"):
+        wait_for_table_sync(
+            worker.api,
+            table,
+            worker.process,
+            worker.log.parent / "location.log",
+            after=datetime.fromisoformat(built["ended_at"]),
+        )
 
 
 def signed_in_admin(worker: ScheduledWorker) -> tuple[str, str]:
