@@ -12,6 +12,7 @@ from tests.integration.src.sqlbuild.cli.recall._test_types import (
     InvocationOriginTestCase,
     InvocationPrefixTestCase,
     LatestInvocationTestCase,
+    NodeFailureTestCase,
 )
 from tests.integration.src.sqlbuild.cli.recall.helpers import (
     DEPLOYED_REVISION,
@@ -26,6 +27,9 @@ from tests.integration.src.sqlbuild.cli.recall.helpers import (
     worktree_project,
     write_project,
 )
+
+_ORDERS_HEADER: str = 'MODEL (description "One row per order", materialized table);\n'
+
 
 BROKEN_TARGET: str = (
     "\n[connections.broken]\n"
@@ -136,21 +140,6 @@ def test_given_an_orchestrated_build_when_running_the_documented_queries_then_th
             expected_failure=["build", "failed", None, "PlannerInputError", "S007"],
             expected_message_prefix="unknown selector name 'no_such_model'",
         ),
-        FailureCauseTestCase(
-            description="a model that failed in the warehouse, reported through failed nodes",
-            args=("build",),
-            expected_failure=["build", "failed", 1, None, "R002"],
-            expected_message_prefix="Conversion Error: Could not convert string 'abc'",
-            model_query="SELECT CAST('abc' AS INTEGER) AS order_id",
-        ),
-        FailureCauseTestCase(
-            description="a failed model's error naming a credential is recorded redacted",
-            args=("build",),
-            expected_failure=["build", "failed", 1, None, "R002"],
-            expected_message_prefix="Conversion Error: Could not convert string 'postgres://shop:",
-            model_query="SELECT CAST('postgres://shop:hunter2@db.example/orders' AS INTEGER) AS id",
-            redacted="hunter2",
-        ),
     ],
     ids=lambda case: case.description,
 )
@@ -158,12 +147,6 @@ def test_given_a_failed_command_when_recorded_then_its_cause_is_structured(
     test_case: FailureCauseTestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = write_project(tmp_path / "orders_shop", extra_toml=BROKEN_TARGET)
-    if test_case.model_query is not None:
-        _ = (project_dir / "sql/models/orders.sql").write_text(
-            f'MODEL (description "One row per order", materialized table);\n'
-            f"{test_case.model_query}\n",
-            encoding="utf-8",
-        )
 
     failed: subprocess.CompletedProcess[bytes] = run(project_dir, *test_case.args)
     recorded: list[list[object]] = recall_rows(
@@ -173,10 +156,57 @@ def test_given_a_failed_command_when_recorded_then_its_cause_is_structured(
 
     assert failed.returncode != 0
     assert [row[:5] for row in recorded] == [test_case.expected_failure]
+    assert str(recorded[0][5]).startswith(test_case.expected_message_prefix)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        NodeFailureTestCase(
+            description="a model that failed in the warehouse",
+            model_sql=_ORDERS_HEADER + "SELECT CAST('abc' AS INTEGER) AS order_id\n",
+            expected_failure=["build", "failed", 1, None, "R002"],
+            expected_message_prefix="Conversion Error: Could not convert string 'abc'",
+            absent="[REDACTED]",
+        ),
+        NodeFailureTestCase(
+            description="a model whose error names a credential, recorded redacted",
+            model_sql=_ORDERS_HEADER
+            + "SELECT CAST('postgres://shop:hunter2@db.example/orders' AS INTEGER) AS id\n",
+            expected_failure=["build", "failed", 1, None, "R002"],
+            expected_message_prefix="Conversion Error: Could not convert string 'postgres://shop:",
+            absent="hunter2",
+        ),
+        NodeFailureTestCase(
+            description="a model whose error audit found rows, recorded with the audit's finding",
+            model_sql=(
+                'MODEL (description "One row per order", materialized table, '
+                "columns (order_id (audits [not_null])));\n"
+                "SELECT CAST(NULL AS INTEGER) AS order_id\n"
+            ),
+            expected_failure=["build", "failed", 1, None, "R006"],
+            expected_message_prefix="not_null (order_id) found 1 row, severity error",
+            absent="[REDACTED]",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_build_whose_node_failed_when_recorded_then_its_first_failure_is_the_cause(
+    test_case: NodeFailureTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = write_project(tmp_path / "orders_shop")
+    _ = (project_dir / "sql/models/orders.sql").write_text(test_case.model_sql, encoding="utf-8")
+
+    failed: subprocess.CompletedProcess[bytes] = run(project_dir, "build")
+    recorded: list[list[object]] = recall_rows(
+        project_dir,
+        "SELECT command, status, exit_code, error_type, error_code, error_message FROM invocations",
+    )
+
+    assert failed.returncode != 0
+    assert [row[:5] for row in recorded] == [test_case.expected_failure]
     assert str(recorded[0][5]).startswith(test_case.expected_message_prefix), recorded
-    if test_case.redacted is not None:
-        assert test_case.redacted not in str(recorded[0][5]), recorded
-        assert "[REDACTED]" in str(recorded[0][5]), recorded
+    assert test_case.absent not in str(recorded[0][5]), recorded
 
 
 @pytest.mark.parametrize(

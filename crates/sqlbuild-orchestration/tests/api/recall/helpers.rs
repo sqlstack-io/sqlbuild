@@ -348,27 +348,26 @@ async fn native_session(store: &ControlStore, worker: &WorkerClient, claim_id: U
         (&header[0]["command"], &header[0]["subcommand"]),
         (&json!(command), &json!(null))
     );
-    let named: Vec<(Table, Option<String>, Option<String>)> = sink
-        .rows()
+    let rows = sink.rows();
+    let named: Vec<(Table, Option<&RecallValue>, Option<&RecallValue>)> = rows
         .iter()
         .filter(|row| matches!(row.table, Table::Invocations | Table::Heartbeats))
         .filter(|row| matches!(row.value("command"), Some(RecallValue::Text(_))))
-        .map(|row| {
-            let text = |column: &str| match row.value(column) {
-                Some(RecallValue::Text(value)) => Some(value.clone()),
-                _ => None,
-            };
-            (row.table, text("command"), text("subcommand"))
-        })
+        .map(|row| (row.table, row.value("command"), row.value("subcommand")))
         .collect();
+    let expected = RecallValue::Text(command.to_owned());
     assert!(
-        named.contains(&(Table::Invocations, Some(command.to_owned()), None)),
+        named.contains(&(
+            Table::Invocations,
+            Some(&expected),
+            Some(&RecallValue::Null)
+        )),
         "{named:?}"
     );
     assert!(
         named
             .iter()
-            .all(|(_, named, sub)| named.as_deref() == Some(command) && sub.is_none()),
+            .all(|(_, named, sub)| *named == Some(&expected) && *sub == Some(&RecallValue::Null)),
         "every header and heartbeat the live copy holds names the run's command: {named:?}"
     );
     live_copy(store, worker, (&invocation, &sink.rows())).await;
