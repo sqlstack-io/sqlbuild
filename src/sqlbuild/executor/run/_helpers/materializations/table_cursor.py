@@ -73,7 +73,8 @@ def resolve_table_cursor(
             watermark_resolver=context.watermark_resolver,
         )
     except EmptyCursorInputsError as exc:
-        if cached_relation_exists(
+        # A full refresh replaces the table on purpose, so empty inputs rebuild it empty.
+        if not is_full_refresh and cached_relation_exists(
             adapter=context.adapter,
             connection=context.connection,
             database=targets.target_database,

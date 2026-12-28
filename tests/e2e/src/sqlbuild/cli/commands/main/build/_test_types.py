@@ -506,6 +506,8 @@ class FullRefreshCursorFloorE2ETestCase:
     description: str
     model: str
     expected_rows: tuple[tuple[int, int, int], ...]
+    # Refresh only the model, so its inputs are not rebuilt and the planner reads their watermarks.
+    selected: bool = False
 
 
 @dataclass(frozen=True)

@@ -716,6 +716,30 @@ def test_given_a_hand_filtered_cursor_when_building_its_table_then_the_filter_re
             model="resumed_events",
             expected_rows=_EVENTS_FROM_FLOOR,
         ),
+        FullRefreshCursorFloorE2ETestCase(
+            description="an append full refresh of the model alone keeps the cursor_start floor",
+            model="appended_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+            selected=True,
+        ),
+        FullRefreshCursorFloorE2ETestCase(
+            description="a merge full refresh of the model alone keeps the cursor_start floor",
+            model="merged_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+            selected=True,
+        ),
+        FullRefreshCursorFloorE2ETestCase(
+            description="a delete_insert full refresh of the model alone keeps the cursor_start floor",
+            model="replaced_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+            selected=True,
+        ),
+        FullRefreshCursorFloorE2ETestCase(
+            description="an exclusive append full refresh of the model alone keeps the cursor_start floor",
+            model="resumed_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+            selected=True,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -727,8 +751,9 @@ def test_given_a_cursor_start_floor_when_full_refreshing_then_rows_before_it_sta
     first: object = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
     assert first.returncode == 0, first.stdout + first.stderr
 
+    selection: tuple[str, ...] = ("--select", test_case.model) if test_case.selected else ()
     refresh: object = run_sqb(
-        command=("--no-color", "build", "--full-refresh"), project_dir=project_dir
+        command=("--no-color", "build", "--full-refresh", *selection), project_dir=project_dir
     )
 
     output: str = refresh.stdout + refresh.stderr
@@ -738,6 +763,32 @@ def test_given_a_cursor_start_floor_when_full_refreshing_then_rows_before_it_sta
         sql=f"SELECT order_id, event_id, amount FROM main.{test_case.model} ORDER BY order_id",
     )
     assert tuple(rows) == test_case.expected_rows, output
+
+
+def test_given_a_cursor_start_floor_when_full_refreshing_empty_inputs_then_each_table_rebuilds_empty(
+    tmp_path: Path,
+) -> None:
+    """A full refresh replaces the table on purpose, so inputs emptied since the last build empty it."""
+    project_dir: Path = tmp_path / "full_refresh_cursor_floor"
+    shutil.copytree(_CURSOR_FLOOR_FIXTURE, project_dir)
+    first: object = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
+    assert first.returncode == 0, first.stdout + first.stderr
+    seed: Path = project_dir / "sql/seeds/order_events.csv"
+    _ = seed.write_text(seed.read_text().splitlines()[0] + "\n")
+
+    refresh: object = run_sqb(
+        command=("--no-color", "build", "--full-refresh"), project_dir=project_dir
+    )
+
+    output: str = refresh.stdout + refresh.stderr
+    assert refresh.returncode == 0, output
+    counts: list[tuple[object, ...]] = query_duckdb(
+        db_path=project_dir / "shop.duckdb",
+        sql="SELECT (SELECT COUNT(*) FROM main.appended_events), "
+        "(SELECT COUNT(*) FROM main.merged_events), (SELECT COUNT(*) FROM main.replaced_events), "
+        "(SELECT COUNT(*) FROM main.resumed_events)",
+    )
+    assert counts == [(0, 0, 0, 0)], output
 
 
 @pytest.mark.parametrize(
@@ -770,7 +821,8 @@ def test_given_an_exclusive_append_when_its_cursor_start_rises_past_the_table_th
         )
         assert seeded.returncode == 0, seeded.stdout + seeded.stderr
 
-    raised: object = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
+    selection: tuple[str, ...] = ("--select", "resumed_events") if test_case.seed_first else ()
+    raised: object = run_sqb(command=("--no-color", "build", *selection), project_dir=project_dir)
 
     output: str = raised.stdout + raised.stderr
     assert raised.returncode == 0, output

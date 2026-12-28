@@ -436,7 +436,10 @@ fn collect_models<'py>(
                 .try_iter()?
                 .map(|item| item?.extract())
                 .collect::<PyResult<_>>()?;
-        if inputs.full_refresh_model_names.contains(&name_value)? {
+        // A full refresh with a `cursor_start` floor plans its window as a first build does, so it reads its inputs' watermarks.
+        if inputs.full_refresh_model_names.contains(&name_value)?
+            && config_cursor_bound(py, &model_values(&model)?, "cursor_start")?.is_none()
+        {
             for (input_name, upstream_column) in &watermark_inputs {
                 let reference = lineage_reference(&model, input_name, maps)?;
                 validate_watermark_column(
