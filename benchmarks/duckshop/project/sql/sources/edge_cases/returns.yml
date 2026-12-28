@@ -1,0 +1,23 @@
+# Edge-case area: a source file in a folder below sql/sources/, which is read as the files directly
+# in it are. Defined inline, so no loader writes it.
+sources:
+  - name: edge__return_reasons
+    description: Return reason codes and their labels, defined inline in a source file one folder down
+    contract: enforced
+    expression: |
+      SELECT v.reason_code, v.reason_label
+      FROM (
+        VALUES
+          ('DAMAGED', 'Arrived damaged'),
+          ('LATE', 'Arrived late'),
+          ('WRONG_SIZE', 'Wrong size')
+      ) AS v (reason_code, reason_label)
+    columns:
+      - name: reason_code
+        type: VARCHAR
+        nullable: false
+        audits:
+          - not_null
+          - unique
+      - name: reason_label
+        type: VARCHAR
