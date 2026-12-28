@@ -26,8 +26,11 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B231 at sql/models/marts/customer_totals.sql:7:7: Aggregate function is not allowed in this clause or inside another aggregate",
    "SELECT customer_id",
    "FROM __ref(\"stg_orders\")",
    "WHERE SUM(amount) > 1",
@@ -40,7 +43,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

@@ -112,6 +112,27 @@ pub(crate) fn utc_isoformat(parsed: &IsoDateTime) -> String {
     )
 }
 
+/// `parsed` moved to UTC with its offset dropped, or `None` when UTC leaves years 1-9999.
+pub(crate) fn at_utc(parsed: &IsoDateTime) -> Option<IsoDateTime> {
+    let utc_micros: i64 = local_micros(parsed) - parsed.offset_micros.unwrap_or(0);
+    let (first, end) = supported_micros();
+    if utc_micros < first || utc_micros >= end {
+        return None;
+    }
+    let (year, month, day) = ordinal_to_ymd(utc_micros / MICROS_PER_DAY + 1);
+    let seconds: i64 = utc_micros % MICROS_PER_DAY / MICROS_PER_SECOND;
+    Some(IsoDateTime {
+        year,
+        month,
+        day,
+        hour: seconds / SECONDS_PER_HOUR,
+        minute: seconds % SECONDS_PER_HOUR / SECONDS_PER_MINUTE,
+        second: seconds % SECONDS_PER_MINUTE,
+        microsecond: utc_micros % MICROS_PER_SECOND,
+        offset_micros: None,
+    })
+}
+
 #[derive(Clone, Copy, Default)]
 struct TimeFields {
     hour: i64,

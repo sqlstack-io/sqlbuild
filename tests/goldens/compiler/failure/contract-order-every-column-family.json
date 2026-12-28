@@ -113,7 +113,8 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
    "SELECT customer_id, SUM(amount) AS total_amount",
    "FROM __ref(\"stg_orders\")",
@@ -121,12 +122,18 @@
    ""
   ],
   "sql/models/staging/stg_orders.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- K005 at sql/models/staging/stg_orders.sql:12:64: column 'status' is not declared in enforced contract for model 'stg_orders'",
+   "-- K002 at sql/models/staging/stg_orders.sql:5:5: column 'order_id' inferred as INTEGER but declared type is VARCHAR",
+   "-- K004 at sql/models/staging/stg_orders.sql:6:5: column 'customer_id' is declared non-null but may be nullable",
+   "-- K001 at sql/models/staging/stg_orders.sql:7:5: enforced contract column 'shipped_at' was not found in statically inferred output for model 'stg_orders'",
    "SELECT order_id, CAST(NULL AS INTEGER) AS customer_id, amount, status",
    "FROM __source(\"raw_orders\")",
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

@@ -46,8 +46,12 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B254 at sql/models/marts/customer_totals.sql:5:1: Row of 2 values compared with a sub-select of 1 columns",
+   "-- B216 at sql/models/marts/customer_totals.sql:7:8: Row comparison has different column counts",
    "SELECT order_id",
    "FROM __ref(\"stg_orders\")",
    "WHERE (order_id, customer_id) = (SELECT order_id FROM __ref(\"stg_orders\") LIMIT 1)",
@@ -59,7 +63,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

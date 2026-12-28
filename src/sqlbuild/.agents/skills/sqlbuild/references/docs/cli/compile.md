@@ -76,11 +76,17 @@ Positional `SELECTOR` arguments work like `--select`.
 4. **Write artifacts:** Write compiled SQL under `target/compiled/` (`sql/models/`,
    `sql/functions/`, `sql/audits/`, `tests/`), cleaning stale files.
 
-### When Rules fail
+### When compile finds errors
 
-A Rule error exits `1`, removes any stale `target/manifest.json`, preserves the last passing
-`target/compiled/`, and writes expanded model SQL (annotated with failure headers) to
-`target/compiled-failed/` so you can inspect macro-expanded SQL.
+An error found once the graph is built, in SQL analysis, contracts or Rules, exits `1`, keeps the
+last passing `target/compiled/` and `target/manifest.json`, and writes the compile's SQL to
+`target/compiled-failed/` in the same layout. Each failing model's file starts with a header
+listing its errors, and the summary lists those files under `Failed SQL:`. With `--manifest`, the
+failing compile's manifest goes to `target/compiled-failed/manifest.json`, and the summary and
+`--json` output name that path. The next passing compile removes `target/compiled-failed/`.
+
+An error while loading the project or building the graph, such as an unknown macro, exits `1`
+before anything is written. The last line reads `✗ Project compiled  nothing written`.
 
 ## Contract diagnostics
 
@@ -151,8 +157,8 @@ Full compile: sqlbuild_project.toml changed
 
 Structural edits run a full compile: added, deleted or renamed files; config, YAML or macro
 changes; header changes beyond `description`/`columns`/`audits`/`contract`/`view` ↔ `table`; a
-change to a model's `audits` or column audits in a project with jobs or sensors; and an edit after
-a compile whose Rules failed.
+change to a model's `audits` or column audits in a project with jobs or sensors; and a compile that
+passes after one that found errors. Edits that still leave errors stay delta compiles.
 
 A full compile after an edit a delta compile should handle prints a warning naming the edited
 files, so you can report it:

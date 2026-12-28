@@ -26,8 +26,11 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B246 at sql/models/marts/customer_totals.sql:7:7: LIKELIHOOD's second argument must be a floating-point literal from 0.0 to 1.0",
    "SELECT order_id",
    "FROM __ref(\"stg_orders\")",
    "WHERE likelihood(amount > 1, amount)",
@@ -39,7 +42,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

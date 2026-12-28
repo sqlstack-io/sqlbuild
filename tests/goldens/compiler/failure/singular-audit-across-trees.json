@@ -23,7 +23,8 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/audits/singular/totals_have_orders.sql": [
    "SELECT t.customer_id",
    "FROM __ref(\"customer_totals\") t",
@@ -43,7 +44,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

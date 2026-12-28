@@ -1,7 +1,13 @@
+pub mod failed_headers;
+pub mod interrupted_write;
+pub mod moved_failed_output;
+pub mod newest_output_at_compiled;
 pub mod planning_diagnostics;
+pub mod planning_error_diagnostic;
 pub mod register_prepared_artifacts;
 pub mod register_target_writer;
 pub mod remove_failed_compile;
+pub mod stamps_where_moved;
+pub mod undo_failed_write;
 pub mod write_compile_target;
-pub mod write_rule_failed_models;
 pub mod write_static_target;

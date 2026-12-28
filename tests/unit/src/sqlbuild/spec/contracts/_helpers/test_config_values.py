@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from sqlbuild._native import (
@@ -57,6 +59,34 @@ from tests.unit.src.sqlbuild.spec.contracts._helpers._test_types import (
             {"cursor_start": 30},
             "cursor_start",
             "30",
+        ),
+        ConfigValueSuccessTestCase(
+            "timestamp text bound with an offset reads as its UTC instant",
+            get_config_cursor_bound,
+            {"cursor_start": "2026-12-24 03:00:00-05:00"},
+            "cursor_start",
+            "2026-12-24T08:00:00+00:00",
+        ),
+        ConfigValueSuccessTestCase(
+            "datetime bound with an offset reads as its UTC instant",
+            get_config_cursor_bound,
+            {"cursor_end": datetime(2026, 12, 24, 12, tzinfo=timezone(timedelta(hours=5)))},
+            "cursor_end",
+            "2026-12-24T07:00:00+00:00",
+        ),
+        ConfigValueSuccessTestCase(
+            "timestamp text bound with an offset reads as its UTC instant in the next year",
+            get_config_cursor_bound,
+            {"cursor_start": "2026-12-31 22:30:00.25-05:00"},
+            "cursor_start",
+            "2027-01-01T03:30:00.250000+00:00",
+        ),
+        ConfigValueSuccessTestCase(
+            "timestamp text bound at UTC stays as written",
+            get_config_cursor_bound,
+            {"cursor_start": "2026-12-24 08:00:00+00:00"},
+            "cursor_start",
+            "2026-12-24 08:00:00+00:00",
         ),
     ],
     ids=lambda case: case.description,

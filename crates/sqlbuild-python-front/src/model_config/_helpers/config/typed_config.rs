@@ -12,6 +12,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::PyString;
 use sqlbuild_model_config::config_values::errors::ConfigTypeError;
 use sqlbuild_model_config::config_values::models::{ConfigNode, CursorBound, HostChildren};
+use sqlbuild_model_config::model_validation::main::utc_cursor_bound::utc_cursor_bound;
 
 use crate::model_config::_helpers::config::config_nodes::{PyConfigEntries, is_exact_container};
 use crate::model_config::_helpers::config::config_values::config_value_type_error;
@@ -104,14 +105,28 @@ pub(crate) fn node_text(py: Python<'_>, node: &PyConfigNode) -> PyResult<String>
     }
 }
 
-/// A cursor bound's text object: a string's or integer's `str()`, a date's `isoformat()`.
+/// `text`, or its UTC instant when it is a timestamp with a non-zero UTC offset.
+pub(crate) fn utc_bound<'py>(py: Python<'py>, text: &str) -> Bound<'py, PyAny> {
+    PyString::new(
+        py,
+        &utc_cursor_bound(text).unwrap_or_else(|| text.to_owned()),
+    )
+    .into_any()
+}
+
+/// A cursor bound's text: a string's or integer's `str()`, a date's `isoformat()`, offsets at UTC.
 pub(crate) fn cursor_bound_object<'py>(
     py: Python<'py>,
     bound: CursorBound<'_, HostHandle>,
 ) -> PyResult<Bound<'py, PyAny>> {
     match bound {
-        CursorBound::Dated(value) => config_object(py, value)?.call_method0(ISOFORMAT_METHOD),
-        CursorBound::Stringified(ConfigNode::Str(text)) => Ok(PyString::new(py, text).into_any()),
+        CursorBound::Dated(value) => Ok(utc_bound(
+            py,
+            &config_object(py, value)?
+                .call_method0(ISOFORMAT_METHOD)?
+                .extract::<String>()?,
+        )),
+        CursorBound::Stringified(ConfigNode::Str(text)) => Ok(utc_bound(py, text)),
         CursorBound::Stringified(ConfigNode::Int(number)) => {
             Ok(PyString::new(py, &number.to_string()).into_any())
         }

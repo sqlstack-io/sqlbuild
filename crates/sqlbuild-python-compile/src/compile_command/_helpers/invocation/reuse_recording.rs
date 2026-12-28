@@ -131,6 +131,22 @@ pub(crate) fn artifact_moved(
     Ok(())
 }
 
+/// `artifact_moved` for native paths.
+pub(crate) fn artifact_moved_at(
+    py: Python<'_>,
+    recorder: ArtifactRecorder<'_>,
+    source: &Path,
+    destination: &Path,
+) -> PyResult<()> {
+    let Some(recorder) = recorder else {
+        return Ok(());
+    };
+    recorder
+        .get()
+        .move_one(&absolute_path(py, source)?, absolute_path(py, destination)?);
+    Ok(())
+}
+
 /// Note that a staged artifact directory was published at another directory.
 pub(crate) fn artifact_tree_moved(
     recorder: ArtifactRecorder<'_>,
@@ -143,6 +159,23 @@ pub(crate) fn artifact_tree_moved(
     recorder
         .get()
         .move_tree(&absolute(source)?, &absolute(destination)?);
+    Ok(())
+}
+
+/// `artifact_tree_moved` for native paths.
+pub(crate) fn artifact_tree_moved_at(
+    py: Python<'_>,
+    recorder: ArtifactRecorder<'_>,
+    source: &Path,
+    destination: &Path,
+) -> PyResult<()> {
+    let Some(recorder) = recorder else {
+        return Ok(());
+    };
+    recorder.get().move_tree(
+        &absolute_path(py, source)?,
+        &absolute_path(py, destination)?,
+    );
     Ok(())
 }
 

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.delta_compile_series.constants import (
-    AFTER_FAILED_RULES,
+    AFTER_FAILED_COMPILE,
     COMPILE_REUSE_HIT_LINE,
     COMPILE_TIMINGS_PATTERN,
     DELTA_COMPILE_LINE,
@@ -61,7 +61,7 @@ def judged(
     reason: str | None = fallback_reason(outcome=outcome)
     if others_edited and reason is not None and STALE_PROBLEMS in reason:
         return False, None
-    if after_failure and reason == AFTER_FAILED_RULES:
+    if after_failure and reason == AFTER_FAILED_COMPILE:
         return False, None
     if edit.fallback_reason is None:
         verified: bool = DELTA_VERIFIED_LINE in outcome.stderr

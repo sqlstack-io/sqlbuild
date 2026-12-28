@@ -29,8 +29,11 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B211 at sql/models/marts/customer_totals.sql:7:7: WHERE expects a BOOLEAN predicate, found STRING",
    "SELECT customer_id, amount AS total_amount",
    "FROM __ref(\"stg_orders\")",
    "WHERE status",
@@ -42,7 +45,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

@@ -16,6 +16,7 @@ use sqlbuild_host::entries::models::UserCodeHost;
 use sqlbuild_python_base::python_entry;
 
 use crate::compile_command::_helpers::artifacts::surrogates::SurrogateText;
+use crate::compile_command::_helpers::artifacts::target_writer::MANIFEST_FILE;
 use crate::compile_command::models::CompileTextOptions;
 use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -64,7 +65,7 @@ struct ReportInputs<'py> {
     graph: Bound<'py, PyAny>,
     project: Bound<'py, PyAny>,
     written: Bound<'py, PyAny>,
-    /// A manifest was requested and written, which a compile whose Rules failed never does.
+    /// A manifest was requested, so the compile wrote one: under `compiled_dir` when its analysis found errors.
     manifest: bool,
     lineage: Bound<'py, PyAny>,
     diagnostics: Vec<Bound<'py, PyAny>>,
@@ -85,11 +86,10 @@ impl<'py> ReportInputs<'py> {
     ) -> PyResult<Self> {
         let graph: Bound<'py, PyAny> = graph.clone();
         let written: Bound<'py, PyAny> = written.clone();
-        let failed_compile: bool = native_field(&written, "failed_compile")?.is_truthy()?;
         Ok(Self {
             project: native_field(&graph, "project")?,
             graph,
-            manifest: manifest && !failed_compile,
+            manifest,
             written,
             lineage: lineage.clone(),
             diagnostics: diagnostics.try_iter()?.collect::<PyResult<_>>()?,
@@ -214,7 +214,7 @@ impl<'py> ReportInputs<'py> {
         coverage_notice(&self.semantic_coverage()?, reader, verbose)
     }
 
-    /// `written.target_dir / "compiled"`, or `"compiled-failed"` when Rules failed, relative to its `target` directory, POSIX style.
+    /// `written.target_dir / "compiled"`, or `"compiled-failed"` when the analysis found errors, relative to its `target` directory, POSIX style.
     fn compiled_dir(&self) -> PyResult<Bound<'py, PyAny>> {
         let py: Python<'py> = self.py();
         let directory: &str = if native_field(&self.written, "failed_compile")?.is_truthy()? {
@@ -235,7 +235,19 @@ impl<'py> ReportInputs<'py> {
         path.call_method0("as_posix")
     }
 
-    /// Each failing model's SQL file under `compiled_dir`, relative like it, when Rules failed.
+    /// Where the compile wrote the manifest it was asked for, relative like `compiled_dir`: `target/manifest.json`, or inside `compiled_dir` when the analysis found errors.
+    fn manifest_path(&self) -> PyResult<Option<String>> {
+        if !self.manifest {
+            return Ok(None);
+        }
+        if native_field(&self.written, "failed_compile")?.is_truthy()? {
+            let directory: String = self.compiled_dir()?.extract()?;
+            return Ok(Some(format!("{directory}/{MANIFEST_FILE}")));
+        }
+        Ok(Some(MANIFEST_ARTIFACT.to_owned()))
+    }
+
+    /// Each failing model's SQL file under `compiled_dir`, relative like it, when the analysis found errors.
     fn failed_model_sql(&self) -> PyResult<Vec<String>> {
         let directory: String = self.compiled_dir()?.extract()?;
         Ok(native_field(&self.written, "failed_model_sql")?
@@ -473,7 +485,7 @@ fn text_report<'py>(
         warning_count: inputs.severity_count(WARNING_SEVERITY)?,
         compiled_dir: reader.text(&inputs.compiled_dir()?)?,
         failed_model_sql: inputs.failed_model_sql()?,
-        manifest: inputs.manifest,
+        manifest: inputs.manifest_path()?,
         lineage,
         verbose,
     };
@@ -1100,10 +1112,9 @@ pub(crate) fn compile_json<'py>(
             ),
             (
                 "manifest",
-                if inputs.manifest {
-                    any(py, MANIFEST_ARTIFACT)?
-                } else {
-                    py.None().into_bound(py)
+                match inputs.manifest_path()? {
+                    Some(path) => any(py, path)?,
+                    None => py.None().into_bound(py),
                 },
             ),
         ],

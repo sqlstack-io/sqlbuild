@@ -17,8 +17,11 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- K011 at sql/models/marts/customer_totals.sql: model 'customer_totals' dynamic column contract is not proven: dynamic pivot input does not have an authoritative, explicit schema",
    "PIVOT __ref(\"stg_orders\")",
    "ON status",
    "USING MAX(amount)",
@@ -31,7 +34,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

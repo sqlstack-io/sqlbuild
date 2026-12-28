@@ -26,8 +26,11 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/broken_orders.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B004 at sql/models/marts/broken_orders.sql:5:8: Unknown table or alias 'x' referenced by column 'order_id'",
    "SELECT x.order_id",
    "FROM __ref(\"stg_orders\") o",
    ""
@@ -43,7 +46,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.broken_orders": {
     "database": null,

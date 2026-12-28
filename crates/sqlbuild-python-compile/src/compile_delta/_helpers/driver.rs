@@ -1,5 +1,7 @@
 //! Compile only changed models and SQL tests against the stored compile, or fall back.
 
+use crate::compile_command::constants::TARGET_DIRECTORY_NAME;
+use crate::compile_command::main::artifacts::stamps_where_moved::stamps_where_moved;
 use crate::compile_delta::constants::DELTA_VERIFY_ENV_VAR;
 use crate::compile_delta::main::driver::env_enabled::env_enabled;
 use crate::compile_delta::models::DeltaOutcome;
@@ -12,10 +14,10 @@ use sqlbuild_core::full_compile::constants::{
     EXCLUSION, FILES_ADDED_OR_REMOVED, IMAGE_FACT_UNRECORDED, IMAGE_UNREADABLE, INJECTION_IN_USE,
     MANIFEST_REQUESTED, NO_FILE_CHANGED, NO_MODELS_ANALYSED, NO_PROJECT_IMAGE, NO_REPORT,
     NO_RULES_REQUEST, NOTHING_CAPTURED, OUTPUT_FORMAT_CHANGED, PREVIOUS_COMPILE_ERRORS,
-    PREVIOUS_RULES_FAILED, PROFILING_FLAG, PROJECT_FILE_CHANGED, REFERENCES_CHANGED,
-    REPORTS_DIFFER, REUSE_CHECK_SKIPPED, RICH_LINEAGE, SELECTION, SHAPES_REACH_TOO_FAR,
-    SQL_VALIDATION_OFF, STORED_PROBLEMS_ELSEWHERE, STORED_REPORT_CHANGED, TEST_CHAIN_CHANGED,
-    TEST_MODEL_MISSING, TOO_MANY_MODELS, UNCOMPILED_MODEL, UNDISCOVERED_SOURCE,
+    PROFILING_FLAG, PROJECT_FILE_CHANGED, REFERENCES_CHANGED, REPORTS_DIFFER, REUSE_CHECK_SKIPPED,
+    RICH_LINEAGE, SELECTION, SHAPES_REACH_TOO_FAR, SQL_VALIDATION_OFF, STORED_PROBLEMS_ELSEWHERE,
+    STORED_REPORT_CHANGED, TEST_CHAIN_CHANGED, TEST_MODEL_MISSING, TOO_MANY_MODELS,
+    UNCOMPILED_MODEL, UNDISCOVERED_SOURCE,
 };
 use sqlbuild_core::full_compile::models::{FullCompile, FullCompileReason};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -91,8 +93,6 @@ const QUOTE: char = '\'';
 const MISSING_MODEL_PHRASES: [&str; 2] = ["unknown model", "which does not exist"];
 /// How many changed, added and removed paths the candidates debug line names.
 const CANDIDATES_LOGGED: usize = 5;
-/// A compile whose Rules failed writes no SQL tests, functions or audits, so the next compile is full.
-pub(crate) const AFTER_FAILED_RULES: FullCompileReason = PREVIOUS_RULES_FAILED;
 /// The attribute holding a Python enum member's value.
 const ENUM_VALUE: &str = "value";
 /// The lineage mode a delta compile reproduces; richer modes compile in full.
@@ -1104,7 +1104,10 @@ pub(crate) fn finished<'py>(
     }
     let stderr_lines: Vec<String> = ran.stderr_lines;
     let merge: RecordMerge = RecordMerge {
-        kept: base.stored.inputs.target_files.clone(),
+        kept: stamps_where_moved(
+            &std::path::absolute(base.project_dir.join(TARGET_DIRECTORY_NAME))?,
+            base.stored.inputs.target_files.clone(),
+        ),
         environment_names: base.image.environment_names.clone(),
         module_paths: base
             .stored

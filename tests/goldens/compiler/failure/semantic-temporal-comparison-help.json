@@ -29,8 +29,11 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B217 at sql/models/marts/customer_totals.sql:7:7: Incompatible comparison between TIMESTAMP and INTEGER",
    "SELECT o.customer_id, SUM(o.amount) AS total_amount",
    "FROM __ref(\"stg_orders\") AS o",
    "WHERE o.ordered_at > 5",
@@ -43,7 +46,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

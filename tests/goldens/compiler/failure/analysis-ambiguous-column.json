@@ -26,8 +26,11 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B003 at sql/models/marts/customer_totals.sql:5:8: Ambiguous unqualified column 'order_id' found in 2 referenced tables",
    "SELECT order_id",
    "FROM __ref(\"stg_orders\") a",
    "JOIN __ref(\"stg_orders\") b ON a.customer_id = b.customer_id",
@@ -39,7 +42,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

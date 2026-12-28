@@ -1,0 +1,78 @@
+//! What an aged store holds and what a background statement costs on it.
+
+use chrono::{DateTime, Utc};
+use dagnet_store::store::models::Parameter;
+
+use crate::control_store::tests::store_test_types::{Backend, TestStore};
+
+/// How a backend numbers seeded rows and shows a statement's plan and work.
+pub(crate) struct AgedStoreDialect {
+    /// A `FROM` clause numbering rows `$3` to `$4` as `i`.
+    pub(crate) series: &'static str,
+    /// An expression giving row `i` a UUID of its own.
+    pub(crate) uuid: &'static str,
+    /// What goes before a statement to read its plan.
+    pub(crate) explain: &'static str,
+    /// The column holding each line of the plan.
+    pub(crate) plan_column: &'static str,
+    /// What joins the plan's lines so each node starts with `->`: SQLite gives one node per line, and PostgreSQL marks each node after the first.
+    pub(crate) node_separator: &'static str,
+}
+
+/// A migrated store and its backend's dialect.
+pub(crate) struct AgedStore {
+    pub(crate) fixture: TestStore,
+    pub(crate) dialect: &'static AgedStoreDialect,
+    /// The numbers of the first history plan, the last history plan and the expired plans, whose diffs a pass must keep, keep and delete.
+    pub(crate) sampled_plans: [(i64, i64); 3],
+}
+
+/// A count of rows left after a pass, with the parameter it takes at the store's clock.
+pub(crate) type RowsLeftCount = (&'static str, fn(DateTime<Utc>) -> Parameter);
+
+/// A paged retention deletion as the aged-store test runs it: the name its step carries, its statement, the page it deletes and its horizon at the store's clock.
+pub(crate) struct PagedDeletion {
+    pub(crate) name: &'static str,
+    pub(crate) sql: String,
+    pub(crate) page: i64,
+    pub(crate) cutoff: Box<dyn Fn(DateTime<Utc>) -> DateTime<Utc>>,
+}
+
+/// One background statement's measured work and the scans its plan makes that read a table whole.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct StatementCost {
+    pub(crate) name: &'static str,
+    /// Buffers touched on PostgreSQL and VM steps on SQLite.
+    pub(crate) work: u64,
+    pub(crate) full_scans: Vec<String>,
+}
+
+pub(crate) struct RetentionCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) dialect: &'static AgedStoreDialect,
+    /// History events in the smaller and the larger store.
+    pub(crate) history: (i64, i64),
+    /// Rows of each kind past its horizon in each store.
+    pub(crate) expired: i64,
+    /// How much more work, in percent of the smaller store's, any statement or writer turn may do on the larger.
+    pub(crate) expected_most_growth_percent: u64,
+    pub(crate) expected_expired_left: [i64; 6],
+    /// History events, server requests, plans, plan diffs, location instances and sensor evaluations left in the smaller and the larger store.
+    pub(crate) expected_history_left: ([i64; 6], [i64; 6]),
+    /// Diffs left of the first history plan, the last history plan and the expired plans.
+    pub(crate) expected_sampled_diffs: [i64; 3],
+}
+
+/// What retention costs on an aged store and what a pass leaves.
+pub(crate) struct RetentionCost {
+    pub(crate) statements: Vec<StatementCost>,
+    /// The most SQLite VM steps one retention writer turn took.
+    pub(crate) costliest_turn: u64,
+    /// Rows past their horizon left after the pass: events, server requests, plans, plan diffs, location instances and sensor evaluations.
+    pub(crate) expired_left: [i64; 6],
+    /// History rows left after the pass, in the same order.
+    pub(crate) history_left: [i64; 6],
+    /// Diffs left of the plans `AgedStore::sampled_plans` names, found by request id.
+    pub(crate) sampled_diffs: [i64; 3],
+}

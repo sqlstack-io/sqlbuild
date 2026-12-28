@@ -74,6 +74,11 @@ const SQLITE_CHECKSUMS: &[(&str, i64, &str)] = &[
         "d57d78aa0a4f8aa8e8ca5aa7d3247cb2ca1e1477c56111f0fe13fdb012cf17f9",
     ),
     (
+        "core",
+        39,
+        "7d8f63a63171ad88576f23a6a25b8ecea996bef7b8fa14b9a1b63cd67a5a1d88",
+    ),
+    (
         "sqlbuild",
         34,
         "00c4a5cd5044988b1e35bd1ff146bf8f42c0e3c8ea86eb08d52717fd50bf2506",
@@ -82,6 +87,11 @@ const SQLITE_CHECKSUMS: &[(&str, i64, &str)] = &[
         "sqlbuild",
         35,
         "735fdaea3ad204b2bf057ec04ec2896afc3a8889c5ab35b2888f00285978d5ac",
+    ),
+    (
+        "sqlbuild",
+        36,
+        "62b5c6bad15feddbd53d34070fb2c9141c6a0b93a9c782730a35aa797ef4dfcc",
     ),
 ];
 
@@ -113,6 +123,11 @@ const POSTGRES_CHECKSUMS: &[(&str, i64, &str)] = &[
         "d57d78aa0a4f8aa8e8ca5aa7d3247cb2ca1e1477c56111f0fe13fdb012cf17f9",
     ),
     (
+        "core",
+        39,
+        "7d8f63a63171ad88576f23a6a25b8ecea996bef7b8fa14b9a1b63cd67a5a1d88",
+    ),
+    (
         "sqlbuild",
         34,
         "40038efc0f7b414b551e8984b12d3368f8d3c7fc72552fed2122083d35ca493c",
@@ -121,6 +136,11 @@ const POSTGRES_CHECKSUMS: &[(&str, i64, &str)] = &[
         "sqlbuild",
         35,
         "c6710124abfa33e524f6838ca08eb6470cd93943a3dfc936fb8af5aeeb0003c4",
+    ),
+    (
+        "sqlbuild",
+        36,
+        "42885051a38a93c402e6b0e085ace6a937b2d5e93ebbfc10ccb13610b63c7768",
     ),
 ];
 /// A version 1 store mid-run: a child run holding a concurrency slot, a jobs document and an audit result.
