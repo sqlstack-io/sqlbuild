@@ -4,6 +4,7 @@ pub(crate) const LOGIN_HOST: dagnet_commands::person_login::models::LoginHost =
     dagnet_commands::person_login::models::LoginHost {
         program: "sqb",
         key_env: crate::native_commands::constants::API_KEY_VARIABLE,
+        server_key: "[control] server",
         product: "SQLBuild",
         credentials: dagnet_cli::person_login::models::CredentialStore {
             service: "sqlbuild-cli",

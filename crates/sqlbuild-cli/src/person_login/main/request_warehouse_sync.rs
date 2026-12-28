@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::person_login::_helpers::transport;
 
 pub(crate) fn request_warehouse_sync(
-    server: (&str, Option<&Path>),
+    server: (&str, Option<&Path>, bool),
     (location, target): (Uuid, &str),
 ) -> Result<bool, std::io::Error> {
     with_person_session(

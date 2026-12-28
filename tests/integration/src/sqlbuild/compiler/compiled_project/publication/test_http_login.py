@@ -3,6 +3,7 @@
 import shutil
 import socket
 import subprocess
+import uuid
 from pathlib import Path
 from typing import Any
 from urllib.request import HTTPCookieProcessor, build_opener
@@ -197,14 +198,42 @@ def test_given_both_sides_consent_when_signing_in_over_http_then_each_command_ne
             ["login", "--server", origin, "--allow-http-login", "--no-browser"], project, home
         )
         sync_refused = sqb(["--no-color", "build"], project, home, timeout=120)
+        selector: list[str] = [
+            "--no-color",
+            "build",
+            "--server",
+            origin,
+            "--location-id",
+            location["location_id"],
+            "--select",
+            f"failed:{uuid.uuid4()}",
+        ]
+        control: list[str] = ["control", "sql", "model:orders", *reads[1:]]
+        project_refusals = [
+            sqb(selector, project, home, timeout=120),
+            sqb([*control, "--allow-http-login"], project, home),
+        ]
         project_files(project, origin, allow_http_login=True)
         runs_setting_only = sqb(reads, project, home)
         sync_allowed = sqb(["--no-color", "build"], project, home, timeout=120)
+        project_sessions = [
+            sqb(selector, project, home, timeout=120),
+            sqb(control, project, home),
+        ]
 
     # Without consent a read sends no credentials over plain HTTP, and the server refuses it.
     for anonymous in (runs_refused, runs_flag_in_project):
         assert (anonymous.returncode != 0, WARNING in anonymous.stderr) == (True, False), (
             anonymous.stderr
+        )
+    # Inside a project only the target's setting consents: the flag alone is refused before any request.
+    for refused in project_refusals:
+        assert (refused.returncode != 0, CONSENT_REFUSAL in refused.stderr) == (True, True), (
+            refused.stderr
+        )
+    for session in project_sessions:
+        assert (WARNING in session.stderr, CONSENT_REFUSAL in session.stderr) == (True, False), (
+            session.stderr
         )
     for signed_in in (runs_allowed, runs_setting_only):
         assert (signed_in.returncode, WARNING in signed_in.stderr) == (0, True), signed_in.stderr
