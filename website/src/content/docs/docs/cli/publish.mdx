@@ -16,19 +16,22 @@ Configure [checkout uploads](/docs/concepts/orchestration/server#choose-how-a-ta
 and start [`sqb location serve`](/docs/cli/location) for that target. Include `sqlbuild_project.toml`,
 `pyproject.toml` and `uv.lock` in the checkout. Install `uv` on the location and workers.
 
-Review the checkout and approve the publication in your browser. For automation, set
-`SQLBUILD_API_KEY` to a [publish-only key](/docs/concepts/orchestration/server-access#service-accounts)
-and specify `--server` or `SQLBUILD_CONTROL_SERVER` explicitly. Use HTTPS for a remote server.
+Review the checkout and approve the publication in your browser. Approval requires
+[`snapshot.publish`](/docs/concepts/orchestration/server-access), which only Admin has by default.
+
+For automation, set `SQLBUILD_API_KEY` to a
+[publish-only key](/docs/concepts/orchestration/server-access#service-accounts) and specify
+`--server` or `SQLBUILD_CONTROL_SERVER` explicitly. Remote uploads with a key require HTTPS.
 
 | Option | Meaning |
 | --- | --- |
 | `--target NAME` | Target to deploy. Defaults to the project's `default_target`. |
-| `--server URL` | Server origin. Overrides `SQLBUILD_CONTROL_SERVER` and `[control] server`. |
-| `--location-id NAME_OR_UUID` | Registered location. Overrides `SQLBUILD_CONTROL_LOCATION` and `[control] location`. |
+| `--server URL` | Server origin. Overrides `SQLBUILD_CONTROL_SERVER` and the target or project `control.server`. |
+| `--location-id NAME_OR_UUID` | Registered location. Overrides `SQLBUILD_CONTROL_LOCATION` and the target or project `control.location`. |
 | `--project-dir PATH` | Checkout root. Defaults to the current directory. |
 | `--snapshot default` | Only `default` is available. SQLBuild refuses other names. |
 | `--no-browser` | Print the approval link without opening a browser. |
-| `--allow-http-login` | Allow sign-in over unencrypted HTTP. Anyone who can read the traffic can see the session. |
+| `--allow-http-login` | Does not override project settings. For [plain HTTP sign-in](/docs/cli/login), set `allow_http_login = true` on the server and in `[targets.<name>.control]`. |
 
 The checkout includes uncommitted changes. SQLBuild respects `.gitignore` and excludes `.env`,
 configured environment files and `sqlbuild_local.toml`. Keep other secrets outside the checkout.

@@ -115,7 +115,11 @@ permissions = ["view.evidence"]
   [start from a run's settings](/docs/concepts/selectors#starting-from-the-runs-settings): it
   returns the run's variable values to anyone with `view`, so a local rerun can repeat them.
 - `trigger.toggle` and `sensor.reset_cursor` require permission on every node the schedule's job
-  writes (or every node of the target for sensors). `location.republish` covers republishing.
+  writes (or every node of the target for sensors).
+- `snapshot.publish` lets a person approve an uploaded checkout from [`sqb publish`](/docs/cli/publish).
+  Only Admin has it by default. An admin can grant it to a project role. Use a publish-only key
+  for pipelines. `location.republish` lets a person republish the location's code without granting
+  permission to upload a checkout.
 - `data.preview` covers [previewing a model's rows](/docs/cli/preview#previewing-through-a-server)
   on a location and target. Developer and admin roles have it, because each preview uses warehouse
   time.

@@ -87,6 +87,7 @@ sqb admin create-service-account orders-deploy --role developer --description "R
 
 | Command | Effect |
 | --- | --- |
+| `sqb admin create-service-account NAME --role publisher --location-id UUID --target prod` | Prints a key that can only [publish the default snapshot](../../cli/publish.md) for that location and target |
 | `sqb admin create-service-account NAME --role ROLE` | Creates an account (`viewer`, `operator`, `developer`, or `admin`) and prints its key (or import one with `--key-from-env VAR`) |
 | `sqb admin rotate-service-account NAME` | Issues a new key; optional `--overlap-minutes` (up to `1440`) keeps the previous key working |
 | `sqb admin disable-service-account NAME` / `enable-service-account NAME` | Revokes or restores the account's keys |
@@ -125,7 +126,11 @@ permissions = ["view.evidence"]
   [start from a run's settings](../selectors.md#starting-from-the-runs-settings): it
   returns the run's variable values to anyone with `view`, so a local rerun can repeat them.
 - `trigger.toggle` and `sensor.reset_cursor` require permission on every node the schedule's job
-  writes (or every node of the target for sensors). `location.republish` covers republishing.
+  writes (or every node of the target for sensors).
+- `snapshot.publish` lets a person approve an uploaded checkout from [`sqb publish`](../../cli/publish.md).
+  Only Admin has it by default. An admin can grant it to a project role. Use a publish-only key
+  for pipelines. `location.republish` lets a person republish the location's code without granting
+  permission to upload a checkout.
 - `data.preview` covers [previewing a model's rows](../../cli/preview.md#previewing-through-a-server)
   on a location and target. Developer and admin roles have it, because each preview uses warehouse
   time.
