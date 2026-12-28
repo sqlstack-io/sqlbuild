@@ -30,8 +30,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     plan_nodes,
     scheduled_worker,
     signed_in_admin,
+    wait_for_copy_of_first_run,
     wait_for_run,
-    wait_for_table_sync,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
     person_attempt,
@@ -682,17 +682,7 @@ def test_given_a_clone_or_janitor_command_when_a_person_plans_it_then_it_plans_f
     ) as worker:
         session: tuple[str, str] = signed_in_admin(worker)
         location_log: Path = worker.log.parent / "location.log"
-        built: dict[str, Any] = wait_for_run(
-            worker.api, worker.process, worker.log, job_key="annual_orders_job"
-        )
-        for table in ("catalog", "consumption", "fingerprints"):
-            wait_for_table_sync(
-                worker.api,
-                table,
-                worker.process,
-                location_log,
-                after=datetime.fromisoformat(built["ended_at"]),
-            )
+        wait_for_copy_of_first_run(worker)
         logged: int = len(location_log.read_text())
         with test_case.holding(worker.project / "warehouse.duckdb"):
             document: dict[str, Any] = plan_document(
