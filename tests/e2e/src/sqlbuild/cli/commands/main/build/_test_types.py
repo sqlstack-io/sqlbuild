@@ -3001,3 +3001,12 @@ class OffsetCursorStartE2ETestCase:
 
     description: str
     expected_ids: dict[str, tuple[int, ...]]
+
+
+@dataclass(frozen=True)
+class DuckdbDateArithmeticE2ETestCase:
+    description: str
+    # The model the build writes and the SQL reading it back.
+    model: str
+    query: str
+    expected_rows: tuple[tuple[object, ...], ...]
