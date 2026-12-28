@@ -1,0 +1,10 @@
+seeds:
+  - name: order_events
+    description: Order events, each with an increasing event number.
+    columns:
+      - name: order_id
+        type: INTEGER
+      - name: event_id
+        type: INTEGER
+      - name: amount
+        type: INTEGER

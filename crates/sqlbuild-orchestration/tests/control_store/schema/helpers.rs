@@ -191,9 +191,9 @@ pub(crate) const POPULATED_TABLES: [&str; 10] = [
     "sqb_runs",
 ];
 
-/// Run `statements` (separated by blank lines) in bounded fixture writes.
+/// Run `statements` (separated by blank lines) in fixture writes of 10 statements, well inside the writer's time budget on a slow runner.
 async fn execute_all(store: &ControlStore, statements: &[&str]) {
-    for batch in statements.chunks(40) {
+    for batch in statements.chunks(10) {
         let mut transaction = begin(store, TransactionMode::Write)
             .await
             .expect("begin write");

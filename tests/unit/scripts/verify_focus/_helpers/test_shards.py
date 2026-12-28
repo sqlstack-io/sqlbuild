@@ -48,6 +48,13 @@ from tests.unit.scripts.verify_focus._helpers.helpers import ALL_TARGETS, MAKEFI
             expected_shards=("build incremental", "CLI inspection", "integrations"),
         ),
         FocusTestCase(
+            description="contract and type checks, which the offline BigQuery E2Es guard",
+            changed=(
+                "crates/sqlbuild-analysis/src/analysis_route/_helpers/dialects/tsql_dialect.rs",
+            ),
+            expected_shards=("CLI commands",),
+        ),
+        FocusTestCase(
             description="docs only",
             changed=("docs/guide.md",),
             expected_shards=(),

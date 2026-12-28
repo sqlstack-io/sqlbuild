@@ -530,6 +530,9 @@ pub(crate) const BIGQUERY_DEFAULT_DECIMALS: [(&str, i64, i64); 2] =
     [("BIGNUMERIC", 76, 38), ("NUMERIC", 38, 9)];
 /// SQL Server's precision of a DECIMAL written without one.
 pub(crate) const TSQL_DEFAULT_PRECISION: i64 = 18;
+/// SQL Server's text types, compared as one type in a contract: the run checks length and Unicode.
+pub(crate) const TSQL_TEXT_TYPES: &[&str] =
+    &["CHAR", "NCHAR", "NTEXT", "NVARCHAR", "TEXT", "VARCHAR"];
 /// SQL Server's time types whose fractional-second precision defaults to 7, and the family each is compared as.
 pub(crate) const TSQL_TEMPORAL_TYPES: [(&str, TypeFamily); 3] = [
     ("DATETIME2", TypeFamily::Timestamp),

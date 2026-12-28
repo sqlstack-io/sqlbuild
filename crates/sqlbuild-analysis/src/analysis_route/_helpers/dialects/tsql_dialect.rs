@@ -10,8 +10,8 @@ use sqlbabel_syntax_sqlserver::parse_strict;
 
 use crate::analysis_route::_helpers::dialects::engine_types::tsql_engine_type;
 use crate::analysis_route::constants::{
-    LOGICAL_TYPES, TSQL_BUILT_IN_TYPES, TSQL_DIALECT, TSQL_STUB_PREFIX, TSQL_TYPE_ALIASES,
-    TSQL_TYPE_SYNONYMS,
+    LOGICAL_TYPES, TSQL_BUILT_IN_TYPES, TSQL_DIALECT, TSQL_STUB_PREFIX, TSQL_TEXT_TYPES,
+    TSQL_TYPE_ALIASES, TSQL_TYPE_SYNONYMS,
 };
 use crate::analysis_route::models::{ParserGap, TsqlDialect};
 use crate::analysis_route::types::NativeDialect;
@@ -64,6 +64,18 @@ impl NativeDialect for TsqlDialect {
     /// Whether the engine stores both types as one, its defaults met.
     fn same_type(&self, declared: &NormalizedType, inferred: &NormalizedType) -> bool {
         tsql_engine_type(declared) == tsql_engine_type(inferred)
+    }
+
+    /// Any two text types, whatever their length: the run checks each value's length and characters.
+    fn contract_same_type(&self, declared: &NormalizedType, inferred: &NormalizedType) -> bool {
+        let text = |normalized: &NormalizedType| {
+            let base: &str = normalized
+                .normalized_name
+                .split_once('(')
+                .map_or(normalized.normalized_name.as_str(), |(base, _)| base);
+            normalized.family == TypeFamily::String && TSQL_TEXT_TYPES.contains(&base.trim())
+        };
+        text(declared) && text(inferred)
     }
 
     /// The type spelt with Polyglot's T-SQL canonical names; `None` for a type neither SQL Server nor SQLBuild knows.
