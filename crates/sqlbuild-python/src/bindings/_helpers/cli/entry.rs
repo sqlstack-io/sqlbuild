@@ -24,7 +24,7 @@ use sqlbuild_python_base::build_progress::main::transient_lines::shared_transien
 use crate::bindings::_helpers::cli::argv::parse_cli_invocation;
 use crate::bindings::_helpers::cli::dispatch::{command_facts, dispatch_command};
 use crate::bindings::_helpers::cli::failure_cause::{
-    FailureCause, failure_cause, report_failure_cause, take_failure_cause,
+    FailureCause, failure_cause, report_failure_cause, take_failure_cause, take_node_failure,
 };
 use sqlbuild_python_base::cli::main::offer_launch_record::offer_launch_record;
 use crate::bindings::_helpers::cli::machine_output::take_machine_output_written;
@@ -52,6 +52,7 @@ use sqlbuild_python_project::project_snapshot::main::control_server_lost::contro
 use crate::bindings::_helpers::diff_report::output::render_diff_error_json;
 use sqlbuild_python_base::native_host::models::InterruptHandler;
 use sqlbuild_python_base::native_host::main::interrupted::interrupted;
+use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use dagnet_python::bindings::main::invocation_context::invocation_context;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
@@ -565,10 +566,13 @@ fn add_invocation_context(
     Ok(())
 }
 
-/// The first line of `message`, at most [`ERROR_MESSAGE_CHARACTERS`] characters.
+/// The first line of `message`, redacted as a printed error is, at most [`ERROR_MESSAGE_CHARACTERS`] characters.
 fn short_message(message: &str) -> String {
     let line: &str = message.lines().next().unwrap_or_default().trim();
-    line.chars().take(ERROR_MESSAGE_CHARACTERS).collect()
+    redact_error_text(line)
+        .chars()
+        .take(ERROR_MESSAGE_CHARACTERS)
+        .collect()
 }
 
 /// A raised error's type name, code (empty for `SystemExit` or none) and short message; a part that cannot be read is left empty, so the original error and its terminal event survive.
@@ -616,6 +620,7 @@ fn observed_dispatch<'py>(
         None
     };
     drop(take_failure_cause());
+    drop(take_node_failure());
     drop(take_cost_status());
     let started: Instant = Instant::now();
     let started_at: SystemTime = SystemTime::now();
@@ -693,6 +698,11 @@ fn observed_dispatch<'py>(
                         payload.set_item("error_type", cause.error_type)?;
                         payload.set_item("error_code", cause.error_code)?;
                         payload.set_item("error_message", short_message(&cause.message))?;
+                    } else if let Some(failure) = take_node_failure() {
+                        if let Some(code) = failure.error_code.filter(|code| !code.is_empty()) {
+                            payload.set_item("error_code", code)?;
+                        }
+                        payload.set_item("error_message", short_message(&failure.message))?;
                     }
                     "invocation_failed"
                 };

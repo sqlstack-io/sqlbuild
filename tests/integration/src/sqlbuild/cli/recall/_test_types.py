@@ -273,6 +273,17 @@ class FailureCauseTestCase:
 
 
 @dataclass(frozen=True)
+class NodeFailureTestCase:
+    description: str
+    # Project files written over the orders shop, by path.
+    files: dict[str, str]
+    expected_failure: list[object]
+    expected_message_prefix: str
+    # Text the recorded message must not contain.
+    absent: str
+
+
+@dataclass(frozen=True)
 class GitRevisionTestCase:
     description: str
     prepare: Callable[[Path], tuple[Path, str]]

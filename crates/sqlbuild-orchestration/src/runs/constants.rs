@@ -41,6 +41,9 @@ pub(crate) const PLAN_IGNORED_SETTING: &str = "warehouse";
 /// Hex digits kept of a worker's invocation-namespaced Recall ID: 128 bits.
 pub(crate) const NAMESPACED_ID_HEX: usize = 32;
 
+/// The command a worker process records for itself, which its rows name as the run's command instead.
+pub(crate) const WORKER_HOST_COMMAND: &str = "location";
+
 /// Days a finished run keeps its worker log by default.
 pub(crate) const DEFAULT_RUN_LOG_RETENTION_DAYS: u16 = 14;
 /// Finished runs per location target that keep their worker logs by default.

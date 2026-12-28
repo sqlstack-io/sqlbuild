@@ -279,7 +279,7 @@ async fn native_session(store: &ControlStore, worker: &WorkerClient, claim_id: U
         let session = start_recall_session(SessionConfig {
             store: hosted,
             envelope: RowEnvelope { invocation_id: "native-writer".into(), invocation_started_at: "2026-01-02T03:04:05Z".into(), producer_version: "test-version".into() },
-            context: InvocationContext { command: Some("build".into()), git_dirty: Some(true), ..Default::default() },
+            context: InvocationContext { command: Some("location".into()), subcommand: Some("location".into()), git_dirty: Some(true), ..Default::default() },
             retention_days: 30, shutdown_timeout: Duration::from_secs(10), diagnostics_min_severity: "debug".into(),
             max_output_bytes: None, heartbeat_interval: Duration::from_secs(60), setup_budget: Duration::from_secs(2),
             maintenance: false, defer_context: false, heartbeats_after_context: false, maintenance_owner: "test-worker".into(), audit_evidence: Default::default(),
@@ -331,6 +331,44 @@ async fn native_session(store: &ControlStore, worker: &WorkerClient, claim_id: U
     assert_eq!(delivered.len(), 1);
     assert!(
         delivered[0]["flush_complete"] == json!(1) || delivered[0]["flush_complete"] == json!(true)
+    );
+    // The worker records itself as `location`; its copies name the command its run ran.
+    let command = worker
+        .execution()
+        .await
+        .expect("read execution")
+        .claim
+        .request
+        .command
+        .as_str();
+    let header = read_recall_view(store, ("invocations", &invocation), 10)
+        .await
+        .expect("read the stored header");
+    assert_eq!(
+        (&header[0]["command"], &header[0]["subcommand"]),
+        (&json!(command), &json!(null))
+    );
+    let rows = sink.rows();
+    let named: Vec<(Table, Option<&RecallValue>, Option<&RecallValue>)> = rows
+        .iter()
+        .filter(|row| matches!(row.table, Table::Invocations | Table::Heartbeats))
+        .filter(|row| matches!(row.value("command"), Some(RecallValue::Text(_))))
+        .map(|row| (row.table, row.value("command"), row.value("subcommand")))
+        .collect();
+    let expected = RecallValue::Text(command.to_owned());
+    assert!(
+        named.contains(&(
+            Table::Invocations,
+            Some(&expected),
+            Some(&RecallValue::Null)
+        )),
+        "{named:?}"
+    );
+    assert!(
+        named
+            .iter()
+            .all(|(_, named, sub)| *named == Some(&expected) && *sub == Some(&RecallValue::Null)),
+        "every header and heartbeat the live copy holds names the run's command: {named:?}"
     );
     live_copy(store, worker, (&invocation, &sink.rows())).await;
 }
