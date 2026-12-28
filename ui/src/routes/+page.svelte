@@ -103,7 +103,12 @@
 	const partial = $derived(overview.data === null && !overview.loading && !overview.error);
 	const otherPages = $derived(pagesBeyondTarget(app.client, app.capabilities));
 
-	const viewed = $derived(attentionViews(data?.attention ?? [], app.now, catalogNodes.view.changedBuild));
+	// Acknowledged or undone here, and saved, while the Overview reads again: the item moves at once rather
+	// than after the whole Overview is rebuilt, which on a large project takes a while. What it caused moves
+	// with it: a queued run stays under its unresponsive cause only while that cause is open.
+	let settling = $state<ReadonlyMap<string, boolean>>(new Map());
+	const isHandled = (item: AttentionItem, key: string) => settling.get(key) ?? !!acknowledgementOf(item);
+	const viewed = $derived(attentionViews(data?.attention ?? [], app.now, catalogNodes.view.changedBuild, isHandled));
 	// A run is acknowledged for good; an ongoing condition until it changes (see dagnet-ui's attention-conditions).
 	const conditionFor = (item: AttentionItem) => ('condition' in item ? (item.condition ?? null) : null);
 	// The server's snooze: 24 hours unless it says otherwise; null when acknowledgements have no time limit.
@@ -121,10 +126,6 @@
 	};
 	const canAck = (item: AttentionItem) => ('acknowledged' in item ? canAcknowledge : !!conditionFor(item) && canAcknowledgeConditions);
 	// Acknowledged problems no longer need attention: they leave the count and the banner's tone.
-	// Acknowledged or undone here, and saved, while the Overview reads again: the item moves at once rather
-	// than after the whole Overview is rebuilt, which on a large project takes a while.
-	let settling = $state<ReadonlyMap<string, boolean>>(new Map());
-	const isHandled = (item: AttentionItem, key: string) => settling.get(key) ?? !!acknowledgementOf(item);
 	const issues = $derived(viewed.filter(({ item, view }) => !isHandled(item, view.key)));
 	const handled = $derived(viewed.filter(({ item, view }) => isHandled(item, view.key)));
 	let acknowledging = $state<string | null>(null);

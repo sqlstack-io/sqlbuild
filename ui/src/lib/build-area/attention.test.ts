@@ -80,6 +80,18 @@ describe('overview alerts', () => {
 		]);
 	});
 
+	it('groups a queued run by what the page says is acknowledged, before the server says so, and again once undone', () => {
+		const groups = (items: AttentionItem[], acknowledgedHere: Map<string, boolean>) =>
+			attentionViews(items, now, null, (item, key) => acknowledgedHere.get(key) ?? ('acknowledged' in item && !!item.acknowledged)).map(({ view }) => [view.key, view.consequences.length]);
+		const open = [unresponsive('r1', 'nightly', 1), queued('q1', 'nightly', [])];
+		expect(groups(open, new Map([['unresponsive:r1', true]]))).toEqual([
+			['queue:q1', 0],
+			['unresponsive:r1', 0]
+		]);
+		const saved = [{ ...open[0], acknowledged: { by: 'sam', at: ago(1) } } as AttentionItem, open[1]];
+		expect(groups(saved, new Map([['unresponsive:r1', false]]))).toEqual([['unresponsive:r1', 1]]);
+	});
+
 	it('words a short heartbeat gap as a pause and a long one as an outage', () => {
 		const [outage, pause] = attentionViews([unresponsive('short', 'a', 1), unresponsive('long', 'b', 6)], now).sort((x, y) => x.view.key.localeCompare(y.view.key));
 		expect([outage.view.title, outage.view.tone]).toEqual(['b is unresponsive', 'warning']);
