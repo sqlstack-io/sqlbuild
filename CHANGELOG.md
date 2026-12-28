@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.417.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.416.2...v0.417.0) (2026-12-28)
+
+
+### Features
+
+* sign in to a plain-HTTP server when both sides consent ([#2841](https://github.com/sqlstack-io/sqlbuild/issues/2841)) ([83b26f6](https://github.com/sqlstack-io/sqlbuild/commit/83b26f622c6d23db5532ddf28e64e91555cbfbd7))
+
 ## [0.416.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.416.1...v0.416.2) (2026-12-28)
 
 
