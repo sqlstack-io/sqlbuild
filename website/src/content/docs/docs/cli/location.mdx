@@ -148,7 +148,8 @@ sqb location republish --server http://control.internal.example.com:8000 --locat
 
 A key sent over plain HTTP to another host prints one warning, because anyone on the network path
 can read it. Without `SQLBUILD_API_KEY` the command uses your [`sqb login`](/docs/cli/login) session,
-which needs `https://`; `--ca-cert` trusts a private CA for it. Without either, it sends the request
+which needs `https://` unless [both sides allow plain HTTP](/docs/cli/login#sign-in-to-a-plain-http-server);
+`--ca-cert` trusts a private CA for it. Without either, it sends the request
 without credentials, which a server
 [open to republish without credentials](#republish-without-credentials) accepts.
 

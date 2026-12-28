@@ -1811,3 +1811,21 @@ class SemanticLayerPlanTestCase:
     model_file: str
     replacement: tuple[str, str]
     expected_reasons: dict[str, str]
+
+
+@dataclass(frozen=True)
+class NestedSourceFilesListedTestCase:
+    description: str
+    # Files below `sql/sources/`, by path, beside a model reading `nested_probe`.
+    source_files: dict[str, str]
+    # The ids of the nodes `dag --json` lists, sorted.
+    expected_nodes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class NestedSourceFilesTestCase:
+    description: str
+    # Files below `sql/sources/`, by path, beside a model reading `nested_probe`.
+    source_files: dict[str, str]
+    # Text the failing compile's output contains.
+    expected_fragment: str

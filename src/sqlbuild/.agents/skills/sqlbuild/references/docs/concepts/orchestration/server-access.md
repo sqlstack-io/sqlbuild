@@ -23,8 +23,8 @@ combined.
 
 ## Passwords
 
-With `[server] password_origin` set, someone with `user.manage` adds users under **People → Add
-person** (minimum 12-character initial password; users can change it after signing in).
+With `[server] password_origin` set, someone with `user.manage` adds users under **Settings → People
+→ Add person** (minimum 12-character initial password; users can change it after signing in).
 
 ## Reverse proxy (`[trusted_proxy]`)
 
@@ -49,8 +49,10 @@ proxy_logout_url = "https://sign-in.example.com/logout"
   `X-SQB-CSRF` or matching `Origin`.
 - The live-update SSE stream sends `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering:
   no` with 15s keep-alives so proxies do not buffer or compress it.
-- `sqb login` still requires an `https://` URL; code locations and workers use bearer tokens.
-  On a plain-HTTP server, scripts can use a service account key in `SQLBUILD_API_KEY`, which
+- `sqb login` requires an `https://` URL unless the server and the person both allow plain HTTP;
+  see [Sign in to a plain-HTTP server](../../cli/login.md#sign-in-to-a-plain-http-server). Code
+  locations and workers use bearer tokens.
+- On a plain-HTTP server, scripts can use a service account key in `SQLBUILD_API_KEY`, which
   prints a warning when the server is not on a loopback address. Deploy scripts can also
   republish with no credentials when the server sets `allow_anonymous_republish`; see
   [Republish without credentials](../../cli/location.md#republish-without-credentials).

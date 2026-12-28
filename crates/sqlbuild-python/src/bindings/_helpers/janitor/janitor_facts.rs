@@ -17,6 +17,7 @@ use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_planner::planner_warehouse::models::SyncedReads;
+use sqlbuild_python_planner::planner_warehouse::types::WarehouseReads;
 use sqlbuild_python_project::fingerprints::main::read_latest_fingerprints::read_latest_fingerprints;
 use sqlbuild_python_project::fingerprints::models::LatestFingerprintRead;
 use sqlbuild_state::warehouse_state::models::RelationFilter;
@@ -498,7 +499,7 @@ pub(crate) fn gather_warehouse_facts<'py>(
     })
 }
 
-/// Fingerprint, source freshness, consumption, observation and audit result history prune candidates for target schemas.
+/// Fingerprint, source freshness, consumption, observation and audit result history prune candidates for target schemas. A preview's copy that has not yet synced every state table notes each one it doesn't list as unknown until run.
 pub(crate) fn direct_state_prune_candidates<'py>(
     warehouse: &Warehouse<'py>,
     (target_schemas, loader): (&[SchemaKey], bool),
@@ -552,9 +553,26 @@ pub(crate) fn direct_state_prune_candidates<'py>(
             ),
         ] {
             if (loader && table_name != FINGERPRINT_TABLE_NAME)
-                || !lookup_exists(&lookup, (database.as_deref(), schema, table_name))
                 || !warehouse.adapter.hasattr(render)?
             {
+                continue;
+            }
+            if !lookup_exists(&lookup, (database.as_deref(), schema, table_name)) {
+                if let Some(synced) = warehouse
+                    .synced
+                    .as_ref()
+                    .filter(|synced| synced.synced_at().is_none())
+                {
+                    let table: Key = Key {
+                        database: database.clone(),
+                        schema: Some(schema.clone()),
+                        name: table_name.to_owned(),
+                    };
+                    synced.note_unknown(format!(
+                        "whether {} has history to prune",
+                        table.display_name()
+                    ));
+                }
                 continue;
             }
             let prune_sql: Bound<'py, PyAny> = call_with(

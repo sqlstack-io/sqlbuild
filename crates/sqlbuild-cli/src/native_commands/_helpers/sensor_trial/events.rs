@@ -18,8 +18,9 @@ pub(crate) fn trial_events(
             origin,
             ca,
             location_id,
+            allow_http_login,
         } => read_sensor_events(
-            (origin, ca.as_deref()),
+            (origin, ca.as_deref(), *allow_http_login),
             (*location_id, &trial.target, &trial.sensor),
             &trial.choice,
         )

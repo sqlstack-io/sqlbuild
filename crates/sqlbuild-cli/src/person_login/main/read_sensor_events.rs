@@ -11,7 +11,7 @@ use crate::person_login::_helpers::transport;
 
 /// The published sensor and the events `choice` picks, read with the saved session for `server`.
 pub(crate) fn read_sensor_events(
-    server: (&str, Option<&Path>),
+    server: (&str, Option<&Path>, bool),
     (location, target, name): (Uuid, &str, &str),
     choice: &SensorEventChoice,
 ) -> Result<SensorTrialEvents, std::io::Error> {

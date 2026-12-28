@@ -985,6 +985,23 @@ class CliLoginTestCase:
 
 
 @dataclass(frozen=True)
+class HttpLoginTestCase:
+    description: str
+    server_allows: bool
+    login_flags: tuple[str, ...]
+    expected_fragment: str
+
+
+@dataclass(frozen=True)
+class HttpConsentTestCase:
+    description: str
+    expected_anonymous_refusal: str
+    expected_consent_refusal: str
+    expected_warning: str
+    expected_signed_in_answers: tuple[str, str]
+
+
+@dataclass(frozen=True)
 class CliCleanupTestCase:
     description: str
     server: str
@@ -1977,3 +1994,12 @@ class PlanCopyCleanupTestCase:
     description: str
     expected_removed: tuple[str, ...]
     expected_kept: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RuntimeJanitorCopyTestCase:
+    description: str
+    # When the copy last synced every state table, or None before it has.
+    synced_at: str | None
+    # The plan's `synced_copy.unknown_until_run`.
+    expected_unknowns: list[str]
