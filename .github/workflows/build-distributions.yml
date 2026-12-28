@@ -443,6 +443,30 @@ jobs:
           cd "${RUNNER_TEMP}"
           "${smoke}/python" -c \
             "import sqlbuild._native as native; assert native.semantic_help_catalogue()"
+          # SQLBuild re-exports DagNet's provider, and every DagNet source imports from the dagnet
+          # package rather than a copy inside SQLBuild.
+          "${smoke}/python" -I - <<'PY'
+          import csv
+          from importlib import import_module
+          from importlib.metadata import distribution
+          from pathlib import Path
+          from dagnet.provider.classes.provider import Provider
+          from sqlbuild.providers import Provider as HostProvider
+
+          assert HostProvider is Provider
+          assert not any(p.parts[0] == "dagnet" for p in distribution("sqlbuild").files)
+          # importlib.metadata.files filters out missing paths on some Python versions.
+          package = distribution("dagnet")
+          paths = (Path(row[0]) for row in csv.reader(package.read_text("RECORD").splitlines()))
+          sources = [p for p in paths if p.parts[0] == "dagnet" and p.suffix == ".py"]
+          assert sources
+          for path in sources:
+              source = package.locate_file(path)
+              assert source.is_file(), path
+              name = ".".join(path.with_suffix("").parts).removesuffix(".__init__")
+              assert Path(import_module(name).__file__).resolve() == source.resolve()
+          print(f"Imported all {len(sources)} DagNet sources")
+          PY
           mkdir -p "${project}/sql/models"
           printf 'name = "scope_smoke"\nadapter = "duckdb"\n' > "${project}/sqlbuild_project.toml"
           printf 'MODEL();\nSELECT 1 AS id\n' > "${project}/sql/models/orders.sql"
