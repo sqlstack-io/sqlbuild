@@ -41,8 +41,10 @@ def resolve_table_cursor(
 
     entry: ModelPlanEntry = context.entry
     planned_bounds: CursorBounds | None = entry.microbatch_range or entry.cursor_bounds
+    # A full refresh without a cursor_start floor reads all its input; with one, its window
+    # resolves as a first build's does.
     runtime_owned: bool = (
-        not is_full_refresh
+        (not is_full_refresh or entry.cursor_start is not None)
         and not has_authoritative_cursor_override(entry=entry)
         and has_runtime_owned_cursor_watermarks(entry.cursor_input_relations)
     )

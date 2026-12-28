@@ -26,7 +26,6 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
-use sqlbuild_python_front::cursor::main::scalars::parse_value::parse_value;
 use sqlbuild_python_front::model_config::main::config::config_cursor_bound::config_cursor_bound;
 use sqlbuild_python_front::model_config::main::config::config_text_object::config_text_object;
 use sqlbuild_python_front::model_config::main::config::model_values::model_values;
@@ -86,34 +85,6 @@ fn history_redirected(model: &Bound<'_, PyAny>, snapshot: &Bound<'_, PyAny>) -> 
             &sqlbuild_python_project::compiled_views::main::compiled_models::destination::destination(model)?,
             "qualified_name",
         )?)?)
-}
-
-/// The rows a full refresh of a non-microbatch cursor model reads: from its `cursor_start` floor, as its first build does, with no end; `None` without a floor.
-pub(crate) fn full_refresh_floor<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-    let py = model.py();
-    let floor = config(model, CURSOR_START)?;
-    if floor.is_none()
-        || !config(model, "materialized")?.eq("incremental")?
-        || config(model, "cursor")?.is_none()
-        || config(model, "incremental_mode")?.eq("microbatch")?
-    {
-        return Ok(py.None().into_bound(py));
-    }
-    let cursor_type = config(model, "cursor_type")?;
-    let kind = if cursor_type.is_truthy()? {
-        cursor_type
-    } else {
-        string(py, "timestamp")
-    };
-    let sentinel = host_entry(py, ExecutorHost::BoundSentinel)?;
-    new_record_with(
-        py,
-        RecordId::CursorBounds,
-        &[
-            ("start", parse_value(&floor, &kind)?),
-            ("end", native_field(&sentinel, "END")?),
-        ],
-    )
 }
 
 /// One model's cursor bounds from its snapshot, overrides and cursor policies; `None` when unbounded by a full refresh.
@@ -214,7 +185,8 @@ pub(crate) fn compute_model_cursor_bounds<'py>(
             )?));
         }
     }
-    if full_refresh {
+    // A full refresh rebuilds the table as its first build does: from its `cursor_start` floor when it has one, otherwise from all its input.
+    if full_refresh && config(&model, CURSOR_START)?.is_none() {
         return Ok(py.None().into_bound(py));
     }
     if runtime_owned {

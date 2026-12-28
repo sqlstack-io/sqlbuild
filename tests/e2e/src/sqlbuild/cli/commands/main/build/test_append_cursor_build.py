@@ -12,6 +12,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     AppendCursorBuildE2ETestCase,
     FullRefreshCursorFloorE2ETestCase,
     HandFilteredCursorE2ETestCase,
+    RaisedCursorFloorE2ETestCase,
     TimestampCursorBuildOverrideE2ETestCase,
     UntypedCursorOverrideSelectionE2ETestCase,
 )
@@ -710,6 +711,11 @@ def test_given_a_hand_filtered_cursor_when_building_its_table_then_the_filter_re
             model="replaced_events",
             expected_rows=_EVENTS_FROM_FLOOR,
         ),
+        FullRefreshCursorFloorE2ETestCase(
+            description="an exclusive append full refresh keeps the cursor_start floor",
+            model="resumed_events",
+            expected_rows=_EVENTS_FROM_FLOOR,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -732,6 +738,47 @@ def test_given_a_cursor_start_floor_when_full_refreshing_then_rows_before_it_sta
         sql=f"SELECT order_id, event_id, amount FROM main.{test_case.model} ORDER BY order_id",
     )
     assert tuple(rows) == test_case.expected_rows, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RaisedCursorFloorE2ETestCase(
+            description="new rows load in the same build", seed_first=False
+        ),
+        RaisedCursorFloorE2ETestCase(
+            description="new rows load in an earlier build", seed_first=True
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_exclusive_append_when_its_cursor_start_rises_past_the_table_then_the_floor_row_loads(
+    test_case: RaisedCursorFloorE2ETestCase, tmp_path: Path
+) -> None:
+    """The floor is inclusive even where an exclusive append would resume after the table's last row."""
+    project_dir: Path = tmp_path / "full_refresh_cursor_floor"
+    shutil.copytree(_CURSOR_FLOOR_FIXTURE, project_dir)
+    first: object = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
+    assert first.returncode == 0, first.stdout + first.stderr
+    model: Path = project_dir / "sql/models/resumed_events.sql"
+    _ = model.write_text(model.read_text().replace("cursor_start 25,", "cursor_start 50,"))
+    seed: Path = project_dir / "sql/seeds/order_events.csv"
+    _ = seed.write_text(seed.read_text() + "5,50,500\n6,60,600\n")
+    if test_case.seed_first:
+        seeded: object = run_sqb(
+            command=("--no-color", "build", "--select", "order_events"), project_dir=project_dir
+        )
+        assert seeded.returncode == 0, seeded.stdout + seeded.stderr
+
+    raised: object = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
+
+    output: str = raised.stdout + raised.stderr
+    assert raised.returncode == 0, output
+    rows: list[tuple[object, ...]] = query_duckdb(
+        db_path=project_dir / "shop.duckdb",
+        sql="SELECT order_id, event_id, amount FROM main.resumed_events ORDER BY order_id",
+    )
+    assert tuple(rows) == (*_EVENTS_FROM_FLOOR, (5, 50, 500), (6, 60, 600)), output
 
 
 @pytest.mark.parametrize(

@@ -509,6 +509,15 @@ class FullRefreshCursorFloorE2ETestCase:
 
 
 @dataclass(frozen=True)
+class RaisedCursorFloorE2ETestCase:
+    """An exclusive append whose `cursor_start` rises past the table's last row before a build."""
+
+    description: str
+    # Load the new rows in a build of their own first, so the planner reads them instead of the run.
+    seed_first: bool
+
+
+@dataclass(frozen=True)
 class TimestampCursorBuildOverrideE2ETestCase:
     """Test case for timestamp cursor override behavior in sqb build."""
 
