@@ -17,7 +17,8 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/audits/singular/positive_totals.sql": [
    "SELECT customer_id FROM __ref(\"customer_totals\") WHERE total_amount < 0",
    ""
@@ -34,7 +35,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

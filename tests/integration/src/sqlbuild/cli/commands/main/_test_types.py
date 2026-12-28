@@ -1419,13 +1419,50 @@ class MacroSlotQualificationTestCase:
 
 
 @dataclass(frozen=True)
+class FailedCompileArtifactsTestCase:
+    description: str
+    open_orders_model: str
+    expected_failed_files: tuple[str, ...]
+    expected_failed_head: tuple[str, ...]
+    expected_output_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ErrorCompileEditsTestCase:
+    description: str
+    failing_selects: tuple[str, ...]
+    fixed_select: str
+    expected_failed_fragment: bytes
+
+
+@dataclass(frozen=True)
+class StoppedErrorWriteTestCase:
+    description: str
+    added_model: str
+    blocked_output: str
+    expected_failed_output: str
+
+
+@dataclass(frozen=True)
+class FailingFixCompileTestCase:
+    description: str
+    failing_select: str
+    fix_select: str
+    downstream_model: str
+    expected_exit_codes: tuple[int, ...]
+    expected_failed_fragment: bytes
+
+
+@dataclass(frozen=True)
 class RuleFailureArtifactsTestCase:
     description: str
     open_orders_sql: str
     expected_exit_code: int
     expected_compiled: dict[str, bytes]
     expected_failed: dict[str, bytes]
-    expected_manifest: bool
+    # Where the compile wrote the manifest it was asked for; target/manifest.json always keeps
+    # the last passing compile's.
+    expected_manifest: str
     expected_output_fragment: str
 
 
@@ -1458,7 +1495,10 @@ class SignalledScenarioTestCase:
 @dataclass(frozen=True)
 class RuleFailureManifestTestCase:
     description: str
-    compile_args: tuple[str, ...]
+    first_sql: str
+    expected_first_exit_code: int
+    # Files under target/ an interrupted compile left behind, written before the failing compile.
+    left_behind: dict[str, str]
     expected_artifacts: dict[str, object]
 
 

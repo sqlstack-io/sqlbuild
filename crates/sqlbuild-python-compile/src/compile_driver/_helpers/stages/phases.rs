@@ -1,13 +1,14 @@
-//! The compile output phases: manifest, DAG artifact, compiled artifacts and withheld test errors.
+//! The compile output phases: manifest, DAG artifact and compiled artifacts.
 
 use crate::compile_driver::main::stages::elapsed_ms::elapsed_ms;
 use crate::compile_driver::main::stages::monotonic::monotonic;
-use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyTuple;
+use pyo3::{IntoPyObject, IntoPyObjectExt};
 use sqlbuild_python_base::build_progress::models::PhaseProgress;
+use std::collections::HashMap;
 
-use crate::compile_command::main::artifacts::planning_diagnostics::planning_diagnostics;
+use crate::compile_command::main::artifacts::planning_error_diagnostic::planning_error_diagnostic;
 use crate::compile_command::main::artifacts::write_static_target::write_static_target;
 use crate::compile_command::models::ArtifactBatch;
 use crate::compile_command::models::Prepared;
@@ -17,11 +18,8 @@ use crate::manifest::main::build_manifest::build_manifest;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::models::Status;
-use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
-use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
-use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::python_node_graph;
@@ -140,71 +138,13 @@ pub(crate) fn write_dag_artifact<'py>(
     ))
 }
 
-/// SQL test planning errors of a compile whose artifacts are withheld, reusing staged planning.
-pub(crate) fn sql_test_planning_diagnostics<'py>(
-    project_dir: &Bound<'py, PyAny>,
-    analysis: &Bound<'py, PyAny>,
-    (prepared_artifacts, recorder): (&Bound<'py, PyAny>, ArtifactRecorder<'_>),
-) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = analysis.py();
-    let planned: PyResult<Bound<'py, PyAny>> = (|| {
-        if !prepared_artifacts.is_none() {
-            let staged: Bound<'py, PyAny> =
-                prepared_artifacts.call_method0("planning_diagnostics")?;
-            if !staged.is_none() {
-                return Ok(staged);
-            }
-        }
-        Ok(planning_diagnostics(
-            &target_dir(project_dir)?,
-            (
-                &native_field(analysis, "adapter")?,
-                &native_field(analysis, "graph")?.getattr("project")?,
-            ),
-            Prepared {
-                planned_tests: None,
-                recorder,
-            },
-        )?
-        .into_any())
-    })();
-    let error = match planned {
-        Ok(diagnostics) => return Ok(diagnostics),
-        Err(error) => error,
-    };
-    let compile_input_error: Bound<'py, PyAny> = error_class(py, ErrorId::CompileInput)?;
-    let planner_input_error: Bound<'py, PyAny> = error_class(py, ErrorId::PlannerInput)?;
-    let value: Bound<'py, PyAny> = error.value(py).clone().into_any();
-    if !(value.is_instance(&compile_input_error)? || value.is_instance(&planner_input_error)?) {
-        return Err(error);
-    }
-    let reference_error: Bound<'py, PyAny> = error_class(py, ErrorId::SqlTestReference)?;
-    let location: Bound<'py, PyAny> = if value.is_instance(&reference_error)? {
-        native_field(&value, "location")?
-    } else {
-        py.None().into_bound(py)
-    };
-    let diagnostic: Bound<'py, PyAny> = new_record_with(
-        py,
-        RecordId::CompilerDiagnostic,
-        &[
-            ("phase", enum_member(py, RecordId::DiagnosticPhase, "TEST")?),
-            (
-                "severity",
-                enum_member(py, RecordId::DiagnosticSeverity, "ERROR")?,
-            ),
-            ("code", native_field(&value, "code")?),
-            ("message", value.str()?.into_any()),
-            ("help", native_field(&value, "help")?),
-            ("location", location),
-        ],
-    )?;
-    Ok(PyTuple::new(py, [diagnostic])?.into_any())
-}
-
-/// Write compiled artifacts to `target/` and return `(written target, write milliseconds)`.
+/// Write compiled artifacts to `target/` and return `(written target, write milliseconds)`. `failed_headers` is set when the analysis found errors: each failing model's file starts with its header, and an input error from planning SQL tests becomes one more error diagnostic, with the tests it stopped not written.
 pub(crate) fn write_artifacts<'py>(
-    (skip_write, project_dir): (bool, &Bound<'py, PyAny>),
+    (skip_write, failed_headers, project_dir): (
+        bool,
+        Option<&HashMap<String, String>>,
+        &Bound<'py, PyAny>,
+    ),
     (analysis, manifest): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (prepared_artifacts, recorder): (&Bound<'py, PyAny>, ArtifactRecorder<'_>),
     status: &Status<'py>,
@@ -237,6 +177,7 @@ pub(crate) fn write_artifacts<'py>(
                     &[
                         ("target_dir", target.clone()),
                         ("manifest", manifest.clone()),
+                        ("failed_headers", failed_headers.into_bound_py_any(py)?),
                     ],
                 )?
             };
@@ -253,10 +194,23 @@ pub(crate) fn write_artifacts<'py>(
                 Prepared {
                     planned_tests: None,
                     recorder,
+                    failed_headers,
                 },
             )
         };
-        let published: PyResult<Bound<'py, PyAny>> = publish();
+        let published: PyResult<Bound<'py, PyAny>> = match publish() {
+            Err(error) if failed_headers.is_some() => {
+                match planning_error_diagnostic(py, &error)? {
+                    Some(diagnostic) => withheld_tests(
+                        &target,
+                        &native_field(analysis, "graph")?.getattr("project")?,
+                        diagnostic,
+                    ),
+                    None => Err(error),
+                }
+            }
+            published => published,
+        };
         status.failed_on_error((ARTIFACTS_PHASE, monotonic(py)? - started), published)?
     };
     let write_ms: i64 = elapsed_ms(py, started)?;
@@ -268,4 +222,32 @@ pub(crate) fn write_artifacts<'py>(
         ))?;
     }
     Ok((written, write_ms))
+}
+
+/// The written target of a compile that found errors and wrote no SQL tests, reporting `diagnostic`.
+fn withheld_tests<'py>(
+    target: &Bound<'py, PyAny>,
+    project: &Bound<'py, PyAny>,
+    diagnostic: Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = target.py();
+    let count = |name: &str| -> PyResult<Bound<'py, PyAny>> {
+        Ok(native_field(project, name)?
+            .len()?
+            .into_pyobject(py)?
+            .into_any())
+    };
+    new_record_with(
+        py,
+        RecordId::WrittenTarget,
+        &[
+            ("model_count", count("models")?),
+            ("seed_count", count("seeds")?),
+            ("function_count", count("functions")?),
+            ("audit_count", count("audits")?),
+            ("test_count", 0_i64.into_pyobject(py)?.into_any()),
+            ("target_dir", target.clone()),
+            ("diagnostics", PyTuple::new(py, [diagnostic])?.into_any()),
+        ],
+    )
 }

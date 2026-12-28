@@ -28,8 +28,11 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B002 at sql/models/marts/customer_totals.sql:5:25: Unknown column 'missing_amount' in order_layers",
    "SELECT customer_id, SUM(missing_amount) AS total_amount",
    "FROM __ref(\"order_layers\")",
    "GROUP BY customer_id",
@@ -46,7 +49,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

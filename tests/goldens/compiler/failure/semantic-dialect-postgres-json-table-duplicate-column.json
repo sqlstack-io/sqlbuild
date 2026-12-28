@@ -24,8 +24,11 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B277 at sql/models/marts/customer_totals.sql:5:1: Duplicate JSON_TABLE column or path name 'a'",
    "SELECT a",
    "FROM JSON_TABLE('[]', '$' COLUMNS (a int PATH '$.a', a int PATH '$.b')) AS j",
    ""
@@ -36,7 +39,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

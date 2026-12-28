@@ -17,7 +17,8 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
    "SELECT customer_id, SUM(amount) AS total_amount",
    "FROM __ref(\"stg_orders\")",
@@ -25,6 +26,8 @@
    ""
   ],
   "sql/models/marts/status_amounts.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- K011 at sql/models/marts/status_amounts.sql: model 'status_amounts' dynamic column contract is not proven: dynamic family 'status_amounts' declares pivot_column 'region' but the output pivot uses 'status'",
    "PIVOT __source(\"raw_orders\")",
    "ON status",
    "USING MAX(amount)",
@@ -37,7 +40,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

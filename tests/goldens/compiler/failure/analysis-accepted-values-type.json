@@ -43,7 +43,8 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/audits/generic/customer_totals/accepted_values__customer_id.sql": [
    "SELECT customer_id",
    "FROM __ref(\"customer_totals\")",
@@ -52,6 +53,8 @@
    ""
   ],
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B301 at sql/models/marts/customer_totals.sql:4:5: accepted_values: IN list contains an invalid coercible literal",
    "SELECT customer_id, SUM(amount) AS total_amount",
    "FROM __ref(\"stg_orders\")",
    "GROUP BY customer_id",
@@ -63,7 +66,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

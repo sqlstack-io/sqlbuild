@@ -30,7 +30,8 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/intermediate/int_orders.sql": [
    "SELECT customer_id, amount * 2 AS doubled_amount",
    "FROM __ref(\"stg_orders\")",
@@ -43,12 +44,15 @@
    ""
   ],
   "sql/models/staging/stg_orders.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B002 at sql/models/staging/stg_orders.sql:5:31: Unknown column 'amonut' in raw_orders",
    "SELECT order_id, customer_id, amonut, status",
    "FROM __source(\"raw_orders\")",
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.int_orders": {
     "database": null,

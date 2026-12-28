@@ -240,7 +240,7 @@ def test_given_python_project_dag_flag_when_running_compile_then_writes_python_d
                 "check_declared_columns = false",
                 "models with contract enforced remain validated",
                 "\u2717 Project compiled  1 model, 0 seeds, 0 functions, 1 error, 0 warnings",
-                "  Wrote: target/compiled/",
+                "  Wrote: target/compiled-failed/",
             ),
             model_sql=(
                 "MODEL (description 'Test model.',\n"
@@ -328,7 +328,8 @@ def test_given_contract_errors_when_running_compile_then_reports_diagnostics(
     assert exit_code == test_case.expected_exit_code
     for fragment in test_case.expected_stdout_fragments:
         assert fragment in rendered_stdout
-    assert (project_dir / "target" / "compiled" / "sql" / "models" / "orders.sql").exists()
+    assert (project_dir / "target" / "compiled-failed" / "sql" / "models" / "orders.sql").exists()
+    assert not (project_dir / "target" / "compiled").exists()
     assert not (project_dir / "target" / "manifest.json").exists()
 
 

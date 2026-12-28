@@ -25,8 +25,11 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B002 at sql/models/marts/customer_totals.sql:7:35: Unknown column 'order_count' in totals",
    "WITH base AS (SELECT * FROM __ref(\"stg_orders\")),",
    "totals AS (SELECT customer_id, SUM(amount) AS total_amount FROM base GROUP BY 1)",
    "SELECT customer_id, total_amount, order_count FROM totals",
@@ -38,7 +41,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

@@ -1,8 +1,9 @@
-"""Real CLI coverage for the compiled SQL a compile writes when Rules fail."""
+"""Real CLI coverage for the compiled SQL a compile writes when Rules or other checks fail."""
 
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -10,10 +11,14 @@ import pytest
 from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY_ENV_VAR
 from sqlbuild._native import run_cli as main
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
+    ErrorCompileEditsTestCase,
+    FailedCompileArtifactsTestCase,
+    FailingFixCompileTestCase,
     RuleFailureArtifactsTestCase,
     RuleFailureManifestTestCase,
     RuleFailureSequenceTestCase,
     RuleFailureStaleArtifactTestCase,
+    StoppedErrorWriteTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
     artifact_tree,
@@ -53,7 +58,9 @@ _FAILED_OPEN_ORDERS: bytes = (
 )
 _PASSING_OPEN_ORDERS: bytes = b'SELECT o.order_id, o.status FROM __ref("orders") AS o\n'
 _REUSED_LINE: str = "reused the previous compile"
+_FAILED_HEADER: str = "-- sqb: compile failed for this model; not buildable"
 _VERIFIED_LINE: str = "delta compile verified"
+_AFTER_ERRORS_LINE: str = "Full compile: the previous compile reported errors"
 
 
 _TOTALS: str = (
@@ -78,7 +85,6 @@ _TOTALS_AUDIT: str = (
     'AUDIT ();\n\nSELECT t.order_id FROM __ref("order_totals") AS t '
     'JOIN __ref("orders") AS o ON o.order_id = t.order_id WHERE t.total < 0'
 )
-_AFTER_FAILURE_LINE: str = "Full compile: the previous compile failed its Rules"
 
 
 @pytest.mark.parametrize(
@@ -100,7 +106,7 @@ _AFTER_FAILURE_LINE: str = "Full compile: the previous compile failed its Rules"
                 "sql/models/open_orders.sql": _FAILED_OPEN_ORDERS,
                 "sql/models/orders.sql": _ORDERS_SQL,
             },
-            expected_manifest=False,
+            expected_manifest="target/compiled-failed/manifest.json",
             expected_output_fragment=(
                 "Failed SQL: target/compiled-failed/sql/models/open_orders.sql\n"
                 "  Wrote: target/compiled-failed/\n"
@@ -117,7 +123,7 @@ _AFTER_FAILURE_LINE: str = "Full compile: the previous compile failed its Rules"
                 "sql/models/orders.sql": _ORDERS_SQL,
             },
             expected_failed={},
-            expected_manifest=True,
+            expected_manifest="target/manifest.json",
             expected_output_fragment="Wrote: target/compiled/\n",
         ),
     ],
@@ -160,46 +166,355 @@ def test_given_rule_findings_when_compiling_then_failed_sql_is_written_beside_co
     assert exit_code == test_case.expected_exit_code, output
     assert test_case.expected_output_fragment in output
     assert artifact_tree(tmp_path / "target" / "compiled") == test_case.expected_compiled
-    assert artifact_tree(failed) == test_case.expected_failed
+    failed_sql: dict[str, bytes] = artifact_tree(failed)
+    _ = failed_sql.pop("manifest.json", None)
+    _ = failed_sql.pop("semantic.json", None)
+    assert failed_sql == test_case.expected_failed
     assert failed.exists() is bool(test_case.expected_failed)
-    assert (tmp_path / "target" / "manifest.json").exists() is test_case.expected_manifest
-    assert ("Wrote: target/manifest.json" in output) is test_case.expected_manifest
+    assert (tmp_path / "target" / "manifest.json").exists()
+    assert (tmp_path / test_case.expected_manifest).exists()
+    assert f"Wrote: {test_case.expected_manifest}\n" in output
     assert not (tmp_path / "target" / "compiled-models.txt").exists()
 
 
 @pytest.mark.parametrize(
     "test_case",
     [
-        RuleFailureManifestTestCase(
-            description="JSON names the failed SQL and no manifest",
-            compile_args=("--manifest", "--json"),
-            expected_artifacts={
-                "compiled_sql_dir": "target/compiled-failed/",
-                "manifest": None,
-                "failed_model_sql": ["target/compiled-failed/sql/models/open_orders.sql"],
-            },
+        FailedCompileArtifactsTestCase(
+            description="a contract error writes compiled-failed/ with the model's K002 header",
+            open_orders_model=(
+                'MODEL (\n  description "Open orders",\n  materialized table,\n'
+                "  columns (\n    order_id (type VARCHAR),\n    status (type VARCHAR),\n  ),\n);\n\n"
+                f"{_PASSING}\n"
+            ),
+            expected_failed_files=("sql/models/open_orders.sql", "sql/models/orders.sql"),
+            expected_failed_head=(_FAILED_HEADER, "-- K002 at sql/models/open_orders.sql:"),
+            expected_output_fragments=("  Wrote: target/compiled-failed/\n",),
+        ),
+        FailedCompileArtifactsTestCase(
+            description="an unknown column writes compiled-failed/ with the model's B002 header",
+            open_orders_model=open_orders_model(
+                'SELECT o.order_id, o.discount FROM __ref("orders") AS o'
+            ),
+            expected_failed_files=("sql/models/open_orders.sql", "sql/models/orders.sql"),
+            expected_failed_head=(_FAILED_HEADER, "-- B002 at sql/models/open_orders.sql:"),
+            expected_output_fragments=("  Wrote: target/compiled-failed/\n",),
+        ),
+        FailedCompileArtifactsTestCase(
+            description="an error before the graph builds writes nothing and says so",
+            open_orders_model=open_orders_model(
+                'SELECT o.order_id, @nope() AS flag FROM __ref("orders") AS o'
+            ),
+            expected_failed_files=(),
+            expected_failed_head=(),
+            expected_output_fragments=("error[P014]", "\u2717 Project compiled  nothing written\n"),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_manifest_requested_when_rules_fail_then_json_reports_no_manifest(
-    test_case: RuleFailureManifestTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+def test_given_a_failing_compile_when_compiling_then_compiled_keeps_the_last_passing_compile(
+    test_case: FailedCompileArtifactsTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     write_project_files(
         project_dir=tmp_path,
         files={
             "sqlbuild_project.toml": _PROJECT,
             "sql/models/orders.sql": _ORDERS,
-            "sql/models/open_orders.sql": open_orders_model(_FAILING),
+            "sql/models/open_orders.sql": open_orders_model(_PASSING),
         },
     )
+    compile_args: list[str] = ["--no-color", "--project-dir", str(tmp_path), "compile"]
+    assert main(compile_args) == 0
+    _ = capsys.readouterr()
+    passing: dict[str, bytes] = artifact_tree(tmp_path / "target" / "compiled")
+    write_project_files(
+        project_dir=tmp_path, files={"sql/models/open_orders.sql": test_case.open_orders_model}
+    )
 
-    exit_code: int = main(["--project-dir", str(tmp_path), "compile", *test_case.compile_args])
+    exit_code: int = main(compile_args)
+
+    output: str = "".join(capsys.readouterr())
+    failed: dict[str, bytes] = artifact_tree(tmp_path / "target" / "compiled-failed")
+    failed_head: list[str] = failed.get("sql/models/open_orders.sql", b"").decode().splitlines()[:2]
+    assert exit_code == 1, output
+    for fragment in test_case.expected_output_fragments:
+        assert fragment in output, output
+    assert artifact_tree(tmp_path / "target" / "compiled") == passing
+    assert tuple(sorted(failed)) == test_case.expected_failed_files
+    assert (
+        tuple(
+            line[: len(prefix)]
+            for line, prefix in zip(failed_head, test_case.expected_failed_head, strict=True)
+        )
+        == test_case.expected_failed_head
+    ), failed_head
+    assert failed.get("sql/models/orders.sql", _ORDERS_SQL) == _ORDERS_SQL
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ErrorCompileEditsTestCase(
+            description="unknown columns twice, then a fix that renames a column",
+            failing_selects=(
+                'SELECT o.order_id, o.discount FROM __ref("orders") AS o',
+                'SELECT o.order_id, o.rebate FROM __ref("orders") AS o',
+            ),
+            fixed_select=_PASSING.replace("o.status", "o.status AS order_status"),
+            expected_failed_fragment=b"o.rebate",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_error_compile_when_editing_then_a_delta_compiles_and_the_fix_matches_a_full_compile(
+    test_case: ErrorCompileEditsTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(COMPILE_REUSE_DISABLE_ENV_VAR, "0")
+    monkeypatch.setenv(DELTA_COMPILE_VERIFY_ENV_VAR, "1")
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": _PROJECT,
+        "sql/models/orders.sql": _ORDERS,
+        "sql/models/open_orders.sql": open_orders_model(_PASSING),
+    }
+    project_dir: Path = tmp_path / "project"
+    write_project_files(project_dir=project_dir, files=files)
+    compile_args: list[str] = ["--no-color", "--project-dir", str(project_dir), "compile"]
+    compiled: Path = project_dir / "target" / "compiled"
+    failed: Path = project_dir / "target" / "compiled-failed"
+
+    def compiled_after(open_orders_sql: str, expected_exit_code: int) -> str:
+        write_project_files(
+            project_dir=project_dir,
+            files={"sql/models/open_orders.sql": open_orders_model(open_orders_sql)},
+        )
+        exit_code: int = main(compile_args)
+        stdout, stderr = capsys.readouterr()
+        assert exit_code == expected_exit_code, stdout + stderr
+        return stderr
+
+    assert main(compile_args) == 0
+    _ = capsys.readouterr()
+    passing: dict[str, bytes] = artifact_tree(compiled)
+    failing_stderr: list[str] = [compiled_after(sql, 1) for sql in test_case.failing_selects]
+    failed_after_delta: dict[str, bytes] = artifact_tree(failed)
+    _ = compiled_after(test_case.fixed_select, 0)
+    reference_dir: Path = tmp_path / "reference"
+    write_project_files(
+        project_dir=reference_dir,
+        files={**files, "sql/models/open_orders.sql": open_orders_model(test_case.fixed_select)},
+    )
+    assert main(["--project-dir", str(reference_dir), "compile", "--no-cache"]) == 0
+    _ = capsys.readouterr()
+
+    assert _VERIFIED_LINE in failing_stderr[-1].splitlines(), failing_stderr[-1]
+    assert failing_stderr[-1].count("Full compile:") == 1, failing_stderr[-1]
+    assert "Full compile: the delta compile is being verified" in failing_stderr[-1]
+    assert failed_after_delta["sql/models/orders.sql"] == _ORDERS_SQL
+    assert test_case.expected_failed_fragment in failed_after_delta["sql/models/open_orders.sql"]
+    assert artifact_tree(compiled) == artifact_tree(reference_dir / "target" / "compiled")
+    assert artifact_tree(compiled) != passing
+    assert not failed.exists()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FailingFixCompileTestCase(
+            description="the fix renames a column a downstream model reads",
+            failing_select=_FAILING,
+            fix_select=_PASSING.replace("o.status", "o.status AS order_status"),
+            downstream_model=(
+                'MODEL (\n  description "Open status",\n  materialized table,\n);\n\n'
+                'SELECT s.order_id, s.status FROM __ref("open_orders") AS s\n'
+            ),
+            expected_exit_codes=(1, 1),
+            expected_failed_fragment=b"order_status",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_error_compile_when_the_next_edit_fails_elsewhere_then_compiled_keeps_the_last_passing_compile(
+    test_case: FailingFixCompileTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An edit that fixes the failing model but breaks a reader leaves the last passing compile."""
+    monkeypatch.setenv(COMPILE_REUSE_DISABLE_ENV_VAR, "0")
+    write_project_files(
+        project_dir=tmp_path,
+        files={
+            "sqlbuild_project.toml": _PROJECT,
+            "sql/models/orders.sql": _ORDERS,
+            "sql/models/open_orders.sql": open_orders_model(_PASSING),
+            "sql/models/open_status.sql": test_case.downstream_model,
+        },
+    )
+    compile_args: list[str] = ["--no-color", "--project-dir", str(tmp_path), "compile"]
+    assert main(compile_args) == 0
+    _ = capsys.readouterr()
+    passing: dict[str, bytes] = artifact_tree(tmp_path / "target" / "compiled")
+    exit_codes: list[int] = []
+    for select in (test_case.failing_select, test_case.fix_select):
+        write_project_files(
+            project_dir=tmp_path, files={"sql/models/open_orders.sql": open_orders_model(select)}
+        )
+        exit_codes.append(main(compile_args))
+
+    output: str = "".join(capsys.readouterr())
+    assert tuple(exit_codes) == test_case.expected_exit_codes, output
+    assert artifact_tree(tmp_path / "target" / "compiled") == passing
+    assert (
+        test_case.expected_failed_fragment
+        in artifact_tree(tmp_path / "target" / "compiled-failed")["sql/models/open_orders.sql"]
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        StoppedErrorWriteTestCase(
+            description="a directory stands where a new failing model's SQL goes",
+            added_model=open_orders_model(_FAILING),
+            blocked_output="sql/models/new_orders.sql",
+            expected_failed_output="sql/models/open_orders.sql",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_error_compile_when_its_write_stops_then_compiled_keeps_the_last_passing_compile(
+    test_case: StoppedErrorWriteTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A write that stops on an error puts the last passing compile back and says nothing of "nothing written"."""
+    write_project_files(
+        project_dir=tmp_path,
+        files={
+            "sqlbuild_project.toml": _PROJECT,
+            "sql/models/orders.sql": _ORDERS,
+            "sql/models/open_orders.sql": open_orders_model(_PASSING),
+        },
+    )
+    compile_args: list[str] = [
+        "--no-color",
+        "--project-dir",
+        str(tmp_path),
+        "compile",
+        "--manifest",
+    ]
+    assert main(compile_args) == 0
+    _ = capsys.readouterr()
+    compiled: Path = tmp_path / "target" / "compiled"
+    passing: dict[str, bytes] = artifact_tree(compiled)
+    passing_manifest: bytes | None = artifact_tree(tmp_path / "target").get("manifest.json")
+    write_project_files(
+        project_dir=tmp_path, files={"sql/models/new_orders.sql": test_case.added_model}
+    )
+    write_project_files(
+        project_dir=compiled, files={f"{test_case.blocked_output}/blocker.txt": "blocked\n"}
+    )
+
+    with pytest.raises(IsADirectoryError):
+        _ = main(compile_args)
+
+    output: str = "".join(capsys.readouterr())
+    assert "nothing written" not in output
+    shutil.rmtree(compiled / test_case.blocked_output)
+    assert artifact_tree(compiled) == passing
+    assert not (tmp_path / "target" / ".compiled-last-pass").exists()
+    assert (tmp_path / "target" / "compiled-failed" / test_case.expected_failed_output).exists()
+    assert passing_manifest is not None
+    assert artifact_tree(tmp_path / "target").get("manifest.json") == passing_manifest
+    assert not (tmp_path / "target" / ".manifest-last-pass").exists()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RuleFailureManifestTestCase(
+            description="a compile failing again writes its manifest beside its SQL and none above",
+            first_sql=_FAILING,
+            expected_first_exit_code=1,
+            left_behind={},
+            expected_artifacts={
+                "compiled_sql_dir": "target/compiled-failed/",
+                "manifest": "target/compiled-failed/manifest.json",
+                "failed_model_sql": ["target/compiled-failed/sql/models/open_orders.sql"],
+            },
+        ),
+        RuleFailureManifestTestCase(
+            description="a failing compile after a passing one keeps the passing manifest",
+            first_sql=_PASSING,
+            expected_first_exit_code=0,
+            left_behind={},
+            expected_artifacts={
+                "compiled_sql_dir": "target/compiled-failed/",
+                "manifest": "target/compiled-failed/manifest.json",
+                "failed_model_sql": ["target/compiled-failed/sql/models/open_orders.sql"],
+            },
+        ),
+        RuleFailureManifestTestCase(
+            description=(
+                "a failing compile after a crash left nothing set aside keeps the passing manifest"
+            ),
+            first_sql=_PASSING,
+            expected_first_exit_code=0,
+            left_behind={".manifest-last-pass/interrupted.txt": ""},
+            expected_artifacts={
+                "compiled_sql_dir": "target/compiled-failed/",
+                "manifest": "target/compiled-failed/manifest.json",
+                "failed_model_sql": ["target/compiled-failed/sql/models/open_orders.sql"],
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_manifest_requested_when_rules_fail_then_the_failing_manifest_sits_beside_its_sql(
+    test_case: RuleFailureManifestTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target: Path = tmp_path / "target"
+    write_project_files(
+        project_dir=tmp_path,
+        files={
+            "sqlbuild_project.toml": _PROJECT,
+            "sql/models/orders.sql": _ORDERS,
+            "sql/models/open_orders.sql": open_orders_model(test_case.first_sql),
+        },
+    )
+    compile_args: list[str] = ["--project-dir", str(tmp_path), "compile", "--manifest", "--json"]
+    assert main(compile_args) == test_case.expected_first_exit_code
+    passing_manifest: bytes | None = artifact_tree(target).get("manifest.json")
+    _ = capsys.readouterr()
+    write_project_files(project_dir=target, files=test_case.left_behind)
+    write_project_files(
+        project_dir=tmp_path, files={"sql/models/open_orders.sql": open_orders_model(_FAILING)}
+    )
+
+    exit_code: int = main(compile_args)
 
     payload: dict[str, object] = json.loads(capsys.readouterr().out)
+    failing_manifest: dict[str, object] = json.loads(
+        (target / "compiled-failed" / "manifest.json").read_text(encoding="utf-8")
+    )
     assert exit_code == 1
     assert payload["artifacts"] == test_case.expected_artifacts
-    assert not (tmp_path / "target" / "manifest.json").exists()
+    assert artifact_tree(target).get("manifest.json") == passing_manifest
+    assert (passing_manifest is not None) is (test_case.expected_first_exit_code == 0)
+    assert not (target / ".manifest-last-pass").exists()
+    assert "model.shop.open_orders" in json.dumps(failing_manifest["nodes"])
+    write_project_files(
+        project_dir=tmp_path, files={"sql/models/open_orders.sql": open_orders_model(_PASSING)}
+    )
+    assert main(compile_args) == 0
+    _ = capsys.readouterr()
+    assert not (target / "compiled-failed").exists()
+    assert (target / "manifest.json").is_file()
 
 
 @pytest.mark.parametrize(
@@ -350,7 +665,7 @@ def test_given_failing_and_passing_compiles_when_alternating_then_compiled_faile
             description="with each delta compile checked against a full compile",
             environment={COMPILE_REUSE_DISABLE_ENV_VAR: "0", DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
             extra_args=(),
-            expected_after_failure_fragment=_AFTER_FAILURE_LINE,
+            expected_after_failure_fragment=_AFTER_ERRORS_LINE,
         ),
         RuleFailureStaleArtifactTestCase(
             description="without the compile cache",

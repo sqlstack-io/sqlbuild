@@ -17,7 +17,8 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/audits/generic/stg_orders/matches_totals.sql": [
    "SELECT *",
    "FROM __ref(\"stg_orders\") o",
@@ -36,7 +37,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

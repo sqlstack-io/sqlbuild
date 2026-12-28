@@ -44,6 +44,8 @@ use crate::bindings::_helpers::cli::termination::{
 };
 use sqlbuild_python_compile::compile_command::constants::COMPILE_COMMAND_NAME;
 use sqlbuild_python_compile::compile_command::main::invocation::format_compile_error_json::format_compile_error_json;
+use sqlbuild_python_compile::compile_command::constants::WRITE_STARTED_ATTR;
+use sqlbuild_python_compile::compile_command::main::invocation::with_nothing_written::with_nothing_written;
 use crate::bindings::_helpers::cost_report::attribution::take_cost_status;
 use crate::bindings::_helpers::cost_report::deferred::collect_deferred_cost_after_finish;
 use sqlbuild_python_project::project_snapshot::main::control_server_lost::control_server_lost;
@@ -75,10 +77,8 @@ use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::main::redirect_stdout_to_stderr::redirect_stdout_to_stderr;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
-use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
-use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 const NO_COLOR_OPTION: &str = "--no-color";
@@ -193,6 +193,9 @@ fn print_expected_error(
     } else {
         Some(help.extract()?)
     };
+    let style: CliStyle = CliStyle {
+        use_color: invocation.use_color,
+    };
     let text: String = format_coded_error(
         (
             &code.extract::<String>()?,
@@ -200,9 +203,7 @@ fn print_expected_error(
             help.as_deref(),
         ),
         true,
-        CliStyle {
-            use_color: invocation.use_color,
-        },
+        style,
     );
     let notice: Option<String> = match error.getattr_opt(DEFAULT_RULES_NOTICE_ATTR)? {
         Some(notice) if !machine_output(invocation)? => Some(notice.extract()?),
@@ -211,6 +212,14 @@ fn print_expected_error(
     let text: String = match notice {
         Some(notice) => format!("{text}\n\n{notice}"),
         None => text,
+    };
+    let text: String = if invocation.command_is("compile")
+        && !machine_output(invocation)?
+        && error.getattr_opt(WRITE_STARTED_ATTR)?.is_none()
+    {
+        with_nothing_written(text, style)
+    } else {
+        text
     };
     print_object(
         &PyString::new(py, &format!("{text}\n")).into_any(),
@@ -238,22 +247,9 @@ fn write_compile_machine_error(
     }
     let py: Python<'_> = invocation.py();
     let (code, message, help) = error_parts(error, fallback_code)?;
-    let location: Bound<'_, PyAny> = error
-        .getattr_opt("location")?
-        .unwrap_or_else(|| py.None().into_bound(py));
-    let location: Bound<'_, PyAny> =
-        if location.is_instance(&record_class(py, RecordId::SourceLocation)?)? {
-            location
-        } else {
-            py.None().into_bound(py)
-        };
-    let document: Bound<'_, PyAny> = format_compile_error_json(
-        code,
-        message,
-        help,
-        Some(location).filter(|value| !value.is_none()),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    let document: Bound<'_, PyAny> =
+        format_compile_error_json(code, message, help, error.getattr_opt("location")?)
+            .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
     print_object(&document, None, None)
 }
 

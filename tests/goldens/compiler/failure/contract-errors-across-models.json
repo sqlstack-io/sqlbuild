@@ -50,7 +50,8 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
    "SELECT customer_id, CAST(SUM(amount) AS VARCHAR) AS total_amount",
    "FROM __ref(\"stg_orders\")",
@@ -58,16 +59,21 @@
    ""
   ],
   "sql/models/marts/typed_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- K002 at sql/models/marts/typed_totals.sql:3:12: column 'total_amount' inferred as DOUBLE but declared type is BIGINT",
    "SELECT CAST(1.5 AS DOUBLE) AS total_amount",
    ""
   ],
   "sql/models/staging/stg_orders.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- K006 at sql/models/staging/stg_orders.sql: model 'stg_orders' has contract enforced but declares no columns",
    "SELECT order_id, customer_id, amount, status",
    "FROM __source(\"raw_orders\")",
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

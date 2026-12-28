@@ -26,8 +26,11 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B103 at sql/models/marts/customer_totals.sql:7:20: 'IS NOT TRUE' is not supported for dialect Snowflake; write NOT COALESCE(<expr>, FALSE) or <expr> IS DISTINCT FROM TRUE",
    "SELECT customer_id, amount AS total_amount",
    "FROM __ref(\"stg_orders\")",
    "WHERE (amount > 1) IS NOT TRUE",
@@ -39,7 +42,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": "ANALYTICS",

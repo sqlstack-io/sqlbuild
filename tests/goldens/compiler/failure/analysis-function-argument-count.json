@@ -26,8 +26,11 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- B102 at sql/models/marts/customer_totals.sql:5:31: Invalid arity for function 'SUBSTRING': got 1, expected 2, 3",
    "SELECT customer_id, SUBSTRING(status) AS total_amount",
    "FROM __ref(\"stg_orders\")",
    ""
@@ -38,7 +41,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,

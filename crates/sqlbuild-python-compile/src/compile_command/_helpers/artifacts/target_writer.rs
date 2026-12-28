@@ -1,8 +1,7 @@
 //! Write compiled project output to `target/`: models, functions, audits, SQL tests, manifest.
 
 use crate::compile_command::models::Prepared;
-use sqlbuild_core::full_compile::constants::STORED_SQL_UNREADABLE;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use crate::manifest::models::NativeManifest;
@@ -14,7 +13,6 @@ use sqlbuild_cache::artifacts::constants::SQL_TEST_CACHE_FILE;
 use sqlbuild_cache::artifacts::main::new_sql_test_record::new_sql_test_record;
 use sqlbuild_cache::artifacts::main::reusable_sql_test_record::reusable_sql_test_record;
 use sqlbuild_cache::artifacts::models::{SqlTestArtifactRecord, SqlTestRecordMiss};
-use sqlbuild_cache::project_reuse::constants::FAILED_COMPILED_DIRECTORY_NAME;
 use sqlbuild_core::missing_files::main::unless_missing::unless_missing;
 use sqlbuild_host::compile_context::main::record_compile_timing::record_compile_timing;
 use sqlbuild_host::entries::models::ExecutorHost;
@@ -48,7 +46,6 @@ use sqlbuild_python_base::compile_driver::constants::SQL_TEST_MODEL_CHAINS;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::main::log_debug_message::log_debug_message;
-use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -69,9 +66,9 @@ const AUDITS_DIR: &str = sqlbuild_core::constants::AUDITS_PATH;
 const GENERIC_DIR: &str = "generic";
 const SINGULAR_DIR: &str = "singular";
 const TESTS_DIR: &str = "tests";
-const MANIFEST_FILE: &str = "manifest.json";
+pub(crate) const MANIFEST_FILE: &str = "manifest.json";
 /// The semantic layer file written beside the manifest when the project declares semantics.
-const SEMANTIC_FILE: &str = "semantic.json";
+pub(crate) const SEMANTIC_FILE: &str = "semantic.json";
 /// The compile cache file stamping the compiled tree the last stale-file walk left.
 const COMPILED_TREE_STAMP_FILE: &str = "compiled-tree.bin";
 
@@ -88,8 +85,8 @@ const PUBLISHED_TREE: &str = "tree";
 const TARGET_OPTIONS: (&[&str], &[&str]) = (&["target_dir", "adapter", "project"], &["manifest"]);
 const STAGING_CHANGED_HELP: &str =
     "Rerun the compile; avoid deleting target/ while a compile is running.";
-/// The first line of a compiled model whose Rules failed.
-const RULE_FAILED_HEADER: &str = "-- sqb: compile failed for this model; not buildable";
+/// The first line of a compiled model with errors.
+pub(crate) const FAILED_HEADER: &str = "-- sqb: compile failed for this model; not buildable";
 
 /// `base / part / ...`.
 fn joined<'py>(base: &Bound<'py, PyAny>, parts: &[&str]) -> PyResult<Bound<'py, PyAny>> {
@@ -121,7 +118,7 @@ fn model_output_path<'py>(relative_path: &Bound<'py, PyAny>) -> PyResult<Bound<'
 }
 
 /// `compiled / model_output_path(relative_path)` for a `/`-separated relative path.
-fn native_model_output_path(compiled: &Path, relative_path: &str) -> PathBuf {
+pub(crate) fn native_model_output_path(compiled: &Path, relative_path: &str) -> PathBuf {
     let mut path: PathBuf = compiled.to_path_buf();
     let trimmed: &str = relative_path.trim_start_matches('/');
     if !is_below(trimmed, MODELS_DIR) {
@@ -715,15 +712,23 @@ pub(crate) fn write_static_target<'py>(
         if let Ok(native) = model.cast::<NativeCompiledModel>() {
             let (relative_path, query_sql) = native.get().output_texts(py)?;
             let path: PathBuf = native_model_output_path(&compiled_dir, &relative_path);
-            batch.queue_sql_at(py, path.clone(), &query_sql)?;
+            batch.queue_sql_at(
+                py,
+                path.clone(),
+                &with_failed_header(prepared, &relative_path, &query_sql),
+            )?;
             managed_models.push(path);
             continue;
         }
-        let path: Bound<'py, PyAny> =
-            compiled.div(model_output_path(&native_field(&model, "relative_path")?)?)?;
+        let relative_path: Bound<'py, PyAny> = native_field(&model, "relative_path")?;
+        let path: Bound<'py, PyAny> = compiled.div(model_output_path(&relative_path)?)?;
         batch.queue_sql(
             &path,
-            &native_field(&model, "query_sql")?.extract::<String>()?,
+            &with_failed_header(
+                prepared,
+                &path_posix_text(&relative_path)?,
+                &native_field(&model, "query_sql")?.extract::<String>()?,
+            ),
         )?;
         managed.push(path);
     }
@@ -786,6 +791,21 @@ pub(crate) fn write_static_target<'py>(
     )
 }
 
+/// A model's SQL, after the header marking it failed when the compile found errors in it.
+fn with_failed_header<'a>(
+    prepared: Prepared<'_, '_>,
+    relative_path: &str,
+    sql: &'a str,
+) -> std::borrow::Cow<'a, str> {
+    match prepared
+        .failed_headers
+        .and_then(|headers| headers.get(relative_path))
+    {
+        Some(header) => std::borrow::Cow::Owned(format!("{header}{sql}")),
+        None => std::borrow::Cow::Borrowed(sql),
+    }
+}
+
 /// `path` relative to `project_dir` with `/` separators, as model files name themselves.
 fn project_relative(path: &Bound<'_, PyAny>, project_dir: &Bound<'_, PyAny>) -> PyResult<String> {
     let text: String = path_posix_text(path)?;
@@ -802,21 +822,16 @@ fn project_relative(path: &Bound<'_, PyAny>, project_dir: &Bound<'_, PyAny>) -> 
         }))
 }
 
-/// Each source file's Rule errors as compiled-file header lines: code, location and message.
-fn rule_error_lines(
+/// Each source file's errors as compiled-file header lines: code, location and message.
+pub(crate) fn error_lines(
     diagnostics: &Bound<'_, PyAny>,
     project_dir: &Bound<'_, PyAny>,
 ) -> PyResult<HashMap<String, Vec<String>>> {
-    let py: Python<'_> = diagnostics.py();
-    let rule_phase: Bound<'_, PyAny> = enum_member(py, RecordId::DiagnosticPhase, "RULE")?;
     let mut lines: HashMap<String, Vec<String>> = HashMap::new();
     for diagnostic in diagnostics.try_iter()? {
         let diagnostic: Bound<'_, PyAny> = diagnostic?;
         let path: Bound<'_, PyAny> = native_field(&diagnostic, "path")?;
-        if path.is_none()
-            || !native_field(&diagnostic, "is_error")?.is_truthy()?
-            || !native_field(&diagnostic, "phase")?.is(&rule_phase)
-        {
+        if path.is_none() || !native_field(&diagnostic, "is_error")?.is_truthy()? {
             continue;
         }
         let relative: String = project_relative(&path, project_dir)?;
@@ -839,107 +854,6 @@ fn rule_error_lines(
         lines.entry(relative).or_default().push(line);
     }
     Ok(lines)
-}
-
-/// After Rules failed, write every model's compiled SQL to `target/compiled-failed/` and remove every other file there, so it holds exactly the expansion these Rules checked. A model with Rule errors starts with a header marking it not buildable and listing them. `target/compiled/` keeps the last passing compile; only an earlier manifest is removed, since it no longer describes `target/`. Returns the failing models' files, relative to `target/compiled-failed/` and sorted.
-pub(crate) fn write_rule_failed_models<'py>(
-    target_dir: &Bound<'py, PyAny>,
-    (project, project_dir): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    diagnostics: &Bound<'py, PyAny>,
-    recorder: ArtifactRecorder<'_>,
-) -> PyResult<Vec<String>> {
-    let py: Python<'py> = target_dir.py();
-    let errors: HashMap<String, Vec<String>> = rule_error_lines(diagnostics, project_dir)?;
-    let _ = prepared_target(target_dir)?;
-    let target: PathBuf = target_dir.extract()?;
-    for file in [MANIFEST_FILE, SEMANTIC_FILE] {
-        unless_missing(std::fs::remove_file(target.join(file)))?;
-    }
-    let failed_dir: PathBuf = target.join(FAILED_COMPILED_DIRECTORY_NAME);
-    let mut models: Vec<(String, String)> = Vec::new();
-    for model in native_field(project, "models")?.try_iter()? {
-        let model: Bound<'py, PyAny> = model?;
-        let (relative_path, query_sql): (String, String) =
-            if let Ok(native) = model.cast::<NativeCompiledModel>() {
-                let (relative_path, query_sql) = native.get().output_texts(py)?;
-                (relative_path, query_sql.to_string())
-            } else {
-                (
-                    path_posix_text(&native_field(&model, "relative_path")?)?,
-                    native_field(&model, "query_sql")?.extract()?,
-                )
-            };
-        models.push((relative_path, query_sql));
-    }
-    if let Some(injection) =
-        sqlbuild_python_base::compile_context::main::delta::injection::injection()
-    {
-        models.extend(models_not_rerun(
-            &target,
-            &models,
-            &injection.project_model_paths,
-        )?);
-    }
-    let mut batch: ArtifactBatch = ArtifactBatch::new(true, recorder);
-    let mut failing: Vec<String> = Vec::new();
-    let mut written: Vec<PathBuf> = Vec::new();
-    for (relative_path, query_sql) in models {
-        let path: PathBuf = native_model_output_path(&failed_dir, &relative_path);
-        let sql: String = match errors.get(&relative_path) {
-            Some(lines) => {
-                failing.push(failed_relative(&failed_dir, &path));
-                format!("{RULE_FAILED_HEADER}\n{}\n{query_sql}", lines.join("\n"))
-            }
-            None => query_sql,
-        };
-        written.push(path.clone());
-        batch.queue_sql_at(py, path, &sql)?;
-    }
-    batch.flush(py)?;
-    let _ = remove_stale_artifacts(py, failed_dir, written, None)?;
-    failing.sort_unstable();
-    Ok(failing)
-}
-
-/// In a delta compile, which runs only after a passing compile, the compiled SQL of each project model it did not rerun, unchanged in `target/compiled/` since that compile.
-fn models_not_rerun(
-    target: &Path,
-    rerun: &[(String, String)],
-    project_model_paths: &[String],
-) -> PyResult<Vec<(String, String)>> {
-    let rerun: HashSet<&str> = rerun.iter().map(|(path, _)| path.as_str()).collect();
-    let compiled_dir: PathBuf = target.join(COMPILED_DIR);
-    let mut models: Vec<(String, String)> = Vec::new();
-    for relative_path in project_model_paths {
-        if rerun.contains(relative_path.as_str()) {
-            continue;
-        }
-        let path: PathBuf = native_model_output_path(&compiled_dir, relative_path);
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            return Err(
-                sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported(
-                    STORED_SQL_UNREADABLE,
-                ),
-            );
-        };
-        let query_sql: String = if cfg!(windows) {
-            text.replace("\r\n", "\n")
-        } else {
-            text
-        };
-        models.push((relative_path.clone(), query_sql));
-    }
-    Ok(models)
-}
-
-/// `path` relative to `failed_dir`, with `/` separators.
-fn failed_relative(failed_dir: &Path, path: &Path) -> String {
-    match path.strip_prefix(failed_dir) {
-        Ok(relative) => relative
-            .to_string_lossy()
-            .replace(std::path::MAIN_SEPARATOR, "/"),
-        Err(_outside) => path.to_string_lossy().into_owned(),
-    }
 }
 
 /// Publish staged files with the same unchanged-file and stale-file semantics as a write.

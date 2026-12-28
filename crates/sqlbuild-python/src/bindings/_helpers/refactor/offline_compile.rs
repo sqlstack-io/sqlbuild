@@ -14,6 +14,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_command::main::artifacts::planning_diagnostics::planning_diagnostics;
+use sqlbuild_python_compile::compile_command::main::artifacts::planning_error_diagnostic::planning_error_diagnostic;
 use sqlbuild_python_compile::compile_command::models::Prepared;
 use sqlbuild_python_compile::compile_driver::main::stages::analyze_compile_project::analyze_compile_project;
 
@@ -59,41 +60,6 @@ fn compile_error_diagnostic<'py>(py: Python<'py>, error: &PyErr) -> PyResult<Bou
             ),
             ("code", code),
             ("message", message),
-        ],
-    )
-}
-
-/// An exception's attribute, or `None` when it has none.
-fn attribute<'py>(value: &Bound<'py, PyAny>, name: &str) -> PyResult<Bound<'py, PyAny>> {
-    Ok(value
-        .getattr_opt(name)?
-        .unwrap_or_else(|| value.py().None().into_bound(value.py())))
-}
-
-/// A SQL-test planning failure as the test-phase error diagnostic it reports.
-fn planning_error_diagnostic<'py>(py: Python<'py>, error: &PyErr) -> PyResult<Bound<'py, PyAny>> {
-    let value: Bound<'py, PyAny> = error.value(py).clone().into_any();
-    let location: Bound<'py, PyAny> =
-        if value.is_instance(&error_class(py, ErrorId::SqlTestReference)?)? {
-            value
-                .getattr_opt("location")?
-                .unwrap_or_else(|| py.None().into_bound(py))
-        } else {
-            py.None().into_bound(py)
-        };
-    new_record_with(
-        py,
-        RecordId::CompilerDiagnostic,
-        &[
-            ("phase", enum_member(py, RecordId::DiagnosticPhase, "TEST")?),
-            (
-                "severity",
-                enum_member(py, RecordId::DiagnosticSeverity, "ERROR")?,
-            ),
-            ("code", attribute(&value, "code")?),
-            ("message", value.str()?.into_any()),
-            ("help", attribute(&value, "help")?),
-            ("location", location),
         ],
     )
 }
@@ -146,16 +112,10 @@ pub(crate) fn compile_for_refactor<'py>(
         );
         match planned {
             Ok(diagnostics) => errors.extend(error_diagnostics(diagnostics.into_any())?),
-            Err(error)
-                if matches_any_class(
-                    py,
-                    &error,
-                    &[ErrorId::CompileInput, ErrorId::PlannerInput],
-                )? =>
-            {
-                errors.push(planning_error_diagnostic(py, &error)?);
-            }
-            Err(error) => return Err(error),
+            Err(error) => match planning_error_diagnostic(py, &error)? {
+                Some(diagnostic) => errors.push(diagnostic),
+                None => return Err(error),
+            },
         }
     }
     let project: Bound<'py, PyAny> = new_record_with(

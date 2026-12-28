@@ -26,8 +26,11 @@
    ]
   }
  ],
- "compiled": {
+ "compiled": {},
+ "compiled_failed": {
   "sql/models/marts/customer_totals.sql": [
+   "-- sqb: compile failed for this model; not buildable",
+   "-- P011 at sql/models/marts/customer_totals.sql:5:3: incremental model 'customer_totals' reads no inputs, so builds after the first cannot work out their cursor window",
    "SELECT TIMESTAMP '2026-01-01 00:00:00' AS placed_at, 1 AS customer_id",
    ""
   ],
@@ -37,7 +40,8 @@
    ""
   ]
  },
- "manifest": {
+ "manifest": null,
+ "failed_manifest": {
   "nodes": {
    "model.failure_corpus.customer_totals": {
     "database": null,
