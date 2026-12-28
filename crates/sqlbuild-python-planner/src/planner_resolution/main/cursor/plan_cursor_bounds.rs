@@ -6,6 +6,7 @@ use crate::planner_resolution::_helpers::cursor::cursor_ranges::INCREMENTAL;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::MICROBATCH;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::bounded_override;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::clamp_cursor_end;
+use crate::planner_resolution::_helpers::cursor::cursor_ranges::config_bound;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::model_cursor_snapshot;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::snapshot_bounds;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::without_destination;
@@ -14,7 +15,7 @@ use crate::planner_resolution::models::CursorWindowInputs;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
-/// Compute cursor bounds for inclusion on the plan entry.
+/// Compute cursor bounds for the plan entry; a floored full refresh plans them as a first build does.
 pub fn plan_cursor_bounds<'py>(
     model: &Bound<'py, PyAny>,
     inputs: &CursorWindowInputs<'py>,
@@ -29,14 +30,16 @@ pub fn plan_cursor_bounds<'py>(
     if !bounded.is_none() {
         return clamp_cursor_end(bounded, model);
     }
-    if inputs.runtime_owned || inputs.full_refresh {
+    if inputs.runtime_owned
+        || (inputs.full_refresh && config_bound(model, "cursor_start")?.is_none())
+    {
         return Ok(py.None().into_bound(py));
     }
     let mut cursor_snapshot = model_cursor_snapshot(model, &inputs.snapshot)?;
     if cursor_snapshot.is_none() {
         return Ok(cursor_snapshot);
     }
-    if native_field(&inputs.backfill, "action")?.eq(FULL_BACKFILL)? {
+    if inputs.full_refresh || native_field(&inputs.backfill, "action")?.eq(FULL_BACKFILL)? {
         cursor_snapshot = without_destination(cursor_snapshot)?;
     }
     snapshot_bounds(

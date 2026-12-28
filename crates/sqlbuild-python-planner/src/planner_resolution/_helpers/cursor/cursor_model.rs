@@ -87,7 +87,7 @@ fn history_redirected(model: &Bound<'_, PyAny>, snapshot: &Bound<'_, PyAny>) -> 
         )?)?)
 }
 
-/// One model's cursor bounds from its snapshot, overrides and cursor policies; `None` when unbounded by a full refresh.
+/// One model's cursor bounds; a full refresh starts at its `cursor_start` floor, or is `None` without one.
 pub(crate) fn compute_model_cursor_bounds<'py>(
     request: &ModelSqlRequest<'py>,
     context: &Bound<'py, PyAny>,
@@ -185,7 +185,6 @@ pub(crate) fn compute_model_cursor_bounds<'py>(
             )?));
         }
     }
-    // A full refresh rebuilds the table as its first build does: from its `cursor_start` floor when it has one, otherwise from all its input.
     if full_refresh && config(&model, CURSOR_START)?.is_none() {
         return Ok(py.None().into_bound(py));
     }

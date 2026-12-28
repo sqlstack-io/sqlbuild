@@ -37,12 +37,10 @@ def resolve_table_cursor(
     targets: TableTargets,
     is_full_refresh: bool,
 ) -> TableCursorResolution:
-    """Resolve table cursor policy before pre-hook execution."""
+    """Resolve table cursor policy before pre-hook execution, floored full refreshes included."""
 
     entry: ModelPlanEntry = context.entry
     planned_bounds: CursorBounds | None = entry.microbatch_range or entry.cursor_bounds
-    # A full refresh without a cursor_start floor reads all its input; with one, its window
-    # resolves as a first build's does.
     runtime_owned: bool = (
         (not is_full_refresh or entry.cursor_start is not None)
         and not has_authoritative_cursor_override(entry=entry)
@@ -73,7 +71,6 @@ def resolve_table_cursor(
             watermark_resolver=context.watermark_resolver,
         )
     except EmptyCursorInputsError as exc:
-        # A full refresh replaces the table on purpose, so empty inputs rebuild it empty.
         if not is_full_refresh and cached_relation_exists(
             adapter=context.adapter,
             connection=context.connection,

@@ -1,0 +1,10 @@
+seeds:
+  - name: daily_events
+    description: One event per day, with its day as text and as a timestamp.
+    columns:
+      - name: event_day
+        type: VARCHAR
+      - name: event_at
+        type: TIMESTAMP
+      - name: amount
+        type: INTEGER
