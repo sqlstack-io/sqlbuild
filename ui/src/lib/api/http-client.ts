@@ -1412,7 +1412,8 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (isRefusalStatus(response.status)) listings.delete(scope.locationId);
 			throw new ApiError(errorText(error, response), response.status);
 		}
-		const jobs = await listedJobs(scope).catch(() => []);
+		// Without a jobs read the nodes have no pools; one held empty list keeps a 304 answering with the held nodes.
+		const jobs = await listedJobs(scope).catch(() => NO_JOBS);
 		if (unchanged && jobs === held.jobs) return held.nodes;
 		const raw = unchanged ? held.raw : toCatalogNodes(data!);
 		const nodes = withJobPools(raw, jobs);
@@ -1443,6 +1444,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		return checks;
 	}
 
+	const NO_JOBS: Awaited<ReturnType<typeof fetchJobs>> = [];
 	const listedJobs = (scope: Scope) => keptRead(`jobs ${scope.locationId}`, ['jobs', 'snapshot'], () => fetchJobs(scope));
 
 	async function fetchJobs(scope: Scope) {

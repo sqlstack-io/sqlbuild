@@ -29,13 +29,14 @@ function commonDir(dirs: string[]): string {
  * both ask on every visit.
  */
 export function folderSelections(nodes: readonly CatalogNode[], byKey?: ReadonlyMap<string, string>): Map<string, string> {
-	if (byKey) return selectionsOf(nodes, byKey);
-	let out = selections.get(nodes);
-	if (!out) selections.set(nodes, (out = selectionsOf(nodes)));
+	// A grouping is held per listing too, so its map stands for the listing.
+	const held: object = byKey ?? nodes;
+	let out = selections.get(held);
+	if (!out) selections.set(held, (out = selectionsOf(nodes, byKey)));
 	return out;
 }
 
-const selections = new WeakMap<readonly CatalogNode[], Map<string, string>>();
+const selections = new WeakMap<object, Map<string, string>>();
 
 function selectionsOf(nodes: readonly CatalogNode[], byKey?: ReadonlyMap<string, string>): Map<string, string> {
 	const groups = new Map<string, CatalogNode[]>();
