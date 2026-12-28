@@ -1,36 +1,12 @@
 //! `authored_file_offset`: an offset in a cleaned SQL-test body mapped back to the file.
 
-use crate::sql_test_attachment::constants::TAB_SIZE;
+use dagnet_core::text::models::TabColumn;
 
 /// One kept line of the cleaned body: its file offset, raw text and removed indent columns.
 struct CleanedLine {
     start: usize,
     text: Vec<char>,
     removed: usize,
-}
-
-/// `str.expandtabs()` in code points; line breaks reset the column.
-fn expand_tabs(text: &[char]) -> Vec<char> {
-    let mut expanded: Vec<char> = Vec::with_capacity(text.len());
-    let mut column: usize = 0;
-    for &character in text {
-        match character {
-            '\t' => {
-                let width: usize = TAB_SIZE - column % TAB_SIZE;
-                expanded.extend(std::iter::repeat_n(' ', width));
-                column += width;
-            }
-            '\n' | '\r' => {
-                expanded.push(character);
-                column = 0;
-            }
-            _ => {
-                expanded.push(character);
-                column += 1;
-            }
-        }
-    }
-    expanded
 }
 
 /// Whether `line.strip()` is non-empty.
@@ -60,7 +36,10 @@ fn cleaned_lines(
 ) -> Option<Vec<CleanedLine>> {
     let text: &[char] = contents.get(span.0..span.1)?;
     let raw: Vec<&[char]> = text.split(|character| *character == '\n').collect();
-    let expanded: Vec<Vec<char>> = raw.iter().map(|line| expand_tabs(line)).collect();
+    let expanded: Vec<Vec<char>> = raw
+        .iter()
+        .map(|line| TabColumn::expand(line.iter().copied(), Vec::with_capacity(line.len())))
+        .collect();
     let margin: Option<usize> = expanded[1..]
         .iter()
         .filter(|line| has_content(line))
@@ -113,18 +92,13 @@ fn cleaned_lines(
 /// `_authored_index`: the raw index under an expanded column.
 fn authored_index(text: &[char], expanded_column: usize) -> usize {
     let mut position: usize = 0;
-    let mut column: usize = 0;
+    let mut column = TabColumn::default();
     for (index, &character) in text.iter().enumerate() {
-        let width: usize = if character == '\t' {
-            TAB_SIZE - column % TAB_SIZE
-        } else {
-            1
-        };
+        let width = column.advance(character);
         if expanded_column < position + width {
             return index;
         }
         position += width;
-        column = if character == '\r' { 0 } else { column + width };
     }
     text.len()
 }

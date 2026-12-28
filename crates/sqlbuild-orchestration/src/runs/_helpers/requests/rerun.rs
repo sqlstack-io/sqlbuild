@@ -6,7 +6,6 @@ use serde_json::from_value;
 use uuid::Uuid;
 
 use crate::authorization::models::Action;
-use crate::authorization::types::PermissionScope;
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::lifecycle::pinned_jobs::{build_settings, narrow_pinned_jobs};
 use crate::runs::_helpers::requests::permissions::authorize_execution;
@@ -16,11 +15,10 @@ use crate::runs::models::{RunCommand, RunRequest, SqlRunHost};
 use crate::snapshots::constants::SOURCE_KEY_PREFIX;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::snapshots::main::write_sets::needed_functions::needed_functions;
-use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::main::requests::narrow_rerun::narrow_rerun;
+use dagnet_server::runs::main::requests::rerun_source::rerun_source;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::{RunKind, RunOrigin};
 use dagnet_store::store::errors::ControlError;
@@ -75,24 +73,13 @@ async fn freeze(
     (context, credentials): (&AuditContext, Option<Uuid>),
     (request, under_way): (&RerunRequest, bool),
 ) -> Result<(ControlTransaction, (AuditContext, RunRequest)), ControlError> {
-    let (mut transaction, rows) = query(
+    let (mut transaction, source) = rerun_source(
         transaction,
-        "SELECT request_json, status FROM {prefix}runs WHERE run_id=$1",
-        vec![Parameter::Id(request.source_run_id)],
+        (context, credentials),
+        request.source_run_id,
+        Action::RunRerun,
     )
     .await?;
-    let Some(source) = rows.first() else {
-        if let Some(credentials) = credentials {
-            authorize_person(
-                transaction,
-                (context, credentials),
-                &PermissionScope::action(Action::RunRerun, None),
-                DefaultRole::None,
-            )
-            .await?;
-        }
-        return Err(ControlError::Invalid("source run was not found".into()));
-    };
     let status: RunStatus = from_value(source["status"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let mut frozen: RunRequest = from_value(source["request_json"].clone())

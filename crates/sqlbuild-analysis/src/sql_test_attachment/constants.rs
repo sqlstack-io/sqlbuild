@@ -15,4 +15,3 @@ pub(crate) const MOCK_PREFIXES: [&str; 5] = [
     "__dbt_ref__",
     "__table_fn__",
 ];
-pub(crate) const TAB_SIZE: usize = 8;

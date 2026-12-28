@@ -1,34 +1,10 @@
 //! `inspect.cleandoc` as `ast.get_docstring` applies it.
 
-const TAB_SIZE: usize = 8;
-
-/// `doc.expandtabs()`: tabs to the next multiple of eight columns, restarting at each line break.
-fn expand_tabs(doc: &str) -> String {
-    let mut expanded: String = String::with_capacity(doc.len());
-    let mut column: usize = 0;
-    for character in doc.chars() {
-        match character {
-            '\t' => {
-                let width: usize = TAB_SIZE - column % TAB_SIZE;
-                expanded.extend(std::iter::repeat_n(' ', width));
-                column += width;
-            }
-            '\n' | '\r' => {
-                expanded.push(character);
-                column = 0;
-            }
-            _ => {
-                expanded.push(character);
-                column += 1;
-            }
-        }
-    }
-    expanded
-}
+use dagnet_core::text::models::TabColumn;
 
 /// `inspect.cleandoc` of Python 3.13 and later, which strips only spaces from indentation.
 pub(crate) fn clean_docstring(doc: &str) -> String {
-    let expanded: String = expand_tabs(doc);
+    let expanded: String = TabColumn::expand(doc.chars(), String::with_capacity(doc.len()));
     let mut lines: Vec<String> = expanded.split('\n').map(str::to_owned).collect();
     let margin: Option<usize> = lines
         .iter()
