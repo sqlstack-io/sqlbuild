@@ -53,8 +53,9 @@
        {"shared": "help"},
        {"kind": "store", "dest": "person_action", "choices": ["sql", "sync"], "help": "sql: inspect published raw and compiled SQL; sync: ask the location to read SQLBuild's state and catalog from the warehouse now", "group": 0},
        {"kind": "store", "dest": "person_node", "nargs": "?", "help": "for sql: exact published node key, for example model:orders (not a selector)", "group": 0},
-       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "HTTPS SQLBuild server origin used by sqb login", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin used by sqb login; plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
        {"shared": "login_ca"},
+       {"shared": "allow_http_login"},
        {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
        {"kind": "store", "options": ["--target"], "dest": "target", "required": true, "help": "exact published target", "group": 1}
       ]
@@ -73,8 +74,9 @@
        {"shared": "runs_status"},
        {"shared": "runs_job"},
        {"shared": "runs_limit"},
-       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; HTTPS for sqb login sessions", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; a sqb login session over plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
        {"shared": "login_ca"},
+       {"shared": "allow_http_login"},
        {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
        {"kind": "store", "options": ["--target"], "dest": "target", "required": true, "help": "exact published target", "group": 1},
        {"shared": "runs_json"}
@@ -94,8 +96,9 @@
        {"shared": "logs_stream"},
        {"shared": "logs_tail"},
        {"shared": "logs_follow"},
-       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; HTTPS for sqb login sessions", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; a sqb login session over plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
        {"shared": "login_ca"},
+       {"shared": "allow_http_login"},
        {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
        {"kind": "store", "options": ["--target"], "dest": "target", "required": true, "help": "exact published target", "group": 1},
        {"shared": "logs_json"}
@@ -118,8 +121,9 @@
        {"kind": "store", "options": ["--run"], "dest": "sensor_run", "help": "for a run_event sensor, call the function with this run's terminal event", "group": 1, "mutex_group": 0},
        {"kind": "store", "options": ["--limit"], "dest": "sensor_limit", "type": "int", "default": 10, "help": "events to list when none is chosen (default: 10)", "group": 1},
        {"kind": "store", "options": ["--target"], "dest": "target", "help": "configured project target (default: the project's default target)", "group": 1},
-       {"kind": "store", "options": ["--server"], "dest": "login_server", "help": "HTTPS SQLBuild server origin used by sqb login; without it, the local sqb dev store", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "help": "SQLBuild server origin used by sqb login, plain HTTP with --allow-http-login; without it, the local sqb dev store", "group": 1},
        {"shared": "login_ca"},
+       {"shared": "allow_http_login"},
        {"kind": "store", "options": ["--location-id"], "dest": "person_location", "help": "published location UUID; required with --server", "group": 1},
        {"kind": "store", "options": ["--control-store-url"], "dest": "development_store_url", "help": "sqb dev control store URL or path (default: .sqlbuild/control.sqlite3 in the project)", "group": 1},
        {"kind": "store", "options": ["--project-dir", "--sqb-project-dir"], "dest": "project_dir", "default": {"suppress": true}, "help": "SQLBuild project directory (default: the current directory)", "group": 1}
@@ -135,8 +139,9 @@
       "actions": [
        {"shared": "help"},
        {"shared": "login_action"},
-       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "HTTPS SQLBuild server origin", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
        {"shared": "login_ca"},
+       {"shared": "allow_http_login"},
        {"shared": "login_no_browser"}
       ]
      }
@@ -149,8 +154,9 @@
       "groups": [{"title": "positional arguments"}, {"title": "options"}],
       "actions": [
        {"shared": "help"},
-       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "HTTPS SQLBuild server origin", "group": 1},
-       {"shared": "login_ca"}
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
+       {"shared": "login_ca"},
+       {"shared": "allow_http_login"}
       ]
      }
     },
@@ -178,7 +184,7 @@
      "name": "location",
      "parser": {
       "prog": "sqb location",
-      "description": "Compile and publish a project from its own Python environment. Uses SQLBUILD_LOCATION_TOKEN for scoped HTTP access, never the control database; republish instead uses SQLBUILD_API_KEY, over HTTP or HTTPS, or your sqb login session, over HTTPS. Results are JSON; progress goes to stderr.",
+      "description": "Compile and publish a project from its own Python environment. Uses SQLBUILD_LOCATION_TOKEN for scoped HTTP access, never the control database; republish instead uses SQLBUILD_API_KEY, over HTTP or HTTPS, or your sqb login session, over HTTPS unless both sides allow plain HTTP. Results are JSON; progress goes to stderr.",
       "groups": [
        {
         "title": "positional arguments"
@@ -206,6 +212,7 @@
         "help": "control API HTTP or HTTPS origin, without credentials",
         "group": 1
        },
+       {"shared": "allow_http_login"},
        {
         "kind": "store",
         "options": ["--location-id"],
@@ -2102,7 +2109,7 @@
          "--server"
         ],
         "dest": "login_server",
-        "help": "HTTPS SQLBuild server to read the runs that run:, failed: and skipped: name from, signed in with sqb login; without it, local Recall history",
+        "help": "SQLBuild server to read the runs that run:, failed: and skipped: name from, signed in with sqb login; plain HTTP needs the target's control allow_http_login; without it, local Recall history",
         "group": 1
        },
        {
@@ -2652,7 +2659,7 @@
          "--server"
         ],
         "dest": "login_server",
-        "help": "HTTPS SQLBuild server to read the runs that run:, failed: and skipped: name from, signed in with sqb login; without it, local Recall history",
+        "help": "SQLBuild server to read the runs that run:, failed: and skipped: name from, signed in with sqb login; plain HTTP needs the target's control allow_http_login; without it, local Recall history",
         "group": 1
        },
        {
@@ -3056,7 +3063,7 @@
          "--server"
         ],
         "dest": "login_server",
-        "help": "HTTPS SQLBuild server to read the runs that run:, failed: and skipped: name from, signed in with sqb login; without it, local Recall history",
+        "help": "SQLBuild server to read the runs that run:, failed: and skipped: name from, signed in with sqb login; plain HTTP needs the target's control allow_http_login; without it, local Recall history",
         "group": 1
        },
        {
@@ -3196,7 +3203,7 @@
          "--server"
         ],
         "dest": "login_server",
-        "help": "HTTPS SQLBuild server to read the runs that run:, failed: and skipped: name from, signed in with sqb login; without it, local Recall history",
+        "help": "SQLBuild server to read the runs that run:, failed: and skipped: name from, signed in with sqb login; plain HTTP needs the target's control allow_http_login; without it, local Recall history",
         "group": 1
        },
        {
@@ -3333,7 +3340,7 @@
          "--server"
         ],
         "dest": "login_server",
-        "help": "HTTPS SQLBuild server to read the runs that run:, failed: and skipped: name from, signed in with sqb login; without it, local Recall history",
+        "help": "SQLBuild server to read the runs that run:, failed: and skipped: name from, signed in with sqb login; plain HTTP needs the target's control allow_http_login; without it, local Recall history",
         "group": 1
        },
        {

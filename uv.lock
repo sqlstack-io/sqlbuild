@@ -647,7 +647,7 @@ wheels = [
 
 [[package]]
 name = "dagnet"
-version = "0.27.0"
+version = "0.27.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "filelock" },
@@ -657,12 +657,12 @@ dependencies = [
     { name = "uuid6" },
     { name = "zstandard" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/60/b3/65eeff440a0f47cf2ca68877a5f3a0cbcdf1d5f8f85af95779cc63c1d5e9/dagnet-0.27.0.tar.gz", hash = "sha256:4acd765d4afe0ca3588ee0db2207206d6b5b5309fcf19ebe56d10db03387d5c8", size = 1589063, upload-time = "2026-12-28T01:28:21.998Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/99/e9/77e393ba723dd0d15e4625ab8451eb754967fdb4a7e28ae4aaf3245b931c/dagnet-0.27.1.tar.gz", hash = "sha256:35301bbef3a9eb5c2c7ff54992dc1a056e7ff21100b54907240f7608ac26000d", size = 1589437, upload-time = "2026-12-28T08:42:59.782Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a3/e9/b71a18238fc0c8b1513bcd88afe25a284e719d7ec492778deda2b68b0953/dagnet-0.27.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:66bf5afd5e054a85e928c723d212a9dd9837deec2052073e7627a6104e8471ce", size = 18905384, upload-time = "2026-12-28T01:28:11.798Z" },
-    { url = "https://files.pythonhosted.org/packages/11/0f/bebf6a6d9a5d1a8bd2edeb38c7e0900514669e6ac91212a73b3f88c63ccb/dagnet-0.27.0-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:edb50173922649f007c24122da8028d7869d682b9a08071443b59096c67c4b31", size = 20670933, upload-time = "2026-12-28T01:28:14.41Z" },
-    { url = "https://files.pythonhosted.org/packages/76/36/8d36e96d1bbf441d4001905585a9a5c78ae3ed8a1a898fbe659b5fefca0c/dagnet-0.27.0-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:176ce2bfbae5f940aa735f51f9e7305b8ad71ba8927c02e4d7266398b59d60e6", size = 21366662, upload-time = "2026-12-28T01:28:17.205Z" },
-    { url = "https://files.pythonhosted.org/packages/09/98/ca22d1b365ed031a764926fe28de287721a1109a323fbf794d52a8c28b15/dagnet-0.27.0-cp312-abi3-win_amd64.whl", hash = "sha256:57941f55e56c7b61bf40070c0b30be2d66af59fcd43637ad0cc4b6e934027192", size = 21454153, upload-time = "2026-12-28T01:28:19.883Z" },
+    { url = "https://files.pythonhosted.org/packages/a0/7f/2f8944f80803c0d720466b213787e2d00a643d3c9f151a0f2688872b72bc/dagnet-0.27.1-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:d842649192d03f98f525a3aeb9bc33ee009adfcb5363fafab23bcd7522776ca4", size = 18920665, upload-time = "2026-12-28T08:42:47.681Z" },
+    { url = "https://files.pythonhosted.org/packages/72/5c/20261fd97ce1a7f8efeaeed17daf5e80ace20d677f2ebcc1c94e9ff6f46b/dagnet-0.27.1-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:e9c08bbb63c84d12c680d36a29d7e5591e219b7b0680e56bf14ddcdb2e4b7471", size = 20669041, upload-time = "2026-12-28T08:42:50.896Z" },
+    { url = "https://files.pythonhosted.org/packages/64/a0/6b16ddc8c9e47de842b914c8ce75531a8a0f15fbeb3c398a7330eb150f8e/dagnet-0.27.1-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:dc1b254b732ac7fe91a673ca4fedb9309609562018da850726531ecb7b82723e", size = 21358580, upload-time = "2026-12-28T08:42:54.906Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/dc/e98707bf3023106283f5e9075c390f6235a116e3ee09d4f7a2b0073b72c1/dagnet-0.27.1-cp312-abi3-win_amd64.whl", hash = "sha256:fe1cb55bf3b900784282dc9e91d95d51d679666c23306842a27111a225d5580d", size = 21446663, upload-time = "2026-12-28T08:42:57.47Z" },
 ]
 
 [[package]]
@@ -3882,7 +3882,7 @@ wheels = [
 
 [[package]]
 name = "sqlbuild"
-version = "0.415.2"
+version = "0.416.2"
 source = { editable = "." }
 dependencies = [
     { name = "dagnet" },
@@ -3954,7 +3954,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "clickhouse-connect", marker = "extra == 'clickhouse'", specifier = ">=0.15" },
-    { name = "dagnet", specifier = "==0.27.0" },
+    { name = "dagnet", specifier = "==0.27.1" },
     { name = "dagster", marker = "extra == 'dagster'", specifier = ">=1.13.0" },
     { name = "dagster-webserver", marker = "extra == 'dagster'", specifier = ">=1.13.0" },
     { name = "databricks-sdk", marker = "extra == 'databricks'", specifier = ">=0.47.0" },

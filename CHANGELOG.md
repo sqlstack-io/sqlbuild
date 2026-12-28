@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.416.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.416.1...v0.416.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* list unsynced state tables as unknown in a janitor plan from the copy ([#2845](https://github.com/sqlstack-io/sqlbuild/issues/2845)) ([229e1a2](https://github.com/sqlstack-io/sqlbuild/commit/229e1a231287c34cc5850faea5c8107fc8aebea4))
+* read source files in folders below sql/sources ([#2847](https://github.com/sqlstack-io/sqlbuild/issues/2847)) ([d0a3ccc](https://github.com/sqlstack-io/sqlbuild/commit/d0a3ccce7bd57422a7a8b4a2cbb42ed43f34f999))
+
+## [0.416.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.416.0...v0.416.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* keep the cursor_start floor on full refreshes and when it rises past an exclusive append's last row. A floored full refresh now applies future-cursor safety as a first build does. ([7e1b0d9](https://github.com/sqlstack-io/sqlbuild/commit/7e1b0d98ce02a1bdddb95aa2069858c0f358c55e))
+
+## [0.416.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.415.2...v0.416.0) (2026-12-28)
+
+
+### Features
+
+* run a project's SQL functions in local unit tests on SQLBabel 0.165.0 ([#2830](https://github.com/sqlstack-io/sqlbuild/issues/2830)) ([015437d](https://github.com/sqlstack-io/sqlbuild/commit/015437dce71f59b4d75ba7fb944067131a6c3e2b))
+
+
+### Bug Fixes
+
+* compare SQL Server text types as one type in contracts ([#2839](https://github.com/sqlstack-io/sqlbuild/issues/2839)) ([03d4268](https://github.com/sqlstack-io/sqlbuild/commit/03d426815d6bd72766403dc19b981e3ffd46ab0f))
+* keep retention deletes indexed at history scale ([#2833](https://github.com/sqlstack-io/sqlbuild/issues/2833)) ([657b27d](https://github.com/sqlstack-io/sqlbuild/commit/657b27d5da63c8caeff05bda47ace38c5bb3a935))
+* keep the last passing compile when analysis finds errors ([#2824](https://github.com/sqlstack-io/sqlbuild/issues/2824)) ([6e0d26f](https://github.com/sqlstack-io/sqlbuild/commit/6e0d26fc2277a8011851aeea1f2d5a81abd92153))
+
 ## [0.415.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.415.1...v0.415.2) (2026-12-28)
 
 

@@ -500,6 +500,55 @@ class HandFilteredCursorE2ETestCase:
 
 
 @dataclass(frozen=True)
+class FullRefreshCursorFloorE2ETestCase:
+    """A full refresh of a cursor model with a `cursor_start` floor and no hand-written filter."""
+
+    description: str
+    model: str
+    expected_rows: tuple[tuple[int, int, int], ...]
+    # `--select` the model alone, so its inputs are not rebuilt and the planner reads them.
+    selection: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class EmptyFloorRefreshE2ETestCase:
+    """A full refresh of floored cursor models after their input was emptied."""
+
+    description: str
+    expected_counts: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class FullRefreshFloorPlanE2ETestCase:
+    """The planned window of one model's full refresh when it has a `cursor_start` floor."""
+
+    description: str
+    model: str
+    expected_bounds: dict[str, str]
+    expected_batch_count: int | None
+
+
+@dataclass(frozen=True)
+class RaisedCursorFloorE2ETestCase:
+    """An exclusive append whose `cursor_start` rises past the table's last row before a build."""
+
+    description: str
+    # Building the seed alone first loads the new rows, so the planner reads them, not the run.
+    before_build: tuple[str, ...]
+    build_args: tuple[str, ...]
+    expected_rows: tuple[tuple[int, int, int], ...]
+
+
+@dataclass(frozen=True)
+class FormatChangeRefreshE2ETestCase:
+    """A floored text cursor refreshed alone after its `cursor_format` and its input change."""
+
+    description: str
+    new_format: str
+    expected_rows: tuple[tuple[str, int], ...]
+
+
+@dataclass(frozen=True)
 class TimestampCursorBuildOverrideE2ETestCase:
     """Test case for timestamp cursor override behavior in sqb build."""
 

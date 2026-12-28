@@ -245,7 +245,7 @@ pub(crate) const PLAN_FROM_SOURCES: [&str; 2] = ["live", "synced_state"];
 pub(crate) const MODEL_SINKS_KEY: &str = "sinks";
 /// The model sink key SQLBuild reads and SQLLoad does not: `false` switches the sink off on the target.
 pub(crate) const SINK_ENABLED_KEY: &str = "enabled";
-pub(crate) const TARGET_KEYS: [&str; 39] = [
+pub(crate) const TARGET_KEYS: [&str; 40] = [
     "connection",
     "connections",
     MODEL_SINKS_KEY,
@@ -285,7 +285,12 @@ pub(crate) const TARGET_KEYS: [&str; 39] = [
     ALLOW_MISSING_SECRETS_KEY,
     TEST_RUN_ON_KEY,
     SCENARIO_RUN_ON_KEY,
+    TARGET_CONTROL_KEY,
 ];
+/// `[targets.<target>.control]`: how sign-in commands reach the target's server.
+pub(crate) const TARGET_CONTROL_KEY: &str = "control";
+/// The target control key consenting to sign in to a plain-HTTP server.
+pub(crate) const ALLOW_HTTP_LOGIN_KEY: &str = "allow_http_login";
 pub(crate) const CONTROL_KEYS: [&str; 5] = [
     "location",
     "server",

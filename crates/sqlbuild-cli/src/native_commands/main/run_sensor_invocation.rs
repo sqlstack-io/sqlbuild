@@ -17,7 +17,7 @@ use uuid::Uuid;
 pub(crate) fn run_sensor_invocation(namespace: &Namespace, script: Option<&Path>) -> Option<i32> {
     dagnet_commands::sensor::main::run_sensor_invocation::run_sensor_invocation(
         SensorHost {
-            program: "sqb",
+            login: crate::person_login::constants::LOGIN_HOST,
             store: ".sqlbuild/control.sqlite3",
             effective_target,
             trial_events: read_events,

@@ -14,14 +14,17 @@ use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyString, PyTuple};
 use pyo3::{PyErr, pyfunction};
+use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_model_config::config_values::models::ConfigNode;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
+use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_front::attachments::main::resolve_cursor_intrinsics::resolve_cursor_intrinsics;
+use sqlbuild_python_front::cursor::main::scalars::compare_values::compare_values;
 use sqlbuild_python_front::cursor::main::scalars::render_value::render_value;
 use sqlbuild_python_front::cursor::main::scalars::sentinel_to_token::sentinel_to_token;
 use sqlbuild_python_front::cursor::main::scalars::try_parse::try_parse;
@@ -112,7 +115,7 @@ pub(crate) fn resolve_model_sql<'py>(
             .map(|value| value.extract())
             .transpose()?,
         lower_bound_inclusive: append_cursor_inclusive(model)?
-            || !starts_at_target_watermark(request)?,
+            || !starts_at_target_watermark(request, &bounds, &cursor_type)?,
         keep_null_cursor: whole_table && !keyless_delete_insert(model)?,
     };
     let mut sql = resolution.resolve(&query_sql(model)?.extract::<String>()?, &filtering)?;
@@ -163,13 +166,42 @@ fn append_cursor_inclusive(model: &Bound<'_, PyAny>) -> PyResult<bool> {
     Ok(!append || inclusive)
 }
 
-/// Whether the cursor window starts at rows the target already holds: not when the build replaces the relation or the snapshot shows no target watermark.
-fn starts_at_target_watermark(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
+/// Whether the cursor window starts at rows the target already holds: not when the build replaces the relation, the snapshot shows no target watermark, or the window starts above it, as when `cursor_start` rises past the table's last row. A window the run resolves starts at the higher of the two, so its floor decides.
+fn starts_at_target_watermark<'py>(
+    request: &ModelSqlRequest<'py>,
+    bounds: &Bound<'py, PyAny>,
+    cursor_type: &Bound<'py, PyAny>,
+) -> PyResult<bool> {
     if request.replaces_relation {
         return Ok(false);
     }
     let cursor_snapshot = model_cursor_snapshot(&request.model, &request.snapshot)?;
-    Ok(cursor_snapshot.is_none() || !native_field(&cursor_snapshot, "target_max")?.is_none())
+    if cursor_snapshot.is_none() {
+        return Ok(true);
+    }
+    let target_max = native_field(&cursor_snapshot, "target_max")?;
+    if target_max.is_none() {
+        return Ok(false);
+    }
+    let py = target_max.py();
+    let planned = if bounds.is_none() {
+        None
+    } else {
+        Some(native_field(bounds, "start")?)
+    };
+    let start = match planned {
+        Some(start) if !start.is_instance(&host_entry(py, ExecutorHost::BoundSentinel)?)? => {
+            Some(start)
+        }
+        _ => match config_cursor_bound(py, &model_values(&request.model)?, CURSOR_START)? {
+            Some(floor) => try_parse(&floor, cursor_type)?,
+            None => None,
+        },
+    };
+    match start {
+        Some(start) => Ok(compare_values(&start, &target_max)? <= 0),
+        None => Ok(true),
+    }
 }
 
 /// Whether the build creates the model's table from all its input; microbatch builds split rows into batches, and an explicit cursor window or bounded backfill loads only its window.

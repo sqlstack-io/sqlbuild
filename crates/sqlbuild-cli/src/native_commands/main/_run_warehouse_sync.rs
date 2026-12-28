@@ -1,5 +1,6 @@
 //! `sqb control sync` asks the location to read the warehouse; the location runs the sync itself.
 
+use dagnet_commands::argv::main::flag::flag;
 use dagnet_commands::argv::main::text::text;
 
 use dagnet_commands::terminal::main::write_output::write_output;
@@ -22,6 +23,7 @@ pub(super) fn run_warehouse_sync(namespace: &Namespace) -> i32 {
                 (
                     &text(namespace, "login_server").unwrap_or_default(),
                     ca.as_deref(),
+                    flag(namespace, "allow_http_login"),
                 ),
                 (location, &text(namespace, "target").unwrap_or_default()),
             )

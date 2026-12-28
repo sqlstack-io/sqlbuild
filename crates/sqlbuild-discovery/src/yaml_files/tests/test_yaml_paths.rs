@@ -5,18 +5,33 @@ use crate::yaml_files::tests::helpers::{listed_paths, owned_paths};
 use crate::yaml_files::tests::test_types::YamlPathsTestCase;
 
 #[test]
-fn given_sources_directory_when_listing_source_yaml_then_direct_yaml_children_are_sorted() {
+fn given_sources_directory_when_listing_source_yaml_then_yaml_files_at_any_depth_are_sorted() {
     let test_cases = [
         YamlPathsTestCase {
-            description: "yml and yaml files directly below sql/sources/ in path order",
+            description: "yml and yaml files below sql/sources/ and in its folders, in path order",
             files: &[
                 "sql/sources/b.yaml",
                 "sql/sources/a.yml",
                 "sql/sources/notes.txt",
                 "sql/sources/.yml",
                 "sql/sources/nested/c.yml",
+                "sql/sources/nested/deeper/d.yaml",
             ],
-            expected_paths: Ok(owned_paths(&["sql/sources/a.yml", "sql/sources/b.yaml"])),
+            expected_paths: Ok(owned_paths(&[
+                "sql/sources/a.yml",
+                "sql/sources/b.yaml",
+                "sql/sources/nested/c.yml",
+                "sql/sources/nested/deeper/d.yaml",
+            ])),
+        },
+        YamlPathsTestCase {
+            description: "YAML in a declaration folder is not a source file",
+            files: &[
+                "sql/sources/shop/_sqlbuild/constants/rates.yml",
+                "sql/sources/shop/_macros/notes.yml",
+                "sql/sources/shop/orders.yml",
+            ],
+            expected_paths: Ok(owned_paths(&["sql/sources/shop/orders.yml"])),
         },
         YamlPathsTestCase {
             description: "no sources directory",
