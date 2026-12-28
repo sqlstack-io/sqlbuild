@@ -66,7 +66,7 @@ export const NAV: readonly NavGroup[] = [
 		items: [
 			{ label: 'People', href: '/settings/people', icon: UsersIcon, loads: 'listAccounts', requires: ['user.manage', 'role.assign'] },
 			{ label: 'Roles', href: '/settings/roles', icon: ShieldIcon, loads: 'listRoles', requires: ['role.assign'] },
-			{ label: 'Audit log', href: '/settings/audit', icon: ScrollTextIcon, loads: 'listAuditEntries', requires: ['audit.view'] }
+			{ label: 'Audit Log', href: '/settings/audit', icon: ScrollTextIcon, loads: 'listAuditEntries', requires: ['audit.view'] }
 		]
 	}
 ];

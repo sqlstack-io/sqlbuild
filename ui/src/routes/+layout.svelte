@@ -106,7 +106,7 @@
 			{#if pageAvailable(app.client, appPath(page.url.pathname))}
 				{@render children()}
 			{:else}
-				<AppTopbar title="Not available" />
+				<AppTopbar title="Not Available" />
 				<div class="text-muted-foreground grid flex-1 place-items-center p-8 text-center text-[13px]">
 					<div>
 						<h1 class="text-foreground text-[15px] font-semibold">Not available on this server yet</h1>

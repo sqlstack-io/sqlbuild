@@ -27,7 +27,7 @@ describe('visibleNav', () => {
 
 	it('shows each admin page only for its own capabilities', () => {
 		const client = serving('listAccounts', 'listRoles', 'listAuditEntries');
-		expect(labels(client, ['audit.view'])).toEqual([['Settings', ['Audit log']]]);
+		expect(labels(client, ['audit.view'])).toEqual([['Settings', ['Audit Log']]]);
 		expect(labels(client, ['user.manage'])).toEqual([['Settings', ['People']]]);
 		expect(labels(client, ['role.assign'])).toEqual([['Settings', ['People', 'Roles']]]);
 	});
@@ -36,7 +36,7 @@ describe('visibleNav', () => {
 describe('pagesBeyondTarget', () => {
 	it('offers a partial viewer only the pages that do not list the whole target', () => {
 		const client = serving('overview', 'listCatalogNodes', 'listRunRows', 'listJobs', 'maintenanceHistory', 'listLocations', 'listAccounts', 'listAuditEntries');
-		expect(pagesBeyondTarget(client, ['view', 'audit.view']).map((i) => i.label)).toEqual(['Locations', 'Audit log']);
+		expect(pagesBeyondTarget(client, ['view', 'audit.view']).map((i) => i.label)).toEqual(['Locations', 'Audit Log']);
 		expect(pagesBeyondTarget(client, ['view']).map((i) => i.label)).toEqual(['Locations']);
 	});
 });
@@ -63,7 +63,7 @@ describe('pageLabel', () => {
 			'Overview',
 			'Runs',
 			'Runs',
-			'Audit log',
+			'Audit Log',
 			'Plan',
 			'Status',
 			'This page'
