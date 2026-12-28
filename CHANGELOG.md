@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.417.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.0...v0.417.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* record a failed build's cause and a server run's command in Recall ([#2850](https://github.com/sqlstack-io/sqlbuild/issues/2850)) ([c98c917](https://github.com/sqlstack-io/sqlbuild/commit/c98c91789f652d4220550d2916493b71c9d806f6))
+
 ## [0.417.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.416.2...v0.417.0) (2026-12-28)
 
 
