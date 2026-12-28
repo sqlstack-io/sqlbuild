@@ -17,6 +17,19 @@ pub(crate) struct AgedStoreDialect {
     pub(crate) plan_column: &'static str,
     /// What joins the plan's lines so each node starts with `->`: SQLite gives one node per line, and PostgreSQL marks each node after the first.
     pub(crate) node_separator: &'static str,
+    /// The time `$1` less `i` seconds, stored as the backend stores a time, so seeded rows each have a time of their own.
+    pub(crate) seconds_before: &'static str,
+}
+
+/// How much of a target's history an aged store holds: runs of the target's jobs, each with its job's nodes, and check results, table statistics and fingerprints spread over the models.
+pub(crate) struct AgedTargetHistory {
+    pub(crate) runs: i64,
+    pub(crate) audit_results: i64,
+    pub(crate) statistics: i64,
+    pub(crate) fingerprints: i64,
+    /// Checks the results belong to, and models the statistics and fingerprints describe.
+    pub(crate) checks: i64,
+    pub(crate) models: i64,
 }
 
 /// A migrated store and its backend's dialect.
