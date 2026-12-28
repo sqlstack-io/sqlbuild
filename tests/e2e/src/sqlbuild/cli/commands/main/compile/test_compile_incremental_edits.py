@@ -50,6 +50,8 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     keep_invalidation,
     move_project_file,
     native_analysis_counts,
+    nested_source_added,
+    nested_source_type_change,
     order_status_nullability_change,
     other_target_build_between,
     payment_expression_type_change,
@@ -216,6 +218,8 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
                         "      - name: quantity\n        type: INT8",
                     ),
                 ),
+                edit_step("nested_source_added", nested_source_added),
+                edit_step("nested_source_edit", nested_source_type_change),
                 edit_step("edit_after_source", staging_type_change),
                 edit_step("test_edit", stg_orders_test_edit),
                 edit_step(

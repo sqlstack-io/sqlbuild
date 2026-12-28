@@ -18,7 +18,10 @@ Online: https://sqlbuild.com/docs/concepts/sources/
 - Config reference
 - YAML that SQLBuild reads
 
-Sources declare external data that your models depend on. They are defined in YAML files under `sql/sources/` in your project directory.
+Sources declare external data that your models depend on. They are defined in `.yml` or `.yaml`
+files under `sql/sources/` in your project directory, directly or in folders at any depth, such as
+`sql/sources/shop/orders.yml`. Source and load names are project-wide, so a name declared in two
+files fails as a duplicate wherever the files sit.
 
 ## Table sources
 

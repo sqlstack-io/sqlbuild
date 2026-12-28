@@ -4256,6 +4256,35 @@ def no_intervening_command(_root: Path) -> None:
     """Compile the edit directly after making it."""
 
 
+def nested_source_added(project_dir: Path) -> None:
+    """Add a source file in a folder below `sql/sources/` and a model reading its source."""
+
+    write_project_file(
+        project_dir,
+        "sql/sources/returns/raw_returns.yml",
+        "sources:\n  - name: raw_returns\n    description: One row per return.\n"
+        "    columns:\n      - name: return_id\n        type: INTEGER\n"
+        "      - name: quantity\n        type: BIGINT\n",
+    )
+    write_project_file(
+        project_dir,
+        "sql/models/marts/returned_quantities.sql",
+        "MODEL (description 'Returned quantities.');\n\n"
+        'SELECT return_id, quantity FROM __source("raw_returns")\n',
+    )
+
+
+def nested_source_type_change(project_dir: Path) -> None:
+    """Change a column type in the source file below `sql/sources/returns/`."""
+
+    replace_project_text(
+        project_dir,
+        "sql/sources/returns/raw_returns.yml",
+        "        type: BIGINT",
+        "        type: INT8",
+    )
+
+
 def edit_step(
     description: str,
     edit: Callable[[Path], None],

@@ -1,6 +1,6 @@
 //! Where authored source and schema YAML files live.
 
-/// The directory whose direct YAML children declare sources.
+/// The directory whose YAML files, at any depth, declare sources.
 pub(crate) const SOURCES_DIRECTORY: &str = sqlbuild_core::constants::SOURCES_PATH;
 pub(crate) const MODELS_DIRECTORY: &str = sqlbuild_core::constants::MODELS_PATH;
 pub(crate) const SEEDS_DIRECTORY: &str = sqlbuild_core::constants::SEEDS_PATH;
