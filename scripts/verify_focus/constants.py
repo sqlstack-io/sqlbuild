@@ -21,8 +21,6 @@ GUARDED_CODE: dict[str, tuple[str, ...]] = {
         "src/sqlbuild/executor/python_nodes/",
     ),
     "integrations": ("src/sqlbuild/integrations/",),
-    # Contract and type checks judge each warehouse's declared and built types; this shard holds
-    # the offline BigQuery E2Es. Keep in sync with the SQL Server scope in verify.yml.
     "CLI commands": (
         "crates/sqlbuild-analysis/src/contracts/",
         "crates/sqlbuild-analysis/src/analysis_route/",
