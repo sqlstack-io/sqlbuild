@@ -1,7 +1,9 @@
-"""A location's runtime names each step of a plan as it starts, for every kind of plan, before it replies, and plans nothing more once its server stops waiting."""
+"""A location's runtime names each step of a plan as it starts, for every kind of plan, before it replies, and plans nothing more once its server stops waiting; a janitor it plans from a copy that has not yet synced every state table leaves each one the copy doesn't list unknown."""
 
+import json
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -9,6 +11,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     RuntimeGroupCompileTestCase,
     RuntimeGroupFreshnessTestCase,
     RuntimeGroupStopTestCase,
+    RuntimeJanitorCopyTestCase,
     RuntimePlanStepsTestCase,
     RuntimePlanStopTestCase,
     RuntimeRefusedPlanTestCase,
@@ -43,6 +46,15 @@ _EMPTY_COPY: dict[str, object] = {
     "observations": [],
     "version": "v1",
 }
+
+# The state tables whose history a DuckDB janitor prunes; it collects no run costs.
+_STATE_TABLES: list[str] = [
+    "_sqlbuild_audit_results",
+    "_sqlbuild_consumption",
+    "_sqlbuild_fingerprints",
+    "_sqlbuild_observations",
+    "_sqlbuild_source_freshness",
+]
 
 
 _HELD_STEPS: list[dict[str, object]] = [
@@ -350,3 +362,43 @@ def test_given_a_group_whose_members_check_source_freshness_when_the_runtime_pla
     lines: list[str] = re.findall(r"^.*reshness.*$", stderr, flags=re.MULTILINE)
 
     assert (len(reply["members"]), lines) == (len(test_case.jobs), test_case.expected_lines), stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RuntimeJanitorCopyTestCase(
+            description="before every state table first syncs, one the copy doesn't list may still hold history",
+            synced_at=None,
+            expected_unknowns=[
+                f"whether main.{table} has history to prune" for table in _STATE_TABLES
+            ],
+        ),
+        RuntimeJanitorCopyTestCase(
+            description="once every state table has synced, one the copy doesn't list doesn't exist",
+            synced_at="2026-11-02T08:00:00Z",
+            expected_unknowns=[],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_janitor_planned_from_the_copy_when_a_state_table_is_not_listed_then_it_is_unknown_only_before_the_first_full_sync(
+    test_case: RuntimeJanitorCopyTestCase, tmp_path: Path
+) -> None:
+    project: Path = runtime_plan_project(
+        tmp_path, _PROJECT_FILES, {**_EMPTY_COPY, "synced_at": test_case.synced_at}
+    )
+    request: dict[str, object] = {
+        "plan": {
+            **runtime_plan_shared(project),
+            **runtime_plan_member(
+                project, ["janitor", "--target", "development", "--json", "--no-color"]
+            ),
+            "previews": "janitor",
+        }
+    }
+    _, reply, stderr = runtime_plan_replies(project, request)
+    document: dict[str, Any] = json.loads(reply["output"])
+
+    assert document["synced_copy"]["unknown_until_run"] == test_case.expected_unknowns, stderr
+    assert document["nodes"] == [], stderr

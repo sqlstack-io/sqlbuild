@@ -388,6 +388,7 @@ fn start_override_set(model: &Bound<'_, PyAny>, overrides: &Bound<'_, PyAny>) ->
     }
 }
 
+/// Cursor models to snapshot; a full refresh reads only a floored model's inputs, never its own table.
 fn collect_models<'py>(
     request: &SnapshotRequest<'py>,
     existing_relations: &Bound<'py, PyDict>,
@@ -436,7 +437,10 @@ fn collect_models<'py>(
                 .try_iter()?
                 .map(|item| item?.extract())
                 .collect::<PyResult<_>>()?;
-        if inputs.full_refresh_model_names.contains(&name_value)? {
+        let full_refresh = inputs.full_refresh_model_names.contains(&name_value)?;
+        if full_refresh
+            && config_cursor_bound(py, &model_values(&model)?, "cursor_start")?.is_none()
+        {
             for (input_name, upstream_column) in &watermark_inputs {
                 let reference = lineage_reference(&model, input_name, maps)?;
                 validate_watermark_column(
@@ -451,6 +455,7 @@ fn collect_models<'py>(
         let mut target_tag = None;
         let mut target_relation = None;
         let redirected = match &inputs.target_relation_overrides {
+            _ if full_refresh => None,
             Some(overrides) => overrides.get_item(&name_value)?,
             None => None,
         };
@@ -461,7 +466,8 @@ fn collect_models<'py>(
         if let Some(redirected) = redirected.filter(|value| !value.is_none()) {
             target_tag = Some(format!("{model_name}__target__max"));
             target_relation = Some(redirected.extract::<String>()?);
-        } else if !qualified.is_none()
+        } else if !full_refresh
+            && !qualified.is_none()
             && let Some(info) = target_info
             && lower(&native_field(&info, "name")?)? == lower(&native_field(&destination, "name")?)?
         {

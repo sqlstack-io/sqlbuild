@@ -117,7 +117,9 @@ project and does not change it:
 - unit tests in the matching `tests/unit/<layer>/edge_cases/` folders and scenarios in
   `tests/scenarios/edge_cases/`;
 - raw `edge__*` sources in `sql/sources/edge_cases.yml`, loaded by `python/nodes/loaders/edge_cases.py` from
-  fixed rows that `data_scale` does not change, so core data and core expectations stay the same;
+  fixed rows that `data_scale` does not change, so core data and core expectations stay the same,
+  and an inline `edge__return_reasons` source one folder down, in `sql/sources/edge_cases/returns.yml`,
+  which `stg_edge_return_reasons` reads;
 - seeds in `sql/seeds/edge_cases/`, tagged `edge_case`, whose CSV files spell values that are easy
   to read wrongly, such as `yes`/`no` booleans, empty numbers and quoted commas;
 - Python functions in `sql/functions/python/edge_*.py`, tagged `edge_case`, and their tests in
@@ -140,8 +142,8 @@ project and does not change it:
 - a declared variable, `edge_delivery_batch`, in the project file's edge-case block, with a default
   and allowed values that the edge snapshot job's `vars` and the runbook's `--vars` stay inside.
 
-It has 208 models (20 staging, 163 intermediate, 25 marts), 6 Python functions, a SQL table
-function, a hook-created JavaScript function, 239 unit tests and 9 scenarios, in nine groups:
+It has 209 models (21 staging, 163 intermediate, 25 marts), 6 Python functions, a SQL table
+function, a hook-created JavaScript function, 240 unit tests and 9 scenarios, in nine groups:
 
 | Group | Covers |
 |-------|--------|

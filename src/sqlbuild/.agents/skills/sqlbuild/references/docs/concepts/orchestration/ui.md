@@ -51,7 +51,7 @@ unsynced external sources) are marked `unknown_until_run` and resolved when the 
   | Plan | Known only when it runs |
   | --- | --- |
   | `clone` | Whether each origin relation exists, its kind, whether it is transient, and the columns of sources outside mirrored schemas |
-  | `janitor` | Whether a review schema still exists, whether an old-name view due to drop is still SQLBuild's, whether each archive candidate was read within `keep_in_use`, and relation ages the sync doesn't record |
+  | `janitor` | Whether a review schema still exists, whether an old-name view due to drop is still SQLBuild's, whether each archive candidate was read within `keep_in_use`, relation ages the sync doesn't record, and, until every state table has synced once, whether a state table the copy doesn't list has history to prune |
 
   Pass `"live": true` to plan a clone or janitor against the live warehouse instead; a build's
   plan refuses `live`.

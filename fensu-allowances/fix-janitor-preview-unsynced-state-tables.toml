@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 18
+reason = "A janitor preview from a copy that has not yet synced every state table lists each one it cannot see as unknown until the run."
