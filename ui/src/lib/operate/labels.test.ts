@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeNodeWaits, describeWait, narrowingTag, nodeWaitTechnical, overlapPlain, poolText, runConcurrencyHelp, selectionSummary, triggerKindLabel, waitTechnical } from './labels';
+import { describeNodeWaits, describeWait, narrowingTag, nodeWaitTechnical, overlapPlain, runConcurrencyHelp, selectionSummary, triggerKindLabel, waitTechnical } from './labels';
 import type { QueueWait } from '$lib/api';
 
 const text = (w: QueueWait) => describeWait(w).map((p) => p.text).join('');
@@ -67,25 +67,6 @@ describe('operate labels are short facts', () => {
 });
 
 describe('concurrency in plain words', () => {
-	const use = { pool: 'supplier_api', amount: 1, limit: 2, cap: null, serverLimit: 2, clamped: false, sharedWith: ['orders_refresh'] };
-
-	it('states a pool the job takes against the limit on this server, with what shares it', () => {
-		expect(poolText(use)).toEqual({ text: 'supplier_api: takes 1 of 2', detail: null, clamped: false, shared: ['orders_refresh'], more: 0 });
-	});
-
-	it('names only the first few jobs sharing a pool', () => {
-		const text = poolText({ ...use, sharedWith: ['a', 'b', 'c', 'd', 'e'] });
-		expect(text.shared).toEqual(['a', 'b', 'c']);
-		expect(text.more).toBe(2);
-	});
-
-	it('says when this server lowered the pool, and takes the whole pool when the job asks for more', () => {
-		expect(poolText({ ...use, limit: 3, cap: 2 }).detail).toBe('capped on this server; the project allows 3');
-		const clamped = poolText({ pool: 'warehouse_heavy', amount: 3, limit: 3, cap: 1, serverLimit: 1, clamped: true, sharedWith: [] });
-		expect(clamped.clamped).toBe(true);
-		expect(`${clamped.text} (${clamped.detail})`).toBe('Takes the whole warehouse_heavy pool on this server (capped at 1; the project asks for 3)');
-	});
-
 	it("explains a run's node limit for a job and for a group's members", () => {
 		expect(runConcurrencyHelp('job')).toBe("At most this many of the job's nodes run together in one run.");
 		expect(runConcurrencyHelp('job_group')).toBe('Members without their own limit run at most this many nodes together.');

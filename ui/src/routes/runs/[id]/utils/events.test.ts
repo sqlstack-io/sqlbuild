@@ -179,17 +179,6 @@ describe('run log', () => {
 		]);
 	});
 
-	it("pins a failing run's last stderr block and every recorded error, and no other output", () => {
-		const out = (runId: string, stream: 'stdout' | 'stderr', at: string, error = false) => ({ runId, invocationId: 'i', stream, at, text: `${runId} ${stream}`, error });
-		const entries = logEntries(
-			[event('fail', '2026-11-09T08:00:04Z', { type: 'resource_attempt_failed', level: 'error', message: 'X: no' }), event('ok', '2026-11-09T08:00:04Z', { runId: 'orders', type: 'resource_attempt_completed' })],
-			[out('staging', 'stderr', '2026-11-09T08:00:01Z'), out('staging', 'stderr', '2026-11-09T08:00:05Z'), out('staging', 'stdout', '2026-11-09T08:00:06Z'), out('orders', 'stderr', '2026-11-09T08:00:07Z'), out('orders', 'stderr', '2026-11-09T08:00:08Z', true)]
-		);
-		expect(entries.filter((e) => e.pinned).map((e) => [e.id, e.level])).toEqual([
-			['out-staging-1', 'info'],
-			['out-orders-4', 'error']
-		]);
-	});
 });
 
 describe('a live log', () => {
@@ -215,6 +204,19 @@ describe('a live log', () => {
 		...extra
 	});
 	const lineOf = (entries: ReturnType<typeof logEntries>, key: string) => entries.find((e) => e.nodeKey === key && e.category === 'nodes');
+
+	it("pins a failing run's last stderr block and every recorded error, and no other output", () => {
+		const out = (runId: string, stream: 'stdout' | 'stderr', at: string, error = false) => ({ runId, invocationId: 'i', stream, at, text: `${runId} ${stream}`, error });
+		const entries = logEntries(
+			[event('fail', '2026-11-09T08:00:04Z', { type: 'resource_attempt_failed', level: 'error', message: 'X: no' }), event('ok', '2026-11-09T08:00:04Z', { runId: 'orders', type: 'resource_attempt_completed' })],
+			[out('staging', 'stderr', '2026-11-09T08:00:01Z'), out('staging', 'stderr', '2026-11-09T08:00:05Z'), out('staging', 'stdout', '2026-11-09T08:00:06Z'), out('orders', 'stderr', '2026-11-09T08:00:07Z'), out('orders', 'stderr', '2026-11-09T08:00:08Z', true)],
+			{ nodes: [node('model:raw', { status: 'failed' }), node('model:raw', { runId: 'orders' })], skipCause: () => null }
+		);
+		expect(entries.filter((e) => e.pinned).map((e) => [e.id, e.level])).toEqual([
+			['out-staging-1', 'info'],
+			['out-orders-1', 'error']
+		]);
+	});
 
 	it("builds a large run's log with no number formatter per node", () => {
 		// `toLocaleString` with a locale builds a formatter on every call: on a 3,570-node group run, the run
