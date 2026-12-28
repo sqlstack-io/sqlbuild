@@ -6,12 +6,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
-use futures_util::future::join_all;
-use reqwest::{Client, StatusCode, header};
+use futures_util::future::{OptionFuture, join_all};
+use reqwest::{Client, RequestBuilder, Response, StatusCode, header};
 use uuid::Uuid;
 
 use crate::api::tests::statement_counts_helpers::wide_input;
-use crate::api::tests::test_types::{PageCost, PageReadsTestCase};
+use crate::api::tests::test_types::{AgedTarget, PageCost, PageReadsTestCase};
 use crate::api::tests::warehouse_history_helpers::{ORIGIN, seed_target};
 use crate::control_store::tests::aged_store::helpers::{seed_recall_history, seed_target_history};
 use crate::control_store::tests::store_test_types::Backend;
@@ -26,14 +26,6 @@ pub(crate) type PageReads = BTreeMap<String, BTreeMap<String, Vec<String>>>;
 
 /// How long PostgreSQL may keep a connection's table statistics before it reports them, once the connection is idle.
 const STATISTICS_FLUSH: Duration = Duration::from_millis(10_500);
-
-/// What the replayed reads name: the target, one of its history runs, models, jobs and the group.
-pub(crate) struct AgedTarget {
-    pub(crate) location: Uuid,
-    pub(crate) run: Uuid,
-    pub(crate) snapshot: Uuid,
-    pub(crate) node_keys: Vec<String>,
-}
 
 pub(crate) fn page_reads() -> PageReads {
     serde_json::from_str(include_str!("pages.json")).expect("recorded page reads")
@@ -123,14 +115,10 @@ pub(crate) async fn visit(
             ""
         }
     );
-    if count_rows {
-        tokio::time::sleep(STATISTICS_FLUSH).await;
-    }
-    let rows_before = if count_rows {
-        rows_read(store).await
-    } else {
-        None
-    };
+    tokio::time::sleep(STATISTICS_FLUSH * u32::from(count_rows)).await;
+    let rows_before = OptionFuture::from(count_rows.then(|| rows_read(store)))
+        .await
+        .flatten();
     let started_at = Utc::now() - chrono::TimeDelta::milliseconds(1);
     let tab_results = join_all((0..tabs).map(|_| {
         let client = client.clone();
@@ -140,38 +128,25 @@ pub(crate) async fn visit(
                 let client = client.clone();
                 async move {
                     let sent = Instant::now();
-                    let answer = client
-                        .get(format!("{url}{path}"))
-                        .header(header::HOST, "control.example.com")
-                        .header(header::ORIGIN, ORIGIN)
+                    let response = request(&client, &format!("{url}{path}"), cookie)
                         .header(header::ACCEPT_ENCODING, "gzip")
-                        .header("cookie", cookie)
                         .send()
-                        .await;
-                    let (status, bytes) = match answer {
-                        Ok(response) => {
-                            let status = response.status();
-                            (status, response.bytes().await.map_or(0, |body| body.len()))
-                        }
-                        Err(_) => (StatusCode::GATEWAY_TIMEOUT, 0),
-                    };
+                        .await
+                        .ok();
+                    let status = response
+                        .as_ref()
+                        .map_or(StatusCode::GATEWAY_TIMEOUT, Response::status);
+                    let bytes = OptionFuture::from(response.map(Response::bytes))
+                        .await
+                        .and_then(Result::ok)
+                        .map_or(0, |body| body.len());
                     let elapsed = sent.elapsed().as_millis();
                     // A failed read is asked again uncompressed, so the report can say why.
-                    let reason = if status.is_success() {
-                        String::new()
-                    } else {
-                        match client
-                            .get(format!("{url}{path}"))
-                            .header(header::HOST, "control.example.com")
-                            .header(header::ORIGIN, ORIGIN)
-                            .header("cookie", cookie)
-                            .send()
-                            .await
-                        {
-                            Ok(response) => response.text().await.unwrap_or_default(),
-                            Err(error) => error.to_string(),
-                        }
-                    };
+                    let reason = OptionFuture::from((!status.is_success()).then(|| {
+                        failure_reason(request(&client, &format!("{url}{path}"), cookie))
+                    }))
+                    .await
+                    .unwrap_or_default();
                     (path.clone(), status, bytes, reason, elapsed)
                 }
             }))
@@ -192,25 +167,45 @@ pub(crate) async fn visit(
         for (path, status, bytes, reason, ms) in answers {
             cost.requests += 1;
             cost.bytes += bytes;
-            if !answered(&path, status) {
-                cost.failed.push(format!("{status} {path}: {reason}"));
-            }
-            if ms > cost.slowest.1 {
-                cost.slowest = (path, ms);
-            }
+            cost.failed
+                .extend((!answered(&path, status)).then(|| format!("{status} {path}: {reason}")));
+            // The first of equally slow reads stays the slowest.
+            cost.slowest =
+                std::cmp::min_by_key(std::mem::take(&mut cost.slowest), (path, ms), |(_, ms)| {
+                    std::cmp::Reverse(*ms)
+                });
         }
     }
     let (statements, store_ms) = recorded(store, started_at, cost.requests).await;
     cost.statements = statements;
     cost.store_ms = store_ms;
-    if count_rows {
-        tokio::time::sleep(STATISTICS_FLUSH).await;
-        cost.rows_read = rows_read(store)
-            .await
-            .zip(rows_before)
-            .map(|(after, before)| after - before);
-    }
+    tokio::time::sleep(STATISTICS_FLUSH * u32::from(count_rows)).await;
+    cost.rows_read = OptionFuture::from(count_rows.then(|| rows_read(store)))
+        .await
+        .flatten()
+        .zip(rows_before)
+        .map(|(after, before)| after - before);
     cost
+}
+
+/// A signed-in read of `url` as the web UI sends it.
+fn request(client: &Client, url: &str, cookie: &str) -> RequestBuilder {
+    client
+        .get(url)
+        .header(header::HOST, "control.example.com")
+        .header(header::ORIGIN, ORIGIN)
+        .header("cookie", cookie)
+}
+
+/// What the server answered `request` with, or why it didn't answer.
+async fn failure_reason(request: RequestBuilder) -> String {
+    let answer = request.send().await;
+    let error = answer.as_ref().err().map(ToString::to_string);
+    OptionFuture::from(answer.ok().map(Response::text))
+        .await
+        .and_then(Result::ok)
+        .or(error)
+        .unwrap_or_default()
 }
 
 /// Whether `path` answered: with its body, or for `/api/health` with its report while a component is degraded, as the aged target's location, which never reports, is once silent for 90 seconds.
@@ -225,7 +220,8 @@ async fn recorded(
     requests: usize,
 ) -> (i64, i64) {
     let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
+    let mut recorded = (0, 0);
+    for _ in 0_u64.. {
         let found = rows(
             store,
             "SELECT COUNT(*) AS requests, CAST(SUM(store_statements) AS BIGINT) AS statements, \
@@ -235,9 +231,10 @@ async fn recorded(
         )
         .await;
         let number = |field: &str| found[0][field].as_i64().unwrap_or_default();
-        if number("requests") >= requests as i64 {
-            return (number("statements"), number("ms"));
-        }
+        recorded = (number("statements"), number("ms"));
+        let false = number("requests") >= requests as i64 else {
+            break;
+        };
         assert!(
             Instant::now() < deadline,
             "the server recorded {} of the visit's {requests} requests",
@@ -245,6 +242,7 @@ async fn recorded(
         );
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
+    recorded
 }
 
 /// Rows PostgreSQL has read from the store's tables, by sequential scans and index fetches, as its statistics stand; SQLite keeps no such count.
@@ -266,7 +264,10 @@ pub(crate) fn run_group(store: &ControlStore, target: &AgedTarget) -> Arc<Atomic
     let (location, snapshot, keys) = (target.location, target.snapshot, target.node_keys.clone());
     tokio::spawn(async move {
         // Each pass is a group run of its own, so no node is reported twice for one run.
-        while !stopping.load(Ordering::Relaxed) {
+        for _ in 0_u64.. {
+            let false = stopping.load(Ordering::Relaxed) else {
+                break;
+            };
             let run_id = Uuid::now_v7();
             write(
                 &store,
@@ -284,9 +285,9 @@ pub(crate) fn run_group(store: &ControlStore, target: &AgedTarget) -> Arc<Atomic
             )
             .await;
             for key in &keys {
-                if stopping.load(Ordering::Relaxed) {
+                let false = stopping.load(Ordering::Relaxed) else {
                     break;
-                }
+                };
                 write(
                     &store,
                     "INSERT INTO sqb_run_nodes (run_id, node_key, status, writes, kind, started_at, \

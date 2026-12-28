@@ -54,6 +54,7 @@ fn given_a_target_aged_to_production_size_when_each_page_is_visited_then_every_r
             dialect: &POSTGRES_AGED_STORE,
             events: 100_000,
             history: PULL_REQUEST_HISTORY,
+            expected_failed: &[],
         },
         PageReadsTestCase {
             description: "SQLite, 100,000 Recall events",
@@ -62,6 +63,7 @@ fn given_a_target_aged_to_production_size_when_each_page_is_visited_then_every_r
             dialect: &SQLITE_AGED_STORE,
             events: 100_000,
             history: PULL_REQUEST_HISTORY,
+            expected_failed: &[],
         },
         PageReadsTestCase {
             description: "PostgreSQL, 5,000,000 Recall events",
@@ -70,6 +72,7 @@ fn given_a_target_aged_to_production_size_when_each_page_is_visited_then_every_r
             dialect: &POSTGRES_AGED_STORE,
             events: 5_000_000,
             history: NIGHTLY_HISTORY,
+            expected_failed: &[],
         },
         PageReadsTestCase {
             description: "SQLite, 5,000,000 Recall events",
@@ -78,13 +81,14 @@ fn given_a_target_aged_to_production_size_when_each_page_is_visited_then_every_r
             dialect: &SQLITE_AGED_STORE,
             events: 5_000_000,
             history: NIGHTLY_HISTORY,
+            expected_failed: &[],
         },
     ];
-    let gate = std::env::var(GATE_VARIABLE).ok();
+    let gate = std::env::var(GATE_VARIABLE).unwrap_or_default();
     for test_case in test_cases {
-        if gate.as_deref() != Some(test_case.gate) {
+        let true = test_case.gate == gate else {
             continue;
-        }
+        };
         run(async {
             // Seeding writes a whole history at a time, past what one writer turn may take.
             let host = StoreHost {
@@ -118,9 +122,9 @@ fn given_a_target_aged_to_production_size_when_each_page_is_visited_then_every_r
                 for (page, visits) in &pages {
                     for (visit_name, reads) in visits {
                         // While a group runs, a first visit is what people wait on.
-                        if during_run && visit_name != "first" {
+                        let true = (!during_run || visit_name == "first") else {
                             continue;
-                        }
+                        };
                         let Some(paths) = reads
                             .iter()
                             .map(|read| resolved(read, &target))
@@ -130,40 +134,40 @@ fn given_a_target_aged_to_production_size_when_each_page_is_visited_then_every_r
                             continue;
                         };
                         let first = visit_name == "first";
-                        let count_rows = first && !during_run && counts_rows(test_case.backend);
                         let scope = (store, api.url.as_str(), cookie.as_str());
-                        costs.push(
-                            visit(
-                                scope,
-                                (page, visit_name, &paths),
-                                (1, during_run, count_rows),
-                            )
-                            .await,
-                        );
-                        if first {
+                        // A first visit is also made from ten tabs at once; rows are counted for one idle tab.
+                        for tabs in [1, 10].into_iter().filter(|&tabs| tabs == 1 || first) {
+                            let count_rows =
+                                tabs == 1 && first && !during_run && counts_rows(test_case.backend);
                             costs.push(
-                                visit(scope, (page, visit_name, &paths), (10, during_run, false))
-                                    .await,
+                                visit(
+                                    scope,
+                                    (page, visit_name, &paths),
+                                    (tabs, during_run, count_rows),
+                                )
+                                .await,
                             );
                         }
                     }
                 }
-                if let Some(group) = group {
-                    group.store(true, Ordering::Relaxed);
-                }
+                group
+                    .iter()
+                    .for_each(|group| group.store(true, Ordering::Relaxed));
             }
             let table = report(test_case.description, &costs);
             println!(
                 "{table}\nNot replayed, naming what the aged target has none of: {unresolved:?}"
             );
-            if let Some(path) = std::env::var_os("SQLBUILD_PAGE_READS_REPORT") {
-                let mut file = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(path)
-                    .expect("report file");
-                writeln!(file, "{table}").expect("write the report");
-            }
+            std::env::var_os("SQLBUILD_PAGE_READS_REPORT")
+                .into_iter()
+                .for_each(|path| {
+                    let mut file = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(path)
+                        .expect("report file");
+                    writeln!(file, "{table}").expect("write the report");
+                });
             let failed: Vec<String> = costs
                 .iter()
                 .flat_map(|cost| {
@@ -172,9 +176,9 @@ fn given_a_target_aged_to_production_size_when_each_page_is_visited_then_every_r
                         .map(move |read| format!("{}: {read}", cost.page))
                 })
                 .collect();
-            assert!(
-                failed.is_empty(),
-                "{}: every page read answers on an aged store; failed: {failed:?}",
+            assert_eq!(
+                failed, test_case.expected_failed,
+                "{}: every page read answers on an aged store",
                 test_case.description
             );
             stop_api(api).await;

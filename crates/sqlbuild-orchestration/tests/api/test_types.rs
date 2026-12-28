@@ -1343,6 +1343,16 @@ pub(crate) struct PageReadsTestCase {
     /// Recall events in the store's history.
     pub(crate) events: i64,
     pub(crate) history: crate::control_store::tests::aged_store::test_types::AgedTargetHistory,
+    /// Reads that don't answer, as `<page>: <status> <path>: <reason>`.
+    pub(crate) expected_failed: &'static [&'static str],
+}
+
+/// What the replayed page reads name: the target, one of its history runs, models, jobs and the group.
+pub(crate) struct AgedTarget {
+    pub(crate) location: Uuid,
+    pub(crate) run: Uuid,
+    pub(crate) snapshot: Uuid,
+    pub(crate) node_keys: Vec<String>,
 }
 
 /// What one visit to one page cost: its reads as the server recorded them, and as the visitor received them.
