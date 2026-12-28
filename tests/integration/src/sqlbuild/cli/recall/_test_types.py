@@ -275,8 +275,8 @@ class FailureCauseTestCase:
 @dataclass(frozen=True)
 class NodeFailureTestCase:
     description: str
-    # The orders model's whole file.
-    model_sql: str
+    # Project files written over the orders shop, by path.
+    files: dict[str, str]
     expected_failure: list[object]
     expected_message_prefix: str
     # Text the recorded message must not contain.

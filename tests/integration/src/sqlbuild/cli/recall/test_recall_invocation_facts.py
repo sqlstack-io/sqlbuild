@@ -28,6 +28,7 @@ from tests.integration.src.sqlbuild.cli.recall.helpers import (
     write_project,
 )
 
+_ORDERS: str = "sql/models/orders.sql"
 _ORDERS_HEADER: str = 'MODEL (description "One row per order", materialized table);\n'
 
 
@@ -164,28 +165,48 @@ def test_given_a_failed_command_when_recorded_then_its_cause_is_structured(
     [
         NodeFailureTestCase(
             description="a model that failed in the warehouse",
-            model_sql=_ORDERS_HEADER + "SELECT CAST('abc' AS INTEGER) AS order_id\n",
+            files={_ORDERS: _ORDERS_HEADER + "SELECT CAST('abc' AS INTEGER) AS order_id\n"},
             expected_failure=["build", "failed", 1, None, "R002"],
             expected_message_prefix="Conversion Error: Could not convert string 'abc'",
             absent="[REDACTED]",
         ),
         NodeFailureTestCase(
             description="a model whose error names a credential, recorded redacted",
-            model_sql=_ORDERS_HEADER
-            + "SELECT CAST('postgres://shop:hunter2@db.example/orders' AS INTEGER) AS id\n",
+            files={
+                _ORDERS: _ORDERS_HEADER
+                + "SELECT CAST('postgres://shop:hunter2@db.example/orders' AS INTEGER) AS id\n"
+            },
             expected_failure=["build", "failed", 1, None, "R002"],
-            expected_message_prefix="Conversion Error: Could not convert string 'postgres://shop:",
+            expected_message_prefix="Conversion Error: Could not convert string 'postgres://shop:[REDACTED]",
             absent="hunter2",
         ),
         NodeFailureTestCase(
             description="a model whose error audit found rows, recorded with the audit's finding",
-            model_sql=(
-                'MODEL (description "One row per order", materialized table, '
-                "columns (order_id (audits [not_null])));\n"
-                "SELECT CAST(NULL AS INTEGER) AS order_id\n"
-            ),
+            files={
+                _ORDERS: (
+                    'MODEL (description "One row per order", materialized table, '
+                    "columns (order_id (audits [not_null])));\n"
+                    "SELECT CAST(NULL AS INTEGER) AS order_id\n"
+                )
+            },
             expected_failure=["build", "failed", 1, None, "R006"],
             expected_message_prefix="not_null (order_id) found 1 row, severity error",
+            absent="[REDACTED]",
+        ),
+        NodeFailureTestCase(
+            description="a source audit that found rows, recorded naming the audit",
+            files={
+                "sql/sources/raw_orders.yml": (
+                    "sources:\n  - name: raw_orders\n    description: Orders as they land.\n"
+                    "    expression: |\n"
+                    "      SELECT * FROM (VALUES (CAST(NULL AS INTEGER)), (CAST(NULL AS INTEGER)))"
+                    " AS raw_orders(id)\n"
+                    "    columns:\n      - name: id\n        audits:\n          - not_null\n"
+                ),
+                _ORDERS: _ORDERS_HEADER + 'SELECT id AS order_id FROM __source("raw_orders")\n',
+            },
+            expected_failure=["build", "failed", 1, None, None],
+            expected_message_prefix="audit not_null (id) on raw_orders: 2 rows",
             absent="[REDACTED]",
         ),
     ],
@@ -195,7 +216,9 @@ def test_given_a_build_whose_node_failed_when_recorded_then_its_first_failure_is
     test_case: NodeFailureTestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = write_project(tmp_path / "orders_shop")
-    _ = (project_dir / "sql/models/orders.sql").write_text(test_case.model_sql, encoding="utf-8")
+    for path, text in test_case.files.items():
+        (project_dir / path).parent.mkdir(parents=True, exist_ok=True)
+        _ = (project_dir / path).write_text(text, encoding="utf-8")
 
     failed: subprocess.CompletedProcess[bytes] = run(project_dir, "build")
     recorded: list[list[object]] = recall_rows(

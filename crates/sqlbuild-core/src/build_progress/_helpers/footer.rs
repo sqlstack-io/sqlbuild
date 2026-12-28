@@ -468,7 +468,7 @@ fn audit_label(audit: &AuditResultText) -> String {
     }
 }
 
-/// Each counted failure for `Failed (N):`, in its order: failed nodes, then failed tests and audits. An audit that found rows has no message; its reason says what it found.
+/// Each counted failure for `Failed (N):`, in its order: failed nodes, then failed tests and audits. An audit that found rows says what it found, its message also naming the audit.
 pub(crate) fn failed_items(result: &BuildResultText, python: &[PythonNodeText]) -> Vec<FailedItem> {
     let coded = |name: &str, error: &ErrorText| FailedItem {
         name: name.to_owned(),
@@ -520,15 +520,16 @@ pub(crate) fn failed_items(result: &BuildResultText, python: &[PythonNodeText]) 
                 if audit.row_count == 1 { "row" } else { "rows" }
             ),
         };
+        let name: String = audit_label(audit);
         items.push(FailedItem {
-            name: audit_label(audit),
-            code: None,
             message: Some(
                 audit
                     .execution_error
                     .clone()
-                    .unwrap_or_else(|| found.clone()),
+                    .unwrap_or_else(|| format!("{name}: {found}")),
             ),
+            name,
+            code: None,
             reason: found,
         });
     }
