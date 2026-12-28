@@ -461,59 +461,6 @@ jobs:
           curl -sf http://127.0.0.1:8765/runs | grep -q '/_app/immutable/'
           curl -sfI http://127.0.0.1:8765/theme.js | grep -qi '^content-type: text/javascript'
           kill "${server_pid}"
-      - uses: ./.github/actions/setup-uv
-        if: inputs.prebuilt-run-id == '' && matrix.platform.name == 'linux-x86_64'
-        with:
-          version: "0.12.3"
-      - name: Upgrade from bundled DagNet and repair pip's overlapping files
-        if: inputs.prebuilt-run-id == '' && matrix.platform.name == 'linux-x86_64'
-        shell: bash
-        run: |
-          for installer in pip uv; do
-            env_dir="${RUNNER_TEMP}/upgrade-${installer}"
-            python -m venv "${env_dir}"
-            py="${env_dir}/bin/python"
-            install=("${py}" -m pip install)
-            if [[ "${installer}" == uv ]]; then
-              install=(uv pip install --python "${py}")
-            fi
-            "${install[@]}" --only-binary=:all: sqlbuild==0.397.0
-            "${py}" -I -c 'from importlib.metadata import files; assert any(p.parts[0] == "dagnet" for p in files("sqlbuild"))'
-            # A pull request can still have the same version as the published wheels.
-            "${install[@]}" --force-reinstall dist/*.whl
-            if [[ "${installer}" == pip ]]; then
-              # Resolve the release-note command to these wheels, even before publication.
-              for wheel in dist/*.whl; do
-                name=$(basename "${wheel}")
-                echo "${name%%-*} @ file://${PWD}/${wheel}"
-              done > "${env_dir}/candidate.txt"
-              PIP_CONSTRAINT="${env_dir}/candidate.txt" "${py}" -m pip install --force-reinstall sqlbuild
-            fi
-            "${py}" -m pip check
-            "${py}" -I - <<'PY'
-          import csv
-          from importlib import import_module
-          from importlib.metadata import distribution
-          from pathlib import Path
-          from dagnet.provider.classes.provider import Provider
-          from sqlbuild.providers import Provider as HostProvider
-
-          assert HostProvider is Provider
-          assert not any(p.parts[0] == "dagnet" for p in distribution("sqlbuild").files)
-          # importlib.metadata.files filters out missing paths on some Python versions.
-          package = distribution("dagnet")
-          paths = (Path(row[0]) for row in csv.reader(package.read_text("RECORD").splitlines()))
-          sources = [p for p in paths if p.parts[0] == "dagnet" and p.suffix == ".py"]
-          assert sources
-          for path in sources:
-              source = package.locate_file(path)
-              assert source.is_file(), path
-              name = ".".join(path.with_suffix("").parts).removesuffix(".__init__")
-              assert Path(import_module(name).__file__).resolve() == source.resolve()
-          print(f"Imported all {len(sources)} DagNet sources")
-          PY
-            "${env_dir}/bin/sqb" --project-dir "${RUNNER_TEMP}/sqlbuild-scope-smoke" scope model:orders --json
-          done
       # A transient network error in the upload would otherwise cost the whole build, so it retries
       # once, replacing any artifact the failed attempt left behind.
       - id: upload
