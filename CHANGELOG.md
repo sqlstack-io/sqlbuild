@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.417.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.3...v0.417.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **load:** wait for load sessions to close before a command returns ([#2859](https://github.com/sqlstack-io/sqlbuild/issues/2859)) ([f91ff84](https://github.com/sqlstack-io/sqlbuild/commit/f91ff84baa7dbbaab6ff680957e4cbfc8a2c2a7c))
+
 ## [0.417.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.2...v0.417.3) (2026-12-29)
 
 
