@@ -1829,3 +1829,35 @@ class NestedSourceFilesTestCase:
     source_files: dict[str, str]
     # Text the failing compile's output contains.
     expected_fragment: str
+
+
+@dataclass(frozen=True)
+class WarehouseEdgeCaseCompileTestCase:
+    description: str
+    # The edge-case project under `benchmarks/duckshop/edge_cases/`.
+    fixture: str
+    # Models added below its `sql/models/`, by file name.
+    models: dict[str, str]
+    # The codes of the errors the compile reports, in order, and its exit code.
+    expected_error_codes: list[str]
+    expected_exit_code: int
+
+
+@dataclass(frozen=True)
+class WarehouseEdgeCaseLineageTestCase:
+    description: str
+    # The edge-case project under `benchmarks/duckshop/edge_cases/`.
+    fixture: str
+    # `model.column` traced upstream, and the one input column and transform it comes from.
+    column: str
+    expected_trace: tuple[str, str, str]
+
+
+@dataclass(frozen=True)
+class WarehouseEdgeCaseUsesTestCase:
+    description: str
+    # The edge-case project under `benchmarks/duckshop/edge_cases/`.
+    fixture: str
+    model: str
+    # Each column use the model makes: the model and column it reads, the clause and the expression.
+    expected_uses: list[tuple[str, str, str, str]]

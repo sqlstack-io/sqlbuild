@@ -1,0 +1,6 @@
+name = "databricks_order_by_all_and_collect_list"
+adapter = "databricks"
+
+[defaults]
+database = "main"
+schema = "shop"
