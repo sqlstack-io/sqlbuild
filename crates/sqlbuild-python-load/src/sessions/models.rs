@@ -13,7 +13,7 @@ use sqlload::adapters::session::models::Primitive;
 use sqlload::adapters::session::types::{CallerConnection, CallerSession};
 use sqlload::sql_api::models::SqlRows;
 
-use crate::sessions::_helpers::closes::close_on_own_thread;
+use crate::sessions::_helpers::closes::{close_on_own_thread, join_closes};
 use crate::sessions::_helpers::failures::session_error;
 use crate::sessions::constants::{
     BIGQUERY_JOB, BIGQUERY_TABLE, COPY_IN, DATA, EXECUTE, EXECUTE_BOUND, FILE, FOLDER, JOB,
@@ -43,6 +43,16 @@ pub struct PythonSession {
 /// The threads closing one load's dropped sessions, which the load joins before it returns to Python, so no close still calls into Python as the interpreter finalizes.
 #[derive(Debug, Clone, Default)]
 pub struct SessionCloses(pub(crate) Arc<Mutex<Vec<JoinHandle<()>>>>);
+
+/// Joins its load's session closes when dropped: as the load's work returns, or as a panic unwinds out of it. Dropped without the GIL.
+#[derive(Debug)]
+pub struct JoinClosesOnDrop(pub SessionCloses);
+
+impl Drop for JoinClosesOnDrop {
+    fn drop(&mut self) {
+        join_closes(&self.0);
+    }
+}
 
 impl CallerConnection for PythonConnection {
     fn open(&self) -> Result<Arc<dyn CallerSession>, SessionError> {

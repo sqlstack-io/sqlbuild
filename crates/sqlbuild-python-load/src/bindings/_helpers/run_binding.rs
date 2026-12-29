@@ -16,9 +16,8 @@ use crate::bindings::models::SqlloadCancel;
 use crate::runs::main::run_project::run_project;
 use crate::runs::models::{LoadedTable, ProjectRun};
 use crate::runs::types::TableHeard;
-use crate::sessions::main::join_session_closes::join_session_closes;
 use crate::sessions::main::session_connection::session_connection;
-use crate::sessions::models::SessionCloses;
+use crate::sessions::models::{JoinClosesOnDrop, SessionCloses};
 
 /// Load `project` (SQLLoad TOML) through `sessions`, with `hooks` = `(on_rows, on_table, cancel)`: stopping when `cancel` (a `SqlloadCancel`) is cancelled, calling `on_rows` with the rows committed so far after each commit and `on_table` once per table with the keywords `table`, `rows` (or `None`), `error` (or `None`) as the report records them and `required`, the names in `plan`'s required tables it is, as it finishes or, for a table that never ran, once the load ends; `{tables, planned, missing}` JSON, nothing loaded when `plan`'s required tables miss.
 #[pyfunction]
@@ -148,9 +147,8 @@ pub(crate) fn detached_load<T: Send>(
     sessions
         .py()
         .detach(move || {
-            let done = work(project, request);
-            join_session_closes(&closes);
-            done
+            let _closes = JoinClosesOnDrop(closes);
+            work(project, request)
         })
         .map_err(PyRuntimeError::new_err)
 }

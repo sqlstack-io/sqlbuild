@@ -5,9 +5,12 @@ use std::sync::PoisonError;
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use pyo3::prelude::{Py, PyAny, PyAnyMethods, Python};
+use pyo3::prelude::{Py, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::types::PyDict;
 use sqlbuild_core::cli_text::main::format_phase_line::format_phase_line;
 use sqlbuild_core::cli_text::models::CliStyle;
+use sqlbuild_python_base::boundary::main::imported::imported;
+use sqlbuild_python_base::build_progress::main::transient_lines::shared_transient_line_coordinator::shared_transient_line_coordinator;
 
 use crate::sessions::constants::{
     CLOSE, CLOSE_POLL, CLOSE_THREAD, CLOSED_LABEL, CLOSING_MESSAGE, SLOW_CLOSE,
@@ -42,7 +45,7 @@ pub(crate) fn join_closes(closes: &SessionCloses) {
     }
     let slow: bool = started.iter().any(|closing| !closing.is_finished());
     if slow {
-        let _ = writeln!(std::io::stderr(), "{CLOSING_MESSAGE}");
+        notice(CLOSING_MESSAGE);
     }
     for closing in started {
         let _closed = closing.join();
@@ -50,7 +53,25 @@ pub(crate) fn join_closes(closes: &SessionCloses) {
     if slow {
         let elapsed = format!("({:.2}s)", waiting.elapsed().as_secs_f64());
         let plain = CliStyle { use_color: false };
-        let line = format_phase_line(plain, true, (CLOSED_LABEL, &elapsed));
-        let _ = writeln!(std::io::stderr(), "{line}");
+        notice(&format_phase_line(plain, true, (CLOSED_LABEL, &elapsed)));
+    }
+}
+
+/// `line` on stderr through the terminal's shared line coordinator, so a live spinner is cleared and redrawn around it; written directly when Python cannot take it.
+fn notice(line: &str) {
+    let text = format!("{line}\n");
+    let written: PyResult<()> = Python::attach(|py| {
+        let keywords = PyDict::new(py);
+        keywords.set_item("stream", imported(py, "sys", "stderr")?)?;
+        keywords.set_item("text", &text)?;
+        shared_transient_line_coordinator(py)?.call_method(
+            "write_persistent",
+            (),
+            Some(&keywords),
+        )?;
+        Ok(())
+    });
+    if written.is_err() {
+        let _ = std::io::stderr().write_all(text.as_bytes());
     }
 }

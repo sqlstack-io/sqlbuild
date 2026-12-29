@@ -7352,6 +7352,7 @@ dependencies = [
  "serde_json",
  "sqlbuild-core",
  "sqlbuild-load",
+ "sqlbuild-python-base",
  "sqlload",
  "sqlload-python-host",
  "tokio",

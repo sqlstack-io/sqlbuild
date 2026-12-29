@@ -11,8 +11,7 @@ use sqlload::loader::models::{DestinationPlace, ResolvedDestination};
 
 use crate::bindings::_helpers::run_binding::session_connections;
 use crate::runs::main::connected_places::connected_places;
-use crate::sessions::main::join_session_closes::join_session_closes;
-use crate::sessions::models::SessionCloses;
+use crate::sessions::models::{JoinClosesOnDrop, SessionCloses};
 
 /// One sink as Python passes it: its name and connection key, SQLLoad project and sessions.
 type SinkFromPython<'py> = ((String, Option<String>), String, Bound<'py, PyDict>);
@@ -54,6 +53,7 @@ pub(crate) fn sqlload_sink_collisions(
         ));
     }
     Ok(py.detach(move || {
+        let closes = JoinClosesOnDrop(closes);
         let mut placed: Vec<(String, ResolvedDestination)> = Vec::new();
         for ((name, key), project, sessions) in requests {
             let Ok(found) = connected_places(&project, sessions) else {
@@ -64,7 +64,7 @@ pub(crate) fn sqlload_sink_collisions(
                 (name.clone(), resolved)
             }));
         }
-        join_session_closes(&closes);
+        drop(closes);
         let mut collisions: Vec<SinkCollision> = Vec::new();
         for (index, (name, resolved)) in placed.iter().enumerate() {
             for (other, other_resolved) in &placed[index + 1..] {
