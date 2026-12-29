@@ -1394,7 +1394,7 @@ pub(crate) struct PageCost {
     pub(crate) failed: Vec<String>,
     pub(crate) statements: i64,
     pub(crate) store_ms: i64,
-    /// Rows PostgreSQL read for the visit, from its table statistics; `None` where they weren't taken.
+    /// Rows PostgreSQL read for the visit, from its table statistics, including the server recording the visit's requests and about one round of its health probe; `None` where they weren't taken.
     pub(crate) rows_read: Option<i64>,
     /// Response bytes as sent, gzip where the server compresses.
     pub(crate) bytes: usize,

@@ -36,17 +36,16 @@ const SERVER_THREADS: usize = 4;
 /// The stack each thread polls on: an unoptimised build's server and seeding frames need more than a thread's default 2 MiB.
 const STACK_BYTES: usize = 8 * 1024 * 1024;
 
-/// Events of the replayed run itself, as its scheduler records them: its start, then each of its job's 150 nodes starting and finishing.
-const RUN_EVENT_COUNT: i64 = 301;
-
-/// The replayed run's events, numbered `$3` to `$4` by the dialect's series and IDs `{uuid}`, in invocation order from `$2`, all at `$1` under invocation `$6` of run `$5`.
+/// The replayed run's events, numbered `$3` to `$4` by the dialect's series and IDs `{uuid}`, in invocation order from `$2`, all at `$1` under invocation `$6` of run `$5`, of the types its page follows: the run queued, then an attempt started and completed for each of its nodes in turn, the `wide_` models numbered from `$7`.
 const RUN_EVENTS: &str = "INSERT INTO recall_events (event_id, invocation_sequence, occurred_at, \
     event_type, event_kind, severity, producer, event_schema_version, run_id, resource_kind, \
     resource_name, payload, invocation_id, invocation_started_at, schema_version, \
     producer_version, ingested_at, content_hash) \
-    SELECT {uuid}, $2 + i - $3, $1, CASE WHEN i = $3 THEN 'run_started' WHEN (i - $3) % 2 = 1 \
-    THEN 'run_node_started' ELSE 'run_node_finished' END, 'runtime', 'info', 'scheduler', 1, $5, \
-    'model', 'wide_' || (1000 + (i - $3 + 1) / 2), '{}', $6, $1, 1, '1', $1, 'run'";
+    SELECT {uuid}, $2 + i - $3, $1, CASE WHEN i = $3 THEN 'run_queued' WHEN (i - $3) % 2 = 1 \
+    THEN 'resource_attempt_started' ELSE 'resource_attempt_completed' END, 'runtime', 'info', \
+    'scheduler', 1, $5, 'model', \
+    'wide_' || substr(CAST(10000 + $7 + (i - $3 + 1) / 2 - 1 AS TEXT), 2), '{}', $6, $1, 1, '1', \
+    $1, 'run'";
 
 /// `future` on a runtime with worker threads of its own, as a server has, so ten tabs' reads are answered at once rather than queued behind one another on the test's thread.
 pub(crate) fn on_server_runtime<T>(future: impl Future<Output = T>) -> T {
@@ -119,6 +118,25 @@ pub(crate) async fn aged_target(store: &ControlStore, test_case: &PageReadsTestC
     )
     .await;
     let run: Uuid = serde_json::from_value(runs[0]["run_id"].clone()).expect("latest history run");
+    // The run's nodes are one job's slice of the snapshot's sorted keys, `model:wide_` and four digits in a row.
+    let numbers: Vec<i64> = rows_of(
+        store,
+        "SELECT node_key FROM sqb_run_nodes WHERE run_id = $1 ORDER BY node_key",
+        vec![Parameter::Id(run)],
+    )
+    .await
+    .iter()
+    .map(|key| {
+        key.trim_start_matches("model:wide_")
+            .parse()
+            .expect("a wide node")
+    })
+    .collect();
+    assert_eq!(
+        numbers,
+        (numbers[0]..numbers[0] + numbers.len() as i64).collect::<Vec<i64>>(),
+        "the replayed run's nodes are numbered in a row"
+    );
     write(
         store,
         &format!("{RUN_EVENTS} {}", test_case.dialect.series)
@@ -127,9 +145,10 @@ pub(crate) async fn aged_target(store: &ControlStore, test_case: &PageReadsTestC
             Parameter::Time(Utc::now() - chrono::TimeDelta::minutes(5)),
             Parameter::Integer(0),
             Parameter::Integer(test_case.events + 1),
-            Parameter::Integer(test_case.events + RUN_EVENT_COUNT),
+            Parameter::Integer(test_case.events + 1 + 2 * numbers.len() as i64),
             Parameter::Text(run.to_string()),
             Parameter::Text(format!("scheduler/{run}")),
+            Parameter::Integer(numbers[0]),
         ],
     )
     .await;
