@@ -19,8 +19,7 @@
 	);
 </script>
 
-<!-- Holds the usual text's width while loading, so the top bar doesn't shift when the report arrives. -->
-<span class="sync" class:waiting={!sync} {title} data-testid="sync-status">{sync ? text : 'history synced just now'}</span>
+<span class="sync" {title} data-testid="sync-status">{text}</span>
 
 <style>
 	/* A narrow bar shortens it with an ellipsis rather than letting it run under the connection status. */
@@ -32,8 +31,5 @@
 		font-size: 12px;
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
-	}
-	.sync.waiting {
-		visibility: hidden;
 	}
 </style>
