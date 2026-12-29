@@ -7,7 +7,8 @@
 	import PlatformEventBanner from './shell/platform-event-banner.svelte';
 	import HealthBanner from '@sqlstack/dagnet-ui/health-banner.svelte';
 	import { health } from '$lib/state/health.svelte';
-	import { to } from '$lib/paths';
+	import { page } from '$app/state';
+	import { to, appPath } from '$lib/paths';
 	import WarehouseSyncStatus from './shell/warehouse-sync-status.svelte';
 	import { DEMO } from '$lib/api';
 	import logoForDark from '$website/src/assets/logo-dark.png';
@@ -92,5 +93,6 @@
 		{/if}
 	{/snippet}
 </Topbar>
-<HealthBanner parts={health.degraded} href={to('/status')} />
+<!-- Status already shows the fault, so the banner there links nowhere. -->
+<HealthBanner parts={health.degraded} href={appPath(page.url.pathname) === '/status' ? undefined : to('/status')} />
 <PlatformEventBanner only={events} />

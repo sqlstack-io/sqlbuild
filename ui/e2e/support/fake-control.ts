@@ -123,6 +123,7 @@ export class FakeControl {
 	#notices: Record<string, unknown>[] = [];
 	/** Feed reads held open until there is a notice to send (`holdFeed`). */
 	#feedWaiting: (() => void)[] = [];
+	#answering = 0;
 	/**
 	 * Hold each feed read open until there is a notice to send, as the server holds its stream, rather than
 	 * answering at once: otherwise the browser opens the feed again every 200 ms and the page, passing the
@@ -135,6 +136,8 @@ export class FakeControl {
 	signedOut = false;
 	/** Health reads answered so far. */
 	healthReads = 0;
+	/** Locations that have stopped reporting, by name, with the reason the server gives; every other part is healthy. */
+	readonly stoppedLocations: Partial<Record<TargetName, string>> = {};
 	/** Every read the page sent to a target, as `<path after the target>?<query>`, in order; the change feed left out. */
 	readonly requested: string[] = [];
 	/** A group run under way on `shop`, from `startGroupRun`. */
@@ -233,7 +236,21 @@ export class FakeControl {
 	async install(page: Page) {
 		// The first location is the one the page opens on.
 		await page.addInitScript(() => localStorage.clear());
-		await page.route('**/api/**', (route) => this.#answer(route));
+		await page.route('**/api/**', async (route) => {
+			// The change feed stays open by design; every other read counts until its answer is sent.
+			const feed = new URL(route.request().url()).pathname.endsWith('/changes');
+			if (!feed) this.#answering++;
+			try {
+				await this.#answer(route);
+			} finally {
+				if (!feed) this.#answering--;
+			}
+		});
+	}
+
+	/** Reads the page sent that are not answered yet, the change feed left out. */
+	get answering() {
+		return this.#answering;
 	}
 
 	/** A job as the server lists it: every model, or a group run member's own, and the concurrency limit its runs get. */
@@ -561,7 +578,7 @@ export class FakeControl {
 		return json(route, { applied: applies });
 	}
 
-	/** `/api/health` as the server answers it while every part is healthy. */
+	/** `/api/health` as the server answers it: every part healthy but the locations that stopped reporting. */
 	#serverHealth(route: Route) {
 		this.healthReads += 1;
 		const now = new Date().toISOString();
@@ -571,9 +588,13 @@ export class FakeControl {
 			{ component: 'server', name: 'Server', status: 'healthy' },
 			{ component: 'control_database', name: 'Control database', status: 'healthy' },
 			{ component: 'scheduler', name: 'Scheduler', status: 'healthy' },
-			...(Object.keys(LOCATIONS) as TargetName[]).map((name): FakeHealthPart => ({ component: 'location', name, status: 'healthy', location_id: LOCATIONS[name] }))
+			...(Object.keys(LOCATIONS) as TargetName[]).map((name): FakeHealthPart => {
+				const reason = this.stoppedLocations[name];
+				return { component: 'location', name, status: reason === undefined ? 'healthy' : 'degraded', reason, location_id: LOCATIONS[name] };
+			})
 		];
-		const report = { status: 'healthy', checked_at: now, retry_seconds: 10, server: { version: '0.262.0', started_at: started, uptime_seconds: 3600 }, components: parts.map(row) };
+		const status = parts.some((part) => part.status === 'degraded') ? 'degraded' : 'healthy';
+		const report = { status, checked_at: now, retry_seconds: 10, server: { version: '0.262.0', started_at: started, uptime_seconds: 3600 }, components: parts.map(row) };
 		return json(route, report);
 	}
 
