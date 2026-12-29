@@ -48,9 +48,12 @@ def test_given_packaged_services_when_redeployed_and_restarted_then_pinned_runs_
         )
         try:
             first_image, second_image, broken_image = stack.build_projects()
-            assert "uv " in stack.docker(
-                "run", "--rm", "--entrypoint", "uv", f"{stack.name}:first", "--version"
-            ).stdout
+            assert (
+                "uv "
+                in stack.docker(
+                    "run", "--rm", "--entrypoint", "uv", f"{stack.name}:first", "--version"
+                ).stdout
+            )
             stack.register()
             stack.compose("up", "-d", "--wait", "server")
             stack.compose("up", "-d", "--no-deps", "location")
