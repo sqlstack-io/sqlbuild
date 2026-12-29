@@ -513,13 +513,15 @@ const ISSUE = 'section.health .issues .issue';
 
 /** The Overview and folder view gestures, on the huge project of `size` nodes; each one's cost by its budget's name. */
 async function overviewGestures(page: Page, size: number): Promise<Record<string, Cost>> {
-	// The mock client's reply latency (`latencyMs`).
-	await page.addInitScript(holdReads, 120);
 	// The Overview's items and ages are worked out from the time, and the mock's data is dated from it: a fixed
 	// time keeps what each gesture redraws the same however long the steps before it took. What still moves,
 	// about ±20 calls, is the Overview's attention list worked out once more or less as its reads' replies land
 	// in one render or two.
 	await page.clock.setFixedTime(new Date('2026-12-01T12:00:00Z'));
+	// The mock client's reply latency (`latencyMs`). Held after the clock is fixed, so it wraps the clock's timers
+	// and sees each reply's: wrapped by the clock instead, it sees only the clock's own wakeups, and a step's
+	// replies can land after its counts are read.
+	await page.addInitScript(holdReads, 120);
 	const cdp = await open(page, `/?mock&huge=${size}&still`, ISSUE);
 	const quiet = async () => {
 		await page.waitForLoadState('networkidle');
