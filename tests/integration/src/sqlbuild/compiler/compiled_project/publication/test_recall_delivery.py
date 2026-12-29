@@ -2,6 +2,7 @@
 
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     RecallDeliveryTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    ending_at_risk_project,
+    hold_writer_as_run_ends,
     orphaned_delivery,
     recall_delivery_invocations,
     recall_delivery_reports,
@@ -21,6 +24,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     restore_recall_header,
     scheduled_worker,
     stop_before_invocations_rows,
+    store_conflicting_endings,
+    store_late_endings,
     target_recall_copies,
     target_recall_events,
     wait_for_recall_delivery,
@@ -413,6 +418,60 @@ def test_given_an_invocation_waiting_for_its_header_when_the_header_arrives_then
             test_case.expected_incomplete
         ), settled
         assert target_recall_copies(worker.project, listed) == dict.fromkeys(listed, 1)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RecallDeliveryTestCase(
+            "the control store's writer held from just before the run ends",
+            "SELECT 17 AS amount",
+            "SELECT amount FROM orders",
+            "success",
+            [(17,)],
+            heartbeat_seconds="0.5",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_worker_whose_ending_is_dropped_when_its_run_completes_then_the_store_reads_it_completed_with_incomplete_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: RecallDeliveryTestCase
+) -> None:
+    monkeypatch.setenv("SQLBUILD_RECALL_DELIVERY_SECONDS", "2")
+    monkeypatch.setenv("SQLBUILD_RECALL_HEARTBEAT_SECONDS", test_case.heartbeat_seconds)
+    marker: Path = tmp_path / "ending.csv"
+    files, job = ending_at_risk_project(RECALL_PROJECT, marker)
+    case: RecallDeliveryTestCase = replace(test_case, files=files, default_job_files=job)
+    with scheduled_worker(tmp_path, monkeypatch, case, serve_location=True) as worker:
+        hold_writer_as_run_ends(worker, marker)
+        run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log)
+        assert run["status"] == test_case.expected_status, worker.log.read_text()
+        listed: set[str] = recall_delivery_invocations(worker)
+        copied: list[dict[str, Any]] = wait_for_recall_delivery(
+            worker, 0, lambda report: report["missing"] == 0 and report["delivered"] > 0
+        )
+        store: Path = worker.project.parent / "recall.sqlite3"
+        endings: str = (
+            "SELECT i.status, d.flush_complete, (SELECT group_concat(e.producer) FROM recall_events e "
+            "WHERE e.invocation_id = i.invocation_id "
+            "AND e.event_type IN ('invocation_completed', 'invocation_failed')) "
+            "FROM invocations i JOIN recall_delivery d "
+            "ON d.invocation_id = i.invocation_id AND d.stream = 'invocation' "
+            "WHERE i.invocation_id IN (?)"
+        )
+        assert recall_view_rows(store, endings, listed) == [("completed", 0, "scheduler")] * len(
+            listed
+        )
+        # The worker's own ending reaching the server after the copy changes nothing.
+        store_late_endings(worker.control_store, listed)
+        _ = wait_for_recall_delivery(worker, len(copied), lambda report: report["missing"] == 0)
+        assert recall_view_rows(store, endings, listed) == [("completed", 0, "scheduler")] * len(
+            listed
+        )
+        # A worker ending the store holds beside the reported one never outranks it.
+        store_conflicting_endings(store, listed)
+        shown: str = "SELECT status FROM invocations WHERE invocation_id IN (?)"
+        assert recall_view_rows(store, shown, listed) == [("completed",)] * len(listed)
 
 
 if __name__ == "__main__":
