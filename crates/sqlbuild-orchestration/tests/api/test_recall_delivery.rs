@@ -1464,7 +1464,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
                         RecallValue::Text((*producer).into())
                     ])
                     .collect::<Vec<_>>(),
-                "{}: the target holds one ending, the worker's when it arrived, and none for a killed or lost worker",
+                "{}: the target holds the endings the server and the worker stored, and none for a killed or lost worker",
                 test_case.description
             );
             let shown = format!(
