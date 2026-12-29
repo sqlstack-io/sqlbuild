@@ -14,6 +14,8 @@ use crate::bindings::_helpers::run_binding::{committed_rows, run_report, session
 use crate::bindings::models::SqlloadCancel;
 use crate::runs::main::run_project::run_project;
 use crate::runs::models::LoaderHost;
+use crate::sessions::main::join_session_closes::join_session_closes;
+use crate::sessions::models::SessionCloses;
 
 /// Load `loader` (an `EngineLoaderRun`: its project text, Python source, reload, whether a type change may rebuild its table, and cursor window, typed by family or in the cursor's own type) through `sessions`, stopping when `cancel` is cancelled; the report `run_sqlload_project` gives, calling `on_rows` with the rows committed so far after each commit.
 #[pyfunction]
@@ -44,7 +46,8 @@ pub(crate) fn run_sqlload_loader(
         ..PlanOptions::default()
     };
     let project: String = loader.getattr("project")?.extract()?;
-    let connections = session_connections(sessions)?;
+    let closes = SessionCloses::default();
+    let connections = session_connections(sessions, &closes)?;
     let committed: Option<CommittedRows> = on_rows.map(committed_rows);
     let host: Arc<dyn PythonHost> = Arc::new(LoaderHost {
         run: loader.clone().unbind(),
@@ -52,12 +55,14 @@ pub(crate) fn run_sqlload_loader(
     let run = loader
         .py()
         .detach(move || {
-            run_project(
+            let run = run_project(
                 (&project, vec![source], Some(host)),
                 connections,
                 (options, Vec::new()),
                 (committed, None),
-            )
+            );
+            join_session_closes(&closes);
+            run
         })
         .map_err(PyRuntimeError::new_err)?;
     Ok(run_report(run))

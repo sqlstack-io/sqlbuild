@@ -7350,6 +7350,7 @@ dependencies = [
  "arrow-schema",
  "pyo3",
  "serde_json",
+ "sqlbuild-core",
  "sqlbuild-load",
  "sqlload",
  "sqlload-python-host",

@@ -1,4 +1,6 @@
-//! The `LoadSession` methods a caller session calls, and the exception SQLLoad reads as "doesn't exist".
+//! The `LoadSession` methods a caller session calls, how long a load waits quietly for their closes, and the exception SQLLoad reads as "doesn't exist".
+
+use std::time::Duration;
 
 pub(crate) const EXECUTE: &str = "execute";
 pub(crate) const QUERY_TEXT: &str = "query_text";
@@ -13,6 +15,15 @@ pub(crate) const STAGE_FILES: &str = "stage_files";
 pub(crate) const QUERY_ARROW: &str = "query_arrow";
 pub(crate) const REMOVE_VOLUME_DIRECTORY: &str = "remove_volume_directory";
 pub(crate) const CLOSE: &str = "close";
+/// The name of the thread a dropped session closes on.
+pub(crate) const CLOSE_THREAD: &str = "sqlbuild-load-session-close";
+/// How long a load waits for its sessions' closes before saying on stderr that it is waiting.
+pub(crate) const SLOW_CLOSE: Duration = Duration::from_secs(2);
+/// How often a load checks whether its sessions have closed, until `SLOW_CLOSE`.
+pub(crate) const CLOSE_POLL: Duration = Duration::from_millis(5);
+/// What stderr shows while a slow close holds the command, and once it ends.
+pub(crate) const CLOSING_MESSAGE: &str = "Closing warehouse sessions...";
+pub(crate) const CLOSED_LABEL: &str = "Warehouse sessions closed";
 /// The keyword arguments those methods take.
 pub(crate) const STATEMENT: &str = "statement";
 pub(crate) const QUERY: &str = "query";
