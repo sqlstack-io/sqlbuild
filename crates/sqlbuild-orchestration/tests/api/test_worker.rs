@@ -7,7 +7,7 @@ use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::worker::errors::WorkerError;
-use crate::worker::main::connect_worker::connect_worker;
+use crate::worker::main::connect_run_process::connect_run_process;
 use crate::worker::main::open_outbox::open_outbox;
 use crate::worker::main::start_worker::start_worker;
 use axum::Router;
@@ -665,7 +665,7 @@ fn given_an_older_server_when_a_worker_reports_error_text_then_the_refusal_asks_
                     reported.is_ok(),
                     matches!(reported, Err(WorkerError::OlderServer(_))),
                     message
-                        .is_some_and(|text| text.contains("upgrade the server before its workers")),
+                        .is_some_and(|text| text.contains("upgrade the server before its snapshot_files")),
                 ),
                 (
                     !test_case.expected_upgrade_refusal,
@@ -853,7 +853,7 @@ fn given_a_server_older_than_node_results_when_a_worker_reports_them_then_the_re
                     reported.is_ok(),
                     matches!(reported, Err(WorkerError::OlderServer(_))),
                     message
-                        .is_some_and(|text| text.contains("upgrade the server before its workers")),
+                        .is_some_and(|text| text.contains("upgrade the server before its snapshot_files")),
                 ),
                 (
                     !test_case.expected_upgrade_refusal,

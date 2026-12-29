@@ -1,4 +1,4 @@
-//! One native server owns migrations and all storage writes; locations and workers speak HTTP.
+//! One native server owns migrations and all storage writes; locations and snapshot_files speak HTTP.
 
 use sqlbuild_recall::records::models::ServerRequestFacts;
 

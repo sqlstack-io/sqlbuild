@@ -8,8 +8,8 @@ use crate::worker::models::WorkerSession;
 use crate::worker::types::{KnownTakeovers, WaitingNodes};
 use dagnet_server::runs::models::HeartbeatResponse;
 use dagnet_server::runs::models::Takeover;
-use dagnet_server::worker::main::lost_control_grace::lost_control_grace;
-use dagnet_worker::worker::main::spoken::spoken;
+use dagnet_server::run_process::main::lost_control_grace::lost_control_grace;
+use dagnet_run_process::run_process::main::spoken::spoken;
 
 impl WorkerSession {
     /// Cancellation and credential revocation are monotonic for one pinned worker invocation.

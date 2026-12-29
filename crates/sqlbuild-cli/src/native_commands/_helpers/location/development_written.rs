@@ -1,4 +1,4 @@
-//! The files `sqb dev` writes inside a project, as the variables its location and workers read.
+//! The files `sqb dev` writes inside a project, as the variables its location and snapshot_files read.
 
 use std::path::{Path, PathBuf};
 

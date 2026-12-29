@@ -1,9 +1,9 @@
 //! Transport failures are distinct from rejected pinned execution inputs.
 
-use dagnet_server::worker::constants::MAX_CONTROL_GRACE;
-use dagnet_server::worker::constants::WORKER_SILENCE_LIMIT;
-use dagnet_worker::worker::errors::OutboxError;
-use dagnet_worker::worker::main::spoken::spoken;
+use dagnet_server::run_process::constants::MAX_CONTROL_GRACE;
+use dagnet_server::run_process::constants::WORKER_SILENCE_LIMIT;
+use dagnet_run_process::run_process::errors::OutboxError;
+use dagnet_run_process::run_process::main::spoken::spoken;
 
 #[derive(Debug, thiserror::Error)]
 pub enum WorkerError {
@@ -15,7 +15,7 @@ pub enum WorkerError {
     Rejected(reqwest::StatusCode),
     /// A server only refuses the shape of a worker's own report when it is older than the worker; the reason it gave, if any.
     #[error(
-        "the control server is older than this worker and refused its run report; upgrade the server before its workers{}",
+        "the control server is older than this worker and refused its run report; upgrade the server before its snapshot_files{}",
         .0.as_ref().map(|refusal| format!(": {refusal}")).unwrap_or_default()
     )]
     OlderServer(Option<String>),

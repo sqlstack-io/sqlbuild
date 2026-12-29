@@ -81,7 +81,7 @@ impl RunCommand {
         }
     }
 
-    /// The command a planned verb runs, when workers run it.
+    /// The command a planned verb runs, when snapshot_files run it.
     #[must_use]
     pub fn of_verb(verb: &str) -> Option<Self> {
         Self::ALL
@@ -166,7 +166,7 @@ pub struct RunRequest {
     /// A group run's singular audits that run on their own, each with the member jobs that run it, as the run it reruns recorded them; empty for every other run.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub member_audits: BTreeMap<String, BTreeSet<String>>,
-    /// Set on a person's `load`, which workers run as a build that only loads, so its cursor window must bound every loader.
+    /// Set on a person's `load`, which snapshot_files run as a build that only loads, so its cursor window must bound every loader.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub load: bool,
     /// Set on a person's run whose cursor window came from the past run its selectors name, not from its own flags.
@@ -261,7 +261,7 @@ pub struct RunRecord {
     /// The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
     #[serde(default)]
     pub last_heartbeat_at: Option<DateTime<Utc>>,
-    pub worker_stop: Option<dagnet_server::runs::models::WorkerStop>,
+    pub worker_stop: Option<dagnet_server::runs::models::RunProcessStop>,
     pub node_counts_json: BTreeMap<String, i64>,
     /// Error-severity audit failures the run let through; a group sums its members'.
     #[serde(default)]
@@ -660,7 +660,7 @@ pub struct RunExecution {
     /// The discovered sets the run's snapshot saved, which the worker compiles from.
     #[schema(value_type = Object)]
     pub discovered: DiscoveredSets,
-    /// Nodes other runs still hold, left out when none so older workers still read the execution.
+    /// Nodes other runs still hold, left out when none so older snapshot_files still read the execution.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub waiting_nodes: BTreeSet<String>,
     /// Ended runs whose statements may still write nodes this run holds and hasn't started; it stops each before writing them.
@@ -741,7 +741,7 @@ pub enum RunChange {
         no_change_reason: Option<String>,
         error_code: Option<String>,
         skipped_because_of: Option<String>,
-        /// Redacted and bounded on the way in, whoever sends it; absent from older workers.
+        /// Redacted and bounded on the way in, whoever sends it; absent from older snapshot_files.
         #[serde(
             default,
             skip_serializing_if = "Option::is_none",
@@ -812,7 +812,7 @@ pub enum RunChange {
     },
     /// The server signalled the run's worker to stop, giving it `grace_seconds` after `terminate` before it kills it.
     WorkerSignalled {
-        signal: dagnet_server::worker::models::WorkerSignal,
+        signal: dagnet_server::run_process::models::RunProcessSignal,
         at: DateTime<Utc>,
         grace_seconds: u32,
     },
@@ -1057,7 +1057,7 @@ impl dagnet_server::runs::types::RunChangeKind for RunChange {
             Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,
             Self::ForceCancelRequested { .. } => FORCE_CANCEL_REQUESTED_EVENT,
             Self::WorkerLost { .. } => "run_worker_lost",
-            Self::WorkerSignalled { .. } => dagnet_server::runs::constants::WORKER_SIGNALLED_EVENT,
+            Self::WorkerSignalled { .. } => dagnet_server::runs::constants::RUN_PROCESS_SIGNALLED_EVENT,
             Self::Finished { .. } => RUN_TERMINATED_EVENT,
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
@@ -1575,7 +1575,7 @@ impl dagnet_server::runs::types::RerunExecution for RunRequest {
     }
 }
 
-impl dagnet_server::runs::types::WorkerClaim for RunClaim {
+impl dagnet_server::runs::types::RunProcessClaim for RunClaim {
     type Request = RunRequest;
     fn claimed(claim_id: Uuid, request: RunRequest, job_group_key: Option<String>) -> Self {
         Self {
@@ -1659,7 +1659,7 @@ impl dagnet_server::runs::types::RunRecordFields for RunRecord {
         self.waiting_for = waits;
     }
 
-    fn set_worker_stop(&mut self, stop: Option<dagnet_server::runs::models::WorkerStop>) {
+    fn set_worker_stop(&mut self, stop: Option<dagnet_server::runs::models::RunProcessStop>) {
         self.worker_stop = stop;
     }
 

@@ -7,7 +7,7 @@ use crate::runs::types::{PastRuns, PreparedPublication};
 use dagnet_server::runs::models::SelectionProblem;
 use dagnet_store::store::errors::ControlError;
 
-/// `call` on the prepared publication, off the async workers.
+/// `call` on the prepared publication, off the async snapshot_files.
 pub(in crate::runs) async fn off_worker<T: Send + 'static>(
     prepared: &Arc<dyn PreparedPublication>,
     call: impl FnOnce(&dyn PreparedPublication) -> T + Send + 'static,
@@ -16,7 +16,7 @@ pub(in crate::runs) async fn off_worker<T: Send + 'static>(
     Ok(tokio::task::spawn_blocking(move || call(prepared.as_ref())).await?)
 }
 
-/// [`PreparedPublication::plan`] off the async workers.
+/// [`PreparedPublication::plan`] off the async snapshot_files.
 pub(in crate::runs) async fn plan_off_worker(
     prepared: &Arc<dyn PreparedPublication>,
     command: &[String],
@@ -26,7 +26,7 @@ pub(in crate::runs) async fn plan_off_worker(
     off_worker(prepared, move |prepared| prepared.plan(&command, &past)).await
 }
 
-/// [`PreparedPublication::refused_word`] off the async workers.
+/// [`PreparedPublication::refused_word`] off the async snapshot_files.
 pub(in crate::runs) async fn refused_word_off_worker(
     prepared: &Arc<dyn PreparedPublication>,
     command: &[String],
@@ -40,7 +40,7 @@ pub(in crate::runs) async fn refused_word_off_worker(
     .await
 }
 
-/// [`PreparedPublication::evaluate`] off the async workers.
+/// [`PreparedPublication::evaluate`] off the async snapshot_files.
 pub(in crate::runs) async fn evaluate_off_worker(
     prepared: &Arc<dyn PreparedPublication>,
     (select, exclude): (&str, &str),
@@ -50,7 +50,7 @@ pub(in crate::runs) async fn evaluate_off_worker(
     Ok(tokio::task::spawn_blocking(move || prepared.evaluate((&select, &exclude), &past)).await?)
 }
 
-/// [`PreparedPublication::vocabulary`] off the async workers.
+/// [`PreparedPublication::vocabulary`] off the async snapshot_files.
 pub(in crate::runs) async fn vocabulary_off_worker(
     prepared: &Arc<dyn PreparedPublication>,
 ) -> Result<SelectionVocabulary, ControlError> {

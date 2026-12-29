@@ -63,7 +63,7 @@ pub(crate) async fn start_run(
     assert_eq!(claim.request.run_id, input.run_id);
     change_run::<SqlRunHost>(
         store,
-        RunAuthority::Worker {
+        RunAuthority::RunProcess {
             run_id: input.run_id,
             claim_id: claim.claim_id,
         },
@@ -106,7 +106,7 @@ pub(crate) async fn age_heartbeat(store: &ControlStore, run_id: Uuid, seconds: i
         .expect("age PostgreSQL heartbeat");
 }
 
-/// On a fresh `backend` store, `stale` running workers fall silent and one monitor pass observes them: how many it marked, and the statements each of its writer turns issued.
+/// On a fresh `backend` store, `stale` running snapshot_files fall silent and one monitor pass observes them: how many it marked, and the statements each of its writer turns issued.
 pub(crate) async fn monitor_turn_cost(
     backend: crate::control_store::tests::store_test_types::Backend,
     stale: usize,

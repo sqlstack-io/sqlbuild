@@ -1,4 +1,4 @@
-//! A job group of a seed member and a wide member of any number of nodes, ended as workers end them.
+//! A job group of a seed member and a wide member of any number of nodes, ended as snapshot_files end them.
 
 use crate::runs::models::SqlRunHost;
 use dagnet_server::runs::types::RunChangeKind;
@@ -143,7 +143,7 @@ async fn next_member(store: &ControlStore, lease: &SchedulerLease, location: Uui
 async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
     change_run::<SqlRunHost>(
         store,
-        RunAuthority::Worker {
+        RunAuthority::RunProcess {
             run_id: claim.request.run_id,
             claim_id: claim.claim_id,
         },

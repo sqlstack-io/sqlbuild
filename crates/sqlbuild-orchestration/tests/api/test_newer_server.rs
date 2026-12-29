@@ -18,7 +18,7 @@ use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::worker::main::connect_worker::connect_worker;
+use crate::worker::main::connect_run_process::connect_run_process;
 use crate::worker::main::start_worker::start_worker;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
@@ -242,7 +242,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
                     (runs[0].status, runs[0].status_reason.clone()),
                     runs[0].reason_code,
                     refused_again.is_some_and(|text| text.contains(
-                        "upgrade the server before its workers: API refused the request with HTTP 422"
+                        "upgrade the server before its snapshot_files: API refused the request with HTTP 422"
                     ) && text.contains("unknown field `reason_code`")),
                 ),
                 (

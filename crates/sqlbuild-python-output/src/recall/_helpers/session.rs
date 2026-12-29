@@ -516,7 +516,7 @@ pub(crate) fn worker_store(args: &Bound<'_, PyAny>) -> PyResult<WorkerClient> {
         .map_err(|_| PyValueError::new_err("execute requires SQLBUILD_RUN_TOKEN"))?;
     let url = attribute(args, "location_server_url")?.extract::<String>()?;
     args.py().detach(|| {
-        sqlbuild_orchestration::worker::main::connect_worker::connect_worker(
+        sqlbuild_orchestration::worker::main::connect_run_process::connect_run_process(
             &url, &bearer, identity,
         )
         .map_err(|error| PyValueError::new_err(error.to_string()))

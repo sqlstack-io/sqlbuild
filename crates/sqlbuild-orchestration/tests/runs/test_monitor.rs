@@ -1,4 +1,4 @@
-//! Real scheduler cycles detect silent workers without surrendering their physical write claims.
+//! Real scheduler cycles detect silent snapshot_files without surrendering their physical write claims.
 
 use crate::runs::models::SqlRunHost;
 use crate::scheduler::models::ProjectScheduler;
@@ -203,7 +203,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
  {
     let test_cases = [
         RunMonitorTestCase {
-            description: "SQLite observes only running workers with expired heartbeats",
+            description: "SQLite observes only running snapshot_files with expired heartbeats",
             backend: Backend::Sqlite,
             expected_statuses: [
                 RunStatus::Unresponsive,
@@ -214,7 +214,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
             ],
         },
         RunMonitorTestCase {
-            description: "PostgreSQL observes only running workers with expired heartbeats",
+            description: "PostgreSQL observes only running snapshot_files with expired heartbeats",
             backend: Backend::Postgres,
             expected_statuses: [
                 RunStatus::Unresponsive,
@@ -268,7 +268,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
             let failed = start_run(store, &lease, &request(scope, 4, 0, &["products"])).await;
             change_run::<SqlRunHost>(
                 store,
-                RunAuthority::Worker {
+                RunAuthority::RunProcess {
                     run_id: failed.request.run_id,
                     claim_id: failed.claim_id,
                 },
@@ -623,7 +623,7 @@ fn given_10_or_100_silent_workers_when_monitoring_then_each_writer_turn_issues_t
         );
         assert_eq!(
             many_per_turn, few_per_turn,
-            "{}: a writer turn marking 100 silent workers' runs issues the statements one marking 10 does",
+            "{}: a writer turn marking 100 silent snapshot_files' runs issues the statements one marking 10 does",
             test_case.description
         );
         completed += 1;

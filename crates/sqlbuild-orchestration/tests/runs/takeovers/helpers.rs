@@ -5,7 +5,7 @@ use dagnet_server::runs::types::RunChangeKind;
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, Duration, Utc};
-use dagnet_server::launchers::constants::UNREPORTED_END_KEYS;
+use dagnet_server::sandbox_workers::constants::UNREPORTED_END_KEYS;
 use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
@@ -57,7 +57,7 @@ pub(crate) async fn started_orders(store: &ControlStore, claim: &RunClaim) {
     change_run_batch::<SqlRunHost>(
         store,
         (
-            RunAuthority::Worker {
+            RunAuthority::RunProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             },
@@ -283,7 +283,7 @@ pub(crate) async fn warehouse_deadline(
     change_run_batch::<SqlRunHost>(
         store,
         (
-            RunAuthority::Worker {
+            RunAuthority::RunProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             },

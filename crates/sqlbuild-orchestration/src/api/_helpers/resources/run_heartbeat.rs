@@ -4,7 +4,7 @@ use axum::extract::Path;
 use axum::{Extension, Json};
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::TokenIdentity;
-use dagnet_server::api::main::machine::require_worker::require_worker;
+use dagnet_server::api::main::machine::require_run_process::require_run_process;
 use dagnet_server::runs::models::HeartbeatResponse;
 use uuid::Uuid;
 

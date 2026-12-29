@@ -26,14 +26,14 @@ use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
 use dagnet_server::scheduler::main::run_scheduler::run_scheduler;
 use dagnet_server::scheduler::models::SchedulerState;
-use dagnet_server::scheduler::types::RunLauncher;
+use dagnet_server::scheduler::types::RunSandboxWorker;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::control_store::main::open_store::open_store;
 use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest};
 use sqlbuild_orchestration::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use sqlbuild_orchestration::snapshots::models::{SnapshotInput, SnapshotNode};
-use sqlbuild_orchestration::worker::main::connect_worker::connect_worker;
+use sqlbuild_orchestration::worker::main::connect_run_process::connect_run_process;
 use sqlbuild_orchestration::worker::main::start_worker::start_worker;
 use sqlbuild_orchestration::worker::models::{WorkerClient, WorkerSession};
 use uuid::Uuid;
@@ -45,7 +45,7 @@ use crate::worker::test_types::{
     FakeDocker, LaunchHarness, LaunchRetryTestCase, LeaseCapture, WorkerControl,
 };
 
-impl RunLauncher for LeaseCapture {
+impl RunSandboxWorker for LeaseCapture {
     async fn poll(
         &mut self,
         _store: &ControlStore,

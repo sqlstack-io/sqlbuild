@@ -26,13 +26,13 @@ use dagnet_server::scheduler::models::SchedulerCycle;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
-/// A project of `nodes` models whose job group has `members` jobs, each building its own slice; member `i` waits for member `i - layer_width`, and each of its nodes reads the matching node of that member. `workers` simulated workers run them, each node taking `node_work_ms`, against PostgreSQL reached with `latency_us` microseconds of one-way network latency. With `cancel_after_ms`, a person cancels the group that long after requesting it. With `restart_after_ms`, the location's warehouse state table holds `history_builds` builds of every node, mirrored before the group starts, and the location restarts that long after the request and reconciles it, by then with some builds gone and some new.
+/// A project of `nodes` models whose job group has `members` jobs, each building its own slice; member `i` waits for member `i - layer_width`, and each of its nodes reads the matching node of that member. `snapshot_files` simulated snapshot_files run them, each node taking `node_work_ms`, against PostgreSQL reached with `latency_us` microseconds of one-way network latency. With `cancel_after_ms`, a person cancels the group that long after requesting it. With `restart_after_ms`, the location's warehouse state table holds `history_builds` builds of every node, mirrored before the group starts, and the location restarts that long after the request and reconciles it, by then with some builds gone and some new.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct LoadScenario {
     pub(crate) nodes: usize,
     pub(crate) members: usize,
     pub(crate) layer_width: usize,
-    pub(crate) workers: usize,
+    pub(crate) snapshot_files: usize,
     pub(crate) node_work_ms: u64,
     pub(crate) latency_us: u64,
     pub(crate) cancel_after_ms: Option<u64>,
@@ -89,7 +89,7 @@ pub(crate) struct LoadGateObserved {
     pub(crate) mirrored_builds: u64,
 }
 
-/// What the scheduler's loop and the simulated workers saw, shared with the test.
+/// What the scheduler's loop and the simulated snapshot_files saw, shared with the test.
 #[derive(Debug, Default)]
 pub(crate) struct LoadTally {
     /// Whether the scheduler held its lease at the end of its last cycle.
@@ -111,7 +111,7 @@ pub(crate) struct LoadWorkers {
     pub(crate) baseline: Arc<SnapshotInput>,
     pub(crate) job_nodes: Arc<BTreeMap<String, Vec<String>>>,
     pub(crate) scenario: LoadScenario,
-    /// The runs whose simulated workers are running.
+    /// The runs whose simulated snapshot_files are running.
     pub(crate) active: Arc<Mutex<BTreeSet<Uuid>>>,
     pub(crate) tally: Arc<Mutex<LoadTally>>,
 }
@@ -121,7 +121,7 @@ pub(crate) struct LoadLauncher {
     pub(crate) location: Uuid,
     /// Who the launcher issues each worker's run-scoped token as.
     pub(crate) context: AuditContext,
-    pub(crate) workers: LoadWorkers,
+    pub(crate) snapshot_files: LoadWorkers,
 }
 
 impl LoadWorkers {
@@ -132,14 +132,14 @@ impl LoadWorkers {
 
 impl LoadLauncher {
     fn tally(&self) -> std::sync::MutexGuard<'_, LoadTally> {
-        self.workers
+        self.snapshot_files
             .tally
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-impl dagnet_server::scheduler::types::RunLauncher for LoadLauncher {
+impl dagnet_server::scheduler::types::RunSandboxWorker for LoadLauncher {
     async fn poll(
         &mut self,
         store: &ControlStore,
@@ -157,13 +157,13 @@ impl dagnet_server::scheduler::types::RunLauncher for LoadLauncher {
         advance_groups::<SqlRunHost>(store, lease, (&BTreeMap::new(), scope)).await?;
         // As the server's launcher does: read each active worker's run, then claim, renewing the lease every few seconds throughout.
         let mut renewed = Instant::now();
-        let active: Vec<Uuid> = self.workers.active().iter().copied().collect();
+        let active: Vec<Uuid> = self.snapshot_files.active().iter().copied().collect();
         for run_id in active {
             renewed = renewed_by(store, lease, renewed).await?;
             observe_run::<RunChangeRequest>(store, run_id).await?;
         }
         for _ in 0_u64.. {
-            let true = self.workers.active().len() < self.workers.scenario.workers else {
+            let true = self.snapshot_files.active().len() < self.snapshot_files.scenario.snapshot_files else {
                 break;
             };
             renewed = renewed_by(store, lease, renewed).await?;
@@ -172,7 +172,7 @@ impl dagnet_server::scheduler::types::RunLauncher for LoadLauncher {
             else {
                 break;
             };
-            launch((store, lease), &self.context, claim, &self.workers).await?;
+            launch((store, lease), &self.context, claim, &self.snapshot_files).await?;
         }
         Ok(())
     }

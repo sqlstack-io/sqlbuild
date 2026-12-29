@@ -19,7 +19,7 @@ pub type Preparer =
 
 /// Index a publication once with the CLI's selector graph, then parse and resolve commands against it.
 pub trait CommandPlanner: Send + Sync {
-    /// The function that indexes a publication, which the server calls off its async workers.
+    /// The function that indexes a publication, which the server calls off its async snapshot_files.
     fn preparer(&self) -> Preparer;
 
     /// One publication's nodes and jobs, indexed for repeated planning.
@@ -93,7 +93,7 @@ pub(crate) type FrozenCommand = (
     FrozenJobGroup,
 );
 
-/// What the API hands runs to workers with: their Docker images and the command planner.
+/// What the API hands runs to snapshot_files with: their Docker images and the command planner.
 pub type RunHandoff = (
     Vec<crate::api::models::DockerImageSource>,
     std::sync::Arc<dyn CommandPlanner>,

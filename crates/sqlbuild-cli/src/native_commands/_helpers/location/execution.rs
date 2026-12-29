@@ -84,10 +84,10 @@ use crate::native_commands::types::LoadOutcome;
 use crate::native_commands::types::{NextGeneration, Settled};
 use crate::snapshot_files::main::location_database_files::location_database_files;
 use crate::snapshot_files::main::write_snapshot_files::write_snapshot_files;
-use crate::workers::main::docker_image_sources::docker_image_sources;
-use crate::workers::main::open_development_workers::open_development_workers;
-use crate::workers::main::open_workers::open_workers;
-use crate::workers::types::Workers;
+use crate::snapshot_files::main::docker_image_sources::docker_image_sources;
+use crate::snapshot_files::main::open_development_workers::open_development_workers;
+use crate::snapshot_files::main::open_workers::open_workers;
+use crate::snapshot_files::types::Workers;
 use chrono::Utc;
 use dagnet_api::api::constants::BODY_BYTES;
 use dagnet_api::api::errors::ClientError;
@@ -117,13 +117,13 @@ use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use dagnet_server::dev_events::main::parse_dev_event::parse_dev_event;
 use dagnet_server::dev_events::models::DevEvent;
 use dagnet_server::health::models::ServerHealth;
-use dagnet_server::launchers::main::terminate_child::terminate_child;
-use dagnet_server::launchers::models::Launchers;
+use dagnet_server::sandbox_workers::main::terminate_child::terminate_child;
+use dagnet_server::sandbox_workers::models::SandboxWorkers;
 use dagnet_server::platform::models::LocationWorkPoll;
 use dagnet_server::run_output::models::OutputStore;
 use dagnet_server::scheduler::main::run_scheduler::run_scheduler;
 use dagnet_server::scheduler::models::SchedulerState;
-use dagnet_server::worker::main::parse_max_cancel_grace::parse_max_cancel_grace;
+use dagnet_server::run_process::main::parse_max_cancel_grace::parse_max_cancel_grace;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlPool;
 use dagnet_store::store::models::ControlStore;
@@ -193,7 +193,7 @@ pub(crate) async fn run_development_roles(
     let target = scope.target.clone();
     let output: OutputStore = open_output_store(&OutputSettings::default(), &store)?;
     let written: Vec<(&'static str, PathBuf)> = development_written(&store, output.local_folder())?;
-    let workers = open_development_workers(
+    let snapshot_files = open_development_workers(
         (location_id, target.clone()),
         project.clone(),
         executable.clone(),
@@ -287,7 +287,7 @@ pub(crate) async fn run_development_roles(
                     .with_origin(origin)
                     .with_health(health),
                 shutdown,
-                workers,
+                snapshot_files,
             )
             .await
         });
@@ -668,7 +668,7 @@ pub(crate) fn metadata_sync(
     }
 }
 
-/// The body of a history page request; a catalog page sends its namespace's old-name views only when it holds some, so other pages stay readable by older workers.
+/// The body of a history page request; a catalog page sends its namespace's old-name views only when it holds some, so other pages stay readable by older snapshot_files.
 pub(crate) fn history_request(state: &LocationMetadataSync) -> Result<Vec<u8>, ControlError> {
     if state.index == 0 && state.source_after.is_none() && state.limit == MAX_HISTORY_PAGE_RECORDS {
         drop(write_output(&[(
@@ -1265,14 +1265,14 @@ pub(crate) async fn open_migrated_store(
     Ok(store)
 }
 
-/// Hand the configured launchers to the workers domain, which resolves their locations in the store.
+/// Hand the configured launchers to the snapshot_files domain, which resolves their locations in the store.
 pub(crate) async fn open_control_workers(
     (store, namespace): (&ControlStore, &Namespace),
-    (server, launchers): (&ServerSection, Launchers),
+    (server, launchers): (&ServerSection, SandboxWorkers),
     (scheduler_enabled, snapshot_files_days): (bool, u16),
 ) -> Result<(Workers, RunHandoff), ControlError> {
     let variable = control_database_variable(namespace, server);
-    let workers = open_workers(
+    let snapshot_files = open_workers(
         store,
         launchers,
         (variable, scheduler_enabled, snapshot_files_days),
@@ -1288,8 +1288,8 @@ pub(crate) async fn open_control_workers(
             })?,
     )
     .await?;
-    let images = docker_image_sources(&workers);
-    Ok((workers, (images, adhoc_planner())))
+    let images = docker_image_sources(&snapshot_files);
+    Ok((snapshot_files, (images, adhoc_planner())))
 }
 
 /// The capture Python's `dispatch_with_compute_logs` opens; a failure only loses the log.

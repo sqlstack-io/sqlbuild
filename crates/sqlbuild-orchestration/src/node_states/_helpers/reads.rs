@@ -111,7 +111,7 @@ async fn changed_build(
     ))
 }
 
-/// The snapshot's catalog, built off the async workers from the shared copy of its nodes; the caller holds no transaction meanwhile, since that read runs in its own short transactions and may wait for the memory budget.
+/// The snapshot's catalog, built off the async snapshot_files from the shared copy of its nodes; the caller holds no transaction meanwhile, since that read runs in its own short transactions and may wait for the memory budget.
 async fn shared_catalog(
     store: &ControlStore,
     snapshot_id: Uuid,

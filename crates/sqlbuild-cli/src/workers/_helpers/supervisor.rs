@@ -1,4 +1,4 @@
-//! One privileged owner supervises both launchers; workers receive only claim-scoped HTTP.
+//! One privileged owner supervises both launchers; snapshot_files receive only claim-scoped HTTP.
 
 use sqlbuild_core::process_environment::constants::PROJECT_STATE_DIR_VARIABLE;
 use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
@@ -17,9 +17,9 @@ use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::RunReasonCode;
 use dagnet_server::snapshots::main::current_snapshot_record::current_snapshot_record;
-use dagnet_server::worker::constants::STOP_WAIT;
-use dagnet_server::worker::models::RunObservation;
-use dagnet_server::worker::models::WorkerSignal;
+use dagnet_server::run_process::constants::STOP_WAIT;
+use dagnet_server::run_process::models::RunObservation;
+use dagnet_server::run_process::models::RunProcessSignal;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest, RunClaim};
@@ -27,24 +27,24 @@ use uuid::Uuid;
 
 use crate::dev_stop::main::stop_switch::stop_switch;
 use crate::snapshot_files::constants::SNAPSHOT_FILES_DIRECTORY;
-use crate::workers::_helpers::invocation::{arguments, environment, excluded};
-use crate::workers::constants::WORKER_NAMES;
-use crate::workers::models::ClaimedWorker;
+use crate::snapshot_files::_helpers::invocation::{arguments, environment, excluded};
+use crate::snapshot_files::constants::WORKER_NAMES;
+use crate::snapshot_files::models::ClaimedWorker;
 use dagnet_cli::snapshot_files::main::snapshot_copy::snapshot_copy;
-use dagnet_cli::workers::models::WorkerExit;
-use dagnet_server::launchers::models::{
-    LaunchFailure, LaunchResult, Launcher, LocalLauncher, LocalSpawn, WorkerChild,
+use dagnet_cli::run_processes::models::RunProcessExit;
+use dagnet_server::sandbox_workers::models::{
+    LaunchFailure, LaunchResult, SandboxWorker, LocalSandboxWorker, LocalSpawn, RunProcessChild,
 };
 
 impl ClaimedWorker {
     pub(super) async fn start(
         &mut self,
         (store, lease): (&ControlStore, &SchedulerLease),
-        (location, control_variable): (Launcher<'_>, &str),
+        (location, control_variable): (SandboxWorker<'_>, &str),
     ) -> Result<LaunchResult, ControlError> {
         let worker = self;
         let claim = &worker.claim;
-        if matches!(location, Launcher::Local(_)) && claim.request.image_id.is_some() {
+        if matches!(location, SandboxWorker::Local(_)) && claim.request.image_id.is_some() {
             worker.launch_failure = Some("local_image_rejected");
             worker.publish_launch_failure(store, lease).await?;
             let claim = &worker.claim;
@@ -68,11 +68,11 @@ impl ClaimedWorker {
             .await?;
             return Ok(LaunchResult::Rejected);
         }
-        let container_id = if let Launcher::Docker(location) = location {
-            match crate::workers::_helpers::docker::prepare(location, claim) {
+        let container_id = if let SandboxWorker::Docker(location) = location {
+            match crate::snapshot_files::_helpers::docker::prepare(location, claim) {
                 Ok(child) => {
                     let name = child.name.clone();
-                    worker.child = Some(WorkerChild::Docker(child));
+                    worker.child = Some(RunProcessChild::Docker(child));
                     Some(name)
                 }
                 Err(_) => {
@@ -106,7 +106,7 @@ impl ClaimedWorker {
         )
         .await?;
         let local_command = match location {
-            Launcher::Local(location) => {
+            SandboxWorker::Local(location) => {
                 match started_copy(store, location, claim).await.and_then(|copy| {
                     prepare_spawn(
                         (location, copy.as_deref()),
@@ -123,7 +123,7 @@ impl ClaimedWorker {
                     }
                 }
             }
-            Launcher::Docker(_) => None,
+            SandboxWorker::Docker(_) => None,
         };
         drop(writeln!(
             std::io::stderr().lock(),
@@ -143,12 +143,12 @@ impl ClaimedWorker {
                 if let Some(group) = worker.group {
                     stop_switch().register_group(group);
                 }
-                worker.child = Some(WorkerChild::Local(child));
+                worker.child = Some(RunProcessChild::Local(child));
             }),
             None => {
-                if let (Launcher::Docker(location), Some(WorkerChild::Docker(child))) =
+                if let (SandboxWorker::Docker(location), Some(RunProcessChild::Docker(child))) =
                     (location, &worker.child)
-                    && let Err(failure) = crate::workers::_helpers::docker::launch(
+                    && let Err(failure) = crate::snapshot_files::_helpers::docker::launch(
                         child,
                         (store, location),
                         (claim, &credential.bearer),
@@ -168,7 +168,7 @@ impl ClaimedWorker {
                             return Ok(LaunchResult::Unavailable { ended });
                         }
                         LaunchFailure::Failed(error) => {
-                            worker.record_exit(Some(WorkerExit::Absent));
+                            worker.record_exit(Some(RunProcessExit::Absent));
                             worker.launch_failure = Some("docker_launch_failed");
                             worker.publish_launch_failure(store, lease).await?;
                             return Err(error);
@@ -214,14 +214,14 @@ impl ClaimedWorker {
 }
 /// The worker holds its claim's ownership before it runs any code; other platforms never adopt. It leads its own process group, so a terminal's Ctrl+C reaches the server, not the worker, and stopping the worker stops everything it started.
 fn prepare_spawn(
-    (location, copy): (&LocalLauncher, Option<&Path>),
+    (location, copy): (&LocalSandboxWorker, Option<&Path>),
     claim: &RunClaim,
     bearer: &str,
     control_variable: &str,
 ) -> Result<LocalSpawn, ControlError> {
     let mut command = std::process::Command::new(&location.executable);
     command
-        .args(arguments(&Launcher::Local(location).scope(), claim))
+        .args(arguments(&SandboxWorker::Local(location).scope(), claim))
         .arg(copy.unwrap_or(&location.project_dir))
         .current_dir(&location.project_dir)
         .env_clear()
@@ -242,7 +242,7 @@ fn prepare_spawn(
 /// The copy of the claim's snapshot when the location has published a newer one since, or none to start from the project itself.
 async fn started_copy(
     store: &ControlStore,
-    location: &LocalLauncher,
+    location: &LocalSandboxWorker,
     claim: &RunClaim,
 ) -> Result<Option<PathBuf>, ControlError> {
     let request = &claim.request;
@@ -266,7 +266,7 @@ impl Drop for ClaimedWorker {
 }
 
 impl ClaimedWorker {
-    pub(in crate::workers) async fn publish_launch_failure(
+    pub(in crate::snapshot_files) async fn publish_launch_failure(
         &mut self,
         store: &ControlStore,
         lease: &SchedulerLease,
@@ -286,7 +286,7 @@ impl ClaimedWorker {
 }
 
 /// Publish `change` for `claim` under `lease`. The run change is boxed so each of the launch path's many publish calls holds a pointer, not a run change's whole state, on a debug build's stack.
-pub(in crate::workers) async fn publish(
+pub(in crate::snapshot_files) async fn publish(
     store: &ControlStore,
     lease: &SchedulerLease,
     claim: &RunClaim,
@@ -312,7 +312,7 @@ pub(in crate::workers) async fn publish(
 pub(super) async fn record_signal(
     (store, lease): (&ControlStore, Option<&SchedulerLease>),
     (claim, state): (&RunClaim, &RunObservation),
-    signal: WorkerSignal,
+    signal: RunProcessSignal,
 ) {
     let Some(lease) = lease.filter(|_| !state.status.is_terminal()) else {
         return;
@@ -334,9 +334,9 @@ pub(super) async fn record_signal(
 }
 
 /// End the run with `finished`. When `lost` says its worker stopped while the run was going, first fail the nodes it was still building with the lost-worker code, naming it and its last heartbeat, in the same transaction, so a restart never finds one without the other; a worker that never started the run was building none.
-pub(in crate::workers) async fn publish_end(
+pub(in crate::snapshot_files) async fn publish_end(
     (store, lease, claim): (&ControlStore, &SchedulerLease, &RunClaim),
-    lost: Option<(&RunObservation, Option<WorkerExit>)>,
+    lost: Option<(&RunObservation, Option<RunProcessExit>)>,
     (event, finished): (&str, RunChange),
 ) -> Result<(), ControlError> {
     let request = |event: &str, change: RunChange| RunChangeRequest {
@@ -354,7 +354,7 @@ pub(in crate::workers) async fn publish_end(
             RunChange::WorkerLost {
                 worker_id: claim.claim_id,
                 last_heartbeat_at: state.last_heartbeat_at,
-                exit_code: exit.and_then(WorkerExit::code),
+                exit_code: exit.and_then(RunProcessExit::code),
             },
         ));
     }
@@ -386,4 +386,4 @@ fn log_end(request: &RunChangeRequest) {
         ));
     }
 }
-use dagnet_server::launchers::types::SupervisedWorker;
+use dagnet_server::sandbox_workers::types::SupervisedRunProcess;

@@ -21,7 +21,7 @@ pub(crate) fn start_control(arguments: &[&str]) -> TestControl {
 }
 
 pub(crate) fn start_control_in(directory: tempfile::TempDir, arguments: &[&str]) -> TestControl {
-    // The test's own clients act as locations and workers of the server's release.
+    // The test's own clients act as locations and snapshot_files of the server's release.
     set_release_version(env!("CARGO_PKG_VERSION"));
     isolated_binary(directory.path());
     let stderr = directory.path().join("control.log");

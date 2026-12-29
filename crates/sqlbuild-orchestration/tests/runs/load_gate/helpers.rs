@@ -1,4 +1,4 @@
-//! A production-sized job group run on a PostgreSQL control store reached over a network with round-trip latency, while simulated workers report and people watch.
+//! A production-sized job group run on a PostgreSQL control store reached over a network with round-trip latency, while simulated snapshot_files report and people watch.
 
 use crate::runs::models::SqlRunHost;
 use crate::scheduler::models::ProjectScheduler;
@@ -126,7 +126,7 @@ fn measured_here(scenario: LoadScenario) -> Option<LoadGateObserved> {
     Some(measured)
 }
 
-/// Run the group on a server whose control database is behind the latency proxy, with the scheduler and simulated workers it launches, while `/api/health` is polled; then read how it ended.
+/// Run the group on a server whose control database is behind the latency proxy, with the scheduler and simulated snapshot_files it launches, while `/api/health` is polled; then read how it ended.
 async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
     let fixture = open_test_store(Backend::Postgres).await?;
     migrate_store(&fixture.store).await.expect("migrate");
@@ -168,7 +168,7 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
         )))
     }
     .await;
-    let workers = LoadWorkers {
+    let snapshot_files = LoadWorkers {
         api_url: api.url.clone(),
         baseline: Arc::new(input),
         job_nodes: Arc::new(job_nodes),
@@ -198,7 +198,7 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
     let launcher = LoadLauncher {
         location: roles.location_id,
         context: roles.context.clone(),
-        workers: workers.clone(),
+        snapshot_files: snapshot_files.clone(),
     };
     let scheduling = {
         let (store, state) = (
@@ -209,12 +209,12 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
             run_scheduler::<ProjectScheduler>(&store, state, stopping, launcher).await
         })
     };
-    let (group_status, ended) = group_end(&store, (group, &workers.tally), &scheduling).await;
+    let (group_status, ended) = group_end(&store, (group, &snapshot_files.tally), &scheduling).await;
     let cancelled: Option<(Instant, u64, u64)> =
         async { Some(cancelling?.await.expect("join the cancel")) }.await;
     let synced: Option<Result<LocationSynced, String>> =
         async { Some(syncing?.await.expect("join the location sync")) }.await;
-    workers
+    snapshot_files
         .tally
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -229,13 +229,13 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
         .await
         .expect("join the scheduler")
         .expect("the scheduler stopped cleanly");
-    workers
+    snapshot_files
         .tally
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .failures
         .extend(health_failures(&health));
-    let observed = observed(&store, (group, roles.location_id), &workers.tally).await;
+    let observed = observed(&store, (group, roles.location_id), &snapshot_files.tally).await;
     // Requests still queued behind the writer finish first, so the server takes longer to stop than an idle one.
     api.shutdown.send(()).expect("request API shutdown");
     tokio::time::timeout(API_STOP, api.task)
@@ -263,7 +263,7 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
     })
 }
 
-/// The store a server sized for the scenario's workers opens through a latency proxy in front of `address`'s PostgreSQL server.
+/// The store a server sized for the scenario's snapshot_files opens through a latency proxy in front of `address`'s PostgreSQL server.
 async fn proxied_store(address: &str, scenario: LoadScenario) -> ControlStore {
     let mut url = reqwest::Url::parse(address).expect("test PostgreSQL URL");
     let upstream = format!(
@@ -276,7 +276,7 @@ async fn proxied_store(address: &str, scenario: LoadScenario) -> ControlStore {
     url.set_port(Some(proxy.port())).expect("proxy port");
     open_server_store(
         url.as_str(),
-        ControlPool::for_server(None, scenario.workers),
+        ControlPool::for_server(None, scenario.snapshot_files),
     )
     .await
     .expect("open the store through the proxy")
@@ -400,7 +400,7 @@ pub(crate) async fn launch(
     (store, lease): (&ControlStore, &SchedulerLease),
     context: &AuditContext,
     claim: RunClaim,
-    workers: &LoadWorkers,
+    snapshot_files: &LoadWorkers,
 ) -> Result<(), ControlError> {
     let (run_id, claim_id) = (claim.request.run_id, claim.claim_id);
     change_run::<SqlRunHost>(
@@ -425,21 +425,21 @@ pub(crate) async fn launch(
         .request
         .job_key
         .as_ref()
-        .and_then(|job| workers.job_nodes.get(job))
+        .and_then(|job| snapshot_files.job_nodes.get(job))
         .cloned()
         .unwrap_or_default();
-    let workers = workers.clone();
-    workers.active().insert(run_id);
+    let snapshot_files = snapshot_files.clone();
+    snapshot_files.active().insert(run_id);
     std::thread::spawn(move || {
         let worked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .expect("worker runtime")
-                .block_on(work(&workers, (&token.bearer, (run_id, claim_id)), &nodes))
+                .block_on(work(&snapshot_files, (&token.bearer, (run_id, claim_id)), &nodes))
         }))
         .unwrap_or_else(|_| Err("the simulated worker panicked".into()));
-        let mut tally = workers.tally.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut tally = snapshot_files.tally.lock().unwrap_or_else(PoisonError::into_inner);
         tally.unreported.extend(
             worked
                 .as_ref()
@@ -456,20 +456,20 @@ pub(crate) async fn launch(
                 .map(|failure| format!("worker for run {run_id}: {failure}")),
         );
         drop(tally);
-        workers.active().remove(&run_id);
+        snapshot_files.active().remove(&run_id);
     });
     Ok(())
 }
 
 /// A simulated worker: verify and start the run, keep its heartbeat going, run each node for the scenario's node time, and end the run as succeeded, or cancelled before its next node once a heartbeat brings a cancel, reporting as the build's worker does: each node's start waits until the server has it, its end and the run's end go through the outbox, which the worker drains before it exits, and its output goes in batches. False when the run was cancelled before the worker started it, so it reported no end.
 async fn work(
-    workers: &LoadWorkers,
+    snapshot_files: &LoadWorkers,
     (bearer, (run_id, claim_id)): (&str, (Uuid, Uuid)),
     nodes: &[String],
 ) -> Result<bool, String> {
-    let client = connect_worker(&workers.api_url, bearer, (run_id, claim_id))
+    let client = connect_worker(&snapshot_files.api_url, bearer, (run_id, claim_id))
         .map_err(|error| error.to_string())?;
-    let started = start_worker(&client, &workers.baseline).await;
+    let started = start_worker(&client, &snapshot_files.baseline).await;
     let false = matches!(started, Err(WorkerError::Cancelled)) else {
         return Ok(false);
     };
@@ -493,7 +493,7 @@ async fn work(
                 node_key: node.clone(),
             }))
             .map_err(|error| error.to_string())?;
-        tokio::time::sleep(Duration::from_millis(workers.scenario.node_work_ms)).await;
+        tokio::time::sleep(Duration::from_millis(snapshot_files.scenario.node_work_ms)).await;
         outbox
             .push(change(node_finished(
                 node,
@@ -615,7 +615,7 @@ fn status_name(status: RunStatus) -> String {
     status.as_str().unwrap_or_default().to_owned()
 }
 
-/// How the group's members and nodes ended, the location's runs still open, and what the scheduler and workers tallied; with when the last member ended.
+/// How the group's members and nodes ended, the location's runs still open, and what the scheduler and snapshot_files tallied; with when the last member ended.
 async fn observed(
     store: &ControlStore,
     (group, location): (Uuid, Uuid),

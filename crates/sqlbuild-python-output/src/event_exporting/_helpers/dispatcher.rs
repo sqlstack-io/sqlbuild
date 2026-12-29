@@ -18,8 +18,8 @@ use sqlbuild_core::event_export::models::{
 };
 use sqlbuild_host::entries::models::UserCodeHost;
 
-use crate::event_exporting::_helpers::workers::Lane;
-use crate::event_exporting::_helpers::workers::WorkerRole;
+use crate::event_exporting::_helpers::snapshot_files::Lane;
+use crate::event_exporting::_helpers::snapshot_files::WorkerRole;
 use crate::event_exporting::models::DispatcherWorker;
 use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::boundary::main::call_with::call_with;

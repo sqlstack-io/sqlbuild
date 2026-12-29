@@ -272,7 +272,7 @@ impl AuditProgressReporter {
                 running,
                 completed,
                 total: reporter.total,
-                workers: reporter.worker_limit,
+                snapshot_files: reporter.worker_limit,
             }),
         )?;
         flush(stream)

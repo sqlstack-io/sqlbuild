@@ -140,7 +140,7 @@ pub(crate) async fn frozen_publication_request(
         RunCommand::of_verb(&plan.verb)
     };
     let Some(command) = command else {
-        let refusal = format!("workers do not run sqb {}", plan.verb);
+        let refusal = format!("snapshot_files do not run sqb {}", plan.verb);
         return Ok((transaction, Err(refusal)));
     };
     let transaction = if command == RunCommand::Janitor {
@@ -414,7 +414,7 @@ fn shown_reason(reason: Option<String>, job: Option<String>) -> Option<String> {
     })
 }
 
-/// Resolve, authorise on the exact resolved nodes, publish and audit; workers never re-resolve the caller's selectors.
+/// Resolve, authorise on the exact resolved nodes, publish and audit; snapshot_files never re-resolve the caller's selectors.
 pub(in crate::runs) async fn request_adhoc_run_in(
     transaction: ControlTransaction,
     (context, principal_id): (&AuditContext, Uuid),

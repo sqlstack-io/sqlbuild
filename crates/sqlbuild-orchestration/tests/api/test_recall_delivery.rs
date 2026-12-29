@@ -15,7 +15,7 @@ use crate::runs::models::{RunChange, RunChangeRequest, SqlRunHost};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::worker::main::connect_worker::connect_worker;
+use crate::worker::main::connect_run_process::connect_run_process;
 use crate::worker::main::start_worker::start_worker;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};

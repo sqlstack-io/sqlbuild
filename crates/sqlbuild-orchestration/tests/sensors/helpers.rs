@@ -316,7 +316,7 @@ async fn finish_checked_run(
         .expect("claim source")
         .expect("source ready");
     assert!(claim.request.run_id == run_id || claim.request.parent_run_id == Some(run_id));
-    let worker = RunAuthority::Worker {
+    let worker = RunAuthority::RunProcess {
         run_id: claim.request.run_id,
         claim_id: claim.claim_id,
     };

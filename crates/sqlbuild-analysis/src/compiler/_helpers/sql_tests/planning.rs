@@ -581,9 +581,9 @@ pub(crate) fn plan_batch(request: SqlTestPlanBatch) -> Result<SqlTestPlanBatchOu
         max_real_models: request.max_unit_test_real_models,
         reserved_ctes: Arc::new(Mutex::new(HashMap::new())),
     };
-    let workers = request.workers.clamp(1, compile_workers());
+    let snapshot_files = request.snapshot_files.clamp(1, compile_workers());
     let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(workers.min(request.tests.len().max(1)))
+        .num_threads(snapshot_files.min(request.tests.len().max(1)))
         .stack_size(WORKER_STACK_BYTES)
         .build()
         .map_err(|error| error.to_string())?;

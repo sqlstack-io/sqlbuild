@@ -21,7 +21,7 @@ use crate::runs::tests::test_types::MemberRetryGroup;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::worker::main::connect_worker::connect_worker;
+use crate::worker::main::connect_run_process::connect_run_process;
 use dagnet_api::api::errors::ClientError;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
@@ -37,7 +37,7 @@ use dagnet_store::store::models::{ControlStore, Parameter};
 /// A node's settled outcome and the node its skip names.
 pub(crate) type NodeFact = (NodeOutcome, Option<String>);
 
-/// How many pairs of node facts a context's runs took as their workers derived them, and what went wrong with the rest.
+/// How many pairs of node facts a context's runs took as their snapshot_files derived them, and what went wrong with the rest.
 pub(crate) type PairResults = (usize, Vec<String>);
 
 /// Why the server refuses a finish its node facts don't give.

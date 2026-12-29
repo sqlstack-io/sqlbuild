@@ -17,7 +17,7 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::run_output::tests::helpers::{claimed_run, reader};
 use crate::warehouse_history::main::runs::read_person_run_check_evidence::read_person_run_check_evidence;
-use crate::worker::main::connect_worker::connect_worker;
+use crate::worker::main::connect_run_process::connect_run_process;
 use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::RoleAssignmentRequest;

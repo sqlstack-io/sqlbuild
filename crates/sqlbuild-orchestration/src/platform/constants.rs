@@ -1,6 +1,6 @@
 //! Bounds shared by the platform event reader and webhook dispatcher.
 
-/// Operator-owned delivery endpoint; never inherited by project workers or printed in logs.
+/// Operator-owned delivery endpoint; never inherited by project snapshot_files or printed in logs.
 pub const PLATFORM_WEBHOOK_VARIABLE: &str = "SQLBUILD_PLATFORM_WEBHOOK_URL";
 
 /// Replica heartbeats older than this are pruned; a day's date-scoped invocation is complete by then.

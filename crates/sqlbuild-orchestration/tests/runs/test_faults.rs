@@ -179,7 +179,7 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
                         StaleClaimTimeout::default()
                     )
                     .await
-                    .expect("workers remain alive through scheduler failover")
+                    .expect("snapshot_files remain alive through scheduler failover")
                     .cancel_requested
             );
             close_test_store(fixture).await;

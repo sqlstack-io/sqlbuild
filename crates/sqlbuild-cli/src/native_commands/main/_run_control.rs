@@ -22,7 +22,7 @@ use crate::native_commands::_helpers::location::api_start::start_api;
 use crate::native_commands::_helpers::location::execution::{
     open_control_store, open_control_workers,
 };
-use crate::workers::types::Workers;
+use crate::snapshot_files::types::Workers;
 use dagnet_commands::argv::models::{Namespace, Stream};
 use dagnet_commands::roles::main::control_roles::control_roles;
 use dagnet_commands::roles::main::start_standby::start_standby;
@@ -61,13 +61,13 @@ pub(crate) async fn run_control(
         None => open_control_store(namespace, Some(&config.server), pool).await?,
     };
     let run_output = control_output(namespace, &config, (&store, &mut facts))?;
-    let (workers, handoff) = open_control_workers(
+    let (snapshot_files, handoff) = open_control_workers(
         (&store, namespace),
         (&config.server, config.launchers),
         (facts.scheduler, snapshot_files_days),
     )
     .await?;
-    facts.pool_caps = workers.pool_caps();
+    facts.pool_caps = snapshot_files.pool_caps();
     let (mut tasks, stop) =
         control_roles(|shutdown| snapshot_cache_summaries(facts.snapshot_cache, shutdown));
     let shutdown = stop.subscribe();
@@ -88,7 +88,7 @@ pub(crate) async fn run_control(
             &mut tasks,
             (store, facts.origin.clone(), facts.health.clone()),
             shutdown,
-            workers,
+            snapshot_files,
         );
     }
     supervise_control_roles(tasks, stop, || {
@@ -120,11 +120,11 @@ fn start_scheduler(
     tasks: &mut JoinSet<Result<(), ControlError>>,
     (store, origin, health): (ControlStore, Option<String>, ServerHealth),
     shutdown: watch::Receiver<bool>,
-    workers: Workers,
+    snapshot_files: Workers,
 ) {
     drop(write_output(&[(Stream::Stderr, "Starting scheduler...\n")]));
-    if workers.uses_container_api() {
-        health.track_launcher();
+    if snapshot_files.uses_container_api() {
+        health.track_sandbox_worker();
     }
     tasks.spawn(async move {
         run_scheduler::<ProjectScheduler>(
@@ -133,7 +133,7 @@ fn start_scheduler(
                 .with_origin(origin)
                 .with_health(health),
             shutdown,
-            workers,
+            snapshot_files,
         )
         .await
     });

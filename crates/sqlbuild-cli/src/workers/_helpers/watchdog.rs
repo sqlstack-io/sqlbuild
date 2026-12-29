@@ -7,15 +7,15 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::models::RunChange;
 
-use dagnet_server::worker::models::RunObservation;
+use dagnet_server::run_process::models::RunObservation;
 
-use crate::workers::_helpers::supervisor::publish_end;
-use crate::workers::models::ClaimedWorker;
-use dagnet_cli::workers::main::unreported_exit::unreported_exit;
-use dagnet_cli::workers::models::WorkerExit;
+use crate::snapshot_files::_helpers::supervisor::publish_end;
+use crate::snapshot_files::models::ClaimedWorker;
+use dagnet_cli::run_processes::main::unreported_exit::unreported_exit;
+use dagnet_cli::run_processes::models::RunProcessExit;
 
 impl ClaimedWorker {
-    pub(in crate::workers) async fn finish_unreported(
+    pub(in crate::snapshot_files) async fn finish_unreported(
         &self,
         (store, lease): (&ControlStore, &SchedulerLease),
         state: &RunObservation,
@@ -32,13 +32,13 @@ impl ClaimedWorker {
             },
             reason,
             reason_code: Some(code),
-            exit_code: self.exit.and_then(WorkerExit::code),
+            exit_code: self.exit.and_then(RunProcessExit::code),
             help: None,
         };
         publish_end((store, lease, &self.claim), lost, (event, finished)).await
     }
 
-    pub(in crate::workers) fn exit_reason(&self, cancelled: bool) -> (RunReasonCode, String) {
+    pub(in crate::snapshot_files) fn exit_reason(&self, cancelled: bool) -> (RunReasonCode, String) {
         if cancelled {
             let reason = if self.forced {
                 "the cancel was forced, so the worker was killed without waiting for it to stop"

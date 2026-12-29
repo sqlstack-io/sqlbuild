@@ -1,4 +1,4 @@
-//! A stop with runs in flight cancels them first, through the workers' own SIGTERM path, so each ends Cancelled with its statements cancelled and its claims released.
+//! A stop with runs in flight cancels them first, through the snapshot_files' own SIGTERM path, so each ends Cancelled with its statements cancelled and its claims released.
 
 use sqlbuild_orchestration::runs::models::SqlRunHost;
 use std::time::Instant;

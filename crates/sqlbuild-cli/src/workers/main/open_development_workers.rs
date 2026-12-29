@@ -6,8 +6,8 @@ use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
 
 use crate::snapshot_files::constants::DEFAULT_SNAPSHOT_FILES_DAYS;
-use crate::workers::types::Workers;
-use dagnet_server::launchers::models::{Launchers, LocalLauncher};
+use crate::snapshot_files::types::Workers;
+use dagnet_server::sandbox_workers::models::{SandboxWorkers, LocalSandboxWorker};
 
 pub(crate) fn open_development_workers(
     (location_id, target): (Uuid, String),
@@ -16,8 +16,8 @@ pub(crate) fn open_development_workers(
     (server_url, written): (String, Vec<(&'static str, PathBuf)>),
 ) -> Result<Workers, ControlError> {
     Ok(Workers::new(
-        Launchers {
-            local: vec![LocalLauncher {
+        SandboxWorkers {
+            local: vec![LocalSandboxWorker {
                 location: String::new(),
                 location_id,
                 target,

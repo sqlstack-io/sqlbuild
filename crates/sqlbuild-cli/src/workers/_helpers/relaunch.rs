@@ -14,21 +14,21 @@ use dagnet_server::runs::main::liveness::observe_run::observe_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::RunReasonCode;
-use dagnet_server::worker::models::RunObservation;
+use dagnet_server::run_process::models::RunObservation;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest};
 use uuid::Uuid;
 
-use crate::workers::_helpers::supervisor::{publish, publish_end};
-use crate::workers::models::ClaimedWorker;
-use dagnet_cli::workers::models::WorkerExit;
-use dagnet_server::launchers::constants::INTERRUPTED_LAUNCH_LIMIT;
-use dagnet_server::launchers::models::{LaunchFailure, LaunchRetry, Relaunch, WorkerChild};
+use crate::snapshot_files::_helpers::supervisor::{publish, publish_end};
+use crate::snapshot_files::models::ClaimedWorker;
+use dagnet_cli::run_processes::models::RunProcessExit;
+use dagnet_server::sandbox_workers::constants::INTERRUPTED_LAUNCH_LIMIT;
+use dagnet_server::sandbox_workers::models::{LaunchFailure, LaunchRetry, Relaunch, RunProcessChild};
 
 impl ClaimedWorker {
     /// After a launch the container API didn't answer: wait out the next back-off and record it, or end the run once `retry` allows no more attempts; whether the run ended. A start whose answer was lost may have started the container anyway, so a run past launching, even one that passed it between the check and a record such a run refuses, goes to monitoring, and an ending run's container is stopped before its claims are released, or, when the container API can't stop it, goes to monitoring, which retries the stop until it is seen stopped.
-    pub(in crate::workers) async fn wait_to_launch(
+    pub(in crate::snapshot_files) async fn wait_to_launch(
         &mut self,
         (store, lease): (&ControlStore, &SchedulerLease),
         retry: &LaunchRetry,
@@ -50,7 +50,7 @@ impl ClaimedWorker {
                 relaunch.reason
             );
             let unconfirmed: bool = match self.child.as_mut() {
-                Some(child) => matches!(child.kill().await, Err(ControlError::Launcher(_))),
+                Some(child) => matches!(child.kill().await, Err(ControlError::SandboxWorker(_))),
                 None => false,
             };
             if let Err(error) = publish_end(
@@ -129,21 +129,21 @@ async fn refused_as(
 
 impl ClaimedWorker {
     /// Launch the waiting run once its back-off ends; a cancel ends it as cancelled at once unless its worker ended it first. A run that started or ended, or whose container runs or ran, goes to monitoring instead, which drops the worker only once it sees the container stopped, so a container a lost start answer started is never left unwatched. Whether the run ended, so its worker is dropped.
-    pub(in crate::workers) async fn retry_container(
+    pub(in crate::snapshot_files) async fn retry_container(
         &mut self,
         (store, lease): (&ControlStore, &SchedulerLease),
-        (configuration, control_variable): (&dagnet_server::launchers::models::Launchers, &str),
+        (configuration, control_variable): (&dagnet_server::sandbox_workers::models::SandboxWorkers, &str),
         state: &RunObservation,
     ) -> Result<bool, ControlError> {
         let worker = self;
         let Some(relaunch) = worker.relaunch.as_ref() else {
             return Ok(false);
         };
-        let Some(WorkerChild::Docker(child)) = &worker.child else {
+        let Some(RunProcessChild::Docker(child)) = &worker.child else {
             return Ok(false);
         };
         if RunStatus::past_launch(state.status)
-            || matches!(child.try_wait().await, Ok(None | Some(WorkerExit::Code(_))))
+            || matches!(child.try_wait().await, Ok(None | Some(RunProcessExit::Code(_))))
         {
             worker.hand_over();
             return Ok(false);
@@ -193,7 +193,7 @@ impl ClaimedWorker {
             relaunch.launch,
             relaunch.failed_attempts + 1
         ));
-        match crate::workers::_helpers::docker::launch(
+        match crate::snapshot_files::_helpers::docker::launch(
             child,
             (store, location),
             (&worker.claim, &bearer),
@@ -218,7 +218,7 @@ impl ClaimedWorker {
             }
             Err(LaunchFailure::Failed(error)) => {
                 worker.relaunch = None;
-                worker.record_exit(Some(WorkerExit::Absent));
+                worker.record_exit(Some(RunProcessExit::Absent));
                 worker.launch_failure = Some("docker_launch_failed");
                 worker.publish_launch_failure(store, lease).await?;
                 Err(error)
@@ -229,12 +229,12 @@ impl ClaimedWorker {
 
 impl ClaimedWorker {
     /// Launch the run of the interrupted worker again under its claim, with a new credential that revokes the earlier launch's, and record which launch comes next; once the run's last allowed launch was interrupted too, end it as a failed launch. The recorded launches are the run's own facts, so the count holds across restarts and new leaders. A run that started or ended meanwhile goes to monitoring. Whether the run ended.
-    pub(in crate::workers) async fn resume_container(
+    pub(in crate::snapshot_files) async fn resume_container(
         &mut self,
         (store, lease): (&ControlStore, &SchedulerLease),
     ) -> Result<bool, ControlError> {
         let worker = self;
-        let Some(WorkerChild::Docker(child)) = &worker.child else {
+        let Some(RunProcessChild::Docker(child)) = &worker.child else {
             return Ok(false);
         };
         let container_id: String = child.name.clone();
@@ -345,4 +345,4 @@ impl ClaimedWorker {
         Ok(false)
     }
 }
-use dagnet_server::launchers::types::SupervisedWorker;
+use dagnet_server::sandbox_workers::types::SupervisedRunProcess;

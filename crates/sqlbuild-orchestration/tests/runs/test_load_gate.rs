@@ -1,4 +1,4 @@
-//! A production-sized job group run on PostgreSQL behind network latency, with simulated workers reporting and `/api/health` polled, ends cleanly without pool exhaustion, a fence or a late heartbeat while its location restarts and reconciles its warehouse history, and a person's cancel midway stops it promptly: waiting members are cancelled, running ones stop at their next heartbeat, and nothing is left open. It runs only where `SQLBUILD_TEST_LOAD_GATE` names its size: `pull_request` for the slice pull requests run, `nightly` for the production size.
+//! A production-sized job group run on PostgreSQL behind network latency, with simulated snapshot_files reporting and `/api/health` polled, ends cleanly without pool exhaustion, a fence or a late heartbeat while its location restarts and reconciles its warehouse history, and a person's cancel midway stops it promptly: waiting members are cancelled, running ones stop at their next heartbeat, and nothing is left open. It runs only where `SQLBUILD_TEST_LOAD_GATE` names its size: `pull_request` for the slice pull requests run, `nightly` for the production size.
 
 use std::time::Instant;
 
@@ -32,13 +32,13 @@ fn given_a_production_sized_group_on_postgresql_behind_latency_when_simulated_wo
  {
     let test_cases = [
         LoadGateTestCase {
-            description: "20 members on 1,000 nodes, 8 workers, 2.5 ms each way",
+            description: "20 members on 1,000 nodes, 8 snapshot_files, 2.5 ms each way",
             gate: "pull_request",
             scenario: LoadScenario {
                 nodes: 1_000,
                 members: 20,
                 layer_width: 5,
-                workers: 8,
+                snapshot_files: 8,
                 node_work_ms: 20,
                 latency_us: 2_500,
                 cancel_after_ms: None,
@@ -50,13 +50,13 @@ fn given_a_production_sized_group_on_postgresql_behind_latency_when_simulated_wo
             expected_history: (7_000, 200, 200, 7_000),
         },
         LoadGateTestCase {
-            description: "66 members on 5,016 nodes, 16 workers, 2.5 ms each way",
+            description: "66 members on 5,016 nodes, 16 snapshot_files, 2.5 ms each way",
             gate: "nightly",
             scenario: LoadScenario {
                 nodes: 5_016,
                 members: 66,
                 layer_width: 11,
-                workers: 16,
+                snapshot_files: 16,
                 node_work_ms: 20,
                 latency_us: 2_500,
                 cancel_after_ms: None,
@@ -154,7 +154,7 @@ fn given_a_production_sized_group_running_under_load_when_a_person_cancels_it_th
             nodes: 1_000,
             members: 20,
             layer_width: 5,
-            workers: 8,
+            snapshot_files: 8,
             node_work_ms: 20,
             latency_us: 2_500,
             cancel_after_ms: Some(20_000),

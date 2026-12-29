@@ -75,7 +75,7 @@ use dagnet_server::runs::models::RunReasonCode;
 use sqlbuild_orchestration::snapshots::main::publication::publish_remote_snapshot::publish_remote_snapshot;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_orchestration::worker::errors::WorkerError;
-use sqlbuild_orchestration::worker::main::connect_worker::connect_worker;
+use sqlbuild_orchestration::worker::main::connect_run_process::connect_run_process;
 use sqlbuild_orchestration::worker::main::open_outbox::open_outbox;
 use sqlbuild_orchestration::worker::main::start_worker::start_worker;
 use sqlbuild_python_base::event_exporting::main::take_closed_export::take_closed_export;

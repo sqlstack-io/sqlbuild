@@ -10,7 +10,7 @@ use dagnet_server::snapshots::main::read_bodies::read_bodies;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
-/// The listed nodes of the snapshot, decoded off the async workers; an empty list reads none.
+/// The listed nodes of the snapshot, decoded off the async snapshot_files; an empty list reads none.
 pub(crate) async fn read_snapshot_nodes(
     transaction: ControlTransaction,
     snapshot_id: Uuid,

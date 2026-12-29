@@ -156,7 +156,7 @@ fn given_a_wide_group_when_only_the_last_node_has_not_started_then_all_chunks_mu
                 for change in &changes {
                     change_run::<SqlRunHost>(
                         store,
-                        RunAuthority::Worker {
+                        RunAuthority::RunProcess {
                             run_id: claim.request.run_id,
                             claim_id: claim.claim_id,
                         },

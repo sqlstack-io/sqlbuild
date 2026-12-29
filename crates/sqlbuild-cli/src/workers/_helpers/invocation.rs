@@ -9,9 +9,9 @@ use sqlbuild_orchestration::runs::models::RunClaim;
 use sqlbuild_orchestration::webhooks::constants::SECURITY_AUDIT_WEBHOOK_VARIABLE;
 use sqlbuild_recall::records::constants::SQLBUILD_INTEGRATION_NAME;
 
-use dagnet_server::launchers::models::LauncherScope;
+use dagnet_server::sandbox_workers::models::SandboxWorkerScope;
 
-pub(in crate::workers) fn arguments(scope: &LauncherScope<'_>, claim: &RunClaim) -> Vec<String> {
+pub(in crate::snapshot_files) fn arguments(scope: &SandboxWorkerScope<'_>, claim: &RunClaim) -> Vec<String> {
     [
         "location".into(),
         "execute".into(),
@@ -30,7 +30,7 @@ pub(in crate::workers) fn arguments(scope: &LauncherScope<'_>, claim: &RunClaim)
     .into()
 }
 
-pub(in crate::workers) fn excluded(name: &str, control_variable: &str) -> bool {
+pub(in crate::snapshot_files) fn excluded(name: &str, control_variable: &str) -> bool {
     let control =
         |name: &str| name == control_variable || name == DEFAULT_CONTROL_DATABASE_VARIABLE;
     control(name)
@@ -46,7 +46,7 @@ pub(in crate::workers) fn excluded(name: &str, control_variable: &str) -> bool {
         || name == INVOCATION_CONTEXT_ENV
 }
 
-pub(in crate::workers) fn environment(
+pub(in crate::snapshot_files) fn environment(
     claim: &RunClaim,
     bearer: &str,
 ) -> [(&'static str, String); 2] {
