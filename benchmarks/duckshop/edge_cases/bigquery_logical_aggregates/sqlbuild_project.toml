@@ -1,0 +1,6 @@
+name = "bigquery_logical_aggregates"
+adapter = "bigquery"
+
+[defaults]
+database = "warehouse"
+schema = "shop"

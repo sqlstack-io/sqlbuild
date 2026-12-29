@@ -6019,3 +6019,13 @@ def semantic_layer_project(tmp_path: Path, model_file: str, replacement: tuple[s
     old, new = replacement
     model.write_text(model.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
     return project_dir
+
+
+def edge_case_project(tmp_path: Path, fixture: str, models: dict[str, str]) -> Path:
+    """DuckShop edge-case project `fixture` under `tmp_path`, with `models` added by file name."""
+
+    project_dir: Path = tmp_path / fixture
+    shutil.copytree(REPO_ROOT / "benchmarks/duckshop/edge_cases" / fixture, project_dir)
+    for name, sql in models.items():
+        (project_dir / "sql/models" / name).write_text(sql, encoding="utf-8")
+    return project_dir
