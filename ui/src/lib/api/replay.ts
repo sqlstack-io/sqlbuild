@@ -112,6 +112,24 @@ export function replayFetch(load: () => Promise<Recording>, now: () => number = 
 			const runs = runsAround(Array.isArray(listed) ? listed : (listed.runs ?? []), around);
 			if (runs.some((r) => r.run_id === around)) return answer({ ...listing!, text: JSON.stringify(familyOf(runs)) });
 		}
+		// The sidebar's counts, as the server counts them from the target's recorded listings.
+		const counted = /^(.*)\/nav-counts$/.exec(path);
+		if (counted) {
+			const listing = (name: string) => {
+				const found = responses.find((r) => r.method === 'GET' && r.parsed.pathname === `${counted[1]}/${name}` && !r.parsed.searchParams.has('queued') && !r.parsed.searchParams.has('before_run_id'));
+				return found ? (JSON.parse(found.text) as unknown) : undefined;
+			};
+			const [nodes, checks, runs, triggers] = ['nodes', 'checks', 'runs', 'triggers'].map(listing);
+			if (Array.isArray(nodes) && Array.isArray(checks) && runs && Array.isArray(triggers)) {
+				const runRows = (Array.isArray(runs) ? runs : ((runs as { runs?: unknown[] }).runs ?? [])) as { status: string; parent_run_id?: string | null }[];
+				return json(200, {
+					catalog_nodes: nodes.length,
+					failing_checks: (checks as { outcome: string }[]).filter((c) => FAILING_OUTCOMES.includes(c.outcome)).length,
+					active_runs: runRows.filter((r) => !r.parent_run_id && ACTIVE_RUNS.includes(r.status)).length,
+					paused_triggers: (triggers as { status: string }[]).filter((t) => t.status === 'paused').length
+				});
+			}
+		}
 		// A model's moves, as the server filters the target's: those into it, their old-name views, and no janitor events.
 		const node = url.searchParams.get('node');
 		const target = /\/maintenance$/.test(path) && node ? gets.find((r) => !r.parsed.searchParams.has('node')) : undefined;
@@ -130,6 +148,10 @@ export function replayFetch(load: () => Promise<Recording>, now: () => number = 
 		return json(404, { message: 'This demo has no recording of this page.' });
 	};
 }
+
+/** Check outcomes and run statuses the server's sidebar counts count as failing and as active. */
+const FAILING_OUTCOMES = ['fail', 'error', 'warn'];
+const ACTIVE_RUNS = ['queued', 'launched', 'running', 'unresponsive'];
 
 type RunRow = { run_id: string; parent_run_id?: string | null; rerun_of_run_id?: string | null };
 

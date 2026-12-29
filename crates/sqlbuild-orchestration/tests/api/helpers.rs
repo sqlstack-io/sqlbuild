@@ -6,6 +6,7 @@ use crate::api::tests::test_types::{LaunchedRun, TestApi};
 use crate::platform::models::{
     LocationHealth, WarehouseReadFailure, WarehouseSyncFailure, WarehouseSyncProgress,
 };
+use crate::runs::models::JobRunRequest;
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::warehouse_metadata::models::{WarehouseHistoryKind, WarehouseStateLocation};
 use chrono::Utc;
@@ -605,5 +606,21 @@ pub(crate) fn node_status_signal(location_id: Uuid) -> ChangeMessage {
         location_id,
         target_hash: sha256_hex(b"development"),
         topic: ChangeTopic::NodeStatus,
+    }
+}
+
+/// A manual run of `job` on the development target.
+pub(crate) fn job_request(location: Uuid, job: &str) -> JobRunRequest {
+    JobRunRequest {
+        run_id: Uuid::now_v7(),
+        location_id: location,
+        target: "development".into(),
+        job_key: job.into(),
+        reason: format!("Refresh {job}"),
+        priority: 0,
+        window: None,
+        full_refresh: false,
+        select: Vec::new(),
+        exclude: Vec::new(),
     }
 }

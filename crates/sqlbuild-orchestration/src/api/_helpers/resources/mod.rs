@@ -9,6 +9,7 @@ pub(crate) mod person_checks;
 pub(crate) mod person_cost;
 pub(crate) mod person_location_work;
 pub(crate) mod person_maintenance;
+pub(crate) mod person_nav_counts;
 pub(crate) mod person_node_sql;
 pub(crate) mod person_operations;
 pub(crate) mod person_plans;
