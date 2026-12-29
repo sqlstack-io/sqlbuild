@@ -24,6 +24,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     restore_recall_header,
     scheduled_worker,
     stop_before_invocations_rows,
+    store_conflicting_endings,
     store_late_endings,
     target_recall_copies,
     target_recall_events,
@@ -467,6 +468,10 @@ def test_given_a_worker_whose_ending_is_dropped_when_its_run_completes_then_the_
         assert recall_view_rows(store, endings, listed) == [("completed", 0, "scheduler")] * len(
             listed
         )
+        # A worker ending the store holds beside the reported one never outranks it.
+        store_conflicting_endings(store, listed)
+        shown: str = "SELECT status FROM invocations WHERE invocation_id IN (?)"
+        assert recall_view_rows(store, shown, listed) == [("completed",)] * len(listed)
 
 
 if __name__ == "__main__":

@@ -272,3 +272,21 @@ def test_given_a_worker_whose_ending_is_dropped_when_its_run_completes_then_the_
             f"ON e.invocation_id = i.invocation_id WHERE i.invocation_id IN ({names})",
         )
         assert sorted(rows) == [("completed", ["scheduler"])] * len(listed), worker.log.read_text()
+        # A cancelled worker ending the store holds beside the reported one never outranks it.
+        execute_clickhouse_sql(
+            config=clickhouse_e2e_config,
+            statements=(
+                f"INSERT INTO {recall_database}.recall_events SELECT * REPLACE ("
+                "concat('conflicting-', invocation_id) AS event_id, "
+                "'invocation_failed' AS event_type, 'sqlbuild' AS producer, "
+                "100000 AS invocation_sequence, occurred_at + INTERVAL 1 HOUR AS occurred_at, "
+                "'{\"signal_number\": 15}' AS payload) "
+                f"FROM {recall_database}.recall_events FINAL WHERE invocation_id IN ({names}) "
+                "AND producer = 'scheduler'",
+            ),
+        )
+        shown: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
+            config=clickhouse_e2e_config,
+            sql=f"SELECT status FROM {recall_database}.invocations WHERE invocation_id IN ({names})",
+        )
+        assert sorted(shown) == [("completed",)] * len(listed)

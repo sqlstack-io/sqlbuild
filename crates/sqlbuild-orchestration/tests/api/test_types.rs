@@ -128,6 +128,8 @@ pub(crate) struct ReportedEndingTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) worker_events: &'static [(&'static str, usize)],
+    /// Events of the worker's that reach the server only after the first copy, each a type, how many and their payload; a second copy takes them, as a copy that has not settled does.
+    pub(crate) late_events: &'static [(&'static str, usize, &'static str)],
     pub(crate) worker_reports: fn() -> Vec<RunChange>,
     pub(crate) scheduler_changes: fn(Uuid) -> Vec<RunChange>,
     pub(crate) worker_finishes: &'static [(NodeOutcome, RunOutcome)],

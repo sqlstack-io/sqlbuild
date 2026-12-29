@@ -5274,3 +5274,38 @@ def store_late_endings(control_store: Path, invocations: set[str]) -> None:
                 tuple(row.values()),
             )
         control.commit()
+
+
+def store_conflicting_endings(store: Path, invocations: set[str]) -> None:
+    """Store in a target store, beside each invocation's reported ending, a cancelled ending of
+    the worker's own, after its other events and an hour later, as a worker ending copied after
+    the server reported one."""
+    with closing(sqlite3.connect(store, timeout=30)) as target:
+        target.row_factory = sqlite3.Row
+        for invocation in invocations:
+            reported: sqlite3.Row = target.execute(
+                "SELECT * FROM recall_events WHERE invocation_id = ? AND producer = 'scheduler' "
+                "AND event_type IN ('invocation_completed', 'invocation_failed')",
+                (invocation,),
+            ).fetchone()
+            last: int = target.execute(
+                "SELECT MAX(invocation_sequence) FROM recall_events WHERE invocation_id = ? "
+                "AND producer <> 'scheduler'",
+                (invocation,),
+            ).fetchone()[0]
+            row: dict[str, Any] = dict(zip(reported.keys(), reported, strict=True)) | {
+                "event_id": f"conflicting-{invocation}",
+                "event_type": "invocation_failed",
+                "producer": "sqlbuild",
+                "invocation_sequence": last + 1,
+                "occurred_at": (datetime.now(UTC) + timedelta(hours=1)).strftime(
+                    "%Y-%m-%dT%H:%M:%S.%fZ"
+                ),
+                "payload": json.dumps({"signal_number": 15}),
+            }
+            _ = target.execute(
+                f"INSERT INTO recall_events ({', '.join(row)}) "
+                f"VALUES ({', '.join('?' for _ in row)})",
+                tuple(row.values()),
+            )
+        target.commit()

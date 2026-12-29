@@ -20,8 +20,10 @@ const LOST: &str = "run_worker_lost";
 const KILL: &str = "kill";
 /// Why the scheduler ended a run whose worker it lost, whether or not the run had started.
 const LOST_REASON: &str = "worker_lost";
+/// The reported ending's place in its invocation: after every event a worker can write, and exact in any JSON reader, so when the worker's own ending also reaches a store, the views rank the server's outcome last and read it.
+const REPORTED_SEQUENCE: i64 = (1 << 53) - 1;
 
-/// The ending event of `invocation_id`, a worker invocation of a finished run, as the server reports it: none when the invocation never started, the worker's own ending is stored, the run has not ended, its worker was killed or lost, or its status has no ending. It follows the invocation's last event, carries the producer version of its stored events and ends when the run did, measured from the invocation's start, with the outcome of the run's final status; a cancelled run reads failed, as the worker's own ending does when its statements are cancelled before SIGTERM. The scheduler produces it, so readers see it was reported by the server.
+/// The ending event of `invocation_id`, a worker invocation of a finished run, as the server reports it: none when the invocation never started, the worker's own ending is stored, the run has not ended, its worker was killed or lost, or its status has no ending. It sorts after every event the worker can write, so the server's outcome is read even when the worker's own ending reaches the store later, carries the producer version of its stored events and ends when the run did, measured from the invocation's start, with the outcome of the run's final status; a cancelled run reads failed, as the worker's own ending does when its statements are cancelled before SIGTERM. The scheduler produces it, so readers see it was reported by the server.
 pub(in crate::runs) async fn reported_ending(
     transaction: ControlTransaction,
     invocation_id: &str,
@@ -37,7 +39,6 @@ pub(in crate::runs) async fn reported_ending(
         transaction,
         &format!(
             "SELECT CAST(r.run_id AS TEXT) AS run_id, r.status, r.ended_at, \
-             (SELECT MAX(o.invocation_sequence) FROM recall_events o WHERE o.invocation_id=$2) AS last_sequence, \
              (SELECT MIN(o.occurred_at) FROM recall_events o WHERE o.invocation_id=$2 AND o.event_type='invocation_started') AS started_at, \
              (SELECT MIN(o.producer_version) FROM recall_events o WHERE o.invocation_id=$2) AS producer_version \
              FROM recall_events e JOIN {{prefix}}runs r ON CAST(r.run_id AS TEXT)=e.run_id \
@@ -69,14 +70,10 @@ pub(in crate::runs) async fn reported_ending(
     if killed {
         return Ok((transaction, None));
     }
-    let sequence: i64 = run
-        .get("last_sequence")
-        .and_then(Value::as_i64)
-        .map_or(0, |last| last + 1);
     let duration_ms: Option<f64> = timestamp(run.get("started_at"))?
         .map(|started| (ended_at - started).num_milliseconds().max(0) as f64);
     let mut row: Row = ending_row(
-        (invocation_id, ending, sequence),
+        (invocation_id, ending, REPORTED_SEQUENCE),
         (ended_at, duration_ms),
         postgres,
     );

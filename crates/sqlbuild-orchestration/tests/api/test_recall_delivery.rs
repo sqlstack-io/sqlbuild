@@ -883,6 +883,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "SQLite control store, a run that succeeded",
             backend: Backend::Sqlite,
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| Vec::new(),
             worker_finishes: &[(NodeOutcome::Success, RunOutcome::Success)],
@@ -895,6 +896,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "SQLite control store, a run that failed",
             backend: Backend::Sqlite,
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| Vec::new(),
             worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Failed)],
@@ -911,6 +913,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
                 ("statement_completed", 1),
                 ("invocation_completed", 1),
             ],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| Vec::new(),
             worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Failed)],
@@ -923,6 +926,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "SQLite control store, a run whose worker was killed",
             backend: Backend::Sqlite,
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| vec![worker_signalled(WorkerSignal::Kill)],
             worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Failed)],
@@ -935,6 +939,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "SQLite control store, a run whose worker was only asked to stop",
             backend: Backend::Sqlite,
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| vec![worker_signalled(WorkerSignal::Terminate)],
             worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Failed)],
@@ -947,6 +952,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "SQLite control store, a run whose worker was lost while it ran",
             backend: Backend::Sqlite,
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[],
             worker_reports: || vec![RunChange::Started],
             scheduler_changes: |claim| {
                 vec![
@@ -974,6 +980,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "SQLite control store, a run whose worker was lost before it started",
             backend: Backend::Sqlite,
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| {
                 vec![RunChange::Finished {
@@ -994,6 +1001,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "SQLite control store, a blocked group member",
             backend: Backend::Sqlite,
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| Vec::new(),
             worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Failed)],
@@ -1006,6 +1014,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "SQLite control store, a run whose events fill a page",
             backend: Backend::Sqlite,
             worker_events: &[("invocation_started", 1), ("statement_completed", 499)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| Vec::new(),
             worker_finishes: &[(NodeOutcome::Success, RunOutcome::Success)],
@@ -1018,6 +1027,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "SQLite control store, a run whose ending is the last row of a page",
             backend: Backend::Sqlite,
             worker_events: &[("invocation_started", 1), ("statement_completed", 498)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| Vec::new(),
             worker_finishes: &[(NodeOutcome::Success, RunOutcome::Success)],
@@ -1030,6 +1040,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "PostgreSQL control store, a run that succeeded",
             backend: Backend::Postgres,
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| Vec::new(),
             worker_finishes: &[(NodeOutcome::Success, RunOutcome::Success)],
@@ -1042,6 +1053,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "PostgreSQL control store, a run that failed",
             backend: Backend::Postgres,
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| Vec::new(),
             worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Failed)],
@@ -1058,6 +1070,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
                 ("statement_completed", 1),
                 ("invocation_completed", 1),
             ],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| Vec::new(),
             worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Failed)],
@@ -1070,6 +1083,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "PostgreSQL control store, a run whose worker was killed",
             backend: Backend::Postgres,
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| vec![worker_signalled(WorkerSignal::Kill)],
             worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Failed)],
@@ -1082,6 +1096,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "PostgreSQL control store, a run whose worker was only asked to stop",
             backend: Backend::Postgres,
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| vec![worker_signalled(WorkerSignal::Terminate)],
             worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Failed)],
@@ -1094,6 +1109,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "PostgreSQL control store, a run whose worker was lost while it ran",
             backend: Backend::Postgres,
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[],
             worker_reports: || vec![RunChange::Started],
             scheduler_changes: |claim| {
                 vec![
@@ -1121,6 +1137,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "PostgreSQL control store, a run whose worker was lost before it started",
             backend: Backend::Postgres,
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| {
                 vec![RunChange::Finished {
@@ -1141,6 +1158,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "PostgreSQL control store, a blocked group member",
             backend: Backend::Postgres,
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| Vec::new(),
             worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Failed)],
@@ -1153,6 +1171,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "PostgreSQL control store, a run whose events fill a page",
             backend: Backend::Postgres,
             worker_events: &[("invocation_started", 1), ("statement_completed", 499)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| Vec::new(),
             worker_finishes: &[(NodeOutcome::Success, RunOutcome::Success)],
@@ -1165,12 +1184,153 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             description: "PostgreSQL control store, a run whose ending is the last row of a page",
             backend: Backend::Postgres,
             worker_events: &[("invocation_started", 1), ("statement_completed", 498)],
+            late_events: &[],
             worker_reports: || Vec::new(),
             scheduler_changes: |_| Vec::new(),
             worker_finishes: &[(NodeOutcome::Success, RunOutcome::Success)],
             stored_statuses: &[],
             expected_endings: vec![("invocation_completed", "scheduler")],
             expected_status: "completed",
+            expected_duration: "from start",
+        },
+        ReportedEndingTestCase {
+            description: "SQLite control store, a cancelled run whose worker's ending alone arrives late",
+            backend: Backend::Sqlite,
+            worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[("invocation_failed", 1, r#"{"signal_number": 15}"#)],
+            worker_reports: || Vec::new(),
+            scheduler_changes: |_| Vec::new(),
+            worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Cancelled)],
+            stored_statuses: &[],
+            expected_endings: vec![
+                ("invocation_failed", "scheduler"),
+                ("invocation_failed", "sqlbuild"),
+            ],
+            expected_status: "failed",
+            expected_duration: "from start",
+        },
+        ReportedEndingTestCase {
+            description: "SQLite control store, a cancelled run whose worker's last events arrive late",
+            backend: Backend::Sqlite,
+            worker_events: &[("invocation_started", 1)],
+            late_events: &[
+                ("statement_completed", 1, "{}"),
+                ("invocation_failed", 1, r#"{"signal_number": 15}"#),
+            ],
+            worker_reports: || Vec::new(),
+            scheduler_changes: |_| Vec::new(),
+            worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Cancelled)],
+            stored_statuses: &[],
+            expected_endings: vec![
+                ("invocation_failed", "scheduler"),
+                ("invocation_failed", "sqlbuild"),
+            ],
+            expected_status: "failed",
+            expected_duration: "from start",
+        },
+        ReportedEndingTestCase {
+            description: "SQLite control store, a run that failed as its worker closed Recall, whose completed ending alone arrives late",
+            backend: Backend::Sqlite,
+            worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[("invocation_completed", 1, "{}")],
+            worker_reports: || Vec::new(),
+            scheduler_changes: |_| Vec::new(),
+            worker_finishes: &[(NodeOutcome::Success, RunOutcome::Failed)],
+            stored_statuses: &[],
+            expected_endings: vec![
+                ("invocation_failed", "scheduler"),
+                ("invocation_completed", "sqlbuild"),
+            ],
+            expected_status: "failed",
+            expected_duration: "from start",
+        },
+        ReportedEndingTestCase {
+            description: "SQLite control store, a run that failed as its worker closed Recall, whose last events arrive late",
+            backend: Backend::Sqlite,
+            worker_events: &[("invocation_started", 1)],
+            late_events: &[
+                ("statement_completed", 1, "{}"),
+                ("invocation_completed", 1, "{}"),
+            ],
+            worker_reports: || Vec::new(),
+            scheduler_changes: |_| Vec::new(),
+            worker_finishes: &[(NodeOutcome::Success, RunOutcome::Failed)],
+            stored_statuses: &[],
+            expected_endings: vec![
+                ("invocation_failed", "scheduler"),
+                ("invocation_completed", "sqlbuild"),
+            ],
+            expected_status: "failed",
+            expected_duration: "from start",
+        },
+        ReportedEndingTestCase {
+            description: "PostgreSQL control store, a cancelled run whose worker's ending alone arrives late",
+            backend: Backend::Postgres,
+            worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[("invocation_failed", 1, r#"{"signal_number": 15}"#)],
+            worker_reports: || Vec::new(),
+            scheduler_changes: |_| Vec::new(),
+            worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Cancelled)],
+            stored_statuses: &[],
+            expected_endings: vec![
+                ("invocation_failed", "scheduler"),
+                ("invocation_failed", "sqlbuild"),
+            ],
+            expected_status: "failed",
+            expected_duration: "from start",
+        },
+        ReportedEndingTestCase {
+            description: "PostgreSQL control store, a cancelled run whose worker's last events arrive late",
+            backend: Backend::Postgres,
+            worker_events: &[("invocation_started", 1)],
+            late_events: &[
+                ("statement_completed", 1, "{}"),
+                ("invocation_failed", 1, r#"{"signal_number": 15}"#),
+            ],
+            worker_reports: || Vec::new(),
+            scheduler_changes: |_| Vec::new(),
+            worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Cancelled)],
+            stored_statuses: &[],
+            expected_endings: vec![
+                ("invocation_failed", "scheduler"),
+                ("invocation_failed", "sqlbuild"),
+            ],
+            expected_status: "failed",
+            expected_duration: "from start",
+        },
+        ReportedEndingTestCase {
+            description: "PostgreSQL control store, a run that failed as its worker closed Recall, whose completed ending alone arrives late",
+            backend: Backend::Postgres,
+            worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
+            late_events: &[("invocation_completed", 1, "{}")],
+            worker_reports: || Vec::new(),
+            scheduler_changes: |_| Vec::new(),
+            worker_finishes: &[(NodeOutcome::Success, RunOutcome::Failed)],
+            stored_statuses: &[],
+            expected_endings: vec![
+                ("invocation_failed", "scheduler"),
+                ("invocation_completed", "sqlbuild"),
+            ],
+            expected_status: "failed",
+            expected_duration: "from start",
+        },
+        ReportedEndingTestCase {
+            description: "PostgreSQL control store, a run that failed as its worker closed Recall, whose last events arrive late",
+            backend: Backend::Postgres,
+            worker_events: &[("invocation_started", 1)],
+            late_events: &[
+                ("statement_completed", 1, "{}"),
+                ("invocation_completed", 1, "{}"),
+            ],
+            worker_reports: || Vec::new(),
+            scheduler_changes: |_| Vec::new(),
+            worker_finishes: &[(NodeOutcome::Success, RunOutcome::Failed)],
+            stored_statuses: &[],
+            expected_endings: vec![
+                ("invocation_failed", "scheduler"),
+                ("invocation_completed", "sqlbuild"),
+            ],
+            expected_status: "failed",
             expected_duration: "from start",
         },
     ];
@@ -1203,10 +1363,15 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
                 .expect("work");
             let execution = format!("worker/{}/execution", claim.claim_id);
             let started_at = Utc::now() - TimeDelta::seconds(5);
+            let stored: Vec<(&str, usize, &str)> = test_case
+                .worker_events
+                .iter()
+                .map(|(event, count)| (*event, *count, "{}"))
+                .collect();
             seed_worker_events(
                 store,
                 (&execution, started_at - TimeDelta::hours(1), started_at),
-                test_case.worker_events,
+                (0, &stored),
             )
             .await;
             for change in (test_case.worker_reports)() {
@@ -1270,15 +1435,25 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
                     .expect("target store");
             ensure_sqlite_schema(&target, &envelope("setup", ""), STARTED_AT)
                 .expect("target schema");
-            for pass in ["one", "two"] {
-                copy(&client, &target, &listed[0], pass).await;
-            }
+            copy(&client, &target, &listed[0], "one").await;
+            let worker_events: usize = stored.iter().map(|(_, count, _)| count).sum();
+            seed_worker_events(
+                store,
+                (
+                    &execution,
+                    started_at - TimeDelta::hours(1),
+                    Utc::now() + TimeDelta::minutes(1),
+                ),
+                (worker_events, test_case.late_events),
+            )
+            .await;
+            copy(&client, &target, &listed[0], "two").await;
             assert_eq!(
                 cells(
                     &target,
                     &format!(
                         "SELECT event_type, producer FROM recall_events WHERE invocation_id='{execution}' \
-                         AND event_type IN ('invocation_completed', 'invocation_failed')"
+                         AND event_type IN ('invocation_completed', 'invocation_failed') ORDER BY producer, event_type"
                     )
                 ),
                 test_case
@@ -1292,22 +1467,23 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
                 "{}: the target holds one ending, the worker's when it arrived, and none for a killed or lost worker",
                 test_case.description
             );
-            assert_eq!(
-                cells(
-                    &target,
-                    &format!(
-                        "SELECT status, CASE WHEN duration_ms IS NULL THEN 'none' \
-                         WHEN duration_ms < 60000 THEN 'from start' ELSE 'from claim' END \
-                         FROM invocations WHERE invocation_id='{execution}'"
-                    )
-                ),
-                vec![vec![
-                    RecallValue::Text(test_case.expected_status.into()),
-                    RecallValue::Text(test_case.expected_duration.into())
-                ]],
-                "{}: the invocation reads the run's outcome, timed from its own start",
-                test_case.description
+            let shown = format!(
+                "SELECT status, CASE WHEN duration_ms IS NULL THEN 'none' \
+                 WHEN duration_ms < 60000 THEN 'from start' ELSE 'from claim' END \
+                 FROM invocations WHERE invocation_id='{execution}'"
             );
+            let expected_shown = vec![vec![
+                RecallValue::Text(test_case.expected_status.into()),
+                RecallValue::Text(test_case.expected_duration.into()),
+            ]];
+            for read in ["first", "second"] {
+                assert_eq!(
+                    cells(&target, &shown),
+                    expected_shown,
+                    "{}: the {read} read shows the server's outcome, timed from the invocation's start",
+                    test_case.description
+                );
+            }
             assert_eq!(
                 cells(
                     &target,
@@ -1318,11 +1494,12 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
                 ),
                 vec![vec![RecallValue::Integer(
                     i64::try_from(
-                        test_case
-                            .worker_events
-                            .iter()
-                            .map(|(_, count)| count)
-                            .sum::<usize>()
+                        worker_events
+                            + test_case
+                                .late_events
+                                .iter()
+                                .map(|(_, count, _)| count)
+                                .sum::<usize>()
                     )
                     .expect("count")
                 )]],

@@ -118,31 +118,35 @@ pub(in crate::runs) async fn read_page(
         }
     }
     if page.producer_version.is_none() && !page.records.is_empty() {
-        (transaction, page.producer_version) = own_version(transaction, invocation_id).await?;
+        let found: Option<Value>;
+        (transaction, found) = invocation_value(
+            transaction,
+            ("producer_version", Table::ArtifactRefs),
+            invocation_id,
+        )
+        .await?;
+        page.producer_version = found.as_ref().and_then(Value::as_str).map(str::to_owned);
     }
     Ok((transaction, page))
 }
 
-/// The producer version of the invocation's artifact references, for a page that holds only artifacts, which other invocations may have stored first.
-async fn own_version(
+/// The first value `select` reads from `table`'s rows of `invocation_id`: the producer version of its artifact references, for a page of artifacts only, which other invocations may have stored first, or how many events it has stored.
+async fn invocation_value(
     transaction: ControlTransaction,
+    (select, table): (&str, Table),
     invocation_id: &str,
-) -> Result<(ControlTransaction, Option<String>), ControlError> {
+) -> Result<(ControlTransaction, Option<Value>), ControlError> {
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT producer_version FROM {} WHERE invocation_id=$1 LIMIT 1",
-            table_spec(Table::ArtifactRefs).name
+            "SELECT {select} AS found FROM {} WHERE invocation_id=$1 LIMIT 1",
+            table_spec(table).name
         ),
         vec![Parameter::Text(invocation_id.to_owned())],
     )
     .await?;
-    Ok((
-        transaction,
-        rows.first()
-            .and_then(|row| row["producer_version"].as_str())
-            .map(str::to_owned),
-    ))
+    let found: Option<Value> = rows.first().and_then(|row| row.get("found")).cloned();
+    Ok((transaction, found))
 }
 
 /// Add rows read from `offset` to the page until it holds its bytes; the page, its bytes, and how many rows it took. A page that stops short gets its cursor at the first row it left.
@@ -216,7 +220,14 @@ async fn table_rows(
         return Ok((transaction, rows));
     }
     let (transaction, stored) = match rows.is_empty() && offset > 0 {
-        true => stored_events(transaction, invocation_id).await?,
+        true => {
+            let (transaction, found) =
+                invocation_value(transaction, ("COUNT(*)", Table::Events), invocation_id).await?;
+            (
+                transaction,
+                found.as_ref().and_then(Value::as_u64).unwrap_or_default(),
+            )
+        }
         false => (transaction, offset + rows.len() as u64),
     };
     if offset > stored {
@@ -226,28 +237,6 @@ async fn table_rows(
     let (transaction, ending) = reported_ending(transaction, invocation_id, postgres).await?;
     rows.extend(ending);
     Ok((transaction, rows))
-}
-
-/// How many events `invocation_id` has stored.
-async fn stored_events(
-    transaction: ControlTransaction,
-    invocation_id: &str,
-) -> Result<(ControlTransaction, u64), ControlError> {
-    let (transaction, rows) = query(
-        transaction,
-        &format!(
-            "SELECT COUNT(*) AS stored FROM {} WHERE invocation_id=$1",
-            table_spec(Table::Events).name
-        ),
-        vec![Parameter::Text(invocation_id.to_owned())],
-    )
-    .await?;
-    let stored: u64 = rows
-        .first()
-        .and_then(|row| row.get("stored"))
-        .and_then(Value::as_u64)
-        .unwrap_or_default();
-    Ok((transaction, stored))
 }
 
 /// The invocations row of a `scheduler/<run>`, which the control store doesn't keep.
