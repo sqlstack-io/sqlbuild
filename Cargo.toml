@@ -190,24 +190,24 @@ sqlbuild-build-identity = { path = "crates/sqlbuild-build-identity" }
 sqlbuild-cache = { path = "crates/sqlbuild-cache" }
 sqlbuild-cli = { path = "crates/sqlbuild-cli" }
 sqlbuild-config = { path = "crates/sqlbuild-config" }
-dagnet-cli = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-core = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-discovery = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-planner = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-engine = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-python = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-history = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-store = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-auth = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-control = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-server = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-project = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-commands = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-api = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-worker = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
+dagnet-cli = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-core = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-discovery = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-planner = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-engine = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-python = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-history = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-store = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-auth = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-control = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-server = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-project = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-commands = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-api = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-worker = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
 sqlbuild-core = { path = "crates/sqlbuild-core" }
-dagnet-selector-syntax = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
-dagnet-cursor = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
+dagnet-selector-syntax = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
+dagnet-cursor = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
 sqlbuild-discovery = { path = "crates/sqlbuild-discovery" }
 sqlbuild-load = { path = "crates/sqlbuild-load" }
 sqlbuild-python-load = { path = "crates/sqlbuild-python-load" }
@@ -217,7 +217,7 @@ sqlbuild-refactor = { path = "crates/sqlbuild-refactor" }
 sqlbuild-rules = { path = "crates/sqlbuild-rules" }
 sqlbuild-model-config = { path = "crates/sqlbuild-model-config" }
 sqlbuild-orchestration = { path = "crates/sqlbuild-orchestration" }
-dagnet-process = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "06ed3397db947a7911999de62ade58b5c91b57f8" }
+dagnet-process = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "75080333a2fb030198790cd4c758b1ccaaa781a2" }
 sqlbuild-project = { path = "crates/sqlbuild-project" }
 sqlbuild-python-base = { path = "crates/sqlbuild-python-base" }
 sqlbuild-python-entry = { path = "crates/sqlbuild-python-entry" }
