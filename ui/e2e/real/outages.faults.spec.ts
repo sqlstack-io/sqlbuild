@@ -57,7 +57,7 @@ for (const [how, reason] of [
 	});
 }
 
-test('a location that stops reporting is named in a banner that links to Status, and clears once it reports again', async ({ page }) => {
+test('a location that stops reporting is named in a banner that links to Status from other pages, and clears once it reports again', async ({ page }) => {
 	test.setTimeout(300_000);
 	await page.goto(`${server.uiUrl}/runs`);
 	await expect(page.locator('.app-topbar h1')).toHaveText('Runs', { timeout: 30_000 });
@@ -72,6 +72,9 @@ test('a location that stops reporting is named in a banner that links to Status,
 	await banner.getByRole('link', { name: 'View status →' }).click();
 	await expect(page).toHaveURL(/\/status$/);
 	await expect(page.getByTestId('health-table').locator('tr', { hasText: 'shop' })).toContainText("Hasn't reported since");
+	// On Status the banner still names the fault, without a link back to the page it is on.
+	await expect(banner).toContainText(/shop: Hasn't reported since /);
+	await expect(banner.getByRole('link')).toHaveCount(0);
 
 	server.resumeLocation();
 	await expect(page.getByTestId('health-table').locator('tr', { hasText: 'shop' })).toContainText('Healthy', { timeout: 90_000 });

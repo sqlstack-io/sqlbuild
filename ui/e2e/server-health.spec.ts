@@ -19,6 +19,20 @@ test('Status shows every part without a session', async ({ page }) => {
 	await expect(context(page)).toHaveCount(0);
 });
 
+test('a stopped location is named in a banner that links to Status from other pages, and on Status links nowhere', async ({ page }) => {
+	const control = new FakeControl();
+	control.stoppedLocations.shop = "Hasn't reported since 10:00";
+	await control.install(page);
+	await page.goto('/runs');
+	const banner = page.getByTestId('health-banner');
+	await expect(banner).toContainText("shop: Hasn't reported since 10:00", { timeout: 30_000 });
+	await banner.getByRole('link', { name: 'View status →' }).click();
+	await expect(page).toHaveURL(/\/status$/);
+	await expect(page.getByTestId('health-table').locator('tr[data-component="location"]', { hasText: 'shop' })).toContainText("Hasn't reported since 10:00");
+	await expect(banner).toContainText("shop: Hasn't reported since 10:00");
+	await expect(banner.getByRole('link')).toHaveCount(0);
+});
+
 test('the bar names the location, and the sync and its dot only once a report says one', async ({ page }) => {
 	const control = new FakeControl();
 	await control.install(page);
