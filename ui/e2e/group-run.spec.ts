@@ -47,8 +47,9 @@ const longTasks = (page: Page) => page.evaluate(() => (window as unknown as { __
  * the shared modules, for code such as the graph's that the route modules import. Those need the fake's feed
  * held open (`holdFeed`), or its reconnects cost calls there. With the page's
  * clock paused its code is idle, so `settle` waits until the page has done all a step set off, reads answered
- * and drawn, however long that takes here; it returns the calls since the last settle, so work that finishes
- * late still counts against its step. With `blocks`, every block the code runs counts too, so a loop over the
+ * and drawn, however long that takes here: a read still waiting for its answer keeps it waiting, as a slow
+ * answer on a busy machine leaves the page with no new request and no call. It returns the calls since the last
+ * settle, so work that finishes late still counts against its step. With `blocks`, every block the code runs counts too, so a loop over the
  * nodes costs a count per node even with no call in its body; only code compiled after the count starts counts its
  * blocks, so start it before the page loads.
  */
@@ -62,13 +63,13 @@ async function countCalls(page: Page, fake: FakeControl, { shared = false, block
 	};
 	return async function settle(): Promise<number> {
 		let total = 0;
-		// Quiet: two windows in a row with no new request and no call.
+		// Quiet: two windows in a row with no new request, no read unanswered and no call.
 		for (let quiet = 0, seen = -1, windows = 0; quiet < 2; windows++) {
 			if (windows === 50) throw new Error(`the page never went quiet with its clock paused: ${total} calls so far`);
 			await page.waitForTimeout(300);
 			const calls = await take();
 			total += calls;
-			quiet = fake.requested.length === seen && calls === 0 ? quiet + 1 : 0;
+			quiet = fake.requested.length === seen && fake.answering === 0 && calls === 0 ? quiet + 1 : 0;
 			seen = fake.requested.length;
 		}
 		return total;
