@@ -263,7 +263,7 @@ def test_given_a_worker_whose_ending_is_dropped_when_its_run_completes_then_the_
         ended: int = len(recall_delivery_reports(worker)) + 1
         _ = wait_for_recall_delivery(worker, ended, lambda report: report["missing"] == 0)
         names: str = ", ".join(f"'{invocation}'" for invocation in sorted(listed))
-        rows: list[tuple[object, ...]] = fetch_clickhouse_rows(
+        rows: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
             config=clickhouse_e2e_config,
             sql=f"SELECT i.status, e.producers FROM {recall_database}.invocations AS i "
             f"LEFT JOIN (SELECT invocation_id, groupArray(producer) AS producers FROM "
