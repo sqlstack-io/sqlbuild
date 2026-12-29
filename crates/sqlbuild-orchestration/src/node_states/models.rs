@@ -187,3 +187,15 @@ pub struct NavCounts {
     /// Current triggers that are paused.
     pub paused_triggers: u64,
 }
+
+/// The outcome of a check's newest result, the only field of the held check list the sidebar counts read.
+#[derive(Debug, Deserialize)]
+pub(crate) struct CheckOutcome {
+    pub(crate) outcome: String,
+}
+
+/// The state of a current trigger, the only field of its row the sidebar counts read.
+#[derive(Debug, Deserialize)]
+pub(crate) struct TriggerStatus {
+    pub(crate) status: String,
+}

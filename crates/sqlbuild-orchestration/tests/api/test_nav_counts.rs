@@ -4,7 +4,7 @@ use reqwest::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::api::tests::helpers::stop_api;
+use crate::api::tests::helpers::{job_request, stop_api};
 use crate::api::tests::test_types::NavCountsTestCase;
 use crate::api::tests::warehouse_history_helpers::{
     PASSWORD, batch, fixture, get, login, seed_target, start_password_api,
@@ -16,7 +16,6 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::models::TriggerRecord;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::models::JobRunRequest;
 use crate::runs::tests::helpers::snapshot;
 use crate::scheduler::tests::contracts::ticks::helpers::calendar_text;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -348,21 +347,5 @@ fn given_failing_checks_active_runs_and_a_paused_trigger_when_a_viewer_reads_the
             stop_api(api).await;
             close_test_store(fixture_store).await;
         });
-    }
-}
-
-/// A manual run of `job` on the development target.
-fn job_request(location: Uuid, job: &str) -> JobRunRequest {
-    JobRunRequest {
-        run_id: Uuid::now_v7(),
-        location_id: location,
-        target: "development".into(),
-        job_key: job.into(),
-        reason: format!("Refresh {job}"),
-        priority: 0,
-        window: None,
-        full_refresh: false,
-        select: Vec::new(),
-        exclude: Vec::new(),
     }
 }

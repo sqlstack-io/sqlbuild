@@ -1,10 +1,10 @@
 //! The sidebar's counts of a target: checks from the held check list every tab shares, and the rest counted in one read, each with the listing's own authorization.
 
-use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::authorization::models::Action;
-use crate::node_states::models::NavCounts;
+use crate::node_states::constants::{FAILING_OUTCOMES, PAUSED_TRIGGER};
+use crate::node_states::models::{CheckOutcome, NavCounts, TriggerStatus};
 use crate::node_states::types::NodeStateCache;
 use crate::runs::models::SqlRunHost;
 use dagnet_auth::credentials::models::AuditContext;
@@ -16,22 +16,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter};
 
-/// The outcome of a check's newest result, the only field of the held check list the count reads.
-#[derive(Deserialize)]
-struct CheckOutcome {
-    outcome: String,
-}
-
-/// The state of a current trigger, the only field of its row the count reads.
-#[derive(Deserialize)]
-struct TriggerStatus {
-    status: String,
-}
-
-/// Outcomes the sidebar counts as failing, as the check list marks them.
-const FAILING_OUTCOMES: [&str; 3] = ["fail", "error", "warn"];
-
-/// Count what the person may list on `(location_id, target)`: the check listing goes first, so a refusal is audited once.
+/// Count what the person may list on `(location_id, target)`, checks first so a refusal is audited once; active runs by the active-runs index's filter.
 pub async fn read_person_nav_counts(
     (store, cache): (&ControlStore, &NodeStateCache),
     credentials: (&AuditContext, Uuid),
@@ -61,7 +46,6 @@ pub async fn read_person_nav_counts(
         (credentials, default_role),
         (location_id, target),
         |transaction, nodes| async move {
-            // The status filter is the active-runs index's, so only active runs are read.
             let (transaction, rows) = query(
                 transaction,
                 "SELECT COUNT(*) AS runs FROM {prefix}runs WHERE location_id=$1 AND target=$2 \
@@ -74,7 +58,7 @@ pub async fn read_person_nav_counts(
                 triggers_in::<TriggerStatus>(transaction, (location_id, target)).await?;
             let paused_triggers = triggers
                 .iter()
-                .filter(|trigger| trigger.status == "paused")
+                .filter(|trigger| trigger.status == PAUSED_TRIGGER)
                 .count() as u64;
             Ok((
                 transaction,
