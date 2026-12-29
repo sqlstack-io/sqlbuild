@@ -17,6 +17,7 @@ use crate::runs::main::run_project::run_project;
 use crate::runs::models::{LoadedTable, ProjectRun};
 use crate::runs::types::TableHeard;
 use crate::sessions::main::session_connection::session_connection;
+use crate::sessions::models::{JoinClosesOnDrop, SessionCloses};
 
 /// Load `project` (SQLLoad TOML) through `sessions`, with `hooks` = `(on_rows, on_table, cancel)`: stopping when `cancel` (a `SqlloadCancel`) is cancelled, calling `on_rows` with the rows committed so far after each commit and `on_table` once per table with the keywords `table`, `rows` (or `None`), `error` (or `None`) as the report records them and `required`, the names in `plan`'s required tables it is, as it finishes or, for a table that never ran, once the load ends; `{tables, planned, missing}` JSON, nothing loaded when `plan`'s required tables miss.
 #[pyfunction]
@@ -122,7 +123,7 @@ pub(crate) type LoadWindow = (
     (Option<String>, Option<String>),
 );
 
-/// `work` on `project` and its load request (`sessions` and the plan), with the GIL released.
+/// `work` on `project` and its load request (`sessions` and the plan), with the GIL released until it returns and its sessions have closed.
 pub(crate) fn detached_load<T: Send>(
     (project, sessions): (&str, &Bound<'_, PyDict>),
     (select, require, ((reload, rebuild_allowed), ((start_ts, end_ts), (start_int, end_int)))): LoadPlan,
@@ -140,17 +141,22 @@ pub(crate) fn detached_load<T: Send>(
         },
         ..PlanOptions::default()
     };
-    let request: LoadRequest = (session_connections(sessions)?, options, require);
+    let closes = SessionCloses::default();
+    let request: LoadRequest = (session_connections(sessions, &closes)?, options, require);
     let project: String = project.to_owned();
     sessions
         .py()
-        .detach(move || work(project, request))
+        .detach(move || {
+            let _closes = JoinClosesOnDrop(closes);
+            work(project, request)
+        })
         .map_err(PyRuntimeError::new_err)
 }
 
-/// Each of `sessions`, `{adapter, database, opener, description, supports}` and optional `options` (its connection's SQLLoad keys, as a JSON object) by name, as SQLLoad's session connection.
+/// Each of `sessions`, `{adapter, database, opener, description, supports}` and optional `options` (its connection's SQLLoad keys, as a JSON object) by name, as SQLLoad's session connection, its sessions' closes kept in `closes`.
 pub(crate) fn session_connections(
     sessions: &Bound<'_, PyDict>,
+    closes: &SessionCloses,
 ) -> PyResult<BTreeMap<String, SessionConnection>> {
     let mut connections: BTreeMap<String, SessionConnection> = BTreeMap::new();
     for (name, session) in sessions.iter() {
@@ -164,11 +170,14 @@ pub(crate) fn session_connections(
                 required(session, DESCRIPTION)?.extract()?,
                 required(session, SUPPORTS)?.extract()?,
             ),
-            session
-                .get_item(OPTIONS)?
-                .map(|method| method.extract::<Option<String>>())
-                .transpose()?
-                .flatten(),
+            (
+                session
+                    .get_item(OPTIONS)?
+                    .map(|method| method.extract::<Option<String>>())
+                    .transpose()?
+                    .flatten(),
+                closes,
+            ),
         )
         .map_err(PyRuntimeError::new_err)?;
         connections.insert(name.extract()?, connection);
