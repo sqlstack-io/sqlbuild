@@ -21,6 +21,15 @@
 	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
 	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 	import { readSelectionParams } from '@sqlstack/dagnet-ui/selection/command';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+
+	/** The list's audit columns, Attached to sharing the room left with the check's name rather than taking a set share, so the list fits a 1,440 px window beside a sidebar widened by a long location name. */
+	const DETAIL_COLUMNS: TableColumn[] = [
+		{ id: 'node', label: 'Attached to', minWidth: 140 },
+		{ id: 'severity', label: 'Severity', width: '80px' },
+		{ id: 'phase', label: 'Scope', width: '120px', truncate: false },
+		{ id: 'mode', label: 'Result type', width: '110px', truncate: false }
+	];
 
 	const checks = useChecks();
 	const all = $derived(checks.data ?? []);
@@ -96,7 +105,7 @@
 	{/snippet}
 </ListToolbar>
 
-<CheckList {checks} {filtered} now={app.now} {opensCheck} {openRow} {to}>
+<CheckList {checks} {filtered} now={app.now} {opensCheck} {openRow} {to} detailColumns={DETAIL_COLUMNS}>
 	{#snippet details(c)}
 		<td title={c.node ? `${c.node}${c.column ? `.${c.column}` : ''}` : undefined}>
 			{#if c.node}{#if linksNodes}<a href={to(`/catalog/${c.node}`)} class="link">{c.node}</a>{:else}<span>{c.node}</span>{/if}{#if c.column}<span class="muted">.{c.column}</span>{/if}

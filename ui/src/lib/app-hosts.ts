@@ -14,6 +14,7 @@ import { NODE_KINDS, nodeKindPlural } from '$lib/build-area/labels';
 import { nodeIcon } from '$lib/build-area/node-icons';
 import { canSelectByPath, dirOfFolder } from '$lib/project-layout';
 import { SELECTOR_ICONS } from '$lib/components/selection/selector-icons';
+import { nodeFields } from '@sqlstack/dagnet-ui/lineage/node-fields.svelte';
 import { to } from '$lib/paths';
 import { selectionHref, selectorOf } from '$lib/run/command';
 import { SELECTORS } from '$lib/selection/suggest';
@@ -43,6 +44,8 @@ export const VOCABULARY: CatalogVocabulary = {
 
 /** Sets the hosts dagnet-ui's views read; call it while the root layout starts. */
 export function useAppHosts() {
+	// A lineage card shows its status, checks and last build until the person picks other fields.
+	nodeFields.setDefaults(['status', 'checks', 'lastBuilt']);
 	setGraphHost({
 		get now() {
 			return app.now;

@@ -1,4 +1,5 @@
 import { csrfToken as cookieToken } from '@sqlstack/dagnet-ui/shell/session';
+import { withJobPools } from '@sqlstack/dagnet-ui/catalog/folders';
 import { toPlatformHealth } from '@sqlstack/dagnet-ui/scheduler';
 import { runTabCountsOf } from '@sqlstack/dagnet-ui/run-wire';
 import createFetch from 'openapi-fetch';
@@ -293,7 +294,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	// Targets whose health the person may not read; each refusal is audited, so Connections asks once per page load.
 	const healthRefused = new Set<string>();
 	// The node listing per location with the server's ETag; the server answers a repeat with 304 until the snapshot changes.
-	const listings = new Map<string, { etag: string; nodes: CatalogNode[] }>();
+	const listings = new Map<string, { etag: string; raw: CatalogNode[]; nodes: CatalogNode[]; jobs: Awaited<ReturnType<typeof fetchJobs>> }>();
 	// The check list per location with the server's ETag; the server answers a repeat with 304 until a check result changes.
 	const checkLists = new Map<string, { etag: string; checks: Check[] }>();
 	// Statistics samples per relation, oldest first, with the cursor after the newest; a refresh reads only newer samples.
@@ -1406,14 +1407,18 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			headers: held ? { 'if-none-match': held.etag } : undefined
 		});
 		if (response.status === 401) onUnauthorized();
-		if (response.status === 304 && held) return held.nodes;
-		if (!data) {
+		const unchanged = response.status === 304 && held;
+		if (!data && !unchanged) {
 			if (isRefusalStatus(response.status)) listings.delete(scope.locationId);
 			throw new ApiError(errorText(error, response), response.status);
 		}
-		const nodes = toCatalogNodes(data);
-		const etag = response.headers.get('etag');
-		if (etag) listings.set(scope.locationId, { etag, nodes });
+		// Without a jobs read the nodes have no pools; one held empty list keeps a 304 answering with the held nodes.
+		const jobs = await listedJobs(scope).catch(() => NO_JOBS);
+		if (unchanged && jobs === held.jobs) return held.nodes;
+		const raw = unchanged ? held.raw : toCatalogNodes(data!);
+		const nodes = withJobPools(raw, jobs);
+		const etag = unchanged ? held.etag : response.headers.get('etag');
+		if (etag) listings.set(scope.locationId, { etag, raw, nodes, jobs });
 		else listings.delete(scope.locationId);
 		return nodes;
 	}
@@ -1439,6 +1444,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		return checks;
 	}
 
+	const NO_JOBS: Awaited<ReturnType<typeof fetchJobs>> = [];
 	const listedJobs = (scope: Scope) => keptRead(`jobs ${scope.locationId}`, ['jobs', 'snapshot'], () => fetchJobs(scope));
 
 	async function fetchJobs(scope: Scope) {

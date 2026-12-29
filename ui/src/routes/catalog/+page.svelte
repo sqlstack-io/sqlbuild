@@ -14,6 +14,7 @@
 	import { catalogListHost } from './catalog-host';
 	import { planHref, selectorOf } from '$lib/run/command';
 	import { folderSelections } from '$lib/selection/folders';
+	import { overviewGroups } from '$lib/api/http-overview';
 	import { app } from '$lib/state/app.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 
@@ -21,7 +22,20 @@
 	const all = $derived(catalog.data ?? []);
 	const loaders = $derived(managedLoaders(all));
 	// What `sqb build -s … --exclude …` selects, kept in the URL; Status only changes the view.
-	const selection = createSelection({ url: true, replaces: ['group'], loaders: () => loaders });
+	// A loader selector also resolves to its sources. Keep only the Overview row until the selection changes.
+	const initial = page.url.searchParams.get('select');
+	const members = $derived.by((): Set<string> | null => {
+		const linked = page.url.searchParams.get('buildGroup');
+		if (!linked || !initial || selection.select !== initial || selection.exclude) return null;
+		const { byKey } = overviewGroups(all);
+		return new Set(all.filter((n) => byKey.get(n.key) === linked).map((n) => n.key));
+	});
+	const selection = createSelection({
+		url: true,
+		get replaces(): string[] { return members ? ['group'] : ['group', 'buildGroup']; },
+		loaders: () => loaders,
+		within: (): Set<string> | null => members
+	});
 	// Older links name top-level folders with `?group=`: once the nodes are known, each becomes its selection.
 	let linkedGroups = readValues(page.url.searchParams, 'group');
 	$effect(() => {

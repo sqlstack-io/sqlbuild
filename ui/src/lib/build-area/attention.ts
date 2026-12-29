@@ -8,6 +8,7 @@ import { runStatusLabel } from '$lib/status';
 import { shortName } from '$lib/build-area/labels';
 import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, planHref, selectorOf } from '$lib/run/command';
 import { failureLine } from '@sqlstack/dagnet-ui/run-failure';
+import { acknowledgementOf } from '@sqlstack/dagnet-ui/attention-conditions';
 import { plural } from '$lib/format/plural';
 import type { AttentionTone, AttentionView as SharedAttentionView, Consequence } from '@sqlstack/dagnet-ui/overview';
 
@@ -176,16 +177,46 @@ export function attentionView(item: AttentionItem, now: number, changedBuild: Ch
 /** The run a wait is held up by, when it names one. */
 const waitRun = (wait: QueueWait): string | null => ('runId' in wait ? wait.runId : null);
 
+/** Whether an alert has been acknowledged, so it leaves the list; by default as the server last said. */
+export type Handled = (item: AttentionItem, key: string) => boolean;
+const acknowledged: Handled = (item) => !!acknowledgementOf(item);
+const NONE_SETTLING = '[]';
+
+/** The key of an alert other alerts can follow from (see causeOf), as its view names it; null for any other alert. */
+function causeKey(item: AttentionItem): string | null {
+	if (item.kind === 'run_unresponsive') return `unresponsive:${item.run.id}`;
+	const cause = item.kind === 'platform_event' && (item.event.kind === 'location_broken' || item.event.kind === 'scheduler_no_leader');
+	return cause ? `event:${item.event.id}` : null;
+}
+
+/**
+ * The acknowledgements made on the page (`settling`, by alert key) of `items`' causes, as text that changes only when
+ * one of theirs does. Only a cause changes how attentionViews groups, so the page rebuilds the alerts on this
+ * rather than on every acknowledgement.
+ */
+export function causeSettling(items: AttentionItem[], settling: ReadonlyMap<string, boolean>): string {
+	if (!settling.size) return NONE_SETTLING;
+	const causes = new Set(items.map(causeKey));
+	return JSON.stringify([...settling].filter(([key]) => causes.has(key)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+/** attentionViews' `handled` for causeSettling's text: a cause as acknowledged on the page, else as the server last said. */
+export function causesHandled(settled: string): Handled {
+	if (settled === NONE_SETTLING) return acknowledged;
+	const onPage = new Map<string, boolean>(JSON.parse(settled) as [string, boolean][]);
+	return (item, key) => onPage.get(key) ?? acknowledged(item, key);
+}
+
 /**
  * The cause an item follows from, by the key of the alert that names that cause, or null when it stands alone:
  * a schedule is overdue because its location stopped checking in, or else because no server runs the scheduler;
  * a run waits in the queue because an unresponsive run of its job, or one it waits for, holds it up.
- * An acknowledged cause leaves the list, so nothing is grouped under it.
+ * An acknowledged cause leaves the list, so nothing is grouped under it. A new kind of cause is named in causeKey too,
+ * or acknowledging it on the page regroups nothing until the Overview is read again.
  */
-function causeOf(item: AttentionItem, items: AttentionItem[]): string | null {
+function causeOf(item: AttentionItem, open: AttentionItem[]): string | null {
 	if (item.kind === 'platform_event' && item.event.kind === 'tick_overdue') {
-		// An acknowledged cause has left the list, so what follows from it stands on its own.
-		const events = items.flatMap((i) => (i.kind === 'platform_event' && !i.condition?.acknowledged ? [i.event] : []));
+		const events = open.flatMap((i) => (i.kind === 'platform_event' ? [i.event] : []));
 		const location = events.find((e) => e.kind === 'location_broken' && e.locationId === item.event.locationId);
 		const scheduler = events.find((e) => e.kind === 'scheduler_no_leader');
 		const cause = location ?? scheduler;
@@ -193,7 +224,7 @@ function causeOf(item: AttentionItem, items: AttentionItem[]): string | null {
 	}
 	if (item.kind === 'queue_blocked') {
 		const held = new Set(item.waits.map(waitRun));
-		const stuck = items.find((i) => i.kind === 'run_unresponsive' && !i.acknowledged && ((item.jobKey !== null && i.run.jobKey === item.jobKey) || held.has(i.run.id)));
+		const stuck = open.find((i) => i.kind === 'run_unresponsive' && ((item.jobKey !== null && i.run.jobKey === item.jobKey) || held.has(i.run.id)));
 		return stuck && stuck.kind === 'run_unresponsive' ? `unresponsive:${stuck.run.id}` : null;
 	}
 	return null;
@@ -205,16 +236,21 @@ function consequenceOf(item: AttentionItem, view: AttentionView): Consequence {
 	return { text: `${view.title}: ${view.detail}`, href: view.href };
 }
 
-/** The items as alerts, errors first: an item that follows from another alert's cause is listed under it, not on its own. */
+/**
+ * The items as alerts, errors first: an item that follows from another alert's cause is listed under it, not on its own.
+ * `handled` says which alerts are acknowledged, such as one acknowledged on the page before the server says so.
+ */
 export function attentionViews(
 	items: AttentionItem[],
 	now: number,
-	changedBuild: ChangedBuild | null = null
+	changedBuild: ChangedBuild | null = null,
+	handled: Handled = acknowledged
 ): { item: AttentionItem; view: AttentionView }[] {
 	const viewed = items.map((item) => ({ item, view: attentionView(item, now, changedBuild) }));
 	const byKey = new Map(viewed.map((v) => [v.view.key, v]));
+	const open = viewed.filter(({ item, view }) => !handled(item, view.key)).map(({ item }) => item);
 	const shown = viewed.filter(({ item, view }) => {
-		const cause = byKey.get(causeOf(item, items) ?? '');
+		const cause = byKey.get(causeOf(item, open) ?? '');
 		if (!cause) return true;
 		cause.view.consequences.push(consequenceOf(item, view));
 		// The cause is at least as urgent as anything it brings about.
