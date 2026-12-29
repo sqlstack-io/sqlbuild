@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.417.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.1...v0.417.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* compile DuckDB date comparisons and date_add on SQLBabel 0.170.0 ([#2854](https://github.com/sqlstack-io/sqlbuild/issues/2854)) ([0a46c7b](https://github.com/sqlstack-io/sqlbuild/commit/0a46c7b0f9ab93334477bc610da68936723194ce))
+
 ## [0.417.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.0...v0.417.1) (2026-12-28)
 
 
