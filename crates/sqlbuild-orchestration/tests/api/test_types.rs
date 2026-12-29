@@ -7,6 +7,7 @@ use sqlbuild_recall::store::models::InsertOutcome;
 use sqlbuild_recall::store::types::{RecallStore, RecallStoreOpener};
 
 use crate::control_store::tests::store_test_types::Backend;
+use crate::runs::models::RunChange;
 use crate::warehouse_metadata::models::{
     MetadataBatch, WarehouseHistoryKind, WarehouseSyncResponse,
 };
@@ -14,7 +15,6 @@ use chrono::{DateTime, Utc};
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::models::{NodeOutcome, RunOutcome};
 use dagnet_server::runs::types::EndedRange;
-use dagnet_server::worker::models::WorkerSignal;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use futures_util::future::BoxFuture;
@@ -123,17 +123,20 @@ pub(crate) struct RecallDeliveryTestCase {
     pub(crate) expected_promoted: (f64, i64),
 }
 
-/// A run whose worker stored `worker_events` of one invocation and was sent `signals`, then ended with `outcomes`, and that invocation as the target reads it once copied twice.
+/// A run whose worker stored `worker_events` of one invocation, each a type and how many, reported `worker_reports`, then the scheduler recorded `scheduler_changes` for its claim and the worker finished with each of `worker_finishes`; the run is then stored with each of `stored_statuses`. And that invocation as the target reads it once copied twice.
 pub(crate) struct ReportedEndingTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// The outcome of the run's node and of the run.
-    pub(crate) outcomes: (NodeOutcome, RunOutcome),
-    pub(crate) worker_events: &'static [&'static str],
-    pub(crate) signals: &'static [WorkerSignal],
+    pub(crate) worker_events: &'static [(&'static str, usize)],
+    pub(crate) worker_reports: fn() -> Vec<RunChange>,
+    pub(crate) scheduler_changes: fn(Uuid) -> Vec<RunChange>,
+    pub(crate) worker_finishes: &'static [(NodeOutcome, RunOutcome)],
+    pub(crate) stored_statuses: &'static [&'static str],
     /// The invocation's ending events in the target, each with its producer.
     pub(crate) expected_endings: Vec<(&'static str, &'static str)>,
     pub(crate) expected_status: &'static str,
+    /// Whether the invocation's duration is `none`, measured `from start`, or `from claim`.
+    pub(crate) expected_duration: &'static str,
 }
 
 /// A run in the first location waits for a node a run in location `holder_location` holds, and that location's copy of the waiting run's Recall.

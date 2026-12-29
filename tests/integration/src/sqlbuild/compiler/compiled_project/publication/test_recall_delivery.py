@@ -451,18 +451,22 @@ def test_given_a_worker_whose_ending_is_dropped_when_its_run_completes_then_the_
         )
         store: Path = worker.project.parent / "recall.sqlite3"
         endings: str = (
-            "SELECT i.status, d.flush_complete, (SELECT COUNT(*) FROM recall_events e "
+            "SELECT i.status, d.flush_complete, (SELECT group_concat(e.producer) FROM recall_events e "
             "WHERE e.invocation_id = i.invocation_id "
             "AND e.event_type IN ('invocation_completed', 'invocation_failed')) "
             "FROM invocations i JOIN recall_delivery d "
             "ON d.invocation_id = i.invocation_id AND d.stream = 'invocation' "
             "WHERE i.invocation_id IN (?)"
         )
-        assert recall_view_rows(store, endings, listed) == [("completed", 0, 1)] * len(listed)
+        assert recall_view_rows(store, endings, listed) == [("completed", 0, "scheduler")] * len(
+            listed
+        )
         # The worker's own ending reaching the server after the copy changes nothing.
         store_late_endings(worker.control_store, listed)
         _ = wait_for_recall_delivery(worker, len(copied), lambda report: report["missing"] == 0)
-        assert recall_view_rows(store, endings, listed) == [("completed", 0, 1)] * len(listed)
+        assert recall_view_rows(store, endings, listed) == [("completed", 0, "scheduler")] * len(
+            listed
+        )
 
 
 if __name__ == "__main__":

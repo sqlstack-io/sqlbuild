@@ -265,10 +265,10 @@ def test_given_a_worker_whose_ending_is_dropped_when_its_run_completes_then_the_
         names: str = ", ".join(f"'{invocation}'" for invocation in sorted(listed))
         rows: list[tuple[object, ...]] = fetch_clickhouse_rows(
             config=clickhouse_e2e_config,
-            sql=f"SELECT i.status, coalesce(e.endings, 0) FROM {recall_database}.invocations AS i "
-            f"LEFT JOIN (SELECT invocation_id, count() AS endings FROM "
+            sql=f"SELECT i.status, e.producers FROM {recall_database}.invocations AS i "
+            f"LEFT JOIN (SELECT invocation_id, groupArray(producer) AS producers FROM "
             f"{recall_database}.recall_events FINAL WHERE event_type IN "
             f"('invocation_completed', 'invocation_failed') GROUP BY invocation_id) AS e "
             f"ON e.invocation_id = i.invocation_id WHERE i.invocation_id IN ({names})",
         )
-        assert sorted(rows) == [("completed", 1)] * len(listed), worker.log.read_text()
+        assert sorted(rows) == [("completed", ["scheduler"])] * len(listed), worker.log.read_text()

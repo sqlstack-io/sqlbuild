@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use sqlbuild_recall::records::constants::SCHEDULER_INVOCATION_PREFIX;
 
 use crate::runs::constants::NAMESPACED_ID_HEX;
-use dagnet_server::runs::constants::WORKER_SIGNALLED_EVENT;
+use dagnet_server::runs::constants::{RUN_TERMINATED_EVENT, WORKER_SIGNALLED_EVENT};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -14,10 +14,14 @@ use dagnet_store::store::types::Row;
 
 /// The worker's own ending events, of which a reported ending stands in for either.
 const ENDINGS: &str = "'invocation_completed','invocation_failed'";
-/// The scheduler's records that the run's worker was killed or lost, after which its invocation stays unended.
+/// The scheduler's record that the run's worker was lost while it ran, after which its invocation stays unended.
 const LOST: &str = "run_worker_lost";
+/// The signal that stops a worker at once, leaving its invocation unended.
+const KILL: &str = "kill";
+/// Why the scheduler ended a run whose worker it lost, whether or not the run had started.
+const LOST_REASON: &str = "worker_lost";
 
-/// The ending event of `invocation_id`, a worker invocation of a finished run, as the server reports it: none when the invocation never started, the worker's own ending is stored, the run has not ended, its worker was killed or lost, or its status has no ending. It follows the invocation's last event, carries the producer version of its stored events and ends when the run did, with the outcome of the run's final status; a cancelled run reads failed, as the worker's own ending does when its statements are cancelled before SIGTERM. The scheduler produces it, so readers see it was reported by the server.
+/// The ending event of `invocation_id`, a worker invocation of a finished run, as the server reports it: none when the invocation never started, the worker's own ending is stored, the run has not ended, its worker was killed or lost, or its status has no ending. It follows the invocation's last event, carries the producer version of its stored events and ends when the run did, measured from the invocation's start, with the outcome of the run's final status; a cancelled run reads failed, as the worker's own ending does when its statements are cancelled before SIGTERM. The scheduler produces it, so readers see it was reported by the server.
 pub(in crate::runs) async fn reported_ending(
     transaction: ControlTransaction,
     invocation_id: &str,
@@ -34,7 +38,7 @@ pub(in crate::runs) async fn reported_ending(
         &format!(
             "SELECT CAST(r.run_id AS TEXT) AS run_id, r.status, r.ended_at, \
              (SELECT MAX(o.invocation_sequence) FROM recall_events o WHERE o.invocation_id=$2) AS last_sequence, \
-             (SELECT MIN(o.invocation_started_at) FROM recall_events o WHERE o.invocation_id=$2) AS started_at, \
+             (SELECT MIN(o.occurred_at) FROM recall_events o WHERE o.invocation_id=$2 AND o.event_type='invocation_started') AS started_at, \
              (SELECT MIN(o.producer_version) FROM recall_events o WHERE o.invocation_id=$2) AS producer_version \
              FROM recall_events e JOIN {{prefix}}runs r ON CAST(r.run_id AS TEXT)=e.run_id \
              WHERE e.event_type='run_claimed' AND e.producer='scheduler' AND e.event_id=$1 \
@@ -83,16 +87,16 @@ pub(in crate::runs) async fn reported_ending(
     Ok((transaction, Some(row)))
 }
 
-/// The worker ending event a run's final `status` stands for, with its severity; statuses no worker ends with have none.
+/// The worker ending event a run's final `status` stands for, with its severity; a blocked group member's worker ended failed. Statuses no worker ends with have none.
 fn ending_event(status: &str) -> Option<(&'static str, &'static str)> {
     match status {
         "success" | "warn" => Some(("invocation_completed", "info")),
-        "failed" | "cancelled" => Some(("invocation_failed", "error")),
+        "failed" | "cancelled" | "blocked" => Some(("invocation_failed", "error")),
         _ => None,
     }
 }
 
-/// Whether the scheduler recorded that the run's worker under `claim` was lost or sent SIGKILL; a lost worker's change names its claim as the worker, and its request may name it too.
+/// Whether the scheduler recorded that the run's worker under `claim` was lost, sent SIGKILL, or ended the run because it lost the worker, as it does for a worker lost before the run started; a lost worker's change names its claim as the worker, and its request may name it too.
 async fn killed(
     transaction: ControlTransaction,
     (run_id, claim): (&str, &str),
@@ -100,11 +104,12 @@ async fn killed(
     let (transaction, rows) = query(
         transaction,
         "SELECT event_type, payload FROM recall_events WHERE invocation_id=$1 \
-         AND producer='scheduler' AND event_type IN ($2, $3)",
+         AND producer='scheduler' AND event_type IN ($2, $3, $4)",
         vec![
             Parameter::Text(format!("{SCHEDULER_INVOCATION_PREFIX}{run_id}")),
             Parameter::Text(LOST.to_owned()),
             Parameter::Text(WORKER_SIGNALLED_EVENT.to_owned()),
+            Parameter::Text(RUN_TERMINATED_EVENT.to_owned()),
         ],
     )
     .await?;
@@ -120,7 +125,8 @@ async fn killed(
             (change["claim_id"].as_str() == Some(claim)
                 || change["change"]["worker_id"].as_str() == Some(claim))
                 && (row.get("event_type").and_then(Value::as_str) == Some(LOST)
-                    || change["change"]["signal"].as_str() == Some("kill"))
+                    || change["change"]["signal"].as_str() == Some(KILL)
+                    || change["change"]["reason_code"].as_str() == Some(LOST_REASON))
         }),
     ))
 }
