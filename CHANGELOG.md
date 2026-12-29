@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.417.6](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.5...v0.417.6) (2026-12-29)
+
+
+### Bug Fixes
+
+* show only the context the Status bar has ([#2867](https://github.com/sqlstack-io/sqlbuild/issues/2867)) ([e521bfb](https://github.com/sqlstack-io/sqlbuild/commit/e521bfb02ce9870fc8dd78f567ae0f0a2d97c0ce))
+
 ## [0.417.5](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.4...v0.417.5) (2026-12-29)
 
 
