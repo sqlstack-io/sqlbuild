@@ -172,6 +172,9 @@ record where they came from so local checks stay distinct from scheduled product
 
 - **`origin`:** `orchestrated` (SQLBuild server), `integration` (such as Dagster), `ci` (detected
   from standard CI environment variables), or `local`.
+- **`command`:** A SQLBuild server run records the command it ran, such as `build` or `clone`,
+  with no `subcommand`. Its `invocation_id` starts with `worker/`. Rows with command `location`
+  are server runs too; `origin = 'orchestrated'` finds every server run.
 - **`command_mode`:** For diagnostic commands such as `sqb debug`, distinguishes `config_only`
   (`--no-connection`) from `config_and_connection` without storing raw CLI arguments that could
   carry secrets.
@@ -248,6 +251,15 @@ A worker stopped before it recorded its invocation leaves events but no `recall_
 Once its run has ended and no more of its rows can come, the copy writes that row with
 `history_incomplete` set. The row names the command and subcommand when the invocation recorded a
 heartbeat, and leaves them empty otherwise.
+
+A worker can lose its last events, including its ending, when it can't send them to the server
+before its shutdown deadline. The copy then adds the ending from the run's final state, with
+`producer = 'scheduler'`: `invocation_completed` when the run succeeded or warned, and
+`invocation_failed` when it failed, was cancelled, or was a group member blocked by another. The
+invocation reads `completed` or `failed` with its history incomplete. If the worker's own ending
+reaches the store too, the invocation still reads the server's outcome. A worker the server killed
+or lost gets no ending and reads `abandoned`. The ending is added while a run is copied, so an
+invocation already in the store keeps what it was copied with.
 
 A worker stopped before it exited leaves no `recall_delivery` rows. Once no more of its rows can
 come, the copy writes one for each stream with `flush_complete = 0`, so `output_invocations` shows

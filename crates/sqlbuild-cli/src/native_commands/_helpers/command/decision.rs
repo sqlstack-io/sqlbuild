@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use dagnet_auth::credentials::models::AuditRetention;
 use dagnet_server::acknowledgements::models::AttentionSnooze;
-use dagnet_server::api::models::{AnonymousRepublish, AnonymousRunReads};
+use dagnet_server::api::models::{AnonymousRepublish, AnonymousRunReads, CliLoginPolicy};
 use dagnet_store::store::errors::ControlError;
 
 use dagnet_commands::server_config::main::control_authentication::control_authentication;
@@ -125,6 +125,10 @@ pub(crate) fn control_api_settings(
             origin,
             version: env!("CARGO_PKG_VERSION").into(),
             scheduler: scheduler_enabled(namespace, standalone, &config.server),
+            cli_login: CliLoginPolicy {
+                allow_http_login: config.server.allow_http_login,
+                session_minutes: None,
+            },
             anonymous_republish: AnonymousRepublish {
                 allowed: config.server.allow_anonymous_republish.unwrap_or(false),
                 locations: config.server.anonymous_republish_locations.clone(),

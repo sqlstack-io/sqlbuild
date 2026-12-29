@@ -170,6 +170,7 @@ Each `[targets.<name>]` table defines a build environment:
 | `pause_dynamic` | Keep Snowflake [dynamic models](models/dynamic.md) suspended between builds (default `false`) |
 | `env_file` | Replaces project `env_file` for this target ([Env file](#env-file)) |
 | `allow_missing_secrets` | Providers allowed to omit secrets on this target ([Allowed missing secrets](#allowed-missing-secrets)) |
+| `control.allow_http_login` | Let commands on this target sign in to a plain-HTTP server (default `false`; project file only) ([Sign in to a plain-HTTP server](../cli/login.md#sign-in-to-a-plain-http-server)) |
 
 Two targets on the same database cannot write managed loaders into the same schema. Every target
 must also resolve every enabled model, snapshot, and seed to a distinct relation (`S106`).
@@ -211,8 +212,7 @@ Worker limit precedence for `build`, `test`, `audit`, `seed`, `load`, and `scena
 4. `[settings] concurrency` in `sqlbuild_local.toml`
 5. `[settings] concurrency` in `sqlbuild_project.toml` (default `1`)
 
-`sqb clone` follows the same order, with a clone job's `clone.concurrency` in place of named
-jobs, but defaults to `8` when no layer sets a value ([clone](../cli/clone.md)).
+`sqb clone` follows the same order, with a clone job's `clone.concurrency` in place of named jobs, and defaults to `8` when no layer sets one ([clone](../cli/clone.md)).
 
 Values must be integers >= 1 (`D001` otherwise); [Concurrency](concurrency.md) covers orchestrated run limits.
 

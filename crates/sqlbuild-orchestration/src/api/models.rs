@@ -298,6 +298,8 @@ pub struct ServerFacts {
     pub snapshot_cache: crate::snapshots::models::SnapshotCacheLimit,
     /// Whether this process runs the scheduler loop.
     pub scheduler: bool,
+    /// Whether `sqb login` may sign in over plain HTTP, from `[server] allow_http_login`.
+    pub cli_login: dagnet_server::api::models::CliLoginPolicy,
     /// Which locations republish without credentials.
     pub anonymous_republish: dagnet_server::api::models::AnonymousRepublish,
     /// Whether run lists, details and logs take requests without credentials, and with their output and error text.

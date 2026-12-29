@@ -21,12 +21,16 @@ use crate::bindings::_helpers::build_command::execution::Preparation;
 use crate::bindings::_helpers::build_command::execution::write_run_context;
 use crate::bindings::_helpers::build_command::invocation::BuildContext;
 use crate::bindings::_helpers::check::check_results::check_result_text;
+use crate::bindings::_helpers::cli::failure_cause::{NodeFailure, report_node_failure};
 use crate::bindings::_helpers::cost_report::degradation::RUN_END_SWEEP_SECONDS;
 use crate::bindings::_helpers::cost_report::degradation::finalize_build_cost as finalize_cost;
 use crate::bindings::_helpers::cost_report::degradation::finalize_build_cost_within as finalize_cost_within;
 use crate::bindings::_helpers::cost_report::degradation::render_build_cost;
 use crate::bindings::_helpers::cost_report::functions::cost_output_payload;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
+use sqlbuild_core::build_progress::main::first_failed_item::first_failed_item;
+use sqlbuild_core::build_progress::main::format_build_footer::format_build_footer;
+use sqlbuild_core::build_progress::models::BuildResultText;
 use sqlbuild_core::build_progress::models::PythonNodeText;
 use sqlbuild_core::check_command::models::{CheckResultText, CheckStatus};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -53,7 +57,7 @@ use sqlbuild_python_front::discovery::main::project::configured_dynamic::configu
 use sqlbuild_python_front::native_host::main::reports_cost_capability::reports_cost_capability;
 use sqlbuild_python_front::native_host::models::Location;
 use sqlbuild_python_output::build_progress::main::build_result_text::build_result_text;
-use sqlbuild_python_output::build_progress::main::format_build_footer_with::format_build_footer_with;
+use sqlbuild_python_output::build_progress::main::python_node_texts::python_node_texts;
 use sqlbuild_python_output::result_output::main::results::format_build_execution_json::format_build_execution_json;
 use sqlbuild_python_output::result_output::main::results::format_build_execution_json_with::format_build_execution_json_with;
 use sqlbuild_python_output::result_output::main::results::write_execution_json_output::write_execution_json_output;
@@ -614,15 +618,25 @@ pub(crate) fn complete_direct_build<'py>(
         .try_iter()?
         .map(|check| Ok(check_node_text(&check_result_text(&check?)?)))
         .collect::<PyResult<_>>()?;
-    let footer: String = format_build_footer_with(
-        &build_result_text(py, result)?,
-        (
-            native_field(&preparation.callbacks, "elapsed")?.extract::<f64>()?,
-            context.use_color,
-        ),
+    let result_text: BuildResultText = build_result_text(py, result)?;
+    let python: Vec<PythonNodeText> = python_node_texts(
         Some(&outcome.python_results.clone()).filter(|value| !value.is_none()),
         checks,
     )?;
+    if exit_code != 0
+        && let Some(failed) = first_failed_item(&result_text, &python)
+    {
+        report_node_failure(NodeFailure {
+            error_code: failed.code,
+            message: failed.message.unwrap_or(failed.reason),
+        });
+    }
+    let footer: String = format_build_footer(
+        &result_text,
+        &python,
+        native_field(&preparation.callbacks, "elapsed")?.extract::<f64>()?,
+        style(context),
+    );
     emit(&context.stream, &format!("\n{footer}\n"))?;
     let cost_started: Instant = Instant::now();
     let record: PyResult<Bound<'py, PyAny>> = finished_build_cost(

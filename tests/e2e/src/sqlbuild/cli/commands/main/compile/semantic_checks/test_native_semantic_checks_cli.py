@@ -144,6 +144,24 @@ _METADATA_FILES: dict[str, str] = {
             expected_notes=(),
         ),
         NativeSemanticChecksCliTestCase(
+            description="a comparison with arithmetic on one side notes only the operand it can type",
+            files={
+                "sqlbuild_project.toml": _CONFIG,
+                "sql/models/days.sql": (
+                    'MODEL (description "Days");\n\n'
+                    "SELECT DATE '2024-01-02' AS event_date, 'placed' AS label\n"
+                ),
+                "sql/models/day_before.sql": (
+                    'MODEL (description "Labels a day before");\n\n'
+                    'SELECT today.event_date\nFROM __ref("days") AS today\n'
+                    'LEFT JOIN __ref("days") AS yesterday\n'
+                    "  ON yesterday.label = today.event_date - INTERVAL 1 DAY\n"
+                ),
+            },
+            expected_codes=("B217",),
+            expected_notes=("label is VARCHAR",),
+        ),
+        NativeSemanticChecksCliTestCase(
             description="a timestamp cursor on a DuckDB unsigned integer column",
             files={
                 "sqlbuild_project.toml": _CONFIG,

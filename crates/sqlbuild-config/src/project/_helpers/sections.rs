@@ -800,7 +800,7 @@ pub(crate) fn load_control(
     let server = optional_str(mapping, "server").map_err(|_| {
         ConfigFailure::at(
             file,
-            "control.server must be an HTTPS server origin such as 'https://sqlbuild.example.com'",
+            "control.server must be a server origin such as 'https://sqlbuild.example.com'",
         )
     })?;
     let location = optional_str(mapping, "location").map_err(|_| {

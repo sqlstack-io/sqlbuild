@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, TimeDelta, Utc};
+use dagnet_server::worker::models::WorkerSignal;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use sqlbuild_recall::records::main::event_object_row::event_object_row;
 use sqlbuild_recall::records::models::{RecallRow, RecallValue, RowEnvelope};
@@ -502,4 +503,60 @@ fn day_listing(listed_at: DateTime<Utc>, retention: TimeDelta) -> Vec<EndedRange
 /// Whether `range` holds the run end `at`.
 fn range_holds((start, end): &EndedRange, at: DateTime<Utc>) -> bool {
     *start <= at && end.is_none_or(|end| at < end)
+}
+
+/// Store `events` of the claimed worker's invocation `invocation_id` in order from sequence `first`, each an event type, how many and their payload, all happening at `occurred_at` and dated from `claimed_at` as the server dates a worker's rows. Each type is one write, so a heavy invocation never holds the writer past its budget.
+pub(crate) async fn seed_worker_events(
+    store: &ControlStore,
+    (invocation_id, claimed_at, occurred_at): (&str, DateTime<Utc>, DateTime<Utc>),
+    (first, events): (usize, &[(&str, usize, &str)]),
+) {
+    let mut stored: i64 = i64::try_from(first).expect("first sequence");
+    for (event_type, count, payload) in events {
+        let count: i64 = i64::try_from(*count).expect("count");
+        seed_in_own_write(
+            store,
+            WORKER_EVENTS,
+            vec![
+                Parameter::Text(invocation_id.to_owned()),
+                Parameter::Integer(stored),
+                Parameter::Integer(count),
+                Parameter::Time(occurred_at),
+                Parameter::Text((*event_type).to_owned()),
+                Parameter::Time(claimed_at),
+                Parameter::Json(serde_json::from_str(payload).expect("payload")),
+            ],
+        )
+        .await;
+        stored += count;
+    }
+}
+
+/// `$3` events of type `$5` with payload `$7` at `$4` of worker invocation `$1`, started at `$6`, numbered on from sequence `$2`.
+const WORKER_EVENTS: &str = "INSERT INTO recall_events (event_id, invocation_sequence, occurred_at, event_type, \
+    event_kind, severity, producer, event_schema_version, payload, invocation_id, invocation_started_at, \
+    schema_version, producer_version, ingested_at, content_hash) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL \
+    SELECT i + 1 FROM n WHERE i < $3) SELECT $1 || '/' || ($2 + i), $2 + i, $4, $5, 'invocation', 'info', \
+    'sqlbuild', 2, $7, $1, $6, 1, 'test', $4, 'hash' FROM n";
+
+/// Store `status` as run `run_id`'s, as a group stores a member it blocked.
+pub(crate) async fn store_run_status(store: &ControlStore, run_id: Uuid, status: &str) {
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    let (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_runs SET status=$2 WHERE run_id=$1",
+        vec![Parameter::Id(run_id), Parameter::Text(status.to_owned())],
+    )
+    .await
+    .expect("run status");
+    commit(transaction).await.expect("commit");
+}
+
+/// The scheduler's record that it sent the run's worker `signal`.
+pub(crate) fn worker_signalled(signal: WorkerSignal) -> RunChange {
+    RunChange::WorkerSignalled {
+        signal,
+        at: Utc::now(),
+        grace_seconds: 10,
+    }
 }
