@@ -115,8 +115,10 @@ sqb publish --target prod --server https://control.example.com --location-id ord
 ```
 
 Set `artifact_store` under `[targets.prod]` in `server.toml` and make the store readable by the
-location and workers. See [checkout uploads](https://sqlbuild.com/docs/cli/publish/) for the
-lockfile and approval requirements. The location ignores folder edits on that target.
+location and workers. The location installs each checkout's locked dependencies with `uv`, which
+the `runtime` image includes; keep it in a project image built on `runtime`. See
+[checkout uploads](https://sqlbuild.com/docs/cli/publish/) for the lockfile and approval
+requirements. The location ignores folder edits on that target.
 
 For a folder target, build the project into a revision-tagged image. Set `SQLBUILD_LOCATION_IMAGE` to that
 image and update only the location:
