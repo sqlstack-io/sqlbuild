@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.417.5](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.4...v0.417.5) (2026-12-29)
+
+
+### Performance Improvements
+
+* count the sidebar's numbers on the server ([#2864](https://github.com/sqlstack-io/sqlbuild/issues/2864)) ([2a177f7](https://github.com/sqlstack-io/sqlbuild/commit/2a177f7bb08cff1cf37010dfda115ed3a4fc56c0))
+
+
+### Dependencies
+
+* SQLBuild now uses DagNet 0.32.1, and store migration 40 is applied at start, after which an older sqb refuses that store ([7e79640](https://github.com/sqlstack-io/sqlbuild/commit/7e79640c1763dc1e81919af5014e9530d20d45e2))
+
 ## [0.417.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.3...v0.417.4) (2026-12-29)
 
 

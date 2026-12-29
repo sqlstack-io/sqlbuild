@@ -1403,3 +1403,10 @@ pub(crate) struct PageCost {
     /// The slowest single read and its time.
     pub(crate) slowest: (String, u128),
 }
+
+/// One backend's sidebar counts, as a viewer reads them.
+pub(crate) struct NavCountsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_counts: serde_json::Value,
+}

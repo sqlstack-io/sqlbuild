@@ -34,8 +34,9 @@ const RUN_CANCEL: Refused = ("run.cancel", "operator, developer, admin");
 const RUN_RERUN: Refused = ("run.rerun", "operator, developer, admin");
 
 /// Location-scoped reads and the action each needs.
-const READS: [(&str, Refused); 15] = [
+const READS: [(&str, Refused); 16] = [
     ("runs", VIEW),
+    ("nav-counts", VIEW),
     ("ticks?since=2026-01-01T00:00:00Z", VIEW),
     ("acknowledgements", VIEW),
     ("nodes", VIEW),

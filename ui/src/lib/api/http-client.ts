@@ -416,18 +416,13 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		},
 		getRunEdges: (scope: Scope, runId: string, nodeCount: number): Promise<RunEdge[]> => runEdges(scope, runId, nodeCount),
 		listQueue: (scope: Scope): Promise<QueueEntry[]> => queueEntries(scope),
-		async navCounts(scope: Scope, newVersion = false): Promise<NavCounts> {
-			// The nodes listing goes first: a person who can't list the whole target gets one audited refusal, not five.
-			// A held listing has the count already; only a new snapshot changes it, and that reads the listing again.
-			const held = newVersion ? undefined : listings.get(scope.locationId)?.nodes;
-			const nodes = held ?? (await implemented.listCatalogNodes(scope));
-			const [checks, runs, triggers] = await Promise.all([implemented.listChecks(scope), runStatuses(scope), listedTriggers(scope)]);
-			return {
-				catalogNodes: nodes.length,
-				failingChecks: checks.filter((c) => c.latest && ['fail', 'error', 'warn'].includes(c.latest.outcome)).length,
-				activeRuns: toRuns(runs.runs, scope.locationId).filter((r) => !r.parentRunId && isActiveRun(r.status)).length,
-				pausedTriggers: triggers.filter((t) => t.status === 'paused').length
-			};
+		async navCounts(scope: Scope): Promise<NavCounts> {
+			// One read the server counts, instead of the four listings the counts come from.
+			const { locationId, target } = parseLocationKey(scope.locationId);
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/nav-counts', { params: { path: { location_id: locationId, target } } });
+			if (response.status === 401) onUnauthorized();
+			if (!data) throw new ApiError(errorText(error, response), response.status);
+			return { catalogNodes: data.catalog_nodes, failingChecks: data.failing_checks, activeRuns: data.active_runs, pausedTriggers: data.paused_triggers };
 		},
 		async timeline(scope: Scope, window: { since: string; until: string }): Promise<Timeline> {
 			// Runs back to the window's start, at most ten windows; the target's ticks since then, in one read, for covered markers.

@@ -174,3 +174,28 @@ pub struct NodeStatesWatch {
     pub(crate) _held:
         dagnet_server::node_states::models::NodeStatesWatch<crate::runs::models::SqlRunHost>,
 }
+
+/// The four numbers the sidebar shows for a target, counted as its listings would list them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct NavCounts {
+    /// Nodes of the current snapshot, as the catalog lists them.
+    pub catalog_nodes: u64,
+    /// Checks whose newest result failed, errored or warned.
+    pub failing_checks: u64,
+    /// Runs that are not part of a group run and are queued, launched, running or unresponsive.
+    pub active_runs: u64,
+    /// Current triggers that are paused.
+    pub paused_triggers: u64,
+}
+
+/// The outcome of a check's newest result, the only field of the held check list the sidebar counts read.
+#[derive(Debug, Deserialize)]
+pub(crate) struct CheckOutcome {
+    pub(crate) outcome: String,
+}
+
+/// The state of a current trigger, the only field of its row the sidebar counts read.
+#[derive(Debug, Deserialize)]
+pub(crate) struct TriggerStatus {
+    pub(crate) status: String,
+}

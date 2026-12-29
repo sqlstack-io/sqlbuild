@@ -93,6 +93,25 @@ describe('demo replay', () => {
 		expect(await (await get(fetch, '/api/l/maintenance?node=never_moved')).json()).toEqual({ migrations: [], old_name_views: [], janitor_events: [] });
 	});
 
+	it("answers the sidebar's counts from the target's recorded listings, counted as the server counts them", async () => {
+		const target = '/api/control/locations/l/targets/dev';
+		const fetch = replayFetch(
+			async () => ({
+				recordedAt: '2026-11-13T12:00:00.000Z',
+				responses: [
+					ok('GET', `${target}/nodes`, [{ node_key: 'a' }, { node_key: 'b' }, { node_key: 'c' }]),
+					ok('GET', `${target}/checks`, [{ outcome: 'fail' }, { outcome: 'warn' }, { outcome: 'pass' }, { outcome: 'error' }]),
+					ok('GET', `${target}/runs?limit=1000`, { runs: [{ status: 'running', parent_run_id: null }, { status: 'queued', parent_run_id: 'g' }, { status: 'success', parent_run_id: null }, { status: 'unresponsive' }] }),
+					ok('GET', `${target}/runs?queued=true&limit=1000`, { runs: [{ status: 'queued', parent_run_id: null }] }),
+					ok('GET', `${target}/triggers`, [{ status: 'paused' }, { status: 'active' }])
+				]
+			}),
+			() => now
+		);
+		expect(await (await get(fetch, `${target}/nav-counts`)).json()).toEqual({ catalog_nodes: 3, failing_checks: 3, active_runs: 2, paused_triggers: 1 });
+		expect((await get(fetch, '/api/control/locations/other/targets/dev/nav-counts')).status).toBe(404);
+	});
+
 	it('refuses every write with the read-only message', async () => {
 		const response = await post(replay(), '/api/control/runs', { run_id: 'x', job_key: 'nightly' });
 		expect(response.status).toBe(403);
