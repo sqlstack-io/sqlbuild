@@ -30,7 +30,9 @@ test('the bar names the location, and the sync and its dot only once a report sa
 	await quiet.install(page);
 	// A health read with no sync observation: the location has no warehouse history to report.
 	await page.route('**/api/control/locations/*/targets/dev/health', (route) => route.fulfill({ json: { state: 'healthy', verdict: { fact: 'not_tested', tier: 'needs_attention' }, warehouse_sync: { failing: false, requested: null, running: null, completed_at: null }, observations: [] } }));
+	const read = page.waitForResponse('**/api/control/locations/*/targets/dev/health');
 	await page.reload();
+	await read;
 	await expect(page.getByTestId('health-table')).toBeVisible({ timeout: 30_000 });
 	await expect(context(page)).toHaveText(['shop · dev']);
 });
