@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttentionItem, AttentionRun, PlatformEvent } from '$lib/api';
-import { attentionViews, staleSentence } from './attention';
+import { attentionViews, causeSettling, causesHandled, staleSentence } from './attention';
 import { CHANGED_PLAN_HREF } from '$lib/run/command';
 
 const now = Date.parse('2026-01-01T12:00:00Z');
@@ -90,6 +90,22 @@ describe('overview alerts', () => {
 		]);
 		const saved = [{ ...open[0], acknowledged: { by: 'sam', at: ago(1) } } as AttentionItem, open[1]];
 		expect(groups(saved, new Map([['unresponsive:r1', false]]))).toEqual([['unresponsive:r1', 1]]);
+	});
+
+	it('changes what it groups by only when the page acknowledges a cause, so acknowledging anything else rebuilds nothing', () => {
+		const broken = event('broken', 'location_broken', 'shop', { stopsRuns: true });
+		const items = [unresponsive('r1', 'nightly', 1), queued('q1', 'nightly', []), broken, event('late', 'tick_overdue', 'shop'), { kind: 'stale_models', changed: ['a'], behind: [] } as AttentionItem];
+		const groups = (settling: Map<string, boolean>) =>
+			attentionViews(items, now, null, causesHandled(causeSettling(items, settling))).map(({ view }) => [view.key, view.consequences.length]);
+		// The stale nodes and the queued run follow from no other alert: acknowledging them leaves the text as with nothing settling.
+		const others = new Map([['stale', true], ['queue:q1', true]]);
+		expect(causeSettling(items, others)).toBe(causeSettling(items, new Map()));
+		// Both causes, acknowledged here before the server says so: what they caused stands as its own alert again.
+		expect(groups(new Map([['unresponsive:r1', true], ['event:broken', true]])).filter(([, n]) => n)).toEqual([]);
+		expect(groups(new Map([['unresponsive:r1', false]])).filter(([, n]) => n)).toEqual([
+			['event:broken', 1],
+			['unresponsive:r1', 1]
+		]);
 	});
 
 	it('words a short heartbeat gap as a pause and a long one as an outage', () => {

@@ -22,7 +22,7 @@
 	import { overviewGroups } from '$lib/api/http-overview';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { runStatusLabel } from '$lib/status';
-	import { attentionViews } from '$lib/build-area/attention';
+	import { attentionViews, causeSettling, causesHandled } from '$lib/build-area/attention';
 	import { DEMO, type AttentionItem, type CatalogNode, type Overview } from '$lib/api';
 	import { throttled } from '$lib/state/throttle';
 	import { CLEARED_REASON, acknowledgementOf, clearedWithdrawalId, judgedRead, snoozeWords, type JudgedRead } from '@sqlstack/dagnet-ui/attention-conditions';
@@ -105,10 +105,12 @@
 
 	// Acknowledged or undone here, and saved, while the Overview reads again: the item moves at once rather
 	// than after the whole Overview is rebuilt, which on a large project takes a while. What it caused moves
-	// with it: a queued run stays under its unresponsive cause only while that cause is open.
+	// with it: a queued run stays under its unresponsive cause only while that cause is open. Only a cause changes
+	// that grouping, so the alerts are rebuilt when a cause is acknowledged here, not on every acknowledgement.
 	let settling = $state<ReadonlyMap<string, boolean>>(new Map());
 	const isHandled = (item: AttentionItem, key: string) => settling.get(key) ?? !!acknowledgementOf(item);
-	const viewed = $derived(attentionViews(data?.attention ?? [], app.now, catalogNodes.view.changedBuild, isHandled));
+	const causesSettled = $derived(causeSettling(data?.attention ?? [], settling));
+	const viewed = $derived(attentionViews(data?.attention ?? [], app.now, catalogNodes.view.changedBuild, causesHandled(causesSettled)));
 	// A run is acknowledged for good; an ongoing condition until it changes (see dagnet-ui's attention-conditions).
 	const conditionFor = (item: AttentionItem) => ('condition' in item ? (item.condition ?? null) : null);
 	// The server's snooze: 24 hours unless it says otherwise; null when acknowledgements have no time limit.

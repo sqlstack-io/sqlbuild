@@ -180,6 +180,32 @@ const waitRun = (wait: QueueWait): string | null => ('runId' in wait ? wait.runI
 /** Whether an alert has been acknowledged, so it leaves the list; by default as the server last said. */
 export type Handled = (item: AttentionItem, key: string) => boolean;
 const acknowledged: Handled = (item) => !!acknowledgementOf(item);
+const NONE_SETTLING = '[]';
+
+/** The key of an alert other alerts can follow from (see causeOf), as its view names it; null for any other alert. */
+export function causeKey(item: AttentionItem): string | null {
+	if (item.kind === 'run_unresponsive') return `unresponsive:${item.run.id}`;
+	const cause = item.kind === 'platform_event' && (item.event.kind === 'location_broken' || item.event.kind === 'scheduler_no_leader');
+	return cause ? `event:${item.event.id}` : null;
+}
+
+/**
+ * The acknowledgements made on the page (`settling`, by alert key) of `items`' causes, as text that changes only when
+ * one of theirs does. Only a cause changes how attentionViews groups, so the page rebuilds the alerts on this
+ * rather than on every acknowledgement.
+ */
+export function causeSettling(items: AttentionItem[], settling: ReadonlyMap<string, boolean>): string {
+	if (!settling.size) return NONE_SETTLING;
+	const causes = new Set(items.map(causeKey));
+	return JSON.stringify([...settling].filter(([key]) => causes.has(key)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+/** attentionViews' `handled` for causeSettling's text: a cause as acknowledged on the page, else as the server last said. */
+export function causesHandled(settled: string): Handled {
+	if (settled === NONE_SETTLING) return acknowledged;
+	const onPage = new Map<string, boolean>(JSON.parse(settled) as [string, boolean][]);
+	return (item, key) => onPage.get(key) ?? acknowledged(item, key);
+}
 
 /**
  * The cause an item follows from, by the key of the alert that names that cause, or null when it stands alone:
