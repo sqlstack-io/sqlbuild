@@ -44,12 +44,12 @@ fn given_failing_checks_active_runs_and_a_paused_trigger_when_a_viewer_reads_the
         NavCountsTestCase {
             description: "SQLite counts",
             backend: Backend::Sqlite,
-            expected_counts: json!({"catalog_nodes": 4, "failing_checks": 1, "active_runs": 1, "paused_triggers": 1}),
+            expected_counts: json!({"catalog_nodes": 4, "failing_checks": 2, "active_runs": 1, "paused_triggers": 1}),
         },
         NavCountsTestCase {
             description: "PostgreSQL counts",
             backend: Backend::Postgres,
-            expected_counts: json!({"catalog_nodes": 4, "failing_checks": 1, "active_runs": 1, "paused_triggers": 1}),
+            expected_counts: json!({"catalog_nodes": 4, "failing_checks": 2, "active_runs": 1, "paused_triggers": 1}),
         },
     ];
     for test_case in test_cases {
@@ -59,10 +59,10 @@ fn given_failing_checks_active_runs_and_a_paused_trigger_when_a_viewer_reads_the
             };
             let store = &fixture_store.store;
             let (location, session_id) = seed_target(store).await;
-            // One check errored and two passed, newest result first; the errored one is also ignored by its build.
+            // By newest result, one check passed after failing, one errored and one warned; the errored one is also ignored by its build.
             let data = fixture("check_identity.json");
             let base = fixture("audit_result_history.json")["record"].clone();
-            let records: Vec<Value> = data["results"]
+            let mut records: Vec<Value> = data["results"]
                 .as_array()
                 .expect("results")
                 .iter()
@@ -82,6 +82,12 @@ fn given_failing_checks_active_runs_and_a_paused_trigger_when_a_viewer_reads_the
                     record
                 })
                 .collect();
+            for record in records
+                .iter_mut()
+                .filter(|record| record["result_id"] == "archived-orders-not-null-1")
+            {
+                record["outcome"] = json!("warn");
+            }
             ingest_audit_results(
                 store,
                 (location, "development"),
@@ -185,18 +191,7 @@ fn given_failing_checks_active_runs_and_a_paused_trigger_when_a_viewer_reads_the
             );
             let mut runs = Vec::new();
             for job in JOBS {
-                let request = JobRunRequest {
-                    run_id: Uuid::now_v7(),
-                    location_id: location,
-                    target: "development".into(),
-                    job_key: job.into(),
-                    reason: format!("Refresh {job}"),
-                    priority: 0,
-                    window: None,
-                    full_refresh: false,
-                    select: Vec::new(),
-                    exclude: Vec::new(),
-                };
+                let request = job_request(location, job);
                 assert!(
                     request_job_run(store, (&context, None), &request)
                         .await
@@ -204,7 +199,14 @@ fn given_failing_checks_active_runs_and_a_paused_trigger_when_a_viewer_reads_the
                 );
                 runs.push(request.run_id);
             }
-            // The customers run has finished and the products run belongs to the orders run; neither counts as active.
+            let elsewhere = job_request(location, "orders");
+            assert!(
+                request_job_run(store, (&context, None), &elsewhere)
+                    .await
+                    .expect("queued run")
+            );
+            // The customers run has finished, the products run belongs to the orders run and the last orders run is
+            // another target's; none counts as active.
             let transaction = begin(store, TransactionMode::Write).await.expect("begin");
             let (transaction, _) = query(
                 transaction,
@@ -220,6 +222,13 @@ fn given_failing_checks_active_runs_and_a_paused_trigger_when_a_viewer_reads_the
             )
             .await
             .expect("member run");
+            let (transaction, _) = query(
+                transaction,
+                "UPDATE sqb_runs SET target='production' WHERE run_id=$1",
+                vec![Parameter::Id(elsewhere.run_id)],
+            )
+            .await
+            .expect("another target's run");
             commit(transaction).await.expect("commit");
 
             let (api, client) = start_password_api(store).await;
@@ -238,7 +247,7 @@ fn given_failing_checks_active_runs_and_a_paused_trigger_when_a_viewer_reads_the
             let listed = |value: Value| value.as_array().expect("listing").clone();
             let nodes = listed(get(&client, (&api.url, &viewer), &read("nodes")).await.1);
             let checks = listed(get(&client, (&api.url, &viewer), &read("checks")).await.1);
-            let runs =
+            let listed_runs =
                 listed(get(&client, (&api.url, &viewer), &read("runs")).await.1["runs"].clone());
             let triggers = listed(get(&client, (&api.url, &viewer), &read("triggers")).await.1);
             let failing = |check: &&Value| {
@@ -254,14 +263,79 @@ fn given_failing_checks_active_runs_and_a_paused_trigger_when_a_viewer_reads_the
                 json!({
                     "catalog_nodes": nodes.len(),
                     "failing_checks": checks.iter().filter(failing).count(),
-                    "active_runs": runs.iter().filter(active).count(),
+                    "active_runs": listed_runs.iter().filter(active).count(),
                     "paused_triggers": triggers.iter().filter(|trigger| trigger["status"] == "paused").count(),
                 }),
                 "{}: each count is its listing's",
                 test_case.description
             );
+            // A thousand newer runs that have finished push the active orders run out of the newest 1,000 the sidebar
+            // used to count from; the server still counts it.
+            for _ in 0..1_000 {
+                let request = job_request(location, "customers");
+                assert!(
+                    request_job_run(store, (&context, None), &request)
+                        .await
+                        .expect("queued run")
+                );
+            }
+            let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+            let (transaction, _) = query(
+                transaction,
+                "UPDATE sqb_runs SET status='success', ended_at=$1 WHERE run_id<>$2 AND status='queued'",
+                vec![Parameter::Time(chrono::Utc::now()), Parameter::Id(runs[0])],
+            )
+            .await
+            .expect("finished runs");
+            commit(transaction).await.expect("commit");
+            let newest = listed(
+                get(&client, (&api.url, &viewer), &read("runs?limit=1000"))
+                    .await
+                    .1["runs"]
+                    .clone(),
+            );
+            assert_eq!(newest.len(), 1_000, "{}", test_case.description);
+            assert_eq!(
+                newest.iter().filter(active).count(),
+                0,
+                "{}: the newest 1,000 hold no active run",
+                test_case.description
+            );
+            let (_, counts) = get(&client, (&api.url, &viewer), &read("nav-counts")).await;
+            assert_eq!(
+                counts["active_runs"], 1,
+                "{}: an active run older than the newest 1,000",
+                test_case.description
+            );
             // A person who may list only part of the target is refused the counts as each listing refuses them.
             let support = login(&client, &api.url, "support-person").await;
+            let audited = || async {
+                let transaction = begin(store, TransactionMode::Read)
+                    .await
+                    .expect("audit cut");
+                let (transaction, rows) = query(
+                    transaction,
+                    "SELECT COUNT(*) AS rows FROM sqb_security_audit",
+                    vec![],
+                )
+                .await
+                .expect("audit");
+                commit(transaction).await.expect("close audit cut");
+                rows[0]["rows"].as_i64().expect("count")
+            };
+            let before = audited().await;
+            assert_eq!(
+                get(&client, (&api.url, &support), &read("nav-counts"))
+                    .await
+                    .0,
+                StatusCode::FORBIDDEN
+            );
+            assert_eq!(
+                audited().await - before,
+                1,
+                "{}: one refusal, audited once",
+                test_case.description
+            );
             for path in ["nav-counts", "nodes", "checks", "runs", "triggers"] {
                 let (status, _) = get(&client, (&api.url, &support), &read(path)).await;
                 assert_eq!(
@@ -274,5 +348,21 @@ fn given_failing_checks_active_runs_and_a_paused_trigger_when_a_viewer_reads_the
             stop_api(api).await;
             close_test_store(fixture_store).await;
         });
+    }
+}
+
+/// A manual run of `job` on the development target.
+fn job_request(location: Uuid, job: &str) -> JobRunRequest {
+    JobRunRequest {
+        run_id: Uuid::now_v7(),
+        location_id: location,
+        target: "development".into(),
+        job_key: job.into(),
+        reason: format!("Refresh {job}"),
+        priority: 0,
+        window: None,
+        full_refresh: false,
+        select: Vec::new(),
+        exclude: Vec::new(),
     }
 }

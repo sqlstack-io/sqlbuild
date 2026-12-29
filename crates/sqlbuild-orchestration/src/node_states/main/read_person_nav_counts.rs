@@ -61,7 +61,7 @@ pub async fn read_person_nav_counts(
         (credentials, default_role),
         (location_id, target),
         |transaction, nodes| async move {
-            // The predicate is the active-runs index's own, so only active runs are read.
+            // The status filter is the active-runs index's, so only active runs are read.
             let (transaction, rows) = query(
                 transaction,
                 "SELECT COUNT(*) AS runs FROM {prefix}runs WHERE location_id=$1 AND target=$2 \
