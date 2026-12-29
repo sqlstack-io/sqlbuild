@@ -28,19 +28,22 @@ function commonDir(dirs: string[]): string {
  * listing: a listing is replaced when its nodes change, never changed, and the Overview and the catalog
  * both ask on every visit.
  */
-export function folderSelections(nodes: readonly CatalogNode[]): Map<string, string> {
-	let out = selections.get(nodes);
-	if (!out) selections.set(nodes, (out = selectionsOf(nodes)));
+export function folderSelections(nodes: readonly CatalogNode[], byKey?: ReadonlyMap<string, string>): Map<string, string> {
+	// A grouping is held per listing too, so its map stands for the listing.
+	const held: object = byKey ?? nodes;
+	let out = selections.get(held);
+	if (!out) selections.set(held, (out = selectionsOf(nodes, byKey)));
 	return out;
 }
 
-const selections = new WeakMap<readonly CatalogNode[], Map<string, string>>();
+const selections = new WeakMap<object, Map<string, string>>();
 
-function selectionsOf(nodes: readonly CatalogNode[]): Map<string, string> {
+function selectionsOf(nodes: readonly CatalogNode[], byKey?: ReadonlyMap<string, string>): Map<string, string> {
 	const groups = new Map<string, CatalogNode[]>();
 	const groupOf = new Map<CatalogNode, string>();
 	for (const n of nodes) {
-		const g = topFolder(n);
+		const g = byKey ? byKey.get(n.key) : topFolder(n);
+		if (g === undefined) continue;
 		groupOf.set(n, g);
 		const list = groups.get(g);
 		if (list) list.push(n);
@@ -69,6 +72,6 @@ function selectionsOf(nodes: readonly CatalogNode[]): Map<string, string> {
 }
 
 /** The catalog filtered to a folder's selection. */
-export function folderCatalogHref(selection: string): string {
-	return `/catalog?${new URLSearchParams({ select: selection })}`;
+export function folderCatalogHref(selection: string, buildGroup: string): string {
+	return `/catalog?${new URLSearchParams({ select: selection, buildGroup })}`;
 }

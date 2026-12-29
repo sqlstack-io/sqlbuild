@@ -14,13 +14,11 @@
 	import { parseCommand, planHref, selectionHref, shellQuote } from '$lib/run/command';
 	import { auditCaveat } from '$lib/status';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { addToken } from '@sqlstack/dagnet-ui/runs-list';
 	import BulkBar from '@sqlstack/dagnet-ui/runs-list/bulk-bar.svelte';
 	import type { RunsHost } from '@sqlstack/dagnet-ui/runs-list/host';
 	import RunList from '@sqlstack/dagnet-ui/runs-list/run-list.svelte';
 	import RunsToolbar from '@sqlstack/dagnet-ui/runs-list/runs-toolbar.svelte';
 	import { createRunsState } from '@sqlstack/dagnet-ui/runs-list/state.svelte';
-	import type { TokenKey } from '@sqlstack/dagnet-ui/runs-list/types';
 	import RunQueue from './run-queue.svelte';
 
 	// What the list needs of this app; the getters keep it reading the live state.
@@ -67,19 +65,6 @@
 	/** A view the server can't load falls back to the list. */
 	const shown = $derived(p.view === 'timeline' && app.client.supports('timeline') ? 'timeline' : p.view === 'queue' && app.client.supports('listQueue') ? 'queue' : 'list');
 	const matchingActive = $derived(p.tab === 'active' ? (list.counts?.active ?? null) : p.tab === 'queued' ? (list.counts?.queued ?? null) : null);
-	const filtered = $derived(p.q.trim() !== '' || p.range !== 'any');
-	const emptyText = $derived.by(() => {
-		if (filtered) return 'No runs match these filters. Clear a filter or widen the date range.';
-		if (p.tab === 'active') return 'Nothing is running or waiting right now.';
-		if (p.tab === 'queued') return 'Nothing queued.';
-		if (p.tab === 'failed') return 'No failed runs.';
-		if (p.tab === 'cancelled') return 'No cancelled runs.';
-		return 'No runs yet.';
-	});
-
-	function filterBy(key: TokenKey, value: string) {
-		list.update({ q: addToken(p.q, key, value), view: 'list' });
-	}
 </script>
 
 <AppTopbar title="Runs">
@@ -98,7 +83,7 @@
 {:else}
 	<BulkBar {list} {matchingActive} />
 	<UnreadableRuns runs={list.unreadable} />
-	<RunList {list} onfilter={filterBy} {emptyText} />
+	<RunList {list} noRuns="No runs yet." />
 {/if}
 
 

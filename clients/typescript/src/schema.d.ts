@@ -2585,6 +2585,11 @@ export interface components {
         ApiErrorCode: "invalid_request" | "malformed_body" | "wrong_shape" | "body_too_large" | "unsupported_media_type" | "conflict" | "not_checking_in" | "unregistered_instance" | "unreadable_snapshot" | "rate_limited" | "release_mismatch" | "other";
         /** @description Where a target's artifact store keeps published snapshots, as configured, and whether the server reached it just now; never its credentials. */
         ArtifactStoreSource: {
+            /**
+             * Format: int64
+             * @description Bytes available to the server on the local filesystem, when known. Not a store quota.
+             */
+            available_bytes?: number | null;
             /** @description Null for a local folder. */
             bucket?: string | null;
             /**
