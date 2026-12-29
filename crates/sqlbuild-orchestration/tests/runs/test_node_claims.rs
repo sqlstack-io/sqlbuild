@@ -490,6 +490,8 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
                         node_key: node.clone(),
                         run_id: Some(holder.request.run_id),
                         job_key: Some("orders_refresh_job".into()),
+                        kind: None,
+                        requested_at: None,
                     })
                     .collect::<Vec<_>>(),
                 "{}: every waited-for node names its holder and the holder's job",
@@ -514,6 +516,8 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
                     node_key: test_case.expected_last_node.into(),
                     run_id: Some(holder.request.run_id),
                     job_key: Some("orders_refresh_job".into()),
+                    kind: None,
+                    requested_at: None,
                 }],
                 "{}: released nodes are no longer waited for",
                 test_case.description
@@ -648,6 +652,8 @@ fn given_a_run_waiting_on_a_held_node_when_the_holder_releases_it_then_the_log_r
                             node_key: "orders".into(),
                             run_id: test_case.expected_holder.map(Uuid::from_u128),
                             job_key: None,
+                            kind: None,
+                            requested_at: None,
                         }])
                     ))
                     .to_vec(),
@@ -734,6 +740,8 @@ fn given_a_run_waiting_on_a_silent_holder_when_monitoring_then_only_the_holder_m
                     node_key: "orders".into(),
                     run_id: Some(holder.request.run_id),
                     job_key: None,
+                    kind: None,
+                    requested_at: None,
                 }],
                 "{}: the waiting run still names the silent holder",
                 test_case.description
