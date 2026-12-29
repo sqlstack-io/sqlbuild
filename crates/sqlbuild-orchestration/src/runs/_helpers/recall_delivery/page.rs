@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use crate::releases::main::release_version::release_version;
 use crate::run_output::models::{RecallDeliveryCursor, RecallRecord};
+use crate::runs::_helpers::recall_delivery::ending::reported_ending;
 use crate::runs::constants::{
     RECALL_DELIVERY_PAGE_BYTES, RECALL_DELIVERY_PAGE_ROWS, RECALL_DELIVERY_TABLES,
 };
@@ -171,7 +172,7 @@ fn take_rows(
     Ok((page, bytes, taken))
 }
 
-/// Up to `limit` of the invocation's rows of `table` after `offset`; an artifact is the invocation's when one of its references names it, whichever invocation stored it first.
+/// Up to `limit` of the invocation's rows of `table` after `offset`; an artifact is the invocation's when one of its references names it, whichever invocation stored it first. A worker invocation's reported ending follows its stored events, at the position their count gives it.
 async fn table_rows(
     transaction: ControlTransaction,
     (table, invocation_id): (Table, &str),
@@ -197,7 +198,7 @@ async fn table_rows(
     } else {
         "invocation_id=$1".to_owned()
     };
-    query(
+    let (transaction, mut rows) = query(
         transaction,
         &format!(
             "SELECT * FROM {} WHERE {filter} ORDER BY {} LIMIT $2 OFFSET $3",
@@ -210,7 +211,43 @@ async fn table_rows(
             Parameter::Integer(offset as i64),
         ],
     )
-    .await
+    .await?;
+    if scheduler || table != Table::Events || rows.len() >= limit {
+        return Ok((transaction, rows));
+    }
+    let (transaction, stored) = match rows.is_empty() && offset > 0 {
+        true => stored_events(transaction, invocation_id).await?,
+        false => (transaction, offset + rows.len() as u64),
+    };
+    if offset > stored {
+        return Ok((transaction, rows));
+    }
+    let postgres: bool = transaction.is_postgres();
+    let (transaction, ending) = reported_ending(transaction, invocation_id, postgres).await?;
+    rows.extend(ending);
+    Ok((transaction, rows))
+}
+
+/// How many events `invocation_id` has stored.
+async fn stored_events(
+    transaction: ControlTransaction,
+    invocation_id: &str,
+) -> Result<(ControlTransaction, u64), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        &format!(
+            "SELECT COUNT(*) AS stored FROM {} WHERE invocation_id=$1",
+            table_spec(Table::Events).name
+        ),
+        vec![Parameter::Text(invocation_id.to_owned())],
+    )
+    .await?;
+    let stored: u64 = rows
+        .first()
+        .and_then(|row| row.get("stored"))
+        .and_then(Value::as_u64)
+        .unwrap_or_default();
+    Ok((transaction, stored))
 }
 
 /// The invocations row of a `scheduler/<run>`, which the control store doesn't keep.

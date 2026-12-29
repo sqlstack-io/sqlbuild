@@ -31,6 +31,7 @@ use dagnet_server::runs::models::RecallDeliveryRunCursor;
 use dagnet_server::runs::models::RecallDeliveryWindow;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::worker::models::WorkerSignal;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -39,21 +40,23 @@ use dagnet_store::store::models::{Parameter, TransactionMode};
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::recall_delivery_helpers::{
     STARTED_AT, cells, copy, count, envelope, finish, lifecycle_batch, lifecycle_payload_fields,
-    listed_runs, paged_runs, seed_ended_runs, server_count, server_invocations_rows,
-    stored_worker_invocations, unread_on_day, window_listing,
+    listed_runs, paged_runs, seed_ended_runs, seed_worker_events, server_count,
+    server_invocations_rows, stored_worker_invocations, unread_on_day, window_listing,
 };
 use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::{
     RecallDeliveryTestCase, RecallListingPagesTestCase, RecallListingWindowsTestCase,
     RecallListingWorkTestCase, RecallSliceCoverageTestCase, RecallWindowBoundsTestCase,
-    SchedulerDecisionDeliveryTestCase,
+    ReportedEndingTestCase, SchedulerDecisionDeliveryTestCase,
 };
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{
     close_test_store, costliest_writer_turn, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::tests::claim_helpers::{keys, node_finished, report, succeed};
+use crate::runs::tests::claim_helpers::{
+    finish as claim_finish, keys, node_finished, report, succeed,
+};
 use crate::runs::tests::helpers::{queue, request, snapshot};
 
 /// Runs the listing-work test seeds; read row by row, 2,000 rows in each of their invocations take hundreds of times the steps of 10.
@@ -867,5 +870,238 @@ fn given_a_listing_that_names_a_time_at_the_calendars_edge_when_its_windows_are_
             "{}",
             test_case.description
         );
+    }
+}
+
+#[test]
+fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_location_copies_it_then_the_target_reads_the_run_outcome_unless_the_worker_was_killed()
+ {
+    let test_cases = [
+        ReportedEndingTestCase {
+            description: "SQLite control store, a run that succeeded",
+            backend: Backend::Sqlite,
+            outcomes: (NodeOutcome::Success, RunOutcome::Success),
+            worker_events: &["invocation_started", "statement_completed"],
+            signals: &[],
+            expected_endings: vec![("invocation_completed", "scheduler")],
+            expected_status: "completed",
+        },
+        ReportedEndingTestCase {
+            description: "SQLite control store, a run that failed",
+            backend: Backend::Sqlite,
+            outcomes: (NodeOutcome::Failed, RunOutcome::Failed),
+            worker_events: &["invocation_started", "statement_completed"],
+            signals: &[],
+            expected_endings: vec![("invocation_failed", "scheduler")],
+            expected_status: "failed",
+        },
+        ReportedEndingTestCase {
+            description: "SQLite control store, a run whose worker's own ending arrived",
+            backend: Backend::Sqlite,
+            outcomes: (NodeOutcome::Failed, RunOutcome::Failed),
+            worker_events: &[
+                "invocation_started",
+                "statement_completed",
+                "invocation_completed",
+            ],
+            signals: &[],
+            expected_endings: vec![("invocation_completed", "sqlbuild")],
+            expected_status: "completed",
+        },
+        ReportedEndingTestCase {
+            description: "SQLite control store, a run whose worker was killed",
+            backend: Backend::Sqlite,
+            outcomes: (NodeOutcome::Failed, RunOutcome::Failed),
+            worker_events: &["invocation_started", "statement_completed"],
+            signals: &[WorkerSignal::Kill],
+            expected_endings: Vec::new(),
+            expected_status: "unknown",
+        },
+        ReportedEndingTestCase {
+            description: "SQLite control store, a run whose worker was only asked to stop",
+            backend: Backend::Sqlite,
+            outcomes: (NodeOutcome::Failed, RunOutcome::Failed),
+            worker_events: &["invocation_started", "statement_completed"],
+            signals: &[WorkerSignal::Terminate],
+            expected_endings: vec![("invocation_failed", "scheduler")],
+            expected_status: "failed",
+        },
+        ReportedEndingTestCase {
+            description: "PostgreSQL control store, a run that succeeded",
+            backend: Backend::Postgres,
+            outcomes: (NodeOutcome::Success, RunOutcome::Success),
+            worker_events: &["invocation_started", "statement_completed"],
+            signals: &[],
+            expected_endings: vec![("invocation_completed", "scheduler")],
+            expected_status: "completed",
+        },
+        ReportedEndingTestCase {
+            description: "PostgreSQL control store, a run that failed",
+            backend: Backend::Postgres,
+            outcomes: (NodeOutcome::Failed, RunOutcome::Failed),
+            worker_events: &["invocation_started", "statement_completed"],
+            signals: &[],
+            expected_endings: vec![("invocation_failed", "scheduler")],
+            expected_status: "failed",
+        },
+        ReportedEndingTestCase {
+            description: "PostgreSQL control store, a run whose worker's own ending arrived",
+            backend: Backend::Postgres,
+            outcomes: (NodeOutcome::Failed, RunOutcome::Failed),
+            worker_events: &[
+                "invocation_started",
+                "statement_completed",
+                "invocation_completed",
+            ],
+            signals: &[],
+            expected_endings: vec![("invocation_completed", "sqlbuild")],
+            expected_status: "completed",
+        },
+        ReportedEndingTestCase {
+            description: "PostgreSQL control store, a run whose worker was killed",
+            backend: Backend::Postgres,
+            outcomes: (NodeOutcome::Failed, RunOutcome::Failed),
+            worker_events: &["invocation_started", "statement_completed"],
+            signals: &[WorkerSignal::Kill],
+            expected_endings: Vec::new(),
+            expected_status: "unknown",
+        },
+        ReportedEndingTestCase {
+            description: "PostgreSQL control store, a run whose worker was only asked to stop",
+            backend: Backend::Postgres,
+            outcomes: (NodeOutcome::Failed, RunOutcome::Failed),
+            worker_events: &["invocation_started", "statement_completed"],
+            signals: &[WorkerSignal::Terminate],
+            expected_endings: vec![("invocation_failed", "scheduler")],
+            expected_status: "failed",
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let published = publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            queue(
+                store,
+                &request((location, published.snapshot_id), 1, 0, &["orders"]),
+            )
+            .await;
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("acquire")
+                .expect("leader");
+            let holder = hold_lease(store, &lease);
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
+                .await
+                .expect("claim")
+                .expect("work");
+            let execution = format!("worker/{}/execution", claim.claim_id);
+            let started_at = Utc::now() - TimeDelta::seconds(5);
+            let events: Vec<(&str, chrono::DateTime<Utc>)> = test_case
+                .worker_events
+                .iter()
+                .map(|event| (*event, started_at))
+                .collect();
+            seed_worker_events(store, &execution, &events).await;
+            for signal in test_case.signals {
+                change_run::<SqlRunHost>(
+                    store,
+                    RunAuthority::Scheduler(&lease),
+                    &RunChangeRequest {
+                        event_id: Uuid::now_v7(),
+                        run_id: claim.request.run_id,
+                        claim_id: Some(claim.claim_id),
+                        change: RunChange::WorkerSignalled {
+                            signal: *signal,
+                            at: Utc::now(),
+                            grace_seconds: 10,
+                        },
+                    },
+                )
+                .await
+                .expect("record the signal");
+            }
+            claim_finish(store, &claim, test_case.outcomes).await;
+            let bearer = issue_token(
+                store,
+                &AuditContext {
+                    actor: "test-admin".into(),
+                    granting_role: "admin".into(),
+                    request_id: Uuid::now_v7(),
+                    ip_address: None,
+                },
+                CredentialScope::Location {
+                    location_id: location,
+                },
+                Utc::now() + chrono::Duration::hours(1),
+            )
+            .await
+            .expect("token")
+            .bearer;
+            let api = start_api(store).await;
+            let client =
+                connect_location_work((&api.url, &bearer), location).expect("location client");
+            let listed: Vec<RecallDeliveryInvocation> =
+                listed_runs(&client, Utc::now() - chrono::Duration::days(1))
+                    .await
+                    .expect("list finished runs")
+                    .into_iter()
+                    .filter(|invocation| invocation.invocation_id == execution)
+                    .collect();
+            assert_eq!(
+                listed.len(),
+                1,
+                "{}: the invocation is listed",
+                test_case.description
+            );
+            let directory = tempfile::tempdir().expect("target directory");
+            let target =
+                open_sqlite_store(&directory.path().join("recall.db"), OpenMode::ReadWrite)
+                    .expect("target store");
+            ensure_sqlite_schema(&target, &envelope("setup", ""), STARTED_AT)
+                .expect("target schema");
+            for pass in ["one", "two"] {
+                copy(&client, &target, &listed[0], pass).await;
+            }
+            assert_eq!(
+                cells(
+                    &target,
+                    &format!(
+                        "SELECT event_type, producer FROM recall_events WHERE invocation_id='{execution}' \
+                         AND event_type IN ('invocation_completed', 'invocation_failed')"
+                    )
+                ),
+                test_case
+                    .expected_endings
+                    .iter()
+                    .map(|(kind, producer)| vec![
+                        RecallValue::Text((*kind).into()),
+                        RecallValue::Text((*producer).into())
+                    ])
+                    .collect::<Vec<_>>(),
+                "{}: the target holds one ending, the worker's when it arrived, and none for a killed worker",
+                test_case.description
+            );
+            assert_eq!(
+                cells(
+                    &target,
+                    &format!("SELECT status FROM invocations WHERE invocation_id='{execution}'")
+                ),
+                vec![vec![RecallValue::Text(test_case.expected_status.into())]],
+                "{}: the invocation reads the run's outcome",
+                test_case.description
+            );
+            stop_api(api).await;
+            holder.abort();
+            close_test_store(fixture).await;
+        });
     }
 }

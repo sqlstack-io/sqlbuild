@@ -5192,3 +5192,85 @@ def semantic_shop_files(orders_sql: str) -> dict[str, str]:
     }
     header: str = files["sql/models/orders.sql"].rsplit(");", 1)[0]
     return files | {"sql/models/orders.sql": f"{header});\n\n{orders_sql}\n"}
+
+
+# The last model's hook tells the test the run is about to end; its query then runs for seconds
+# without needing the control store, so a writer held from then on is held as the run ends.
+_LAST_PARCELS_MODEL: str = (
+    "MODEL (\n  description 'The last parcels of the run.',\n  materialized table,\n"
+    "  pre_hooks [inline_sql(\"COPY (SELECT 1 AS started) TO '{marker}'\")],\n);\n\n"
+    "WITH packed AS ({parcels}),\n"
+    "  latest AS (SELECT max(parcel) AS parcel FROM packed)\n"
+    "SELECT count(*) AS parcels\n"
+    "FROM range(100000) AS a CROSS JOIN range(8000) AS b CROSS JOIN latest\n"
+    "WHERE (a.range + b.range + latest.parcel) % 7 = 3\n"
+)
+_PARCEL_MODEL: str = "MODEL (description 'One parcel.', materialized view);\n\nSELECT 1 AS parcel\n"
+
+
+def ending_at_risk_project(
+    project_toml: str, marker: Path
+) -> tuple[dict[str, str], dict[str, str]]:
+    """The files and job of a run whose worker still has hundreds of events queued as it ends:
+    40 parcels packed by a last model that writes `marker` just before its slow query."""
+    parcels: str = " UNION ALL ".join(
+        f'SELECT parcel FROM __ref("parcel_{index}")' for index in range(40)
+    )
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": project_toml,
+        "sql/models/last_parcels.sql": _LAST_PARCELS_MODEL.format(marker=marker, parcels=parcels),
+        **{f"sql/models/parcel_{index}.sql": _PARCEL_MODEL for index in range(40)},
+    }
+    job: dict[str, str] = {
+        "orchestration/jobs/annual_orders_job.toml": (
+            'name = "annual_orders_job"\ndescription = "Pack the parcels."\n'
+            'select = "parcel_* last_parcels"\n[settings]\nconcurrency = 8\n'
+        )
+    }
+    return files, job
+
+
+def hold_writer_as_run_ends(worker: ScheduledWorker, marker: Path) -> None:
+    """Hold the control store's writer from inside the run's last query until the worker gives up
+    on Recall, as a slow retention delete holds it, so the worker's last events and its ending
+    never reach the server."""
+    deadline: float = time.monotonic() + 60
+    while not marker.exists():
+        assert time.monotonic() < deadline, worker.log.read_text()
+        time.sleep(0.02)
+    time.sleep(1)
+    with closing(sqlite3.connect(worker.control_store, timeout=30, isolation_level=None)) as held:
+        _ = held.execute("BEGIN IMMEDIATE")
+        while "Recall history for this run is incomplete" not in worker.log.read_text():
+            assert time.monotonic() < deadline, worker.log.read_text()
+            time.sleep(0.05)
+        _ = held.execute("ROLLBACK")
+
+
+def store_late_endings(control_store: Path, invocations: set[str]) -> None:
+    """Store each invocation's own completed ending after its last event, as a worker's ending
+    that reaches the server only after its location copied the run."""
+    with closing(sqlite3.connect(control_store, timeout=30)) as control:
+        control.row_factory = sqlite3.Row
+        for invocation in invocations:
+            started: sqlite3.Row = control.execute(
+                "SELECT * FROM recall_events WHERE invocation_id = ? "
+                "AND event_type = 'invocation_started'",
+                (invocation,),
+            ).fetchone()
+            last: int = control.execute(
+                "SELECT MAX(invocation_sequence) FROM recall_events WHERE invocation_id = ?",
+                (invocation,),
+            ).fetchone()[0]
+            row: dict[str, Any] = dict(zip(started.keys(), started, strict=True)) | {
+                "event_id": f"late-{invocation}",
+                "event_type": "invocation_completed",
+                "invocation_sequence": last + 1,
+            }
+            _ = row.pop("storage_id")
+            _ = control.execute(
+                f"INSERT INTO recall_events ({', '.join(row)}) "
+                f"VALUES ({', '.join('?' for _ in row)})",
+                tuple(row.values()),
+            )
+        control.commit()

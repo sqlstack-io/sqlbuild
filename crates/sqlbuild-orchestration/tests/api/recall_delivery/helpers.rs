@@ -503,3 +503,36 @@ fn day_listing(listed_at: DateTime<Utc>, retention: TimeDelta) -> Vec<EndedRange
 fn range_holds((start, end): &EndedRange, at: DateTime<Utc>) -> bool {
     *start <= at && end.is_none_or(|end| at < end)
 }
+
+/// Store `events` of the claimed worker's invocation `invocation_id` in order, each an event type and when it happened.
+pub(crate) async fn seed_worker_events(
+    store: &ControlStore,
+    invocation_id: &str,
+    events: &[(&str, DateTime<Utc>)],
+) {
+    let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    for (sequence, (event_type, occurred_at)) in (1_i64..).zip(events) {
+        (transaction, _) = query(
+            transaction,
+            WORKER_EVENT,
+            vec![
+                Parameter::Text(format!("{invocation_id}/{sequence}")),
+                Parameter::Integer(sequence),
+                Parameter::Time(*occurred_at),
+                Parameter::Text((*event_type).to_owned()),
+                Parameter::Json(serde_json::json!({})),
+                Parameter::Text(invocation_id.to_owned()),
+                Parameter::Time(events[0].1),
+            ],
+        )
+        .await
+        .expect("worker event");
+    }
+    commit(transaction).await.expect("commit");
+}
+
+/// Event `$1` at sequence `$2` of worker invocation `$6`, started at `$7`: type `$4` at `$3` with payload `$5`.
+const WORKER_EVENT: &str = "INSERT INTO recall_events (event_id, invocation_sequence, occurred_at, event_type, \
+    event_kind, severity, producer, event_schema_version, payload, invocation_id, invocation_started_at, \
+    schema_version, producer_version, ingested_at, content_hash) VALUES ($1, $2, $3, $4, 'invocation', 'info', \
+    'sqlbuild', 2, $5, $6, $7, 1, 'test', $3, 'hash')";
