@@ -99,9 +99,10 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
             .await
             .expect("a store from before 0012");
             // This build finishes the fixture's run, records each node's action, warning count and the
-            // event that changed it, and clears its write-claim waits, which 0016, 0021, 0019 and 0013
-            // add, and reads sources through the shared links 0032 adds: lend the old store those
-            // columns, that table and that layout here and restore them before the upgrade creates them.
+            // event that changed it, and clears its write-claim and node-resource waits, which 0016,
+            // 0021, 0019, 0013 and DagNet's 0042 add, and reads sources through the shared links 0032
+            // adds: lend the old store those columns, those tables and that layout here and restore
+            // them before the upgrade creates them.
             let mut transaction = begin(store, TransactionMode::Write).await.expect("lend");
             for statement in [
                 "ALTER TABLE sqb_snapshot_nodes ADD COLUMN source_owner TEXT",
@@ -130,6 +131,20 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
                         .expect("lend what this build writes");
                 }
             }
+            // Only 0042's waits table: its leases reference worker sessions this old store lacks.
+            let resources = COMPONENTS[0]
+                .migrations
+                .iter()
+                .find(|migration| migration.name == "node_resources")
+                .expect("DagNet's node resources migration");
+            let sql = migration_sql(store, &sqlbuild_schema(MIGRATIONS, &COMPONENTS), resources);
+            let waits = statements(&sql)
+                .into_iter()
+                .find(|statement| statement.contains("node_resource_waits ("))
+                .expect("the node resource waits table");
+            (transaction, _) = query(transaction, waits, Vec::new())
+                .await
+                .expect("lend the node resource waits");
             commit(transaction).await.expect("commit");
             let location = create_location(store, "partial_upgrade", "test-admin")
                 .await
@@ -177,6 +192,7 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
                  JOIN sqb_snapshot_sources s ON s.snapshot_id=n.snapshot_id AND s.node_key=n.source_owner",
                 "ALTER TABLE sqb_snapshot_nodes DROP COLUMN source_owner",
                 "DROP TABLE sqb_write_claim_waits",
+                "DROP TABLE sqb_node_resource_waits",
                 "ALTER TABLE sqb_run_nodes DROP COLUMN action",
                 "ALTER TABLE sqb_run_nodes DROP COLUMN warning_count",
                 "DROP INDEX sqb_run_nodes_changed",
