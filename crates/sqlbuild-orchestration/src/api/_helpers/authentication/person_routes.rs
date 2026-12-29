@@ -157,6 +157,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_checks::sql),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/nav-counts",
+            get(crate::api::_helpers::resources::person_nav_counts::read),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/maintenance",
             get(crate::api::_helpers::resources::person_maintenance::read),
         )

@@ -116,6 +116,8 @@ mod test_location_work;
 mod test_maintenance;
 #[path = "test_microbatch_coverage.rs"]
 mod test_microbatch_coverage;
+#[path = "test_nav_counts.rs"]
+mod test_nav_counts;
 #[path = "test_newer_server.rs"]
 mod test_newer_server;
 #[path = "test_node_states.rs"]
