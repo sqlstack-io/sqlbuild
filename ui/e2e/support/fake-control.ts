@@ -135,6 +135,8 @@ export class FakeControl {
 	signedOut = false;
 	/** Health reads answered so far. */
 	healthReads = 0;
+	/** Locations that have stopped reporting, by name, with the reason the server gives; every other part is healthy. */
+	readonly stoppedLocations: Partial<Record<TargetName, string>> = {};
 	/** Every read the page sent to a target, as `<path after the target>?<query>`, in order; the change feed left out. */
 	readonly requested: string[] = [];
 	/** A group run under way on `shop`, from `startGroupRun`. */
@@ -561,7 +563,7 @@ export class FakeControl {
 		return json(route, { applied: applies });
 	}
 
-	/** `/api/health` as the server answers it while every part is healthy. */
+	/** `/api/health` as the server answers it: every part healthy but the locations that stopped reporting. */
 	#serverHealth(route: Route) {
 		this.healthReads += 1;
 		const now = new Date().toISOString();
@@ -571,9 +573,13 @@ export class FakeControl {
 			{ component: 'server', name: 'Server', status: 'healthy' },
 			{ component: 'control_database', name: 'Control database', status: 'healthy' },
 			{ component: 'scheduler', name: 'Scheduler', status: 'healthy' },
-			...(Object.keys(LOCATIONS) as TargetName[]).map((name): FakeHealthPart => ({ component: 'location', name, status: 'healthy', location_id: LOCATIONS[name] }))
+			...(Object.keys(LOCATIONS) as TargetName[]).map((name): FakeHealthPart => {
+				const reason = this.stoppedLocations[name];
+				return { component: 'location', name, status: reason === undefined ? 'healthy' : 'degraded', reason, location_id: LOCATIONS[name] };
+			})
 		];
-		const report = { status: 'healthy', checked_at: now, retry_seconds: 10, server: { version: '0.262.0', started_at: started, uptime_seconds: 3600 }, components: parts.map(row) };
+		const status = parts.some((part) => part.status === 'degraded') ? 'degraded' : 'healthy';
+		const report = { status, checked_at: now, retry_seconds: 10, server: { version: '0.262.0', started_at: started, uptime_seconds: 3600 }, components: parts.map(row) };
 		return json(route, report);
 	}
 
