@@ -19,7 +19,10 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
     recall_store_toml,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    ending_at_risk_project,
+    hold_writer_as_run_ends,
     recall_delivery_invocations,
+    recall_delivery_reports,
     scheduled_worker,
     target_recall_copies,
     target_recall_events,
@@ -219,3 +222,71 @@ def test_given_a_store_table_refusing_a_live_batch_when_delivering_then_the_loca
         assert delivery_flushes(clickhouse_e2e_config, recall_database, listed) == {
             1: 5 * len(listed)
         }
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ClickHouseRecallDeliveryTestCase(
+            "a ClickHouse store, the control store's writer held from just before the run ends",
+            "SELECT 17 AS amount",
+            "",
+            "success",
+            [],
+            heartbeat_seconds="0.5",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_worker_whose_ending_is_dropped_when_its_run_completes_then_the_clickhouse_store_reads_it_completed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    clickhouse_e2e_config: dict[str, object],
+    recall_database: str,
+    test_case: ClickHouseRecallDeliveryTestCase,
+) -> None:
+    monkeypatch.setenv("SQLBUILD_RECALL_DELIVERY_SECONDS", "2")
+    monkeypatch.setenv("SQLBUILD_RECALL_HEARTBEAT_SECONDS", test_case.heartbeat_seconds)
+    marker: Path = tmp_path / "ending.csv"
+    files, job = ending_at_risk_project(
+        WAREHOUSE_PROJECT
+        + recall_store_toml(config=clickhouse_e2e_config, database=recall_database),
+        marker,
+    )
+    case: ClickHouseRecallDeliveryTestCase = replace(test_case, files=files, default_job_files=job)
+    with scheduled_worker(tmp_path, monkeypatch, case, serve_location=True) as worker:
+        hold_writer_as_run_ends(worker, marker)
+        run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log)
+        assert run["status"] == test_case.expected_status, worker.log.read_text()
+        listed: set[str] = recall_delivery_invocations(worker)
+        # The second pass to finish after the run ended started after it, so it saw the run.
+        ended: int = len(recall_delivery_reports(worker)) + 1
+        _ = wait_for_recall_delivery(worker, ended, lambda report: report["missing"] == 0)
+        names: str = ", ".join(f"'{invocation}'" for invocation in sorted(listed))
+        rows: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
+            config=clickhouse_e2e_config,
+            sql=f"SELECT i.status, e.producers FROM {recall_database}.invocations AS i "
+            f"LEFT JOIN (SELECT invocation_id, groupArray(producer) AS producers FROM "
+            f"{recall_database}.recall_events FINAL WHERE event_type IN "
+            f"('invocation_completed', 'invocation_failed') GROUP BY invocation_id) AS e "
+            f"ON e.invocation_id = i.invocation_id WHERE i.invocation_id IN ({names})",
+        )
+        assert sorted(rows) == [("completed", ["scheduler"])] * len(listed), worker.log.read_text()
+        # A cancelled worker ending the store holds beside the reported one never outranks it.
+        execute_clickhouse_sql(
+            config=clickhouse_e2e_config,
+            statements=(
+                f"INSERT INTO {recall_database}.recall_events SELECT * REPLACE ("
+                "concat('conflicting-', invocation_id) AS event_id, "
+                "'invocation_failed' AS event_type, 'sqlbuild' AS producer, "
+                "100000 AS invocation_sequence, occurred_at + INTERVAL 1 HOUR AS occurred_at, "
+                "'{\"signal_number\": 15}' AS payload) "
+                f"FROM {recall_database}.recall_events FINAL WHERE invocation_id IN ({names}) "
+                "AND producer = 'scheduler'",
+            ),
+        )
+        shown: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
+            config=clickhouse_e2e_config,
+            sql=f"SELECT status FROM {recall_database}.invocations WHERE invocation_id IN ({names})",
+        )
+        assert sorted(shown) == [("completed",)] * len(listed)
