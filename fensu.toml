@@ -1095,6 +1095,7 @@ allowed = [
     "sqlbuild._native.RecallLifecycleSink=SQLBuild attaches its own Recall sink to compute log storage; users never build one.",
     "dagnet.python_nodes.models.RetryPolicy=sqlbuild.retries.RetryPolicy subclasses it under the same name, and users name and construct that subclass.",
     "dagnet.python_nodes.models.SourceColumnEntry=DagNet's column shape: SQLBuild fills AssetDefinition.columns with sqlbuild.loaders.SourceColumnEntry, which users import from there.",
+    "dagnet.python_nodes.types.AssetResources=DagNet's sized-resource declaration: sqlbuild.assets.asset takes no resources argument, so AssetDefinition.resources is always None for SQLBuild assets and users never name the type.",
     "dagnet.runtime.output_capture.models.CommandOutputRecord=sqlbuild.event_sinks.CommandOutputRecord subclasses it under the same name, and users name that subclass.",
 ]
 
