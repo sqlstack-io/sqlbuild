@@ -28,6 +28,8 @@ mod oidc_helpers;
 mod oidc_test_types;
 #[path = "output/helpers.rs"]
 mod output_helpers;
+#[path = "page_reads/helpers.rs"]
+mod page_reads_helpers;
 #[path = "password_people/helpers.rs"]
 mod password_people_helpers;
 #[path = "person_sessions/helpers.rs"]
@@ -49,7 +51,7 @@ mod server_requests_helpers;
 #[path = "service_accounts/helpers.rs"]
 mod service_accounts_helpers;
 #[path = "state_history/helpers.rs"]
-mod state_history_helpers;
+pub(crate) mod state_history_helpers;
 #[path = "statement_counts/helpers.rs"]
 mod statement_counts_helpers;
 #[path = "statistics/eligibility/helpers.rs"]
@@ -122,6 +124,8 @@ mod test_node_states;
 mod test_oidc;
 #[path = "test_oidc_groups.rs"]
 mod test_oidc_groups;
+#[path = "test_page_reads.rs"]
+mod test_page_reads;
 #[path = "test_password_people.rs"]
 mod test_password_people;
 #[path = "test_passwords.rs"]

@@ -1351,3 +1351,55 @@ impl RecallStore for RecordingSink {
         Ok(InsertOutcome::default())
     }
 }
+
+/// One backend's page read measurement at one size of history.
+pub(crate) struct PageReadsTestCase {
+    pub(crate) description: &'static str,
+    /// The `SQLBUILD_TEST_LOAD_GATE` value that runs this size.
+    pub(crate) gate: &'static str,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
+    pub(crate) dialect:
+        &'static crate::control_store::tests::aged_store::test_types::AgedStoreDialect,
+    /// Recall events in the store's history.
+    pub(crate) events: i64,
+    pub(crate) history: crate::control_store::tests::aged_store::test_types::AgedTargetHistory,
+    /// Reads that don't answer, as `<page>: <status> <path>: <reason>`.
+    pub(crate) expected_failed: &'static [&'static str],
+    /// Pages not replayed, as `<page> (<visit>)`, as they name something the aged target has none of.
+    pub(crate) expected_unresolved: &'static [&'static str],
+}
+
+/// What the replayed page reads name: the target, one of its history runs, models, jobs and the group.
+pub(crate) struct AgedTarget {
+    pub(crate) location: Uuid,
+    pub(crate) run: Uuid,
+    pub(crate) snapshot: Uuid,
+    pub(crate) node_keys: Vec<String>,
+    /// The first job's daily schedule.
+    pub(crate) trigger: Uuid,
+}
+
+/// What one visit to one page cost: its reads as the server recorded them, and as the visitor received them.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct PageCost {
+    pub(crate) page: String,
+    /// `first`, `refresh` or a tab's label.
+    pub(crate) visit: String,
+    /// Open tabs visiting at once.
+    pub(crate) tabs: usize,
+    /// Whether a group run was writing its progress meanwhile.
+    pub(crate) during_run: bool,
+    /// Requests across every tab, and those that didn't answer 200.
+    pub(crate) requests: usize,
+    pub(crate) failed: Vec<String>,
+    pub(crate) statements: i64,
+    pub(crate) store_ms: i64,
+    /// Rows PostgreSQL read for the visit, from its table statistics, including the server recording the visit's requests and about one round of its health probe; `None` where they weren't taken.
+    pub(crate) rows_read: Option<i64>,
+    /// Response bytes as sent, gzip where the server compresses.
+    pub(crate) bytes: usize,
+    /// From the first request to the last answer, the slowest tab's.
+    pub(crate) wall_ms: u128,
+    /// The slowest single read and its time.
+    pub(crate) slowest: (String, u128),
+}
