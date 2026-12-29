@@ -26,6 +26,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     PythonTargetConfigBuildE2ETestCase,
     PythonTargetIsolationBuildE2ETestCase,
     SelectionAwareStalenessBuildE2ETestCase,
+    SlowSessionCloseE2ETestCase,
     UnresolvedTargetSinkE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
@@ -66,6 +67,26 @@ def _raised(**arguments):
 
 
 load_node.run_load = _raised
+"""
+# A load session's close that is still running, the GIL released, when the interpreter starts
+# finalizing (as a warehouse close still waiting on the network is), or for 3 seconds.
+_SLOW_SESSION_CLOSE: str = """
+import sys
+import time
+
+from sqlbuild.executor.load_sessions.classes.load_session import LoadSession
+
+_close = LoadSession.close
+
+
+def _slow_close(self):
+    deadline = time.monotonic() + 3
+    while not sys.is_finalizing() and time.monotonic() < deadline:
+        time.sleep(0.001)
+    _close(self)
+
+
+LoadSession.close = _slow_close
 """
 
 
@@ -2645,3 +2666,66 @@ def test_given_a_load_that_raises_without_a_message_when_building_then_it_fails_
             "FROM _sqlbuild_node_results WHERE node_name = 'shop'"
         ),
     ) == [("shop", "failed", test_case.expected_message)], test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SlowSessionCloseE2ETestCase(
+            description="a load plan whose session is still closing exits after the close",
+            command="plan",
+            expected_line="✓ Plan complete",
+        ),
+        SlowSessionCloseE2ETestCase(
+            description="a load build whose session is still closing exits after the close",
+            command="build",
+            expected_line="✓ Completed successfully",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_session_still_closing_when_the_command_ends_then_it_waits_and_exits_cleanly(
+    tmp_path: Path, test_case: SlowSessionCloseE2ETestCase
+) -> None:
+    landing: Path = tmp_path / "landing" / "orders"
+    landing.mkdir(parents=True)
+    _ = (landing / "1.csv").write_text("id\n1\n", encoding="utf-8")
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="slow_session_close",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "slow_session_close"\nadapter = "duckdb"\n\n'
+                '[connection]\ndatabase = "slow_session_close.duckdb"\n\n'
+                f'[connections.landing]\nkind = "filesystem"\nroot = "{landing.parent}"\n'
+            ),
+            "sql/sources/shop.yml": (
+                "load:\n  name: shop\n  kind: files\n  connection: landing\n"
+                "  path: orders/\n  format: csv\n  write_strategy: append\n"
+                "  table_name: shop__orders\n"
+                "sources:\n  - name: shop__orders\n    description: Orders.\n"
+                "    columns:\n      - name: id\n        type: BIGINT\n"
+            ),
+        },
+    )
+    extlib: Path = tmp_path / "extlib"
+    extlib.mkdir()
+    _ = (extlib / "sitecustomize.py").write_text(_SLOW_SESSION_CLOSE, encoding="utf-8")
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", test_case.command, "--select", "load:shop"),
+        project_dir=project_dir,
+        env={
+            "PYTHONPATH": os.pathsep.join(
+                filter(None, (str(extlib), os.environ.get("PYTHONPATH")))
+            ),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        },
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "FATAL" not in output, output
+    assert test_case.expected_line in result.stdout, output
+    assert "Closing warehouse sessions..." in result.stderr, output
+    assert "✓ Warehouse sessions closed" in result.stderr, output

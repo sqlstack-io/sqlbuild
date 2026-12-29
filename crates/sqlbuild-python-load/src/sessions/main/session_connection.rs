@@ -8,14 +8,14 @@ use sqlload::column_types::models::Warehouse;
 
 use sqlbuild_load::warehouses::main::load_warehouse::load_warehouse;
 
-use crate::sessions::models::PythonConnection;
+use crate::sessions::models::{PythonConnection, SessionCloses};
 
-/// The session connection for `adapter`'s warehouse, opening each session with `opener`, whose sessions implement the calls `supports` names, with `options` (the connection's SQLLoad keys, as a JSON object), which SQLLoad parses when it connects; adapters SQLLoad can't load into and unknown calls fail.
+/// The session connection for `adapter`'s warehouse, opening each session with `opener`, whose sessions implement the calls `supports` names and keep their closes in `closes` for the load to join, with `options` (the connection's SQLLoad keys, as a JSON object), which SQLLoad parses when it connects; adapters SQLLoad can't load into and unknown calls fail.
 pub fn session_connection(
     adapter: &str,
     database: Option<String>,
     (opener, description, supports): (Py<PyAny>, String, Vec<String>),
-    options: Option<String>,
+    (options, closes): (Option<String>, &SessionCloses),
 ) -> Result<SessionConnection, String> {
     let (warehouse, motherduck): (Warehouse, bool) = load_warehouse(adapter)?;
     let options: serde_json::Map<String, serde_json::Value> = options
@@ -34,6 +34,7 @@ pub fn session_connection(
                 .iter()
                 .map(|name| primitive(name))
                 .collect::<Result<Vec<Primitive>, String>>()?,
+            closes: closes.clone(),
         }),
         options,
     })

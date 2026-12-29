@@ -2587,6 +2587,15 @@ class MessagelessLoadFailureE2ETestCase:
 
 
 @dataclass(frozen=True)
+class SlowSessionCloseE2ETestCase:
+    """A load command whose load session is still closing as the command ends."""
+
+    description: str
+    command: str
+    expected_line: str
+
+
+@dataclass(frozen=True)
 class NullMergeKeyBuildE2ETestCase:
     """Two builds of a merge model, with rows loaded between them."""
 
