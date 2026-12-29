@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.417.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.2...v0.417.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* report a finished server run's ending when its worker's own ending never arrived ([#2858](https://github.com/sqlstack-io/sqlbuild/issues/2858)) ([c9b9a9f](https://github.com/sqlstack-io/sqlbuild/commit/c9b9a9fed63b9b7788c7940350e908d1d9cd1ed8))
+
 ## [0.417.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.1...v0.417.2) (2026-12-29)
 
 
