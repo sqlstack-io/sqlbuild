@@ -7757,8 +7757,8 @@ dependencies = [
 
 [[package]]
 name = "sqlmetric"
-version = "0.47.0"
-source = "git+https://github.com/sqlstack-io/sqlmetric.git?rev=f01f9ad140bcc15429cbd16aeb6287806d60ee02#f01f9ad140bcc15429cbd16aeb6287806d60ee02"
+version = "0.47.1"
+source = "git+https://github.com/sqlstack-io/sqlmetric.git?rev=76d03dd7a50875bed607b722ed912a615cc76ccb#76d03dd7a50875bed607b722ed912a615cc76ccb"
 dependencies = [
  "serde",
  "serde_json",
