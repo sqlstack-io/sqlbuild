@@ -56,7 +56,8 @@
 	const snapshot = $derived(app.snapshot);
 	/** Live updates dropped: the page may be behind, so it says since when and offers to catch up. */
 	const dropped = $derived(!serverState && (app.connection === 'reconnecting' || app.connection === 'offline'));
-	const where = $derived(app.location ? `${app.location.name} · ${app.location.target.name}` : '—');
+	// Only context there is: no location before one is selected, and no sync fact before its report says one.
+	const where = $derived(app.location ? `${app.location.name} · ${app.location.target.name}` : null);
 	// The indicator's title says what is deployed too, as a phone's bar has no room for the version beside it.
 	const deployedTitle = $derived(
 		snapshot
@@ -78,7 +79,7 @@
 
 {#snippet warehouseSync()}<WarehouseSyncStatus />{/snippet}
 
-<Topbar product="SQLBuild" {title} {subject} {where} {indicator} {deployed} dropped={droppedState} whereExtra={app.client.supports('getWarehouseSync') ? warehouseSync : undefined} {children}>
+<Topbar product="SQLBuild" {title} {subject} {where} {indicator} {deployed} dropped={droppedState} whereExtra={app.location && app.warehouseSync ? warehouseSync : undefined} {children}>
 	{#snippet narrowMark()}
 		<!-- On a phone the demo's sidebar is folded away, so its bar carries the logo that leads back to the website.
 		     Below 390px the wordmark would push a page's actions off the bar, such as a paused trigger's Reset to code,
