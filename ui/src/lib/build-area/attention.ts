@@ -183,7 +183,7 @@ const acknowledged: Handled = (item) => !!acknowledgementOf(item);
 const NONE_SETTLING = '[]';
 
 /** The key of an alert other alerts can follow from (see causeOf), as its view names it; null for any other alert. */
-export function causeKey(item: AttentionItem): string | null {
+function causeKey(item: AttentionItem): string | null {
 	if (item.kind === 'run_unresponsive') return `unresponsive:${item.run.id}`;
 	const cause = item.kind === 'platform_event' && (item.event.kind === 'location_broken' || item.event.kind === 'scheduler_no_leader');
 	return cause ? `event:${item.event.id}` : null;
@@ -211,7 +211,8 @@ export function causesHandled(settled: string): Handled {
  * The cause an item follows from, by the key of the alert that names that cause, or null when it stands alone:
  * a schedule is overdue because its location stopped checking in, or else because no server runs the scheduler;
  * a run waits in the queue because an unresponsive run of its job, or one it waits for, holds it up.
- * An acknowledged cause leaves the list, so nothing is grouped under it.
+ * An acknowledged cause leaves the list, so nothing is grouped under it. A new kind of cause is named in causeKey too,
+ * or acknowledging it on the page regroups nothing until the Overview is read again.
  */
 function causeOf(item: AttentionItem, open: AttentionItem[]): string | null {
 	if (item.kind === 'platform_event' && item.event.kind === 'tick_overdue') {
