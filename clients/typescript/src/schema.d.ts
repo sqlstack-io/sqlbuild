@@ -746,6 +746,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/nav-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonNavCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/node-errors": {
         parameters: {
             query?: never;
@@ -4250,6 +4266,29 @@ export interface components {
         };
         MutationResponse: {
             applied: boolean;
+        };
+        /** @description The four numbers the sidebar shows for a target, counted as its listings would list them. */
+        NavCounts: {
+            /**
+             * Format: int64
+             * @description Runs that are not part of a group run and are queued, launched, running or unresponsive.
+             */
+            active_runs: number;
+            /**
+             * Format: int64
+             * @description Nodes of the current snapshot, as the catalog lists them.
+             */
+            catalog_nodes: number;
+            /**
+             * Format: int64
+             * @description Checks whose newest result failed, errored or warned.
+             */
+            failing_checks: number;
+            /**
+             * Format: int64
+             * @description Current triggers that are paused.
+             */
+            paused_triggers: number;
         };
         /** @description A service account to add: its name, what uses it, and its built-in role everywhere. */
         NewServiceAccount: {
@@ -10045,6 +10084,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": null | components["schemas"]["MicrobatchCoverage"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readPersonNavCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The target's counts the sidebar shows, each as its listing would count it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NavCounts"];
                 };
             };
             /** @description Session rejected */

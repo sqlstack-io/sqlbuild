@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 use crate::api::_helpers::resources::{
     administrators, changed_builds, location_health, location_work, person_checks, person_cost,
-    person_location_work, person_maintenance, person_node_sql, person_operations, person_plans,
-    person_reads, person_republish, person_run_follow, person_selection, run_heartbeat, run_reads,
-    runs, snapshots, trigger_reads, warehouse_metadata,
+    person_location_work, person_maintenance, person_nav_counts, person_node_sql,
+    person_operations, person_plans, person_reads, person_republish, person_run_follow,
+    person_selection, run_heartbeat, run_reads, runs, snapshots, trigger_reads, warehouse_metadata,
 };
 
 #[derive(Debug, utoipa::OpenApi)]
@@ -62,6 +62,7 @@ use crate::api::_helpers::resources::{
         person_checks::sql,
         person_checks::_schema_evidence,
         person_maintenance::read,
+        person_nav_counts::read,
         person_maintenance::_schema_lost_run_blocks,
         person_maintenance::coverage,
         person_location_work::request,
