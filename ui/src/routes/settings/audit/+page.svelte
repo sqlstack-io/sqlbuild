@@ -26,7 +26,7 @@
 	const locations = $derived(app.bootstrap?.locations ?? []);
 </script>
 
-<AppTopbar title="Audit log">
+<AppTopbar title="Audit Log">
 	<RefreshButton
 		onclick={() => {
 			entries.refresh();

@@ -19,9 +19,10 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import { catalogNodes, useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { folderCatalogHref, folderSelections } from '$lib/selection/folders';
+	import { overviewGroups } from '$lib/api/http-overview';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { runStatusLabel } from '$lib/status';
-	import { attentionViews } from '$lib/build-area/attention';
+	import { attentionViews, causeSettling, causesHandled } from '$lib/build-area/attention';
 	import { DEMO, type AttentionItem, type CatalogNode, type Overview } from '$lib/api';
 	import { throttled } from '$lib/state/throttle';
 	import { CLEARED_REASON, acknowledgementOf, clearedWithdrawalId, judgedRead, snoozeWords, type JudgedRead } from '@sqlstack/dagnet-ui/attention-conditions';
@@ -33,14 +34,14 @@
 	import { CREDIT_PRICE_HINT, costTitle, formatQueryCost, reportsCost } from '$lib/operate/cost';
 
 	const catalog = useCatalogNodes();
-	/** Each top-level folder as a selection, for the folder rows' links to the catalog. */
-	const folderSelection = $derived(folderSelections(catalog.data ?? []));
 	// Node states change with every build, many a second in a large run, so the overview takes the shared
 	// listing at once when it first arrives, is read again or its target changes, and node state changes at most
 	// every 3 s: a burst of them is one read of the overview, and the reads behind it are held until their own signals.
 	type TakenNodes = { nodes: CatalogNode[] | undefined; error: string | null; scopeKey: string | null };
 	const takenNow = (): TakenNodes => ({ nodes: catalog.data, error: catalog.error, scopeKey: catalogNodes.view.scopeKey ?? null });
 	let taken = $state.raw<TakenNodes>(untrack(takenNow));
+	const grouping = $derived(overviewGroups(taken.nodes ?? []));
+	const folderSelection = $derived(folderSelections(taken.nodes ?? [], grouping.byKey));
 	const takeLater = throttled(async () => void (taken = untrack(takenNow)), 3_000);
 	let listing = false;
 	$effect(() => {
@@ -102,7 +103,14 @@
 	const partial = $derived(overview.data === null && !overview.loading && !overview.error);
 	const otherPages = $derived(pagesBeyondTarget(app.client, app.capabilities));
 
-	const viewed = $derived(attentionViews(data?.attention ?? [], app.now, catalogNodes.view.changedBuild));
+	// Acknowledged or undone here, and saved, while the Overview reads again: the item moves at once rather
+	// than after the whole Overview is rebuilt, which on a large project takes a while. What it caused moves
+	// with it: a queued run stays under its unresponsive cause only while that cause is open. Only a cause changes
+	// that grouping, so the alerts are rebuilt when a cause is acknowledged here, not on every acknowledgement.
+	let settling = $state<ReadonlyMap<string, boolean>>(new Map());
+	const isHandled = (item: AttentionItem, key: string) => settling.get(key) ?? !!acknowledgementOf(item);
+	const causesSettled = $derived(causeSettling(data?.attention ?? [], settling));
+	const viewed = $derived(attentionViews(data?.attention ?? [], app.now, catalogNodes.view.changedBuild, causesHandled(causesSettled)));
 	// A run is acknowledged for good; an ongoing condition until it changes (see dagnet-ui's attention-conditions).
 	const conditionFor = (item: AttentionItem) => ('condition' in item ? (item.condition ?? null) : null);
 	// The server's snooze: 24 hours unless it says otherwise; null when acknowledgements have no time limit.
@@ -120,10 +128,6 @@
 	};
 	const canAck = (item: AttentionItem) => ('acknowledged' in item ? canAcknowledge : !!conditionFor(item) && canAcknowledgeConditions);
 	// Acknowledged problems no longer need attention: they leave the count and the banner's tone.
-	// Acknowledged or undone here, and saved, while the Overview reads again: the item moves at once rather
-	// than after the whole Overview is rebuilt, which on a large project takes a while.
-	let settling = $state<ReadonlyMap<string, boolean>>(new Map());
-	const isHandled = (item: AttentionItem, key: string) => settling.get(key) ?? !!acknowledgementOf(item);
 	const issues = $derived(viewed.filter(({ item, view }) => !isHandled(item, view.key)));
 	const handled = $derived(viewed.filter(({ item, view }) => isHandled(item, view.key)));
 	let acknowledging = $state<string | null>(null);
@@ -234,7 +238,7 @@
 	const weekCost = $derived(costWeek.data?.runs ? costWeek.data : null);
 	const groups = $derived(data?.groups ?? []);
 	// At most eight folders, most urgent first; the catalog's folder view lists them all.
-	const folders = $derived(cappedFolders(groups));
+	const folders = $derived(cappedFolders(groups, grouping.by === 'Folder' ? undefined : groups.length));
 	const ALL_FOLDERS_HREF = '/catalog?view=folders';
 	const deployRows = $derived(recentDeployRows(data?.recentChanges ?? []));
 	// Parts without a server read stay hidden rather than showing zeros, and wait for the read so they don't appear and vanish.
@@ -263,7 +267,7 @@
 	const FAILING_CHECKS_HREF = '/checks?outcome=failing';
 	// The demo selects nothing, so a folder's row opens no catalog of it.
 	const folderRows = $derived<FolderRows | null>(
-		showGroups ? { ...folders, rows: folders.rows.map((g) => ({ ...g, href: DEMO ? undefined : folderCatalogHref(folderSelection.get(g.group) ?? '') })), allHref: ALL_FOLDERS_HREF } : null
+		showGroups ? { ...folders, by: grouping.by, rows: folders.rows.map((g) => ({ ...g, href: DEMO || !folderSelection.has(g.group) ? undefined : folderCatalogHref(folderSelection.get(g.group)!, g.group) })), allHref: ALL_FOLDERS_HREF } : null
 	);
 
 </script>

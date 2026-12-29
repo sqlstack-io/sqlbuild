@@ -1,5 +1,4 @@
-import { countStatus } from '@sqlstack/dagnet-ui/catalog/build-status';
-import { topFolder } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
+import { buildGroups } from '@sqlstack/dagnet-ui/catalog/folders';
 import { recentDeploys } from '@sqlstack/dagnet-ui/changes';
 import { clearedAcknowledgements } from '@sqlstack/dagnet-ui/attention-conditions';
 import { presentConditions, visibleEventKey, withConditions } from '$lib/build-area/conditions';
@@ -56,33 +55,25 @@ export function problemRunsOf(topLevel: Run[], now: number): Run[] {
 const attentionRun = ({ id, jobKey, kind, status, statusReason, failure, nodeCounts, startedAt, endedAt }: Run): AttentionRun => ({ id, jobKey, kind, status, statusReason, failure, nodeCounts, startedAt, endedAt });
 
 /**
- * Build state per top-level folder, for the nodes SQLBuild builds, by the server's status of each. Once per
+ * Build state and catalog links for the nodes SQLBuild builds. Once per
  * listing: a listing is replaced when its nodes change, never changed, and the Overview reads again on
  * every change to runs, checks or acknowledgements with the same one.
  */
-export function groupStatusOf(nodes: readonly CatalogNode[]): GroupStatus[] {
+export function overviewGroups(nodes: readonly CatalogNode[]) {
 	let groups = groupStatuses.get(nodes);
-	if (!groups) groupStatuses.set(nodes, (groups = countGroups(nodes)));
+	if (!groups) groupStatuses.set(nodes, (groups = buildGroups(nodes)));
 	return groups;
 }
 
-const groupStatuses = new WeakMap<readonly CatalogNode[], GroupStatus[]>();
+const groupStatuses = new WeakMap<readonly CatalogNode[], ReturnType<typeof buildGroups>>();
 
-function countGroups(nodes: readonly CatalogNode[]): GroupStatus[] {
-	const groups = new Map<string, GroupStatus>();
-	for (const n of nodes) {
-		if (n.kind === 'source') continue;
-		const group = topFolder(n);
-		const g = groups.get(group) ?? { group, total: 0, current: 0, changed: 0, behind: 0, failed: 0 };
-		countStatus(g, n);
-		groups.set(group, g);
-	}
-	return [...groups.values()].sort((a, b) => a.group.localeCompare(b.group));
+export function groupStatusOf(nodes: readonly CatalogNode[]): GroupStatus[] {
+	return overviewGroups(nodes).groups;
 }
 
 /**
  * The overview from reads the person already has. Staleness comes from the catalog listing, which
- * does not check source freshness, so late sources stay unknown. Groups are top-level folders, and
+ * does not check source freshness, so late sources stay unknown. Groups follow the catalog, and
  * group status is null when the server reports no build state. There is no cost read, so the page hides cost.
  */
 export function overviewOf({ runs, checks, nodes, changes, events, triggers, acknowledgements, conditions, now, scopeKey, healthRead = false }: OverviewInputs): Overview {
