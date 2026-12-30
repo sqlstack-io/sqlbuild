@@ -18,6 +18,7 @@ use pyo3::IntoPyObjectExt;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
+use sqlbuild_python_base::compile_context::main::delta::injection::injection;
 use sqlbuild_python_base::event_exporting::main::configure_discovered_event_exporters::configure_discovered_event_exporters;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -128,7 +129,9 @@ const FILE_DISCOVERERS: [(&str, FileDiscoverer); 14] = [
 const PYTHON_DISCOVERERS: [(&str, Discoverer); 5] = [
     (
         "python_nodes",
-        Discoverer::Native(discover_python_node_functions),
+        Discoverer::Native(|dir, providers| {
+            discover_python_node_functions(dir, providers, injection().is_none())
+        }),
     ),
     (
         "materialization_files",

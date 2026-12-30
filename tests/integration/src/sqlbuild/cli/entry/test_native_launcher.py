@@ -163,6 +163,97 @@ def test_given_edited_model_when_compiling_through_sqb_then_python_recompiles_th
 
 @pytest.mark.parametrize(
     "test_case",
+    [
+        EditedProjectTestCase(
+            description="orders export",
+            args=("compile", "--json"),
+            old_text="CAST(1",
+            new_text="CAST(2",
+            expected_misses=1,
+            expected_fragment="order_id",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_python_nodes_when_only_sql_changes_then_sqb_skips_identity_work(
+    test_case: EditedProjectTestCase, tmp_path: Path
+) -> None:
+    project: Path = shutil.copytree(
+        "benchmarks/duckshop/edge_cases/python_identity_reach", tmp_path / "project"
+    )
+    marker: Path = tmp_path / "identities.log"
+    sink: Path = project / "python/event_sinks/orders.py"
+    with sink.open("a", encoding="utf-8") as stream:
+        _ = stream.write(
+            "\nimport sqlbuild.compiler.python_nodes.main.identity as identities\n"
+            "original = identities.python_identity\n"
+            "def observed(**kwargs):\n"
+            f"    Path({str(marker)!r}).touch()\n"
+            "    return original(**kwargs)\n"
+            "identities.python_identity = observed\n"
+        )
+    cold: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+    assert cold[0] == 0 and marker.exists()
+    marker.unlink()
+    model: Path = project / "sql/models/orders.sql"
+    _ = model.write_text(
+        model.read_text(encoding="utf-8").replace(test_case.old_text, test_case.new_text),
+        encoding="utf-8",
+    )
+
+    edited: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+
+    assert edited[0] == 0 and not marker.exists()
+    assert compile_timings(edited[1])["project_reuse_misses"] == test_case.expected_misses
+    assert test_case.expected_fragment in edited[1].decode()
+    full: LauncherRun = run(NATIVE_SQB, args=(*test_case.args, "--no-cache"), cwd=project)
+    assert full[0] == 0 and marker.exists()
+    assert without_compile_timings(edited[1]) == without_compile_timings(full[1])
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the logging handoff is a POSIX shell script")
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PythonStartsTestCase(
+            description="a run sink starts listening to invocations",
+            args=("compile", "--json"),
+            expected_python_starts=(1, 1, 2),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_run_sink_when_it_switches_to_invocations_then_warm_hits_deliver_both_events(
+    test_case: PythonStartsTestCase, tmp_path: Path
+) -> None:
+    project: Path = shutil.copytree(
+        "benchmarks/duckshop/edge_cases/python_identity_reach", tmp_path / "project"
+    )
+    marker: Path = tmp_path / "python-starts.log"
+    program: Path = counting_install(tmp_path / "bin", marker)
+    sink: Path = project / "python/event_sinks/orders.py"
+    first: LauncherRun = run(program, args=test_case.args, cwd=project)
+    after_first: int = python_starts(marker)
+    served: LauncherRun = run(program, args=test_case.args, cwd=project)
+    after_served: int = python_starts(marker)
+    _ = sink.write_text(
+        sink.read_text(encoding="utf-8").replace('"run"', '"invocation"'), encoding="utf-8"
+    )
+
+    edited: LauncherRun = run(program, args=test_case.args, cwd=project)
+
+    assert (first[0], served[0], edited[0]) == (0, 0, 0)
+    assert (after_first, after_served, python_starts(marker)) == test_case.expected_python_starts
+    log: Path = project / "logs/orders.log"
+    events: list[str] = ["invocation_started", "invocation_completed"]
+    assert log.read_text(encoding="utf-8").splitlines() == events
+    warm: LauncherRun = run(program, args=test_case.args, cwd=project)
+    assert warm[0] == 0 and compile_timings(warm[1])["project_reuse_hits"] == 1
+    assert log.read_text(encoding="utf-8").splitlines() == events * 2
+
+
+@pytest.mark.parametrize(
+    "test_case",
     [SelectorFileTestCase(description="orders", selectors="orders\n", expected_records=0)],
     ids=lambda case: case.description,
 )
@@ -195,12 +286,6 @@ def test_given_selector_file_when_compiling_through_sqb_then_no_launch_record_is
             args=("compile", "--json"),
             expected_python_starts=(1, 1, 2),
         ),
-        PythonStartsTestCase(
-            description="a run sink starts listening to invocations",
-            args=("compile", "--json"),
-            expected_python_starts=(1, 1, 2),
-            change_sink=True,
-        ),
     ],
     ids=lambda case: case.description,
 )
@@ -210,40 +295,21 @@ def test_given_unchanged_project_when_sqb_serves_the_hit_then_python_never_start
     project_dir: Path = write_project(tmp_path / "project")
     marker: Path = tmp_path / "python-starts.log"
     program: Path = counting_install(tmp_path / "bin", marker)
-    sink: Path = project_dir / "python/event_sinks/orders.py"
-    if test_case.change_sink:
-        sink.parent.mkdir(parents=True)
-        _ = shutil.copyfile(
-            "benchmarks/duckshop/edge_cases/python_identity_reach/python/event_sinks/orders.py",
-            sink,
-        )
 
     first: LauncherRun = run(program, args=test_case.args, cwd=project_dir)
     after_first: int = python_starts(marker)
     served: LauncherRun = run(program, args=test_case.args, cwd=project_dir)
     after_served: int = python_starts(marker)
-    if test_case.change_sink:
-        _ = sink.write_text(
-            sink.read_text(encoding="utf-8").replace('"run"', '"invocation"'), encoding="utf-8"
-        )
-    else:
-        model: Path = project_dir / "sql" / "models" / "orders.sql"
-        _ = model.write_text(
-            model.read_text(encoding="utf-8").replace("1 AS order_id", "2 AS order_id"),
-            encoding="utf-8",
-        )
+    model: Path = project_dir / "sql" / "models" / "orders.sql"
+    _ = model.write_text(
+        model.read_text(encoding="utf-8").replace("1 AS order_id", "2 AS order_id"),
+        encoding="utf-8",
+    )
     edited: LauncherRun = run(program, args=test_case.args, cwd=project_dir)
 
     assert (first[0], served[0], edited[0]) == (0, 0, 0)
     assert without_seconds(served[2]).startswith(b"Inputs unchanged; reused the previous compile")
     assert (after_first, after_served, python_starts(marker)) == test_case.expected_python_starts
-    if test_case.change_sink:
-        log: Path = project_dir / "logs/orders.log"
-        events: list[str] = ["invocation_started", "invocation_completed"]
-        assert log.read_text(encoding="utf-8").splitlines() == events
-        warm: LauncherRun = run(program, args=test_case.args, cwd=project_dir)
-        assert warm[0] == 0 and compile_timings(warm[1])["project_reuse_hits"] == 1
-        assert log.read_text(encoding="utf-8").splitlines() == events * 2
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="file-link fixture requires POSIX symlinks")

@@ -46,7 +46,6 @@ class PythonStartsTestCase:
     description: str
     args: tuple[str, ...]
     expected_python_starts: tuple[int, int, int]
-    change_sink: bool = False
 
 
 @dataclass(frozen=True)

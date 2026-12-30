@@ -6,7 +6,6 @@ use crate::discovery::_helpers::python_files::imported_modules::{
 use crate::discovery::_helpers::python_files::imported_python_nodes::Buckets;
 use crate::discovery::main::python_files::provider_by_name::provider_by_name;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::PyDict;
 use sqlbuild_core::constants::PYTHON_NODE_ROOT;
 use sqlbuild_host::entries::models::UserCodeHost;
@@ -15,11 +14,10 @@ use sqlbuild_python_base::native_host::main::within_identity_pass::within_identi
 use sqlbuild_python_base::records::types::RecordId;
 
 /// Decorated Python DAG node functions under python/.
-#[pyfunction]
-#[pyo3(signature = (*, project_dir, providers = None))]
 pub fn discover_python_node_functions<'py>(
     project_dir: Bound<'py, PyAny>,
     providers: Option<Bound<'py, PyAny>>,
+    include_identities: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = project_dir.py();
     let project = ProjectDir { path: project_dir };
@@ -28,6 +26,7 @@ pub fn discover_python_node_functions<'py>(
         None => PyDict::new(py),
     };
     let mut buckets = Buckets {
+        include_identities,
         nodes: [Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()],
         audit_factories: Vec::new(),
     };
