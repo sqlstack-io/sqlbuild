@@ -329,8 +329,8 @@ async function retryNextToStart(page: Page, now: string, queued: string) {
 	const pooled = tree.locator('.line.job').filter({ has: page.getByRole('button', { name: 'report_orders', exact: true }) }).locator('.note');
 	await expect(pooled).toHaveText(new RegExp(`^warehouse pool full · run ${running.id.slice(0, 8)} · #2 · queued ${queued} · `));
 	await expect(pooled.getByRole('link')).toHaveAttribute('href', `/runs/${running.id}`);
-	// The running figure's hover says how many workers the run's jobs hold.
-	await expect(page.getByTestId('job-count').filter({ hasText: 'running' })).toHaveAttribute('title', /\nWorkers in use now: 1$/);
+	// The running figure's hover says how many run processes the run's jobs hold.
+	await expect(page.getByTestId('job-count').filter({ hasText: 'running' })).toHaveAttribute('title', /\nRun processes in use now: 1$/);
 
 	const summary = page.getByTestId('run-summary');
 	await expect(summary).toContainText('2 ready (1 retry)');

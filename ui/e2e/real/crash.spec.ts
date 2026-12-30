@@ -80,7 +80,7 @@ test("a stopped worker's unreached nodes read as not run, and the jobs that read
 	expect(lost, 'the server records the lost worker').toBeDefined();
 	await page.goto(`${server.uiUrl}/runs/${crashRunId}`);
 	await expect(page.getByText(/Run process lost while building this node: run process \S+ (exited with code \d+|stopped or vanished)/).first()).toBeVisible({ timeout: 30_000 });
-	const lostRow = page.locator('tr').filter({ has: page.locator('.tag', { hasText: 'failed' }) }).filter({ hasText: lost!.message || 'Worker lost' });
+	const lostRow = page.locator('tr').filter({ has: page.locator('.tag', { hasText: 'failed' }) }).filter({ hasText: lost!.message || 'Run process lost' });
 	await expect(lostRow.first()).toBeVisible();
 });
 

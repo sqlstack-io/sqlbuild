@@ -643,7 +643,7 @@ def wait_for_log_count(
 
 
 def launcher_health(health_url: str) -> dict[str, Any]:
-    """The worker launcher's component in a server's health report."""
+    """The sandbox worker's component in a server's health report."""
     try:
         with urlopen(health_url, timeout=5) as response:
             report: dict[str, Any] = json.load(response)
@@ -652,8 +652,8 @@ def launcher_health(health_url: str) -> dict[str, Any]:
         assert degraded.code == 503
         report = json.load(degraded)
     names: list[str] = [component["component"] for component in report["components"]]
-    assert names.count("launcher") == 1, report
-    return {component["component"]: component for component in report["components"]}["launcher"]
+    assert names.count("sandbox_worker") == 1, report
+    return {component["component"]: component for component in report["components"]}["sandbox_worker"]
 
 
 def wait_for_launcher_health(
