@@ -1486,6 +1486,14 @@ pub(crate) struct UnreadableRunTestCase {
     pub(crate) expected_error: &'static str,
 }
 
+/// A run whose stored request sets every field its listing reads, beside thousands of selected nodes: how many copies of the request the listing reads, and those fields as the run lists them.
+pub(crate) struct ListedRequestTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_request_reads: usize,
+    pub(crate) expected_listed: serde_json::Value,
+}
+
 /// Three queued runs on one backend, the first in claim order unreadable: the queue as listed, the runs claimed in order, and how the unreadable one ends.
 pub(crate) struct UnreadableQueuedRunTestCase {
     pub(crate) description: &'static str,

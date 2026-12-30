@@ -115,6 +115,22 @@ def test_given_loader_strategy_options_when_compiling_then_sqlload_checks_how_th
             expected_stderr_fragment="",
         ),
         DeclaredTypeCompileTestCase(
+            description="a Snowflake logical array is the ARRAY SQLLoad creates",
+            repo_files=loaded_source_files(
+                project_toml=_SNOWFLAKE_PROJECT, column_type="array(float)", loader_columns="[]"
+            ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        DeclaredTypeCompileTestCase(
+            description="a DuckDB logical array is the list SQLLoad creates",
+            repo_files=loaded_source_files(
+                project_toml=_DUCKDB_PROJECT, column_type="array(float)", loader_columns="[]"
+            ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        DeclaredTypeCompileTestCase(
             description="an intermediate loader's columns are checked too",
             repo_files=loaded_source_files(
                 project_toml=_DUCKDB_PROJECT,
@@ -166,6 +182,23 @@ def test_given_loader_strategy_options_when_compiling_then_sqlload_checks_how_th
                 "source 'shop__orders' declares column id as INTEGER, which SQLLoad creates as "
                 "BIGINT in DuckDB; declare `type: BIGINT`"
             ),
+        ),
+        DeclaredTypeCompileTestCase(
+            description="a source a load fills on Snowflake declares a logical array",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    _SNOWFLAKE_PROJECT
+                    + '\n[connections.landing]\nkind = "filesystem"\nroot = "landing"\n'
+                ),
+                "sql/sources/shop.yml": (
+                    "load:\n  name: shop\n  kind: files\n  connection: landing\n"
+                    "  path: scores/\n  format: parquet\n  table_name: shop__scores\n"
+                    "sources:\n  - name: shop__scores\n    description: Scores.\n"
+                    "    columns:\n      - name: scores\n        type: array(float)\n"
+                ),
+            },
+            expected_exit_code=0,
+            expected_stderr_fragment="",
         ),
     ),
     ids=lambda case: case.description,

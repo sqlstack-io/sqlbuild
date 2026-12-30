@@ -25,6 +25,30 @@ fn given_a_declared_type_when_comparing_by_name_then_reports_the_type_sqlload_cr
             expected_created: None,
         },
         DeclaredTypeTestCase {
+            description: "a logical array on Snowflake is analysed as the ARRAY SQLLoad creates",
+            warehouse: Warehouse::Snowflake,
+            declared: "array(float)",
+            expected_created: None,
+        },
+        DeclaredTypeTestCase {
+            description: "a logical array on DuckDB is analysed as the list SQLLoad creates",
+            warehouse: Warehouse::DuckDb,
+            declared: "array(float)",
+            expected_created: None,
+        },
+        DeclaredTypeTestCase {
+            description: "a BigQuery logical array of zoned timestamps passes too",
+            warehouse: Warehouse::BigQuery,
+            declared: "array(timestamp_tz)",
+            expected_created: None,
+        },
+        DeclaredTypeTestCase {
+            description: "a structured native Snowflake array is created as pinned",
+            warehouse: Warehouse::Snowflake,
+            declared: "native(\"ARRAY(FLOAT)\")",
+            expected_created: None,
+        },
+        DeclaredTypeTestCase {
             description: "a type SQLLoad refuses is left to SQLLoad's own error",
             warehouse: Warehouse::Snowflake,
             declared: "TIMESTAMP",
