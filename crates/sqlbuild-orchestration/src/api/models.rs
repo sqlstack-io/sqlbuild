@@ -235,7 +235,7 @@ pub(crate) struct StatementSqlQuery {
     pub(crate) statement_id: String,
 }
 
-/// Finished runs' worker invocations of a location target that ended at or after `since`.
+/// Finished runs' run process invocations of a location target that ended at or after `since`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RecallDeliveriesQuery {
@@ -330,17 +330,17 @@ pub struct LostRunBlock {
     /// The lost run.
     pub run_id: Uuid,
     pub node_keys: std::collections::BTreeSet<String>,
-    /// When the scheduler ended the run because its worker was lost.
+    /// When the scheduler ended the run because its run process was lost.
     pub lost_at: chrono::DateTime<chrono::Utc>,
     /// When the nodes clear by themselves.
     pub clears_at: chrono::DateTime<chrono::Utc>,
-    /// The warehouse user its worker connected as, whose query history shows whether its statements stopped, when it reported one.
+    /// The warehouse user its run process connected as, whose query history shows whether its statements stopped, when it reported one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub warehouse_user: Option<String>,
 }
 
 impl From<dagnet_server::lost_runs::models::LostRunBlock> for LostRunBlock {
-    /// DagNet's block, its writer being the warehouse user the worker connected as.
+    /// DagNet's block, its writer being the warehouse user the run process connected as.
     fn from(block: dagnet_server::lost_runs::models::LostRunBlock) -> Self {
         Self {
             run_id: block.run_id,

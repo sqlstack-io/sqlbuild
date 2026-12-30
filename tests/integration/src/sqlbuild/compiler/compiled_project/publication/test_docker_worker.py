@@ -265,11 +265,11 @@ def test_given_an_unreachable_docker_api_when_a_worker_runs_then_the_server_stay
         outage.set()
         # The server keeps retrying, with back-off, instead of exiting.
         _ = wait_for_log_count(
-            worker.process, worker.log, "Worker launcher unavailable; the scheduler retries", 3
+            worker.process, worker.log, "Sandbox worker unavailable; the scheduler retries", 3
         )
         degraded: dict[str, Any] = wait_for_launcher_health(worker.process, worker.log, "degraded")
         assert degraded["reason"].startswith(
-            "worker launcher unavailable: the Docker API request failed"
+            "sandbox worker unavailable: the Docker API request failed"
         ), degraded
         outage.clear()
         recovered: dict[str, Any] = wait_for_launcher_health(worker.process, worker.log, "healthy")
@@ -311,7 +311,7 @@ def test_given_an_unreachable_docker_api_when_a_run_is_due_then_it_waits_queued_
     monkeypatch.setattr(helpers, "docker_deployment", deployment)
     with scheduled_worker(tmp_path, monkeypatch, test_case, embedded_server=True) as worker:
         _ = wait_for_log_count(
-            worker.process, worker.log, "Worker launcher unavailable; the scheduler retries", 3
+            worker.process, worker.log, "Sandbox worker unavailable; the scheduler retries", 3
         )
         _ = wait_for_launcher_health(worker.process, worker.log, "degraded")
         with sqlite3.connect(worker.control_store) as control:
@@ -440,7 +440,7 @@ def test_given_a_lost_docker_start_response_when_the_worker_finishes_then_the_sc
         run: dict[str, Any] = worker_result(worker, test_case)
         assert run["status"] == test_case.expected_status, worker.log.read_text()
         wait_for_log(
-            worker.process, worker.log, "Worker launcher unavailable; the scheduler retries"
+            worker.process, worker.log, "Sandbox worker unavailable; the scheduler retries"
         )
         with sqlite3.connect(worker.control_store) as control:
             ended: list[tuple[Any, ...]] = control.execute("SELECT * FROM sqb_runs").fetchall()

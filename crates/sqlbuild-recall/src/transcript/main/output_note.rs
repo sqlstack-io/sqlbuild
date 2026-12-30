@@ -11,7 +11,7 @@ pub fn output_note(transcript: &OutputTranscript) -> Option<String> {
     let invocation_id: &str = &transcript.invocation_id;
     if invocation_id.starts_with(SCHEDULER_INVOCATION_PREFIX) {
         return Some(format!(
-            "note: {invocation_id} was recorded by the server's scheduler, not a worker: it holds the scheduler's decisions about the run, such as nodes held back or waiting, and no output\n"
+            "note: {invocation_id} was recorded by the server's scheduler, not a run process: it holds the scheduler's decisions about the run, such as nodes held back or waiting, and no output\n"
         ));
     }
     let mut problems: Vec<String> = Vec::new();

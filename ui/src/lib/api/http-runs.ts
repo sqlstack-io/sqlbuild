@@ -214,7 +214,7 @@ function cancellerOf(wire: Wire['RunRecord']): Principal | null {
 }
 
 /**
- * A cancel and how the server stopped the run's worker: the signals it sent, the grace it gave and the exit code it ended
+ * A cancel and how the server stopped the run process: the signals it sent, the grace it gave and the exit code it ended
  * the run with. Kept once a cancelled run has ended, so it says how its cancel went; null for any other ended run.
  */
 function cancelOf(run: Run, wire: Wire['RunRecord']): CancelProgress | null {

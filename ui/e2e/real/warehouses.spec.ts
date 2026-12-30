@@ -74,7 +74,7 @@ test('a build warehouse set by an environment variable shows on the location, Co
 	// hold_job runs whatever its group's other jobs do, so its worker always starts.
 	const hold = (await server.members(groupRunId)).find((m) => m.job_key === 'hold_job')!;
 	await page.goto(`${server.uiUrl}/runs/${hold.run_id}`);
-	await expect(page.getByText('Worker started (local process) on NIGHTLY_WH')).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByText('Run process started (local) on NIGHTLY_WH')).toBeVisible({ timeout: 30_000 });
 	await page.getByRole('button', { name: 'Details' }).click();
 	await expect(page.getByTestId('details-drawer').getByTestId('warehouse-row')).toHaveText(`NIGHTLY_WH (nightly) ${from}`);
 	await page.screenshot({ path: test.info().outputPath('run.png') });

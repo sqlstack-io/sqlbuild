@@ -863,7 +863,7 @@ export class MockOperate {
 			cancel.sigkillAt = cancel.terminatedAt = new Date(now).toISOString();
 			cancel.exitCode = 137;
 			member.run.cancelForced = true;
-			this.#finish(member, now, 'cancelled', 'the cancel was forced, so the worker was killed without waiting for it to stop');
+			this.#finish(member, now, 'cancelled', 'the cancel was forced, so the run process was killed without waiting for it to stop');
 		} else if (!cancel) {
 			member.run.cancelledBy ??= { name: this.#ctx.user().displayName, group: false, reason: 'Cancelled from the web UI' };
 			const requestedAt = new Date(now).toISOString();

@@ -119,7 +119,7 @@ fn given_a_claim_past_startup_when_supervising_then_only_silence_or_cancellation
             status: RunStatus::Unresponsive,
             heartbeat_age: 601,
             cancelled: false,
-            expected_reason: Some("the worker exceeded the heartbeat silence limit"),
+            expected_reason: Some("the run process exceeded the heartbeat silence limit"),
         },
     ];
     for test_case in test_cases {

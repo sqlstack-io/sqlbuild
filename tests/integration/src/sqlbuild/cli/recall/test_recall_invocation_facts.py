@@ -396,7 +396,7 @@ def test_given_a_latest_invocation_when_reading_the_last_output_then_a_scheduler
     assert shown.returncode == 0, shown.stderr.decode(errors="replace")
     stderr: str = shown.stderr.decode(errors="replace")
     assert (
-        f"note: {test_case.invocation_id} was recorded by the server's scheduler, not a worker"
+        f"note: {test_case.invocation_id} was recorded by the server's scheduler, not a run process"
         in stderr
     ) == test_case.expected_scheduler_note, stderr
     assert ("may be incomplete" in stderr) != test_case.expected_scheduler_note, stderr

@@ -2,7 +2,7 @@
 
 # Jobs
 
-> Declare build, clone, and janitor jobs, per-job settings, overlap, retries, and worker resources.
+> Declare build, clone, and janitor jobs, per-job settings, overlap, retries, and run process resources.
 
 Online: https://sqlbuild.com/docs/concepts/orchestration/jobs/
 
@@ -64,7 +64,7 @@ cpus = 2
 | `[clone]` | No | Turns the job into a clone job; see [Clone and janitor jobs](#clone-and-janitor-jobs) |
 | `[janitor]` | No | Turns the job into a janitor job; see [Clone and janitor jobs](#clone-and-janitor-jobs) |
 | `[settings]` | No | Build jobs only. Build options (`concurrency`, `vars`, `full_refresh`, `changed`, `run_tests`, `build_functions`, `ignore_audit_failures`, `warehouse`, etc.); cannot set `select` or `exclude` |
-| `[resources]` | No | Docker worker limits (`memory`, `cpus`, `pids`); see [Limit worker containers](server.md#limit-worker-containers) |
+| `[resources]` | No | Docker run process limits (`memory`, `cpus`, `pids`); see [Limit run process containers](server.md#limit-run-process-containers) |
 
 Select pipelines by folder or tag rather than listing nodes individually; rule `SQBRORCHESTRATION101`
 flags jobs naming more than three individual nodes. See

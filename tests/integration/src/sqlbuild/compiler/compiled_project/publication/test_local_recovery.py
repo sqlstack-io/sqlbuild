@@ -301,7 +301,7 @@ def test_given_an_unstarted_orphan_when_recovery_publication_fails_then_claims_w
                 signal.pidfd_send_signal(handle, signal.SIGKILL)
                 wait_for_log(process, log, "Retrying worker shutdown publication")
                 assert process.poll() is None, log.read_text()
-                assert "Worker launched for run" not in log.read_text()
+                assert "Run process launched for run" not in log.read_text()
                 with sqlite3.connect(worker.control_store) as control:
                     assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (
                         1,
@@ -321,7 +321,7 @@ def test_given_an_unstarted_orphan_when_recovery_publication_fails_then_claims_w
                 wait_for_log(process, log, "Worker supervision recovered for run", timeout=45)
                 wait_for_log(process, log, "Retrying worker shutdown publication")
                 assert process.poll() is None, log.read_text()
-                assert "Worker launched for run" not in log.read_text()
+                assert "Run process launched for run" not in log.read_text()
                 assert int((worker.project / "worker.pid").read_text()) == pid
                 with sqlite3.connect(worker.control_store) as control:
                     assert {
@@ -419,7 +419,7 @@ def test_given_a_worker_lost_with_its_scheduler_when_restarted_then_the_run_fail
                 test_case.expected_status,
                 edge_case["expected_reason"],
             ), log.read_text()
-            assert "Worker launched for run" not in log.read_text()
+            assert "Run process launched for run" not in log.read_text()
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux process signals")

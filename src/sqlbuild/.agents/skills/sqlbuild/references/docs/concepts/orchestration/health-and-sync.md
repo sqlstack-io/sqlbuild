@@ -37,7 +37,7 @@ server API (`/api/control/locations/{location_id}/targets/{target}/health` and
 
 ### Lost lifecycle events
 
-Workers and code locations count delivered, failed, and dropped events for project
+Run processes and code locations count delivered, failed, and dropped events for project
 [event sinks](../observability/event-sinks.md). A sink that loses events appears on the
 target's attention list (for up to 7 days) until a subsequent run or report delivers all events.
 

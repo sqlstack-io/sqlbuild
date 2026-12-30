@@ -3878,7 +3878,7 @@ export interface components {
             error?: string | null;
             /**
              * Format: int64
-             * @description Of those, invocations whose worker never recorded their header, copied with one from their first heartbeat and marked `history_incomplete`; absent when none.
+             * @description Of those, invocations whose run process never recorded their header, copied with one from their first heartbeat and marked `history_incomplete`; absent when none.
              */
             incomplete?: number;
             /** @enum {string} */
@@ -4158,7 +4158,7 @@ export interface components {
             clears_at: string;
             /**
              * Format: date-time
-             * @description When the scheduler ended the run because its worker was lost.
+             * @description When the scheduler ended the run because its run process was lost.
              */
             lost_at: string;
             node_keys: string[];
@@ -4167,7 +4167,7 @@ export interface components {
              * @description The lost run.
              */
             run_id: string;
-            /** @description The warehouse user its worker connected as, whose query history shows whether its statements stopped, when it reported one. */
+            /** @description The warehouse user its run process connected as, whose query history shows whether its statements stopped, when it reported one. */
             warehouse_user?: string | null;
         };
         /** @description What a run's page offers to confirm stopped: the lost runs still blocking the nodes this run failed for them, and the nodes this run, if lost, still blocks. */
@@ -5798,7 +5798,7 @@ export interface components {
             /** @description The warehouse's SQLSTATE when the audit's query could not run, such as `42S02`. */
             sqlstate?: string | null;
         };
-        /** @description This is a server-owned instruction, not an arbitrary status supplied by a worker. */
+        /** @description This is a server-owned instruction, not an arbitrary status supplied by a run process. */
         RunChange: {
             container_id?: string | null;
             /** @enum {string} */
@@ -5850,7 +5850,7 @@ export interface components {
         } | {
             action?: null | components["schemas"]["NodeAction"];
             error_code?: string | null;
-            /** @description Redacted and bounded on the way in, whoever sends it; absent from older workers. */
+            /** @description Redacted and bounded on the way in, whoever sends it; absent from older run processes. */
             error_message?: string | null;
             /** @enum {string} */
             kind: "node_finished";
@@ -5863,14 +5863,14 @@ export interface components {
             /** Format: int64 */
             rows_affected?: number | null;
             skipped_because_of?: string | null;
-            /** @description Whether the node skipped softly: one that is not a load kept what it last produced, so a reader in another member may still run, and a load is the root of what it holds back, as in one build. A worker sends it only to a server whose execution says it accepts it. */
+            /** @description Whether the node skipped softly: one that is not a load kept what it last produced, so a reader in another member may still run, and a load is the root of what it holds back, as in one build. A run process sends it only to a server whose execution says it accepts it. */
             soft_skip?: boolean;
             /**
              * Format: int64
              * @description The rows a fully rebuilt table holds, where the warehouse's metadata count is exact.
              */
             table_rows?: number | null;
-            /** @description What the node warned of while it ran, such as a capped cursor window; redacted and bounded on the way in. A worker sends it only to a server whose execution says it accepts it. */
+            /** @description What the node warned of while it ran, such as a capped cursor window; redacted and bounded on the way in. A run process sends it only to a server whose execution says it accepts it. */
             warnings?: string[];
         } | {
             held_back: components["schemas"]["HeldBackNode"][];
@@ -5923,7 +5923,7 @@ export interface components {
             last_heartbeat_at?: string | null;
             /**
              * Format: uuid
-             * @description The claim the worker held, its identity on the server.
+             * @description The claim the run process held, its identity on the server.
              */
             worker_id: string;
         } | {
@@ -5988,7 +5988,7 @@ export interface components {
             /** @description Each sink provider whose teardown raised, such as `'kafka' (KafkaProducer) raised KafkaException`. */
             teardown_failures?: string[];
         };
-        /** @description A worker's queued changes in the order it made them, sent together. */
+        /** @description A run process's queued changes in the order it made them, sent together. */
         RunChangeBatch: {
             changes: components["schemas"]["RunChangeRequest"][];
         };
@@ -6060,13 +6060,13 @@ export interface components {
             /** @description For a group member's launch: each node it was told to skip because of another member, and why. */
             held_back?: components["schemas"]["HeldBackNode"][] | null;
             invocation_id: string;
-            /** @description A summary of what an event names, such as a member retry, the command a worker started or why an audit was not run; never error or SQL text. */
+            /** @description A summary of what an event names, such as a member retry, the command a run process started or why an audit was not run; never error or SQL text. */
             message?: string | null;
             /** @description For a run's node waits: each node it waits for and the holder, or, once a release clears them, each node it got and the run that released it. */
             node_waits?: components["schemas"]["NodeWait"][] | null;
             occurred_at: string;
             outcome?: string | null;
-            /** @description For a phase of a worker's command, such as `compiled` or `planned`: what it counted, what it is about and its sub-steps. */
+            /** @description For a phase of a run process's command, such as `compiled` or `planned`: what it counted, what it is about and its sub-steps. */
             phase?: string | null;
             /** Format: int64 */
             phase_count?: number | null;
@@ -6084,15 +6084,15 @@ export interface components {
             /** Format: int64 */
             storage_id: number;
         };
-        /** @description Workers compile locally and compare against this immutable snapshot, not the current deploy. */
+        /** @description Run processes compile locally and compare against this immutable snapshot, not the current deploy. */
         RunExecution: {
             claim: components["schemas"]["RunClaim"];
             /**
              * Format: date-time
-             * @description When the active claim was taken, which the server records as the start of the claim's worker invocations; absent from older servers.
+             * @description When the active claim was taken, which the server records as the start of the claim's run process invocations; absent from older servers.
              */
             claimed_at?: string | null;
-            /** @description The discovered sets the run's snapshot saved, which the worker compiles from. */
+            /** @description The discovered sets the run's snapshot saved, which the run process compiles from. */
             discovered: Record<string, never>;
             environment_hash: string;
             /** @description A job run's `exclude` as the run's snapshot recorded it, if the job has one. */
@@ -6107,7 +6107,7 @@ export interface components {
             takeovers?: components["schemas"]["Takeover"][];
             /** @description How the nodes of the group's upstream members ended, every one of which has, which this run's build decides its own nodes from; left out when they all succeeded. */
             upstream_outcomes?: components["schemas"]["UpstreamOutcome"][];
-            /** @description Nodes other runs still hold, left out when none so older workers still read the execution. */
+            /** @description Nodes other runs still hold, left out when none so older run processes still read the execution. */
             waiting_nodes?: string[];
         };
         /** @description Why a run failed outside any node: where, the error's type or code, its redacted, bounded text, and what its error advised doing about it. */
@@ -6411,7 +6411,7 @@ export interface components {
         RunRecord: {
             /** @description The jobs an ad hoc group run, a build naming jobs, runs, in the order they start; empty for every other run. */
             adhoc_jobs?: string[];
-            /** @description Whether a person forced the cancel, so its worker was killed without waiting for it to stop; the canceller and reason are then the force's. */
+            /** @description Whether a person forced the cancel, so its run process was killed without waiting for it to stop; the canceller and reason are then the force's. */
             cancel_forced?: boolean;
             /** @description The reason given with the cancel; null until a cancel is requested. */
             cancel_reason?: string | null;
@@ -6441,7 +6441,7 @@ export interface components {
             last_event_storage_id: number;
             /**
              * Format: date-time
-             * @description The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
+             * @description The latest heartbeat the server has from the run process, while one holds the run; null before one claims it and once the run ends.
              */
             last_heartbeat_at?: string | null;
             /** Format: date-time */
@@ -6502,7 +6502,7 @@ export interface components {
             status_reason?: string | null;
             /**
              * Format: date-time
-             * @description When the last Python step the run's worker reported stopping reaches the end of its cancel grace; null unless a cancelled run's steps are running their cancel callbacks.
+             * @description When the last Python step the run process reported stopping reaches the end of its cancel grace; null unless a cancelled run's steps are running their cancel callbacks.
              */
             stopping_until?: string | null;
             target: string;
@@ -6544,7 +6544,7 @@ export interface components {
                 [key: string]: components["schemas"]["PinnedJob"];
             };
             kind: components["schemas"]["RunKind"];
-            /** @description Set on a person's `load`, which workers run as a build that only loads, so its cursor window must bound every loader. */
+            /** @description Set on a person's `load`, which run processes run as a build that only loads, so its cursor window must bound every loader. */
             load?: boolean;
             /** Format: uuid */
             location_id: string;
@@ -6557,7 +6557,7 @@ export interface components {
             member_audits?: {
                 [key: string]: string[];
             };
-            /** @description The `sink:<model>.<sink>` keys a person's command named itself, rather than reached through their models; its worker selects them back as named, so a sink whose model fails is refused. Empty on runs recorded before these were kept. */
+            /** @description The `sink:<model>.<sink>` keys a person's command named itself, rather than reached through their models; its run process selects them back as named, so a sink whose model fails is refused. Empty on runs recorded before these were kept. */
             named_sinks?: string[];
             narrowing?: null | components["schemas"]["RunNarrowing"];
             origin: components["schemas"]["RunOrigin"];
@@ -7722,7 +7722,7 @@ export interface components {
          * @enum {string}
          */
         WarehouseHistoryKind: "fingerprints" | "source_freshness" | "audit_results" | "janitor_events" | "migrations" | "old_name_views" | "microbatches" | "column_migrations" | "node_results" | "consumption" | "observations" | "resource_costs" | "catalog" | "statistics";
-        /** @description Warehouse cleanup facts do not authorize control-plane deletion or worker recovery. */
+        /** @description Warehouse cleanup facts do not authorize control-plane deletion or run process recovery. */
         WarehouseJanitorRecord: {
             archive_name: string;
             archive_qualified_name: string;
@@ -14293,7 +14293,7 @@ export interface operations {
     read_recall_delivery_page: {
         parameters: {
             query: {
-                /** @description A worker invocation the delivery listing named */
+                /** @description A run process invocation the delivery listing named */
                 invocation: string;
                 /** @description The table the previous page's `next` named */
                 table?: string;
@@ -14533,7 +14533,7 @@ export interface operations {
     read_run_recall: {
         parameters: {
             query: {
-                /** @description Exact scheduler or worker invocation ID */
+                /** @description Exact scheduler or run process invocation ID */
                 invocation: string;
                 /** @description Maximum rows; defaults to 100, capped at 1000 */
                 limit?: number;

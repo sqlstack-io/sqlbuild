@@ -36,7 +36,7 @@ describe('run log', () => {
 		expect(entries.map((e) => [e.level, e.text, isError(e)])).toEqual([
 			['warn', 'Stopped sending heartbeats', false],
 			['debug', 'Heartbeats resumed', false],
-			['error', 'Worker lost · failed', true],
+			['error', 'Run process lost · failed', true],
 			['error', 'Finished', false]
 		]);
 	});
@@ -102,12 +102,12 @@ describe('run log', () => {
 	it('says when the worker became ready and how long it took, with the command behind the row', () => {
 		const entries = logEntries(
 			[
-				event('launch', '2026-11-23T10:00:00Z', { type: 'launched', nodeKey: null, message: 'Worker started (local process)' }),
+				event('launch', '2026-11-23T10:00:00Z', { type: 'launched', nodeKey: null, message: 'Run process started (local)' }),
 				event('ready', '2026-11-23T10:00:04Z', { type: 'invocation_started', nodeKey: null, message: 'sqb build · target uat · 93 selected · SQLBuild 0.259.0' })
 			],
 			[]
 		);
-		expect(entries.map((e) => e.text)).toEqual(['Worker started (local process)', 'Worker ready · 4.0 s']);
+		expect(entries.map((e) => e.text)).toEqual(['Run process started (local)', 'Run process ready · 4.0 s']);
 		expect(entries[1].details).toEqual([['Command', 'sqb build · target uat · 93 selected · SQLBuild 0.259.0']]);
 	});
 
@@ -129,7 +129,7 @@ describe('run log', () => {
 			['Left the queue', 'starting', false],
 			['Waiting for dim_customers (run 9d21), orders (a run elsewhere)', 'waiting', true],
 			['Run 9d21 released dim_customers, fct_orders; A run elsewhere released orders', 'waiting', false],
-			['Worker ready', 'ready', true],
+			['Run process ready', 'ready', true],
 			['sqb finished with failures · 1.0 s', 'failed', false],
 			['Finished', 'finished', true]
 		]);

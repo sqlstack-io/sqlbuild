@@ -80,7 +80,7 @@ impl ClaimedWorker {
                     worker.publish_launch_failure(store, lease).await?;
                     let claim = &worker.claim;
                     publish(store, lease, claim, ("docker-image-rejected", RunChange::Finished {
-                                outcome: RunOutcome::Failed, reason: "Docker worker requires a pinned image and supported launcher configuration".into(), reason_code: Some(RunReasonCode::LaunchRejected), exit_code: None,
+                                outcome: RunOutcome::Failed, reason: "Docker run process requires a pinned image and supported sandbox worker configuration".into(), reason_code: Some(RunReasonCode::LaunchRejected), exit_code: None,
                                 help: None,
                             })).await?;
                     return Ok(LaunchResult::Rejected);
@@ -127,7 +127,7 @@ impl ClaimedWorker {
         };
         drop(writeln!(
             std::io::stderr().lock(),
-            "Worker launch for run {} starting",
+            "Run process launch for run {} starting",
             claim.request.run_id
         ));
         publish(
@@ -182,7 +182,7 @@ impl ClaimedWorker {
             Ok(()) => {
                 drop(writeln!(
                     std::io::stderr().lock(),
-                    "Worker launched for run {}",
+                    "Run process launched for run {}",
                     claim.request.run_id
                 ));
             }
@@ -198,7 +198,7 @@ impl ClaimedWorker {
                         "local-spawn-failed",
                         RunChange::Finished {
                             outcome: RunOutcome::Failed,
-                            reason: "local worker process could not start".into(),
+                            reason: "local run process could not start".into(),
                             reason_code: Some(RunReasonCode::LaunchFailed),
                             exit_code: None,
                             help: None,
@@ -327,7 +327,7 @@ pub(super) async fn record_signal(
     if let Err(error) = publish(store, lease, claim, (&event, change)).await {
         drop(writeln!(
             std::io::stderr().lock(),
-            "Could not record stopping the worker of run {}: {error}",
+            "Could not record stopping the run process of run {}: {error}",
             claim.request.run_id
         ));
     }

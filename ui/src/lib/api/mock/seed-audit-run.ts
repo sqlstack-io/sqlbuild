@@ -88,7 +88,7 @@ export function seedAuditExecution(start: number, end: number, nodes: readonly R
 	ev('invocation_failed', end - 400, `${nodes.length} built · 0 failed · 0 skipped · 1 audit failed`);
 	out('stderr', end - 400, `✗ Completed with errors  ${nodes.length} built · 1 audit failed`, true);
 	// The worker's own housekeeping line, which today's page shows as the run's reason.
-	out('stdout', end - 200, 'worker executor completed and closed its connections');
+	out('stdout', end - 200, 'run process executor completed and closed its connections');
 }
 
 /** The SQL of the mock run's own statements: the audit's query and the seed loads. */

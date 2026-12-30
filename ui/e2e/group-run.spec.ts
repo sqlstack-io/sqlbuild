@@ -412,7 +412,7 @@ test('Cancel job stops one job of a group run, names the jobs it holds back, and
 		['load_orders', true]
 	]);
 	await expect(detail.getByTestId('job-forced')).toHaveText('Cancelled (forced)', { timeout: 20_000 });
-	await expect(detail.getByTestId('job-forced')).toHaveAttribute('title', 'the cancel was forced, so the worker was killed without waiting for it to stop');
+	await expect(detail.getByTestId('job-forced')).toHaveAttribute('title', 'the cancel was forced, so the run process was killed without waiting for it to stop');
 	await expect(detail.getByTestId('job-running')).toHaveCount(0);
 	await expect(detail.getByTestId('job-cancel')).toHaveCount(0);
 });

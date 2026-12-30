@@ -63,7 +63,7 @@ function phaseDetails(p: RunEventPhase): [string, string][] {
 
 const plural = (n: number, one: string, many: string) => `${groupedCount(n)} ${n === 1 ? one : many}`;
 
-/** A row's one-line summary; `loadMs` is how long the worker took to become ready, for its ready event. */
+/** A row's one-line summary; `loadMs` is how long the run process took to become ready, for its ready event. */
 export function eventSummary(e: RunEvent, loadMs?: number): string {
 	switch (e.type) {
 		case 'requested':
@@ -82,11 +82,11 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 		case 'node_waits_cleared':
 			return releasedText(e.nodeWaits ?? []);
 		case 'launched':
-			return e.message || 'Worker started';
+			return e.message || 'Run process started';
 		case 'launch_failed':
-			return e.message || 'Couldn’t start the worker';
+			return e.message || 'Couldn’t start the run process';
 		case 'run_process_lost':
-			return 'Worker lost · failed';
+			return 'Run process lost · failed';
 		case 'unresponsive':
 			return 'Stopped sending heartbeats';
 		case 'recovered':
@@ -98,8 +98,8 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 			// The server's event says only that the run ended; how is the run's status.
 			return 'Finished';
 		case 'invocation_started':
-			// The worker has loaded and its command starts: how long that took since the worker started.
-			return loadMs === undefined ? 'Worker ready' : `Worker ready · ${phaseSeconds(loadMs)}`;
+			// The run process has loaded and its command starts: how long that took since the run process started.
+			return loadMs === undefined ? 'Run process ready' : `Run process ready · ${phaseSeconds(loadMs)}`;
 		case 'invocation_phase':
 			return e.phase ? phaseSummary(e.phase) : 'Prepared';
 		// Its step is named on the Preparing line while it runs, not in the log.
@@ -177,7 +177,7 @@ export type LogEntry = LogLine<RunNode> & {
 	checks?: CheckResult[];
 };
 
-/** The run-level facts that say the run lost its worker, the cause behind its failed nodes. */
+/** The run-level facts that say the run lost its run process, the cause behind its failed nodes. */
 const RUN_LOSSES: ReadonlySet<RunEvent['type']> = new Set(['run_process_lost']);
 
 const TAG_TONE = { ok: 'var(--sb-success)', err: 'var(--sb-error)', warn: 'var(--sb-warning)', run: 'var(--sb-running)', quiet: 'var(--sb-text-faint)' };
@@ -225,7 +225,7 @@ function repeats(tag: LogEntry['tag'], text: string, nodeKey: string | null): bo
 	return !!tag && !nodeKey && new RegExp(`\\b${tag.text}\\b`, 'i').test(text);
 }
 
-/** How long each run's worker took to become ready, by its ready event: from the worker's start to its command's. */
+/** How long each run process took to become ready, by its ready event: from the run process's start to its command's. */
 function loadTimes(events: readonly RunEvent[]): Map<string, number> {
 	const launched = new Map<string, number>();
 	const loads = new Map<string, number>();

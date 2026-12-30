@@ -46,7 +46,7 @@ impl ClaimedWorker {
         let failed_attempts = relaunch.failed_attempts;
         let Some((event, wait)) = decision else {
             let reason = format!(
-                "the container API didn't answer {failed_attempts} launch attempts, so the worker never started: {}",
+                "the container API didn't answer {failed_attempts} launch attempts, so the run process never started: {}",
                 relaunch.reason
             );
             let unconfirmed: bool = match self.child.as_mut() {
@@ -77,7 +77,7 @@ impl ClaimedWorker {
             }
             drop(writeln!(
                 std::io::stderr().lock(),
-                "Worker launch for run {run_id} failed: the container API didn't answer {failed_attempts} attempts"
+                "Run process launch for run {run_id} failed: the container API didn't answer {failed_attempts} attempts"
             ));
             if unconfirmed {
                 self.stopping = Some((Instant::now(), "the launcher could not confirm startup"));
@@ -94,7 +94,7 @@ impl ClaimedWorker {
         };
         drop(writeln!(
             std::io::stderr().lock(),
-            "Worker launch for run {run_id} waiting: the container API is unavailable ({}); launch attempt {}/{} in {:.1} s",
+            "Run process launch for run {run_id} waiting: the container API is unavailable ({}); launch attempt {}/{} in {:.1} s",
             relaunch.reason,
             failed_attempts + 1,
             retry.max_attempts,
@@ -156,7 +156,7 @@ impl ClaimedWorker {
                     "launch-cancelled",
                     RunChange::Finished {
                         outcome: RunOutcome::Cancelled,
-                        reason: "the run was cancelled while it waited for the container API to launch its worker".into(),
+                        reason: "the run was cancelled while it waited for the container API to launch its run process".into(),
                         reason_code: Some(RunReasonCode::Cancelled),
                         exit_code: None,
                         help: None,
@@ -188,7 +188,7 @@ impl ClaimedWorker {
         };
         drop(writeln!(
             std::io::stderr().lock(),
-            "Worker launch for run {} starting (launch {}, attempt {})",
+            "Run process launch for run {} starting (launch {}, attempt {})",
             worker.claim.request.run_id,
             relaunch.launch,
             relaunch.failed_attempts + 1
@@ -206,7 +206,7 @@ impl ClaimedWorker {
                 worker.relaunched_at = Some(Instant::now());
                 drop(writeln!(
                     std::io::stderr().lock(),
-                    "Worker launched for run {}",
+                    "Run process launched for run {}",
                     worker.claim.request.run_id
                 ));
                 Ok(false)
@@ -296,7 +296,7 @@ impl ClaimedWorker {
                     RunChange::Finished {
                         outcome: RunOutcome::Failed,
                         reason: format!(
-                            "the worker's launch was interrupted {INTERRUPTED_LAUNCH_LIMIT} times before its container started, as when the scheduler lost its lease or the server stopped, so the run never ran"
+                            "the run process's launch was interrupted {INTERRUPTED_LAUNCH_LIMIT} times before its container started, as when the scheduler lost its lease or the server stopped, so the run never ran"
                         ),
                         reason_code: Some(RunReasonCode::LaunchFailed),
                         exit_code: None,
@@ -314,13 +314,13 @@ impl ClaimedWorker {
             }
             drop(writeln!(
                 std::io::stderr().lock(),
-                "Worker launch for run {run_id} failed: its launch was interrupted {INTERRUPTED_LAUNCH_LIMIT} times before its container started"
+                "Run process launch for run {run_id} failed: its launch was interrupted {INTERRUPTED_LAUNCH_LIMIT} times before its container started"
             ));
             return Ok(true);
         };
         drop(writeln!(
             std::io::stderr().lock(),
-            "Worker launch for run {run_id} was interrupted before its container started; launch attempt {attempt}/{INTERRUPTED_LAUNCH_LIMIT} follows under a new credential"
+            "Run process launch for run {run_id} was interrupted before its container started; launch attempt {attempt}/{INTERRUPTED_LAUNCH_LIMIT} follows under a new credential"
         ));
         if let Err(error) = publish(
             store,

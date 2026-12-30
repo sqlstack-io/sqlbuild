@@ -1,10 +1,10 @@
 ---
 title: "Server operations"
-description: "Configure the SQLBuild control server: the control database, worker limits, pools, health, webhooks, retention, run output, backup, and upgrades."
+description: "Configure the SQLBuild control server: the control database, run process limits, pools, health, webhooks, retention, run output, backup, and upgrades."
 ---
 
 The control server (`sqb server --config server.toml`) serves the Web UI, API, and scheduler
-without loading project Python. Code locations publish compiled snapshots to it and workers run
+without loading project Python. Code locations publish compiled snapshots to it and run processes run
 builds on its behalf. See [`sqb server`](/docs/cli/server) for CLI flags and `sqb admin` commands,
 and [Server access](/docs/concepts/orchestration/server-access) for sign-in, service accounts, and
 project roles.
@@ -61,13 +61,13 @@ with the sandbox workers' `slots` and is lowered to fit the database's `max_conn
 reserved connections. A value you set that doesn't fit stops start-up with an error naming both.
 
 Create each sandbox worker's location with `sqb admin create-location <name>` before starting the server.
-Workers load their target's [env file](/docs/concepts/project-configuration#env-file) at start-up;
+Run processes load their target's [env file](/docs/concepts/project-configuration#env-file) at start-up;
 variables already in the sandbox worker environment win.
 
 ### Serve over HTTPS
 
 `sqb server` serves plain HTTP. Terminate TLS at a reverse proxy in front of it and pass the
-`https://` URL to code locations, workers, `sqb login`, and service-account clients. Connections to
+`https://` URL to code locations, run processes, `sqb login`, and service-account clients. Connections to
 non-loopback `http://` URLs print a warning because bearer tokens and API keys travel unencrypted.
 
 `sqb login` refuses an `http://` URL unless the server sets `allow_http_login = true` and the
@@ -124,13 +124,13 @@ Details:
   mount. Logins rejected until the new file arrives fail as during any control database outage.
 - A server that reads its URL from `SQLBUILD_CONTROL_DATABASE_URL` reads it only at start-up, so
   restart it after rotating the password.
-- Workers inherit neither variable. `sqb admin` and `sqb server migrate` read the file too.
+- Run processes inherit neither variable. `sqb admin` and `sqb server migrate` read the file too.
 
-## Worker limits, pools, and resilience
+## Run process limits, pools, and resilience
 
-### Limit worker containers
+### Limit run process containers
 
-Docker workers inherit their location container's limits unless overridden by `[sandbox_workers.docker.run]`
+Docker run processes inherit their location container's limits unless overridden by `[sandbox_workers.docker.run]`
 or a job's `[resources]` (`resources` > sandbox worker `run` > location container, capped by
 `max_memory`):
 
@@ -163,9 +163,9 @@ that pool):
 warehouse_heavy = 1
 ```
 
-### Retry worker launches
+### Retry run process launches
 
-When the Docker or Podman API doesn't answer while a run's worker starts (a refused or reset
+When the Docker or Podman API doesn't answer while a run process starts (a refused or reset
 connection, a timeout, or a `5xx`), the run keeps its place and launches again after a back-off,
 recording each wait on the run. A cancel ends a waiting run at once. Once the attempts run out, the
 run fails with reason `sandbox_worker_unavailable`. Set these keys under `[sandbox_workers.docker.launch_retry]`;
@@ -180,27 +180,27 @@ the defaults rarely need changing, and each `_seconds` value is at most `86400`:
 | `max_elapsed_seconds` | `180` | No attempt starts later than this after the first failure |
 | `jitter` | `true` | Wait a random time up to each delay |
 
-### Worker outages and server restarts
+### Run process outages and server restarts
 
-- **Server unreachable:** workers keep running and buffer results for
-  `SQLBUILD_WORKER_CONTROL_GRACE` (default `5m`, range `1s`–`8m`). Docker workers survive server
-  restarts and are adopted when the server returns. If the grace period expires, the worker cancels
-  running statements, fails the run, and leaves its logs on the worker host.
+- **Server unreachable:** run processes keep running and buffer results for
+  `SQLBUILD_WORKER_CONTROL_GRACE` (default `5m`, range `1s`–`8m`). Docker run processes survive server
+  restarts and are adopted when the server returns. If the grace period expires, the run process cancels
+  running statements, fails the run, and leaves its logs on its host.
 - **Interrupted launch:** if the server stops or loses the scheduler lease after it claims a Docker
-  run but before the worker's container starts, the run keeps its place and launches again with a
+  run but before the run process's container starts, the run keeps its place and launches again with a
   new run token, which locks out the earlier one. After three interrupted launches the run fails
   with reason `launch_failed`. A container that has started is never started again.
-- **Lost worker:** if a worker stops before finishing (or is silent for 10 minutes), the server
+- **Lost run process:** if a run process stops before finishing (or is silent for 10 minutes), the server
   marks in-flight nodes `failed` (`R013`) and unreached nodes `not_run`, releasing write claims only
-  after the worker exits. A cancelled worker killed for not stopping in time ends the same way, with
+  after the run process exits. A cancelled run process killed for not stopping in time ends the same way, with
   its in-flight nodes `cancelled`; Python nodes still running cancel callbacks fail with `R016`.
-- **Taking over a lost run's nodes:** its warehouse statements may outlive the worker, so the next
+- **Taking over a lost run's nodes:** its warehouse statements may outlive the run process, so the next
   run to write one of those nodes first cancels the lost run's statements, found by their run tag
   and warehouse user. Runs that take over no such node never look. When the warehouse can't confirm
   they stopped, the node is blocked; see [Clear a lost run's block](#clear-a-lost-runs-block).
-- **Stopping the server:** `SIGINT`, `SIGTERM`, or `SIGHUP` stops scheduling, asks local workers to
+- **Stopping the server:** `SIGINT`, `SIGTERM`, or `SIGHUP` stops scheduling, asks local run processes to
   cancel in-flight statements cleanly, records outcomes, and releases claims. A second signal forces
-  immediate exit. A stopping worker gets 60 seconds, or its Python nodes' [cancel grace](/docs/concepts/python-nodes/overview#stopping-on-cancel) up to `max_cancel_grace`, before the server kills it.
+  immediate exit. A stopping run process gets 60 seconds, or its Python nodes' [cancel grace](/docs/concepts/python-nodes/overview#stopping-on-cancel) up to `max_cancel_grace`, before the server kills it.
 
 ### Clear a lost run's block
 
@@ -318,7 +318,7 @@ retries every 5s and marks webhook forwarding degraded). Set
 | `calendar_horizon_low` | Running calendar has ≤1 day of dates left | `trigger_id`, `refresh_at`, `horizon_end` |
 | `location_broken` | No instance reported for >90s | `location_id`, `target`, `last_seen_at` |
 | `location_failing` | Load, change plan, discovery, or connection check failed | `location_id`, `target`, `state`, `failed_at`, `error`, `serving_generation` |
-| `launch_failed` | Starting a worker failed | `run_id`, `claim_id`, `code` |
+| `launch_failed` | Starting a run process failed | `run_id`, `claim_id`, `code` |
 | `run_failed` | Job, group, or ad-hoc run ended `failed` | See [Fields of `run_failed`](#fields-of-run_failed) |
 | `trigger_skipped` | Scheduler skipped an unreadable trigger or failed sensor | `trigger_id`, `snapshot_id`, `reason` |
 | `sensor_rechecked` | Sensor state unreadable; rechecked from scratch | `trigger_id`, `snapshot_id`, `evaluation_id` |
@@ -416,7 +416,7 @@ stale `-wal` / `-shm` files alongside a restored SQLite file.
 
 ### Upgrade
 
-Always upgrade the server before its code locations and workers, and back up the control database
+Always upgrade the server before its code locations and run processes, and back up the control database
 first (older releases cannot open a migrated schema):
 
 1. Pause schedules and sensors, and let active runs finish or cancel them.
@@ -427,7 +427,7 @@ first (older releases cannot open a migrated schema):
 5. Upgrade and restart every code location so each republishes on the new release.
 6. Resume schedules and sensors.
 
-Running a worker or location newer than the server fails with an upgrade prompt, and a newer
-location stops its warehouse history sync with `upgrade the server before its locations`. A worker
+Running a run process or location newer than the server fails with an upgrade prompt, and a newer
+location stops its warehouse history sync with `upgrade the server before its locations`. A run process
 older than the server refuses job and group runs, and other runs that use newer request fields, until
 its location is upgraded, so upgrade every code location straight after the server.

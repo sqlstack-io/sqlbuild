@@ -135,7 +135,7 @@ class RunStatementsMixin:
 
         return (
             f"they ran as {ran_as or UNRECORDED_PRINCIPAL}, "
-            f"this worker is {worker or UNRECORDED_PRINCIPAL}. {remedy}"
+            f"this run process is {worker or UNRECORDED_PRINCIPAL}. {remedy}"
         )
 
     def _unconfirmed(

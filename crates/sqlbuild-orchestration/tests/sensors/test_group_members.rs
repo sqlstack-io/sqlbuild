@@ -797,7 +797,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
             }))
             .chain([RunChange::Finished {
                 outcome: RunOutcome::Failed,
-                reason: "worker executor completed and closed its connections".into(),
+                reason: "run process executor completed and closed its connections".into(),
                 reason_code: None,
                 exit_code: test_case.exit_code,
                 help: None,

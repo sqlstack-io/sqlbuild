@@ -20,7 +20,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_run_process::run_process::constants::{OUTAGE_FIRST_WAIT, OUTAGE_LONGEST_WAIT};
 use dagnet_run_process::run_process::main::spoken::spoken;
 
-/// Verify the worker's grace period and the baseline compile before planning, cloning, applying run settings or executing.
+/// Verify the run process's grace period and the baseline compile before planning, cloning, applying run settings or executing.
 pub async fn start_worker(
     client: &WorkerClient,
     baseline: &SnapshotInput,
@@ -80,7 +80,7 @@ where
                     .filter(|left| !left.is_zero())
                 else {
                     return Err(WorkerError::Unreported(format!(
-                        "couldn't start: the control server was unreachable for {}, the worker's grace period ({CONTROL_GRACE_VARIABLE}); the last attempt failed with: {error}",
+                        "couldn't start: the control server was unreachable for {}, the run process's grace period ({CONTROL_GRACE_VARIABLE}); the last attempt failed with: {error}",
                         spoken(&grace)
                     )));
                 };
@@ -105,7 +105,7 @@ async fn refuse(client: &WorkerClient, error: &WorkerError, tag: &[u8]) {
     let (reason, reason_code) = match error {
         WorkerError::Verification(ControlError::Invalid(detail)) => (
             format!(
-                "Couldn't run: the worker's project differs from the snapshot this run pinned ({detail}); nothing ran"
+                "Couldn't run: the run process's project differs from the snapshot this run pinned ({detail}); nothing ran"
             ),
             RunReasonCode::RunRefused,
         ),

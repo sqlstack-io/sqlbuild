@@ -29,7 +29,7 @@ impl WorkerSession {
     pub fn lost_control(&self) -> Option<String> {
         self.control_lost.load(Ordering::Acquire).then(|| {
             format!(
-                "no heartbeat reached the control server for {}, the worker's grace period ({CONTROL_GRACE_VARIABLE}), so the worker stopped its statements and started no more nodes",
+                "no heartbeat reached the control server for {}, the run process's grace period ({CONTROL_GRACE_VARIABLE}), so the run process stopped its statements and started no more nodes",
                 spoken(&self.grace)
             )
         })

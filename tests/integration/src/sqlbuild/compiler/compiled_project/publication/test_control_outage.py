@@ -133,8 +133,8 @@ def test_given_the_control_server_down_mid_build_when_it_returns_then_the_run_su
             expected_status="failed",
             grace="3s",
             expected_log=(
-                "Run stopped: the worker stopped reporting its run: the control server was "
-                "unreachable for 3s, the worker's grace period (SQLBUILD_WORKER_CONTROL_GRACE)"
+                "Run stopped: the run process stopped reporting its run: the control server was "
+                "unreachable for 3s, the run process's grace period (SQLBUILD_WORKER_CONTROL_GRACE)"
             ),
         )
     ],
@@ -176,7 +176,7 @@ def test_given_the_control_server_down_past_the_grace_period_when_a_worker_build
             grace="9m",
             expected_log=(
                 'SQLBUILD_WORKER_CONTROL_GRACE is "9m"; set a duration from 1s to 8m, such as '
-                '"5m", so the worker stops itself before the server stops a worker it hasn\'t '
+                '"5m", so the run process stops itself before the server stops a run process it hasn\'t '
                 "heard from for 10m"
             ),
         )

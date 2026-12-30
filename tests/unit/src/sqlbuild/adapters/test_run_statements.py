@@ -140,9 +140,9 @@ _RUN_ID: str = "run-7"
             expected=RunStatementsCancellation(
                 confirmed=False,
                 reason=(
-                    "can't confirm run run-7's Postgres statements stopped: this worker can't "
+                    "can't confirm run run-7's Postgres statements stopped: this run process can't "
                     "see what 1 of its sessions are running; grant pg_read_all_stats and "
-                    "pg_signal_backend to this worker's role, or run with the same credentials"
+                    "pg_signal_backend to this run process's role, or run with the same credentials"
                 ),
             ),
             expected_sent=(("pg_cancel_backend", 0),),
@@ -194,8 +194,8 @@ _RUN_ID: str = "run-7"
                 confirmed=False,
                 reason=(
                     "can't confirm run run-7's SQL Server sessions stopped: without VIEW SERVER "
-                    "STATE this worker sees only its own sessions; grant it, with ALTER ANY "
-                    "CONNECTION to end them, to this worker's login"
+                    "STATE this run process sees only its own sessions; grant it, with ALTER ANY "
+                    "CONNECTION to end them, to this run process's login"
                 ),
             ),
             expected_sent=(("dm_exec_sessions", 0),),

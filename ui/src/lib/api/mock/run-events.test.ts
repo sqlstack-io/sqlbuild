@@ -33,7 +33,7 @@ const SENT: Partial<Record<RunEvent['type'], RegExp>> = {
 };
 
 /** Why a run whose worker was lost or never started ended, as the server words it; the recording keeps only that it was. */
-const LOST = /^the worker (<ended>|exited with code \d+|stopped) without reporting a result$/;
+const LOST = /^the run process (<ended>|exited with code \d+|stopped) without reporting a result$/;
 
 /** Why a job's run failed or was blocked, as the server words it. */
 const REASONS = [/^\S+ failed( in \w+)?( \(\w+\))?$/, /^\S+ was blocked by \S+, which failed$/, /^the command exited with code \d+$/, LOST];

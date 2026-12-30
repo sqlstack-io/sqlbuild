@@ -174,6 +174,6 @@ async fn forward(
 /// The reason a worker of release `version` gives for a request with a part it can't read.
 pub(crate) fn refusal(version: &str, unreadable: &str) -> String {
     format!(
-        "this worker runs SQLBuild {version} and can't read a run request from a newer server ({unreadable}); upgrade the location"
+        "this run process runs SQLBuild {version} and can't read a run request from a newer server ({unreadable}); upgrade the location"
     )
 }

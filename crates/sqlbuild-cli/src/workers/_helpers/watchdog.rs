@@ -41,32 +41,32 @@ impl ClaimedWorker {
     pub(in crate::workers) fn exit_reason(&self, cancelled: bool) -> (RunReasonCode, String) {
         if cancelled {
             let reason = if self.forced {
-                "the cancel was forced, so the worker was killed without waiting for it to stop"
+                "the cancel was forced, so the run process was killed without waiting for it to stop"
                     .into()
             } else if let Some((_, cause)) = self.stopping {
-                format!("the supervisor stopped the worker because {cause}")
+                format!("the supervisor stopped the run process because {cause}")
             } else {
                 unreported_exit(self.exit)
             };
             return (RunReasonCode::Cancelled, reason);
         }
         if self.relaunch.is_some() {
-            return (RunReasonCode::SandboxWorkerUnavailable, "the server stopped while the run waited for the container API to launch its worker".into());
+            return (RunReasonCode::SandboxWorkerUnavailable, "the server stopped while the run waited for the container API to launch its run process".into());
         }
         if self.child.is_none() {
             return (
                 RunReasonCode::LaunchFailed,
-                "worker launch preparation failed before a child started".into(),
+                "run process launch preparation failed before a child started".into(),
             );
         }
         if let Some((_, cause)) = self.stopping {
             return (
                 RunReasonCode::SupervisorStopped,
-                format!("the supervisor stopped the worker because {cause}"),
+                format!("the supervisor stopped the run process because {cause}"),
             );
         }
         let reason = if self.recovered {
-            "the control service restarted during this run, and its worker stopped without reporting a result".into()
+            "the control service restarted during this run, and its run process stopped without reporting a result".into()
         } else {
             unreported_exit(self.exit)
         };

@@ -85,7 +85,7 @@ pub struct WarehouseAuditRecord {
     pub audit_meta_json: Option<String>,
 }
 
-/// Warehouse cleanup facts do not authorize control-plane deletion or worker recovery.
+/// Warehouse cleanup facts do not authorize control-plane deletion or run process recovery.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WarehouseJanitorRecord {
