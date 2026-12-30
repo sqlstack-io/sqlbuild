@@ -22,6 +22,7 @@ use crate::query_facts::models::{
 use crate::rules::_helpers::contracts::{
     contract_name_types, dynamic_contracts, explicit_output_types, typed_contract_columns,
 };
+use crate::rules::_helpers::dispatch::macro_body::neutralize_sql_macro_body;
 use crate::rules::_helpers::layers::domain_layout::folder_layer_details;
 use crate::rules::_helpers::layers::model_layers;
 use crate::rules::_helpers::performance::{flatten_parent_copy, json_finer_grain};
@@ -30,6 +31,8 @@ use crate::rules::models::{
     FaultCollector, ModelEvaluationRequest, ProjectEvaluationRequest, ResolvedThresholdOverride,
 };
 use globset::{Glob, GlobSetBuilder};
+use sqlbuild_analysis::sql_macros::main::parse_sql_macro::parse_sql_macro;
+use sqlbuild_analysis::sql_macros::models::SqlMacroForm;
 use sqlbuild_core::identifier_text::main::is_lowercase_identifier::is_lowercase_identifier;
 use sqlbuild_sqltext::sql_scan::main::quote_policy::quote_policy as rules_quote_policy;
 use sqlbuild_sqltext::sql_scan::models::QuotePolicy;
@@ -293,8 +296,13 @@ pub(in crate::rules::_helpers) fn path_fault(
     }
 }
 
-pub(crate) fn evaluate_project_rules(request: &ProjectEvaluationRequest<'_>) -> Vec<Fault> {
+pub(crate) fn evaluate_project_rules(
+    request: &ProjectEvaluationRequest<'_>,
+) -> Result<Vec<Fault>, String> {
     let faults = FaultCollector::default();
+    if let Some(rule) = request.selected.get("SQBRDECLARATION103") {
+        macro_string_decisions(request.request, rule, &faults)?;
+    }
     if let Some(rule) = request.selected.get("SQBRGRAPH101") {
         model_layers::internal_forward_refs(request, rule, &faults);
     }
@@ -318,7 +326,7 @@ pub(crate) fn evaluate_project_rules(request: &ProjectEvaluationRequest<'_>) -> 
             &faults,
         );
     }
-    faults.into_inner()
+    Ok(faults.into_inner())
 }
 
 /// One non-failing warning that `dialect` SQL is not parsed, so the built-in rules `codes` did not run on `path`.
@@ -882,6 +890,60 @@ fn evaluate_naming_rules(
             faults.push(custom_fault!(parsed.model, rule, None, message, None));
         }
     }
+}
+
+/// Parse each macro once, mapping the synthetic query back to the original body.
+fn macro_string_decisions(
+    request: &EvaluateRequest,
+    rule: &RuleMetadata,
+    faults: &FaultCollector,
+) -> Result<(), String> {
+    let dialect = &request.dialect;
+    let selected = BTreeMap::from([(rule.code.clone(), rule)]);
+    for (path, (name, text)) in &request.sql_macros {
+        let Ok(definition) = parse_sql_macro(name, path, text) else {
+            continue;
+        };
+        let body = &definition.body;
+        let masked =
+            neutralize_sql_macro_body(&definition, dialect).map_err(|error| error.to_string())?;
+        let (prefix, suffix) = match definition.form {
+            SqlMacroForm::Expression => ("SELECT 1 WHERE ", ""),
+            SqlMacroForm::ColumnList => ("", ""),
+            SqlMacroForm::CteList => ("", "\nSELECT 1"),
+        };
+        let query = format!("{prefix}{masked}{suffix}");
+        let mut shape = model_shape(&query, dialect)?;
+        let Ok(facts) = query_facts(&shape.sql, dialect) else {
+            continue;
+        };
+        for offset in &mut shape.offsets {
+            *offset = offset.saturating_sub(prefix.len());
+        }
+        let model = Model {
+            relative_path: path.clone(),
+            authored_sql: body.clone(),
+            ..Model::default()
+        };
+        let source = ModelSource::new(
+            body,
+            &shape.offsets,
+            (
+                (definition.body_line - 1) as u64,
+                (definition.body_column - 1) as u64,
+            ),
+        );
+        let parsed = ParsedModel {
+            facts: &facts,
+            source,
+            model: &model,
+            classification: classify_model(&facts, &model, &shape.calls),
+            authored_compact_sql: String::new(),
+            quote_policy: rules_quote_policy(dialect),
+        };
+        evaluate_literal_rules(&parsed, &selected, faults)?;
+    }
+    Ok(())
 }
 
 fn evaluate_literal_rules(

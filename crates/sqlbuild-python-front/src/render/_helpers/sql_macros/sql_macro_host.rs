@@ -29,7 +29,7 @@ use sqlbuild_analysis::sql_macros::types::{ConstantShape, SqlMacroHost, SqlMacro
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
 use crate::render::_helpers::declarations::declaration_expansion::{
-    expand_declarations, usage_visibility,
+    declaration_vars, expand_declarations, usage_visibility,
 };
 use crate::render::models::{DeclarationExpansion, ExpandedDeclarations};
 use crate::sqltext::main::declaration_scan::declaration_scan;
@@ -265,7 +265,7 @@ fn macro_error(request: &DeclarationExpansion<'_, '_>, error: &SqlMacroError) ->
         Err(failure) => return failure,
     };
     new_error(
-        request.classes.compile_error.py(),
+        request.compile_error.py(),
         ErrorId::CompileInput,
         &error.located_message(model.as_deref()),
         (Some(error.code), error.help.as_deref()),
@@ -304,7 +304,7 @@ fn mapping<'py>(context: &Bound<'py, PyAny>, field: &str) -> PyResult<Bound<'py,
 
 impl<'py> PyHost<'_, '_, 'py> {
     fn py(&self) -> Python<'py> {
-        self.request.classes.compile_error.py()
+        self.request.compile_error.py()
     }
 
     /// The authored location of the call spanning bytes `span` of the caller's text.
@@ -471,7 +471,17 @@ impl<'py> SqlMacroHost for PyHost<'_, '_, 'py> {
         let definition: Arc<SqlMacroDefinition> = match known {
             Some(definition) => definition,
             None => {
-                let parsed = Arc::new(parse_sql_macro(name, &path, &source)?);
+                let mut definition = parse_sql_macro(name, &path, &source)?;
+                definition.body = host(declaration_vars(
+                    self.request.effective_vars,
+                    definition.body,
+                    &path,
+                    (
+                        false,
+                        self.request.sql_macros.and_then(|source| source.syntax),
+                    ),
+                ))?;
+                let parsed = Arc::new(definition);
                 self.definitions
                     .borrow_mut()
                     .insert(key, Arc::clone(&parsed));
@@ -560,9 +570,10 @@ impl<'py> SqlMacroHost for PyHost<'_, '_, 'py> {
                 references: &references,
                 stop,
                 context: &context,
+                effective_vars: self.request.effective_vars,
                 consumer: self.request.consumer.clone(),
                 rendering: self.request.rendering,
-                classes: self.request.classes,
+                compile_error: self.request.compile_error,
                 sql_macros: None,
             }))?;
         self.facts.borrow_mut().usages.extend(expanded.usages);

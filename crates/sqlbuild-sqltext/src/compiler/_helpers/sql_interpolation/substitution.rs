@@ -35,6 +35,7 @@ pub(crate) fn interpolate<H: InterpolationHost>(
     host: &H,
     sql: &str,
     file_path: &str,
+    literal: bool,
 ) -> Result<InterpolatedSql, InterpolationFailure> {
     let mut run = Interpolation {
         host,
@@ -50,9 +51,16 @@ pub(crate) fn interpolate<H: InterpolationHost>(
             reads: Vec::new(),
         });
     }
-    match run.scan(sql) {
+    let result = if literal {
+        run.quoted_text(sql, 0, sql.len())
+    } else {
+        run.scan(sql)
+    };
+    match result {
         Ok(()) => {
-            run.bound_values(sql);
+            if !literal {
+                run.bound_values(sql);
+            }
             let spans = character_spans(sql, &run.output, &run.spans);
             let changed = run.output != sql;
             Ok(InterpolatedSql {

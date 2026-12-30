@@ -25,7 +25,6 @@ use sqlbuild_python_front::model_config::main::config::raised_config_exception::
 use sqlbuild_python_front::model_config::main::config::template_error::template_error;
 use sqlbuild_python_front::model_config::models::{PythonHost, Stop, TemplateSources};
 use sqlbuild_python_front::render::main::declarations::expand_declarations::expand_declarations;
-use sqlbuild_python_front::render::models::DeclarationExpansionClasses;
 use sqlbuild_python_front::render::models::SqlMacroSource;
 use sqlbuild_python_front::render::models::{
     DeclarationExpansion, ExpandedDeclarations, ExpansionConsumer,
@@ -224,13 +223,14 @@ pub(crate) fn expanded_authored_sql<'py>(
     let (interpolated_sql, reads, error) = interpolated(
         InterpolationSources(
             hooks.effective_vars.clone(),
-            hooks.environment.clone(),
+            Some(hooks.environment.clone()),
             None,
             hooks.render_project_var.clone(),
             Some(context.syntax.clone()),
         ),
         sql,
         file_path,
+        false,
     )?;
     let reads: Vec<(String, String)> = reads
         .into_iter()
@@ -247,22 +247,19 @@ pub(crate) fn expanded_authored_sql<'py>(
     let mut argument_references: Vec<ReferenceRow> = Vec::new();
     let mut expanded_sql: String = interpolated_sql.clone();
     if !references.is_empty() || stop.is_some() {
-        let classes: DeclarationExpansionClasses<'py> = DeclarationExpansionClasses {
-            usage_record: context.classes.usage_record.clone(),
-            compile_error: context.classes.compile_error.clone(),
-        };
         let expanded: ExpandedDeclarations<'py> = expand_declarations(&DeclarationExpansion {
             sql: &interpolated_sql,
             references: &references,
             stop,
             context: declarations,
+            effective_vars: hooks.effective_vars.as_any(),
             consumer: ExpansionConsumer {
                 identity: (!consumer.is_none()).then(|| consumer.clone()),
                 relationship_visibility: false,
                 path: file_path,
             },
             rendering: context.host.get(),
-            classes: &classes,
+            compile_error: &context.classes.compile_error,
             sql_macros: Some(SqlMacroSource {
                 loaded_macros: Some(context.classes.macros.loaded_macros.bind(py).as_any()),
                 origin: None,
