@@ -8,7 +8,7 @@ use crate::orchestration_reads::models::ImportedDeclarations;
 use crate::orchestration_reads::models::RunControls;
 use dagnet_server::declarations::models::{DeclaredAt, OnFailure, Overlap};
 use dagnet_server::groups::models::DependencyFailure;
-use dagnet_server::launchers::models::RunResources;
+use dagnet_server::sandbox_workers::models::RunResources;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyTuple};

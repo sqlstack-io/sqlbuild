@@ -384,7 +384,7 @@ const LEVEL: Record<RunEvent['type'], RunEventLevel> = {
 	launch_failed: 'error',
 	unresponsive: 'warn',
 	recovered: 'debug',
-	worker_lost: 'error',
+	run_process_lost: 'error',
 	terminated: 'info',
 	member_retrying: 'warn',
 	retrying: 'warn',
@@ -552,7 +552,7 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 	}
 
 	if (record.script.end === 'worker_lost' && record.script.lastHeartbeatAt != null) fact('unresponsive', record.script.lastHeartbeatAt + 45_000, '');
-	if (record.script.end === 'worker_lost' && run.endedAt) fact('worker_lost', Date.parse(run.endedAt) - 100, `Worker ${workerOf(run)} exited with code ${LOST_EXIT_CODE}`);
+	if (record.script.end === 'worker_lost' && run.endedAt) fact('run_process_lost', Date.parse(run.endedAt) - 100, `Worker ${workerOf(run)} exited with code ${LOST_EXIT_CODE}`);
 	if (run.endedAt) fact('terminated', run.endedAt, `Terminated: ${run.status}${run.statusReason ? ` (${run.statusReason})` : ''}`);
 
 	const events = drafts

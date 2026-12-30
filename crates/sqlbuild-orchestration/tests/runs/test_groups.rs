@@ -138,7 +138,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                     .expect("dependency waits")
                     .is_none()
             );
-            let authority = RunAuthority::Worker {
+            let authority = RunAuthority::RunProcess {
                 run_id: first.request.run_id,
                 claim_id: first.claim_id,
             };
@@ -212,7 +212,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                 execution.claim.job_group_key.as_deref(),
                 Some("daily_orders")
             );
-            let authority = RunAuthority::Worker {
+            let authority = RunAuthority::RunProcess {
                 run_id: second.request.run_id,
                 claim_id: second.claim_id,
             };

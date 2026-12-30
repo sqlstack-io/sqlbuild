@@ -56,8 +56,8 @@ docker compose run --rm --no-deps server admin create-location orders
 It prints `Registered location orders (<location_id>)`.
 
 The server reads `/etc/sqlbuild/server.toml`, which `compose.yml` writes from its `server` config.
-Its `[[launchers.docker]]` entry starts workers for the location named `orders`, so create the
-location before the server starts. Edit that config and recreate the server to change launchers,
+Its `[[sandbox_workers.docker]]` entry starts workers for the location named `orders`, so create the
+location before the server starts. Edit that config and recreate the server to change sandbox workers,
 retention or sign-in; see `sqb server` in the documentation for every setting.
 
 Replace `.env`'s placeholder `SQLBUILD_LOCATION_ID` with that ID. Issue a
@@ -97,7 +97,7 @@ docker compose exec location sqb location health --server http://server:8000 --l
 
 Workers get the location container's memory, CPU and process limits (`cpus: 2` and
 `mem_limit: 1g` in `compose.yml`), dropped capabilities and security options. Add a
-`[launchers.docker.run]` table to the `server` config for different worker limits, and give a job
+`[sandbox_workers.docker.run]` table to the `server` config for different worker limits, and give a job
 `resources` to ask for more or less, up to the table's `max_memory`.
 
 For your project, build the `runtime` target as a base, then extend it with `COPY --chown=10001:10001`
@@ -183,18 +183,18 @@ In `.env`, set `DOCKER_SOCKET` to the socket path and `DOCKER_GID` to
 Quadlet runs the server and a location as systemd services, without Compose. These rootful units
 use the socket group set up in [Run on Podman](#run-on-podman) and images you built or pulled.
 
-Name the location container in the server's launcher, in `/etc/sqlbuild/server.toml`:
+Name the location container in the server's sandbox worker, in `/etc/sqlbuild/server.toml`:
 
 ```toml
 [server]
 host = "0.0.0.0"
 port = 8000
 
-[[launchers.docker]]
+[[sandbox_workers.docker]]
 location = "orders"
 target = "development"
 server_url = "http://sqlbuild-server:8000"
-max_workers = 1
+slots = 1
 socket = "/var/run/docker.sock"
 location_container = "orders-location"
 executable = "/usr/local/bin/sqb"
@@ -284,14 +284,14 @@ sudo systemctl start orders-location.service
 sudo podman healthcheck run orders-location
 ```
 
-- `ContainerName=` must equal the launcher's `location_container`: the server finds the location's
+- `ContainerName=` must equal the sandbox worker's `location_container`: the server finds the location's
   image, mounts, network and limits through that container, and workers join its network.
 - Write the location ID literally in `Exec=` and `HealthCmd=`. systemd expands `${...}` in those
   lines from the service's environment, not the container's.
 - `Restart=always` restarts either container when it exits. The location only `Wants=` the server,
   so a server restart leaves it running; it checks in again when the server is back.
-- The server resolves launcher locations when it starts. To add a location, create it, add its
-  launcher and container unit, then restart the server: `sudo systemctl restart sqlbuild-server`.
+- The server resolves sandbox worker locations when it starts. To add a location, create it, add its
+  sandbox worker and container unit, then restart the server: `sudo systemctl restart sqlbuild-server`.
 - The `sqlbuild-output` volume keeps run output when the server's container is recreated. Podman
   creates it on first use, owned by the image's user (10001).
 - `SecurityLabelDisable=true` lets the server use the socket on SELinux hosts.
@@ -382,7 +382,7 @@ images. The native server applies additive control-store migrations before its A
 ready. Do not start an older server against a newer schema without a documented compatible
 rollback or restored backup. Scheduler leadership resumes from durable ticks after restart;
 catch-up runs each trigger's latest missed time once, not every missed time.
-The Docker launcher adopts an existing claim-labeled worker rather than starting a duplicate.
+The Docker sandbox worker adopts an existing claim-labeled worker rather than starting a duplicate.
 
 ## Verify the packaged lifecycle locally
 

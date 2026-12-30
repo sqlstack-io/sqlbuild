@@ -295,13 +295,13 @@ fn given_cycles_timing_out_between_launcher_failures_when_the_streak_lasts_then_
             description: "timeouts alternating with launcher failures once the streak has lasted its limit",
             cycles: &[
                 || {
-                    Err(ControlError::Launcher(
+                    Err(ControlError::SandboxWorker(
                         "the container daemon refused".into(),
                     ))
                 },
                 || Err(read_timed_out()),
                 || {
-                    Err(ControlError::Launcher(
+                    Err(ControlError::SandboxWorker(
                         "the container daemon refused".into(),
                     ))
                 },

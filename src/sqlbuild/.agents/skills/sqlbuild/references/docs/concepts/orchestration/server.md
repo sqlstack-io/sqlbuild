@@ -45,11 +45,11 @@ run_log_days = 7
 origin = "https://control.example.com"
 trusted_peers = ["10.0.0.5"]
 
-[[launchers.docker]]
+[[sandbox_workers.docker]]
 location = "orders"
 target = "development"
 server_url = "http://server:8000"
-max_workers = 2
+slots = 2
 socket = "/var/run/docker.sock"
 location_container = "orders-location"
 executable = "/usr/local/bin/sqb"
@@ -57,23 +57,23 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `allow_http_login` (`false`), `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `max_cancel_grace` (`"10m"`, at least `"1m"`), `slow_request_ms` (`1000`), `server_request_threshold_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per sandbox worker slot), `password_origin`, `allow_http_login` (`false`), `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `max_cancel_grace` (`"10m"`, at least `"1m"`), `slow_request_ms` (`1000`), `server_request_threshold_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
 | `[server.anonymous_republish_locations]` | A location ID per key, `true` or `false`, overriding `allow_anonymous_republish`; see [Republish without credentials](../../cli/location.md#republish-without-credentials) |
 | `[server.anonymous_run_reads]` | `enabled` (`false`), `permissions` (`"view.runs"`, optionally `"view.evidence"`); see [Read runs without credentials](../../cli/runs.md#read-runs-without-credentials) |
 | `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days`, `server_request_days` |
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
 | `[trusted_proxy]` | `origin`, optional `trusted_peers` (`127.0.0.1`, `::1`), `allowed_hosts`, `username_header` (`X-SQB-User`), `display_name_header`, `email_header`, `unknown_users` (`provision_viewer`), `proxy_logout_url`, `identities` |
-| `[[launchers.docker]]` | `location`, `target`, `server_url`, `max_workers`, `socket`, `location_container`, `executable`, optional `run`, `pool_caps`, `launch_retry` |
-| `[[launchers.local]]` | `location`, `target`, `server_url`, `max_workers`, absolute `project_dir` and `executable`, optional `pool_caps` |
+| `[[sandbox_workers.docker]]` | `location`, `target`, `server_url`, `slots`, `socket`, `location_container`, `executable`, optional `run`, `pool_caps`, `launch_retry` |
+| `[[sandbox_workers.local]]` | `location`, `target`, `server_url`, `slots`, absolute `project_dir` and `executable`, optional `pool_caps` |
 
 `database_connections` sets the size of the server's PostgreSQL connection pool. The default grows
-with the launchers' `max_workers` and is lowered to fit the database's `max_connections` less its
+with the sandbox workers' `slots` and is lowered to fit the database's `max_connections` less its
 reserved connections. A value you set that doesn't fit stops start-up with an error naming both.
 
-Create each launcher's location with `sqb admin create-location <name>` before starting the server.
+Create each sandbox worker's location with `sqb admin create-location <name>` before starting the server.
 Workers load their target's [env file](../project-configuration.md#env-file) at start-up;
-variables already in the launcher environment win.
+variables already in the sandbox worker environment win.
 
 ### Serve over HTTPS
 
@@ -141,19 +141,19 @@ Details:
 
 ### Limit worker containers
 
-Docker workers inherit their location container's limits unless overridden by `[launchers.docker.run]`
-or a job's `[resources]` (`resources` > launcher `run` > location container, capped by
+Docker workers inherit their location container's limits unless overridden by `[sandbox_workers.docker.run]`
+or a job's `[resources]` (`resources` > sandbox worker `run` > location container, capped by
 `max_memory`):
 
 ```toml
-[launchers.docker.run]
+[sandbox_workers.docker.run]
 memory = "1g"
 cpus = 1
 pids = 512
 max_memory = "4g"
 ```
 
-| Key | Launcher `run` | Job `resources` | Value |
+| Key | Sandbox worker `run` | Job `resources` | Value |
 | --- | --- | --- | --- |
 | `memory` | Yes | Yes | Bytes or size string (`"512m"`, `"2g"`) |
 | `cpus` | Yes | Yes | Positive number (`0.5`, `2`) |
@@ -161,16 +161,16 @@ max_memory = "4g"
 | `cgroup_parent` | Yes | No | Parent cgroup |
 | `max_memory` | Yes | No | Ceiling for any job's `resources.memory` |
 
-Local launchers ignore `[resources]`.
+Local sandbox workers ignore `[resources]`.
 
 ### Cap pools
 
 Lower a project [pool](../concurrency.md#jobs-sharing-something-else-pools) limit for one
-launcher in `server.toml` (caps only lower limits; a job requesting more than the cap runs alone in
+sandbox worker in `server.toml` (caps only lower limits; a job requesting more than the cap runs alone in
 that pool):
 
 ```toml
-[launchers.local.pool_caps]
+[sandbox_workers.local.pool_caps]
 warehouse_heavy = 1
 ```
 
@@ -179,7 +179,7 @@ warehouse_heavy = 1
 When the Docker or Podman API doesn't answer while a run's worker starts (a refused or reset
 connection, a timeout, or a `5xx`), the run keeps its place and launches again after a back-off,
 recording each wait on the run. A cancel ends a waiting run at once. Once the attempts run out, the
-run fails with reason `launcher_unavailable`. Set these keys under `[launchers.docker.launch_retry]`;
+run fails with reason `sandbox_worker_unavailable`. Set these keys under `[sandbox_workers.docker.launch_retry]`;
 the defaults rarely need changing, and each `_seconds` value is at most `86400`:
 
 | Key | Default | Meaning |
@@ -249,7 +249,7 @@ short ID and a reason. A statement still running when you confirm can overwrite 
 | `/api/health` | None | `200` when all components are healthy, `503` if degraded/unavailable (use for monitoring) |
 | `/api/health/details` | `user.manage` | Control database location, detailed causes, failed request IDs, the route or background work holding the writer lock for over 5 s, and `writer_summary`: this server's writes over the last minute |
 
-`/api/health` tracks the server, control database, scheduler, Docker launcher, locations (degraded
+`/api/health` tracks the server, control database, scheduler, Docker sandbox worker, locations (degraded
 after 90s silent), and event webhooks. The scheduler fails when it loses its lease three times in a
 row in the same step, naming the step, and recovers once it completes another cycle; the cycle that
 only finds the lease gone doesn't count. A step that runs with under 10 s of lease left logs
@@ -384,7 +384,7 @@ a control database should use identical values):
 | Finished run logs (count per location/target) | `run_log_count` | `--run-log-retention-count` | `200` (ignored when Recall is enabled on the target) |
 | Synced builds and audit results per node | `state_history_versions` | `--state-history-retention-versions` | `5` (SQLite), `20` (PostgreSQL) |
 | Finished run output | `run_output_days` | — | `run_log_days` |
-| Local launcher snapshot file copies | `snapshot_files_days` | `--snapshot-files-retention-days` | `7` |
+| Local sandbox worker snapshot file copies | `snapshot_files_days` | `--snapshot-files-retention-days` | `7` |
 | Recorded API requests (`server_requests`) | `server_request_days` | — | `30` |
 | Covered/skipped schedule ticks | — | — | `30` days (fixed) |
 

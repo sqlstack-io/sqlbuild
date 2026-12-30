@@ -9,8 +9,8 @@ use crate::worker::constants::CONTROL_GRACE_VARIABLE;
 use crate::worker::errors::WorkerError;
 use crate::worker::models::WorkerClient;
 use crate::worker::types::RunOutbox;
-use dagnet_worker::worker::main::send_changes::send_changes;
-use dagnet_worker::worker::models::{Grace, Outbox, OutboxShared};
+use dagnet_run_process::run_process::main::send_changes::send_changes;
+use dagnet_run_process::run_process::models::{Grace, Outbox, OutboxShared};
 
 /// Changes pushed from now on are sent under `client`'s claim; while the server is unreachable they wait, in order, for at most `grace` or until `lost` is set.
 pub fn open_outbox(

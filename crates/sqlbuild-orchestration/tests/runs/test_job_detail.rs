@@ -107,7 +107,7 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
             let administrator = (&roles.context, credentials(&roles.administrator));
             let location = roles.location_id;
             let caps = ServerPoolCaps {
-                launchers: BTreeMap::from([(
+                sandbox_workers: BTreeMap::from([(
                     (location, "development".to_owned()),
                     BTreeMap::from([("warehouse".to_owned(), NonZeroU32::new(2).expect("cap"))]),
                 )]),

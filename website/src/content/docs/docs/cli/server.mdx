@@ -27,7 +27,7 @@ verdicts, published SQL, and warehouse syncing.
 | `sqb server --config server.toml` | Run the control API, Web UI, and built-in scheduler |
 | `sqb server --config server.toml migrate --dry-run` | Preview pending control-database schema migrations |
 | `sqb server --config server.toml migrate` | Apply control-database migrations and exit |
-| `sqb scheduler --config server.toml` | Run a standalone scheduler against the same control database and launchers |
+| `sqb scheduler --config server.toml` | Run a standalone scheduler against the same control database and sandbox workers |
 
 CLI flags (such as `--host`, `--port`, `--database-env`, and retention flags) override values in
 `server.toml`. Run `sqb server --help` for the complete flag list.

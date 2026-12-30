@@ -51,7 +51,7 @@ async fn try_start(
     };
     let (transaction, applied) = change_run_in::<crate::runs::models::SqlRunHost>(
         transaction,
-        (RunAuthority::Worker { run_id, claim_id }, &request),
+        (RunAuthority::RunProcess { run_id, claim_id }, &request),
         None,
     )
     .await?;

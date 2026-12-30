@@ -199,7 +199,7 @@ fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queu
             .expect("claim")
             .expect("ready");
             assert_eq!(claim.request.run_id, run_id);
-            let authority = RunAuthority::Worker {
+            let authority = RunAuthority::RunProcess {
                 run_id,
                 claim_id: claim.claim_id,
             };

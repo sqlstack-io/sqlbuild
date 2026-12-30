@@ -117,13 +117,13 @@ use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use dagnet_server::dev_events::main::parse_dev_event::parse_dev_event;
 use dagnet_server::dev_events::models::DevEvent;
 use dagnet_server::health::models::ServerHealth;
-use dagnet_server::launchers::main::terminate_child::terminate_child;
-use dagnet_server::launchers::models::Launchers;
+use dagnet_server::sandbox_workers::main::terminate_child::terminate_child;
+use dagnet_server::sandbox_workers::models::SandboxWorkers;
 use dagnet_server::platform::models::LocationWorkPoll;
 use dagnet_server::run_output::models::OutputStore;
 use dagnet_server::scheduler::main::run_scheduler::run_scheduler;
 use dagnet_server::scheduler::models::SchedulerState;
-use dagnet_server::worker::main::parse_max_cancel_grace::parse_max_cancel_grace;
+use dagnet_server::run_process::main::parse_max_cancel_grace::parse_max_cancel_grace;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlPool;
 use dagnet_store::store::models::ControlStore;
@@ -1268,7 +1268,7 @@ pub(crate) async fn open_migrated_store(
 /// Hand the configured launchers to the workers domain, which resolves their locations in the store.
 pub(crate) async fn open_control_workers(
     (store, namespace): (&ControlStore, &Namespace),
-    (server, launchers): (&ServerSection, Launchers),
+    (server, launchers): (&ServerSection, SandboxWorkers),
     (scheduler_enabled, snapshot_files_days): (bool, u16),
 ) -> Result<(Workers, RunHandoff), ControlError> {
     let variable = control_database_variable(namespace, server);

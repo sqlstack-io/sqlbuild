@@ -221,7 +221,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
                     RunChange::Finished {
                         outcome: RunOutcome::Failed,
                         reason: "refused again".into(),
-                        reason_code: Some(RunReasonCode::WorkerStartFailed),
+                        reason_code: Some(RunReasonCode::RunProcessStartFailed),
                         exit_code: None,
                         help: None,
                     },
@@ -235,7 +235,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
                 .map(|unreadable| refusal(&baseline.sqb_version, unreadable));
             let expected_code: Option<RunReasonCode> = (test_case.expected_unreadable.is_some()
                 && !test_case.busy_then_older)
-                .then_some(RunReasonCode::WorkerStartFailed);
+                .then_some(RunReasonCode::RunProcessStartFailed);
             assert_eq!(
                 (
                     started.as_ref().err().map(ToString::to_string),

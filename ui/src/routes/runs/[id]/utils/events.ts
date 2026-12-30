@@ -85,7 +85,7 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 			return e.message || 'Worker started';
 		case 'launch_failed':
 			return e.message || 'Couldn’t start the worker';
-		case 'worker_lost':
+		case 'run_process_lost':
 			return 'Worker lost · failed';
 		case 'unresponsive':
 			return 'Stopped sending heartbeats';
@@ -178,7 +178,7 @@ export type LogEntry = LogLine<RunNode> & {
 };
 
 /** The run-level facts that say the run lost its worker, the cause behind its failed nodes. */
-const RUN_LOSSES: ReadonlySet<RunEvent['type']> = new Set(['worker_lost']);
+const RUN_LOSSES: ReadonlySet<RunEvent['type']> = new Set(['run_process_lost']);
 
 const TAG_TONE = { ok: 'var(--sb-success)', err: 'var(--sb-error)', warn: 'var(--sb-warning)', run: 'var(--sb-running)', quiet: 'var(--sb-text-faint)' };
 /** What a run-level event marks in the run's life, in one word. */
@@ -193,7 +193,7 @@ const RUN_KINDS: Partial<Record<RunEvent['type'], string>> = {
 	invocation_completed: 'finished',
 	invocation_failed: 'failed',
 	terminated: 'finished',
-	worker_lost: 'failed',
+	run_process_lost: 'failed',
 	unresponsive: 'silent',
 	recovered: 'recovered',
 	cancel_requested: 'cancelling',

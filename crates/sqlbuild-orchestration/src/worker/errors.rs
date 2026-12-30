@@ -1,9 +1,9 @@
 //! Transport failures are distinct from rejected pinned execution inputs.
 
-use dagnet_server::worker::constants::MAX_CONTROL_GRACE;
-use dagnet_server::worker::constants::WORKER_SILENCE_LIMIT;
-use dagnet_worker::worker::errors::OutboxError;
-use dagnet_worker::worker::main::spoken::spoken;
+use dagnet_server::run_process::constants::MAX_CONTROL_GRACE;
+use dagnet_server::run_process::constants::RUN_PROCESS_SILENCE_LIMIT;
+use dagnet_run_process::run_process::errors::OutboxError;
+use dagnet_run_process::run_process::main::spoken::spoken;
 
 #[derive(Debug, thiserror::Error)]
 pub enum WorkerError {
@@ -37,7 +37,7 @@ pub enum WorkerError {
     #[error(
         "SQLBUILD_WORKER_CONTROL_GRACE is {value:?}; set a duration from 1s to {max}, such as \"5m\", so the worker stops itself before the server stops a worker it hasn't heard from for {silence}",
         max = spoken(&MAX_CONTROL_GRACE),
-        silence = spoken(&WORKER_SILENCE_LIMIT)
+        silence = spoken(&RUN_PROCESS_SILENCE_LIMIT)
     )]
     ControlGrace { value: String },
     /// The server refused a request and said why, or the run's lifecycle changes could not be delivered: the server refused them or stayed unreachable past the grace period.

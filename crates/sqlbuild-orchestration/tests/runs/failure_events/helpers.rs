@@ -26,7 +26,7 @@ pub(crate) async fn report(store: &ControlStore, claim: &RunClaim, change: RunCh
     change_run_linked::<SqlRunHost>(
         store,
         (
-            RunAuthority::Worker {
+            RunAuthority::RunProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             },

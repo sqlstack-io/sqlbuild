@@ -303,7 +303,7 @@ describe('a live log', () => {
 			false
 		]);
 		// Words without advice may be the worker's own end line, so the code stays, as on the run's banner.
-		expect(line(read({ phase: 'worker_start', code: 'ExecutorInputError', message: 'worker stopped', help: null })).text).toBe('sqb finished with failures · ExecutorInputError: X000');
+		expect(line(read({ phase: 'run_process_start', code: 'ExecutorInputError', message: 'worker stopped', help: null })).text).toBe('sqb finished with failures · ExecutorInputError: X000');
 	});
 
 	it('orders lines of equal times as the nodes and runs now stand, not as they were first read', () => {

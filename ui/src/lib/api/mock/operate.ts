@@ -950,7 +950,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			cancelForced: false,
 			...(seed.cancel ? { cancelledBy: { name: seed.cancel.by.displayName, group: false, reason: null } } : {}),
 			// As the server reports a failure no node explains: a run that never started, or stopped before building.
-			failure: seed.end === 'never_started' ? { phase: 'worker_start', code: null, message: seed.reason ?? NEVER_STARTED_REASON } : seed.end === 'crashed' ? { phase: 'planning', code: 'ConnectionError', message: seed.reason ?? null } : null,
+			failure: seed.end === 'never_started' ? { phase: 'run_process_start', code: null, message: seed.reason ?? NEVER_STARTED_REASON } : seed.end === 'crashed' ? { phase: 'planning', code: 'ConnectionError', message: seed.reason ?? null } : null,
 			jobKey: seed.job,
 			parentRunId: seed.parent ?? null,
 			rootRunId: seed.parent ?? seed.id,

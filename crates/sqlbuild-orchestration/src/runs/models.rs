@@ -261,7 +261,7 @@ pub struct RunRecord {
     /// The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
     #[serde(default)]
     pub last_heartbeat_at: Option<DateTime<Utc>>,
-    pub worker_stop: Option<dagnet_server::runs::models::WorkerStop>,
+    pub worker_stop: Option<dagnet_server::runs::models::RunProcessStop>,
     pub node_counts_json: BTreeMap<String, i64>,
     /// Error-severity audit failures the run let through; a group sums its members'.
     #[serde(default)]
@@ -812,7 +812,7 @@ pub enum RunChange {
     },
     /// The server signalled the run's worker to stop, giving it `grace_seconds` after `terminate` before it kills it.
     WorkerSignalled {
-        signal: dagnet_server::worker::models::WorkerSignal,
+        signal: dagnet_server::run_process::models::RunProcessSignal,
         at: DateTime<Utc>,
         grace_seconds: u32,
     },
@@ -972,14 +972,14 @@ impl dagnet_server::runs::types::RunChangeKind for RunChange {
             Self::ForceCancelRequested { actor, reason } => {
                 ChangeView::ForceCancelRequested { actor, reason }
             }
-            Self::WorkerLost { worker_id, .. } => ChangeView::WorkerLost {
-                worker_id: *worker_id,
+            Self::WorkerLost { worker_id, .. } => ChangeView::RunProcessLost {
+                run_process_id: *worker_id,
             },
             Self::WorkerSignalled {
                 signal,
                 at,
                 grace_seconds,
-            } => ChangeView::WorkerSignalled {
+            } => ChangeView::RunProcessSignalled {
                 signal: *signal,
                 at: *at,
                 grace_seconds: *grace_seconds,
@@ -1057,7 +1057,7 @@ impl dagnet_server::runs::types::RunChangeKind for RunChange {
             Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,
             Self::ForceCancelRequested { .. } => FORCE_CANCEL_REQUESTED_EVENT,
             Self::WorkerLost { .. } => "run_worker_lost",
-            Self::WorkerSignalled { .. } => dagnet_server::runs::constants::WORKER_SIGNALLED_EVENT,
+            Self::WorkerSignalled { .. } => dagnet_server::runs::constants::RUN_PROCESS_SIGNALLED_EVENT,
             Self::Finished { .. } => RUN_TERMINATED_EVENT,
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
@@ -1577,7 +1577,7 @@ impl dagnet_server::runs::types::RerunExecution for RunRequest {
     }
 }
 
-impl dagnet_server::runs::types::WorkerClaim for RunClaim {
+impl dagnet_server::runs::types::RunProcessClaim for RunClaim {
     type Request = RunRequest;
     fn claimed(claim_id: Uuid, request: RunRequest, job_group_key: Option<String>) -> Self {
         Self {
@@ -1661,7 +1661,7 @@ impl dagnet_server::runs::types::RunRecordFields for RunRecord {
         self.waiting_for = waits;
     }
 
-    fn set_worker_stop(&mut self, stop: Option<dagnet_server::runs::models::WorkerStop>) {
+    fn set_run_process_stop(&mut self, stop: Option<dagnet_server::runs::models::RunProcessStop>) {
         self.worker_stop = stop;
     }
 

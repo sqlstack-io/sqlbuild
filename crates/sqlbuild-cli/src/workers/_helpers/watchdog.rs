@@ -7,12 +7,12 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::models::RunChange;
 
-use dagnet_server::worker::models::RunObservation;
+use dagnet_server::run_process::models::RunObservation;
 
 use crate::workers::_helpers::supervisor::publish_end;
 use crate::workers::models::ClaimedWorker;
-use dagnet_cli::workers::main::unreported_exit::unreported_exit;
-use dagnet_cli::workers::models::WorkerExit;
+use dagnet_cli::run_processes::main::unreported_exit::unreported_exit;
+use dagnet_cli::run_processes::models::RunProcessExit;
 
 impl ClaimedWorker {
     pub(in crate::workers) async fn finish_unreported(
@@ -23,7 +23,7 @@ impl ClaimedWorker {
     ) -> Result<(), ControlError> {
         let cancelled = state.cancel_requested_at.is_some();
         let (code, reason) = self.exit_reason(cancelled);
-        let lost = (code == RunReasonCode::WorkerLost).then_some((state, self.exit));
+        let lost = (code == RunReasonCode::RunProcessLost).then_some((state, self.exit));
         let finished = RunChange::Finished {
             outcome: if cancelled {
                 RunOutcome::Cancelled
@@ -32,7 +32,7 @@ impl ClaimedWorker {
             },
             reason,
             reason_code: Some(code),
-            exit_code: self.exit.and_then(WorkerExit::code),
+            exit_code: self.exit.and_then(RunProcessExit::code),
             help: None,
         };
         publish_end((store, lease, &self.claim), lost, (event, finished)).await
@@ -51,7 +51,7 @@ impl ClaimedWorker {
             return (RunReasonCode::Cancelled, reason);
         }
         if self.relaunch.is_some() {
-            return (RunReasonCode::LauncherUnavailable, "the server stopped while the run waited for the container API to launch its worker".into());
+            return (RunReasonCode::SandboxWorkerUnavailable, "the server stopped while the run waited for the container API to launch its worker".into());
         }
         if self.child.is_none() {
             return (
@@ -70,6 +70,6 @@ impl ClaimedWorker {
         } else {
             unreported_exit(self.exit)
         };
-        (RunReasonCode::WorkerLost, reason)
+        (RunReasonCode::RunProcessLost, reason)
     }
 }
