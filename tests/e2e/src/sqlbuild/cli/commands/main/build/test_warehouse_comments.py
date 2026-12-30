@@ -192,9 +192,7 @@ def test_given_literal_templates_in_descriptions_when_building_then_the_literal_
 ) -> None:
     project_dir: Path = described_templates_project(
         tmp_path,
-        test_case.model_description,
-        test_case.column_description,
-        test_case.source_description,
+        (test_case.model_description, test_case.column_description, test_case.source_description),
     )
 
     build_succeeds(project_dir)
@@ -234,6 +232,19 @@ def test_given_literal_templates_in_descriptions_when_building_then_the_literal_
             ),
         ),
         EnvironmentDescriptionE2ETestCase(
+            description="a model description set in a path default",
+            model_description=None,
+            column_description="Order id.",
+            source_description="Raw orders.",
+            expected_message=(
+                "model 'orders' description reads ${ENV:SQB_DESCRIPTION_REGION}; remove it,"
+                " or write $${ENV:SQB_DESCRIPTION_REGION} for the literal text"
+            ),
+            project_settings=(
+                '\n[path_defaults."*"]\ndescription = "Orders in ${ENV:SQB_DESCRIPTION_REGION}."\n'
+            ),
+        ),
+        EnvironmentDescriptionE2ETestCase(
             description="a source description",
             model_description="Orders.",
             column_description="Order id.",
@@ -252,9 +263,8 @@ def test_given_a_description_reading_an_environment_variable_when_building_then_
 ) -> None:
     project_dir: Path = described_templates_project(
         tmp_path,
-        test_case.model_description,
-        test_case.column_description,
-        test_case.source_description,
+        (test_case.model_description, test_case.column_description, test_case.source_description),
+        test_case.project_settings,
     )
 
     result: subprocess.CompletedProcess[str] = run_sqb(
@@ -267,3 +277,33 @@ def test_given_a_description_reading_an_environment_variable_when_building_then_
     assert result.returncode == 1, output
     assert test_case.expected_message in output
     assert "eu-private-region" not in output
+
+
+def test_given_literal_templates_in_a_variable_and_the_environment_when_building_then_sql_and_comments_read_them_as_written(
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = described_templates_project(
+        tmp_path,
+        ("Sold in ${region}.", "Order id.", "Raw orders."),
+        'label = "Priced in $${currency}"\nregion = "${ENV:SQB_LITERAL_REGION}"\n',
+        "id, amount, '@@label' AS label, '@@region' AS region",
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"),
+        project_dir=project_dir,
+        env={"SQB_LITERAL_REGION": "eu$${zone}${rack}"},
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(
+        str(project_dir / "warehouse.duckdb"), read_only=True
+    )
+    try:
+        rows: list[tuple[str, str]] = connection.execute(
+            "SELECT DISTINCT label, region FROM orders"
+        ).fetchall()
+    finally:
+        connection.close()
+    assert rows == [("Priced in ${currency}", "eu$${zone}${rack}")]
+    assert duckdb_relation_comments(project_dir)["orders"] == "Sold in eu$${zone}${rack}."

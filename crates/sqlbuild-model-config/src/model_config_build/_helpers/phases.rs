@@ -9,7 +9,9 @@ use crate::model_config_build::_helpers::checks::{
     check_hooks, check_no_config_macros, key_text, own_facts,
 };
 use crate::model_config_build::_helpers::context::{model_context, run_context, string_entry};
-use crate::model_config_build::_helpers::expansion::{ExpansionSources, expand_entries, literal_value};
+use crate::model_config_build::_helpers::expansion::{
+    ExpansionSources, expand_entries, literal_value,
+};
 use crate::model_config_build::_helpers::layers::{
     Entries, kept_own, layered_own, path_default_values, project_defaults,
 };

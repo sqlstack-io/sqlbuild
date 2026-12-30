@@ -158,12 +158,16 @@ MODEL (description "Orders priced in $${currency}.");
 ```
 
 The model's description reads `Orders priced in ${currency}.` This works in every config value
-SQLBuild expands, in TOML, YAML and MODEL headers.
+SQLBuild expands, in TOML, YAML and MODEL headers, and a string project variable holding `$${...}`
+reads `${...}` wherever it is used, `@@name` in SQL included. Values from the environment and
+context are used exactly as they are set. To put a `$` right before a value, quote it:
+`${'$'}${price}` reads `$5`.
 
 Model, column and source descriptions still fill in project variables such as `${region}`. A
-description that reads an environment variable, such as `${ENV:REGION}`, stops the compile with an
-error naming the model, column or source, so no value from the machine running the build reaches
-the catalog or a warehouse comment. Write `$${ENV:REGION}` to keep the text.
+description that reads an environment variable itself, such as `${ENV:REGION}`, stops the compile
+with an error naming the model, column or source. Write `$${ENV:REGION}` to keep the text. A
+project variable set from an environment variable can still be used in a description, and its value
+then reaches the catalog and warehouse comments.
 
 ## Context variables
 

@@ -4,12 +4,11 @@ use std::cell::{Cell, RefCell};
 
 use sqlbuild_model_config::templates::errors::TemplateError;
 use sqlbuild_model_config::templates::main::expand_template_string::expand_template_string;
-use sqlbuild_model_config::templates::main::literal_template_text::literal_template_text;
 use sqlbuild_model_config::templates::main::template_error_message::template_error_message;
 use sqlbuild_model_config::templates::models::{
     ContextValue, Scalar, StringExpansion, TemplateFailure, TemplateOptions,
 };
-use sqlbuild_model_config::templates::types::TemplateHost;
+use sqlbuild_model_config::templates::types::{TemplateHost, TextWriter};
 
 use crate::assembly::project::constants::{
     PROJECT_VAR_FALSE, PROJECT_VAR_TRUE, PYTHON_FALSE, PYTHON_NONE, PYTHON_TRUE,
@@ -116,6 +115,19 @@ impl TemplateHost for TargetHost<'_> {
         TargetValue::Scalar(Scalar::Null)
     }
 
+    fn with_text(
+        &self,
+        value: Self::Value,
+        write: TextWriter,
+    ) -> Result<Self::Value, TemplateFailure> {
+        Ok(match value {
+            TargetValue::Scalar(Scalar::Text(text)) => {
+                TargetValue::Scalar(Scalar::Text(write(&text).into_owned()))
+            }
+            other => other,
+        })
+    }
+
     fn scalar(&self, value: &Self::Value) -> Result<Scalar, TemplateFailure> {
         Ok(match value {
             TargetValue::Scalar(value) => value.clone(),
@@ -168,7 +180,7 @@ pub(crate) fn expanded_text(
     };
     match expand_template_string(&host, text, options) {
         Ok(StringExpansion::Unchanged) => Ok(text.to_owned()),
-        Ok(StringExpansion::Value(value)) => Ok(literal_template_text(&python_str(value)).into_owned()),
+        Ok(StringExpansion::Value(value)) => Ok(python_str(value)),
         Ok(StringExpansion::Text(expanded)) => Ok(expanded),
         Err(TemplateFailure::Missing(error) | TemplateFailure::Invalid(error)) => {
             Err(AssemblyError::CompileInput {

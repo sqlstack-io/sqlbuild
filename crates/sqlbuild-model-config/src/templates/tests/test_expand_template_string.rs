@@ -6,7 +6,7 @@ use crate::templates::main::expand_template_string::expand_template_string;
 use crate::templates::models::{StringExpansion, TemplateFailure, TemplateOptions};
 use crate::templates::tests::helpers::{text, value};
 use crate::templates::tests::test_types::{
-    TemplateScanTestCase, TemplateTestCase, TestHost, Value,
+    LiteralTemplateTestCase, TemplateScanTestCase, TemplateTestCase, TestHost, Value,
 };
 
 #[test]
@@ -292,6 +292,85 @@ fn given_template_strings_when_expanding_then_values_and_reads_match_python() {
                     .map(|read| (*read).to_owned())
                     .collect::<Vec<_>>()
             ),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_literal_templates_when_expanding_in_one_or_two_passes_then_only_authored_ones_change() {
+    let test_cases = [
+        LiteralTemplateTestCase {
+            description: "authored $${...} reads ${...}",
+            text: "Uses $${region}",
+            expected: "Uses ${region}",
+        },
+        LiteralTemplateTestCase {
+            description: "a whole-string environment value arrives as it is set",
+            text: "${ENV:SECRET}",
+            expected: "ab$${cd}${ef}",
+        },
+        LiteralTemplateTestCase {
+            description: "an embedded environment value arrives as it is set",
+            text: "p=${ENV:SECRET}",
+            expected: "p=ab$${cd}${ef}",
+        },
+        LiteralTemplateTestCase {
+            description: "a variable's final text arrives as it is",
+            text: "${label}",
+            expected: "Priced in ${currency}",
+        },
+        LiteralTemplateTestCase {
+            description: "authored and variable text beside each other",
+            text: "x ${label} $${y}",
+            expected: "x Priced in ${currency} ${y}",
+        },
+        LiteralTemplateTestCase {
+            description: "a context value beside authored text",
+            text: "${CTX:model.name} costs $${price}",
+            expected: "orders costs ${price}",
+        },
+        LiteralTemplateTestCase {
+            description: "a quoted argument's escaped template",
+            text: "${coalesce(ENV:MISSING, 'a \\${b}')}",
+            expected: "a ${b}",
+        },
+        LiteralTemplateTestCase {
+            description: "a quoted $ right before a value",
+            text: "${'$'}${price}",
+            expected: "$5",
+        },
+    ];
+    let host = TestHost {
+        variables: vec![
+            ("label", Value::Text("Priced in ${currency}".to_owned())),
+            ("price", Value::Text("5".to_owned())),
+        ],
+        environment: vec![("SECRET", "ab$${cd}${ef}")],
+        context: vec![("model.name", Some("orders"))],
+        reads: RefCell::new(Vec::new()),
+    };
+    let pass = |text: &str, keep_literal_templates: bool| {
+        let options = TemplateOptions {
+            allow_context: true,
+            preserve_context_tokens: false,
+            preserve_unknown_context: true,
+            keep_literal_templates,
+        };
+        match expand_template_string(&host, text, options).expect("expands") {
+            StringExpansion::Value(Value::Text(text)) | StringExpansion::Text(text) => text,
+            StringExpansion::Unchanged => text.to_owned(),
+            StringExpansion::Value(other) => panic!("{other:?} is not text"),
+        }
+    };
+    for test_case in test_cases {
+        assert_eq!(
+            (
+                pass(test_case.text, false),
+                pass(&pass(test_case.text, true), false)
+            ),
+            (test_case.expected.to_owned(), test_case.expected.to_owned()),
             "{}",
             test_case.description
         );

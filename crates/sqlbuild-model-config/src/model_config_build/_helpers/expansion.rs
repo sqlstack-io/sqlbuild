@@ -17,7 +17,7 @@ use crate::templates::main::template_error_message::template_error_message;
 use crate::templates::models::{
     ContextValue, Scalar, StringExpansion, TemplateFailure, TemplateOptions,
 };
-use crate::templates::types::TemplateHost;
+use crate::templates::types::{TemplateHost, TextWriter};
 use crate::types::{AuthoredNode, NodeKind};
 
 /// What one expansion reads: variables, the caller's environment and context values.
@@ -107,6 +107,27 @@ impl<B: ConfigBuildHost> TemplateHost for BuildTemplateHost<'_, B> {
 
     fn null(&self) -> Self::Value {
         ConfigNode::Null
+    }
+
+    fn with_text(
+        &self,
+        value: Self::Value,
+        write: TextWriter,
+    ) -> Result<Self::Value, TemplateFailure> {
+        let text: Option<&str> = match &value {
+            ConfigNode::Str(text) => Some(text),
+            ConfigNode::Host(opaque)
+                if opaque.facts.kind == NodeKind::Str && opaque.facts.strict_text =>
+            {
+                opaque.facts.text.as_deref()
+            }
+            _ => None,
+        };
+        let written: Option<String> = text.and_then(|text| match write(text) {
+            Cow::Owned(written) => Some(written),
+            Cow::Borrowed(_) => None,
+        });
+        Ok(written.map_or(value, ConfigNode::Str))
     }
 
     fn scalar(&self, value: &Self::Value) -> Result<Scalar, TemplateFailure> {
@@ -220,13 +241,17 @@ pub(crate) fn literal_value<H: Clone>(value: &ConfigNode<H>) -> Option<ConfigNod
         })
     };
     let entries = |mapping: &[(ConfigNode<H>, ConfigNode<H>)]| {
-        let written: Vec<Option<ConfigNode<H>>> =
-            mapping.iter().map(|(_, item)| literal_value(item)).collect();
+        let written: Vec<Option<ConfigNode<H>>> = mapping
+            .iter()
+            .map(|(_, item)| literal_value(item))
+            .collect();
         written.iter().any(Option::is_some).then(|| {
             written
                 .into_iter()
                 .zip(mapping)
-                .map(|(literal, (key, item))| (key.clone(), literal.unwrap_or_else(|| item.clone())))
+                .map(|(literal, (key, item))| {
+                    (key.clone(), literal.unwrap_or_else(|| item.clone()))
+                })
                 .collect::<Vec<_>>()
         })
     };

@@ -72,6 +72,27 @@ fn given_model_headers_when_building_config_then_values_expand_and_layer_as_pyth
             )),
         },
         BuildTestCase {
+            description: "an environment value's templates stay as set, also read back through the model context",
+            header: vec![
+                named("schema", text("${ENV:LITERAL_SCHEMA}")),
+                named("description", text("In ${CTX:model.schema}, $${kept}")),
+            ],
+            target_namespace: None,
+            expected_outcome: Ok((
+                vec![
+                    named("materialized", text("view")),
+                    named("tags", ConfigNode::List(vec![text("core")])),
+                    named("schema", text("a${b}$${c}")),
+                    named("description", text("In a${b}$${c}, ${kept}")),
+                ],
+                vec![
+                    ("env", "LITERAL_SCHEMA".to_owned()),
+                    ("ctx", "model.schema".to_owned()),
+                    ("ctx", "model.schema".to_owned()),
+                ],
+            )),
+        },
+        BuildTestCase {
             description: "a macro call in a config value is rejected",
             header: vec![named("description", text("@py.note()"))],
             target_namespace: None,

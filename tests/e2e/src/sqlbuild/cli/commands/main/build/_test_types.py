@@ -2760,10 +2760,11 @@ class EnvironmentDescriptionE2ETestCase:
     """Descriptions of which one reads an environment variable, and the error the build stops with."""
 
     description: str
-    model_description: str
+    model_description: str | None
     column_description: str
     source_description: str
     expected_message: str
+    project_settings: str = ""
 
 
 @dataclass(frozen=True)

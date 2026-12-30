@@ -4,9 +4,9 @@ use std::borrow::Cow;
 
 use crate::templates::_helpers::evaluation::evaluate;
 use crate::templates::_helpers::expressions::parse_expression;
+use crate::templates::_helpers::literal::authored_text;
 use crate::templates::_helpers::pattern::template_spans;
 use crate::templates::_helpers::substitution::substituted;
-use crate::templates::main::literal_template_text::literal_template_text;
 use crate::templates::models::{StringExpansion, TemplateFailure, TemplateOptions};
 use crate::templates::types::TemplateHost;
 
@@ -25,19 +25,12 @@ pub fn expand_template_string<H: TemplateHost>(
         return evaluate(host, &expression, options).map(StringExpansion::Value);
     }
     let expanded: Cow<'_, str> = if spans.is_empty() {
-        Cow::Borrowed(text)
+        authored_text(text, options)
     } else {
         Cow::Owned(substituted(host, text, &spans, options)?)
     };
-    let literal: Option<String> = match options.keep_literal_templates {
-        true => None,
-        false => match literal_template_text(&expanded) {
-            Cow::Owned(literal) => Some(literal),
-            Cow::Borrowed(_) => None,
-        },
-    };
-    Ok(match (literal, expanded) {
-        (Some(result), _) | (None, Cow::Owned(result)) => StringExpansion::Text(result),
-        (None, Cow::Borrowed(_)) => StringExpansion::Unchanged,
+    Ok(match expanded {
+        Cow::Owned(result) => StringExpansion::Text(result),
+        Cow::Borrowed(_) => StringExpansion::Unchanged,
     })
 }
