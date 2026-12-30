@@ -5,9 +5,11 @@ from typing import TYPE_CHECKING
 
 from sqlbuild._native import ColumnLineageMode
 from sqlbuild.adapter.contract.models import ExpressionInferenceProfile
+from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 
 if TYPE_CHECKING:
     from sqlbuild._native import QueryColumnsMode
+    from sqlbuild.compiler.compile.types import TypedSqlValueRenderer
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,7 @@ class SourceTypesTestCase:
     lineage_mode: ColumnLineageMode
     expected_types: tuple[tuple[str, str | None], ...]
     dialect: str = "duckdb"
+    renderer_class: type[TypedSqlValueRenderer] = DuckDbAdapter
 
 
 @dataclass(frozen=True)
