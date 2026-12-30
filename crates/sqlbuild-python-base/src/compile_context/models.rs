@@ -116,6 +116,8 @@ impl PendingRules {
 /// The facts a full compile leaves for its project image beyond its analysis record.
 #[derive(Debug, Default)]
 pub struct ImageCapture {
+    /// Validated (name, relative path) pairs, empty when discovery must load providers.
+    pub provider_paths: Vec<(String, String)>,
     /// The sources functions and audits read, which a delta compile always keeps.
     pub pinned_sources: BTreeSet<String>,
     /// The sources each SQL test file reads, which a delta compile keeps when it reruns it.
@@ -201,6 +203,8 @@ pub struct CapturedTest {
 /// What a delta compile hands the stages it reruns for the changed models.
 #[derive(Debug, Default)]
 pub struct DeltaInjection {
+    /// Validated (name, relative path) pairs, empty when discovery must load providers.
+    pub provider_paths: Vec<(String, String)>,
     /// Model files to discover, as project-relative POSIX paths.
     pub model_paths: BTreeSet<String>,
     /// SQL test files to discover, as project-relative POSIX paths.

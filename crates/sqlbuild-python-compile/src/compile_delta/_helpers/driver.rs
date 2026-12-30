@@ -30,6 +30,8 @@ use sqlbuild_cache::project_reuse::main::read_delta_base::read_delta_base;
 use sqlbuild_cache::project_reuse::main::read_delta_output::read_delta_output;
 use sqlbuild_cache::project_reuse::models::{DeltaBase, DeltaCandidate, ProjectFileChanges};
 use sqlbuild_cache::project_reuse::types::ImageSections;
+use sqlbuild_cache::project_snapshot::main::stamp_unchanged::stamp_unchanged;
+use sqlbuild_core::constants::PROVIDERS_PATH;
 
 use crate::compile_command::main::invocation::reuse_debug::reuse_debug;
 use crate::compile_command::models::RecordedCompileOutput;
@@ -667,6 +669,23 @@ pub(crate) fn rounds<'py>(
     } = base;
     let (image, mut injection): (ProjectImage, DeltaInjection) =
         lent_injection(image, project_dir.clone(), &store_path);
+    if !image.provider_paths.is_empty() && !image.diagnostics.iter().any(outside_resources) {
+        let stamps: HashMap<_, _> = stored
+            .inputs
+            .project_files
+            .iter()
+            .map(|file| &file.stamp)
+            .filter(|stamp| stamp.relative_path.starts_with(PROVIDERS_PATH))
+            .map(|stamp| (&stamp.relative_path, stamp))
+            .collect();
+        if image.provider_paths.iter().all(|(_, path)| {
+            stamps.get(path).is_some_and(|stamp| {
+                stamp.link.is_none() && stamp_unchanged(&project_dir.join(path), stamp)
+            })
+        }) {
+            injection.provider_paths.clone_from(&image.provider_paths);
+        }
+    }
     for _ in 0..MAX_ROUNDS {
         if rerun.models.len() > limit {
             return stopped(TOO_MANY_MODELS);

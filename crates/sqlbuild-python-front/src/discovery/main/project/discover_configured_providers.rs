@@ -18,7 +18,7 @@ pub fn discover_configured_providers<'py>(
     let configuration: Bound<'py, PyAny> =
         loaded_configuration(py, project_dir, reject_invalid_project_configuration)?;
     let providers: Bound<'py, PyAny> =
-        discover_provider_classes(project_dir.clone(), secret_policy.name())?;
+        discover_provider_classes(project_dir.clone(), secret_policy.name(), None)?;
     new_record_with(
         py,
         RecordId::DiscoveredProjectInputs,

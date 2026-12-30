@@ -1,6 +1,7 @@
 //! Every discovered model file attached as a model input by the native model loop.
 
 use sqlbuild_python_base::compile_context::main::diagnostic_collector::report_compile_diagnostic_function::report_compile_diagnostic_function;
+use sqlbuild_python_base::compile_context::main::delta::injection::injection;
 use std::path::PathBuf;
 
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
@@ -217,10 +218,18 @@ pub(crate) fn build_model_inputs<'py>(
         ],
     )?;
     let session: Bound<'py, PyAny> = native_model_config_session(&config_inputs, &validator)?;
-    let provider_names: Vec<Bound<'py, PyAny>> = native_field(discovered_inputs, "providers")?
-        .try_iter()?
-        .map(|provider| native_field(&provider?, "name"))
-        .collect::<PyResult<_>>()?;
+    let provider_names: Vec<Bound<'py, PyAny>> =
+        match injection().filter(|delta| !delta.provider_paths.is_empty()) {
+            Some(delta) => delta
+                .provider_paths
+                .iter()
+                .map(|(name, _)| PyString::new(py, name).into_any())
+                .collect(),
+            None => native_field(discovered_inputs, "providers")?
+                .try_iter()?
+                .map(|provider| native_field(&provider?, "name"))
+                .collect::<PyResult<_>>()?,
+        };
     let host_inputs: Bound<'py, PyDict> = dict(
         py,
         vec![

@@ -14,25 +14,23 @@ use sqlbuild_cli::dispatch::main::event_export_warning::event_export_warning;
 use sqlbuild_cli::dispatch::main::export_summary::export_summary;
 use sqlbuild_cli::dispatch::models::ExportSummary;
 use sqlbuild_core::event_export::constants::DEFAULT_EVENT_EXPORT_SHUTDOWN_TIMEOUT_SECONDS;
-use sqlbuild_host::entries::models::{ExecutorHost, UserCodeHost};
+use sqlbuild_host::entries::models::ExecutorHost;
 
 use crate::bindings::_helpers::native_host::setup_context::invocation_setup_context;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::build_progress::main::progress::machine_output_mode::machine_output_mode;
 use sqlbuild_python_base::build_progress::models::NativeProgressProjector;
-use sqlbuild_python_base::cli::main::withhold_launch_record::withhold_launch_record;
 use sqlbuild_python_base::event_exporting::main::event_exporter_command_scope::event_exporter_command_scope;
 use sqlbuild_python_base::event_exporting::models::{
     EventExportSummary, EventExporterCommandScope,
 };
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
-use sqlbuild_python_base::native_host::main::redirect_stdout_to_stderr::redirect_stdout_to_stderr;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
+use sqlbuild_python_front::discovery::main::project::discover_runtime_extensions::discover_runtime_extensions;
 use sqlbuild_python_output::event_exporting::models::EventExporterDispatcher;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_output::result_output::main::events::terminal_event_index_scope::terminal_event_index_scope;
@@ -340,30 +338,17 @@ impl Observed {
     ) -> PyResult<()> {
         let mut command_output_sinks: bool = false;
         if native_field(args, "command")?.ne(LINEAGE_COMMAND)? {
-            let discover = || {
-                call_with(
-                    &host_entry(py, UserCodeHost::DiscoverRuntimeExtensions)?,
-                    &[("project_dir", project_dir.clone())],
-                )
-            };
-            let extensions: Bound<'_, PyAny> = if machine_output_mode(args)? {
-                within(&redirect_stdout_to_stderr(py)?, |_| discover())?
-            } else {
-                discover()?
-            };
+            let compiling = native_field(args, "command")?.eq(COMPILE_COMMAND)?;
+            let extensions = discover_runtime_extensions(args, project_dir, compiling)?;
             let lifecycle_replacement: Bound<'_, PyAny> =
                 native_field(&extensions, "recall_lifecycle_sink")?;
             let output_replacement: Bound<'_, PyAny> =
                 native_field(&extensions, "recall_output_sink")?;
-            if !lifecycle_replacement.is_none() || !output_replacement.is_none() {
-                withhold_launch_record(py)?;
-            }
             self.recall_sinks = Some((lifecycle_replacement.unbind(), output_replacement.unbind()));
             let event_exporters: Bound<'_, PyAny> = native_field(&extensions, "event_exporters")?;
             let sinks: Bound<'_, PyAny> = native_field(&extensions, "command_output_sinks")?;
             command_output_sinks = sinks.is_truthy()?;
             if event_exporters.is_truthy()? || command_output_sinks {
-                withhold_launch_record(py)?;
                 let timeout: Bound<'_, PyAny> =
                     native_field(&extensions, "lifecycle_shutdown_timeout_seconds")?;
                 let timeout: f64 = if timeout.is_none() {
@@ -372,7 +357,7 @@ impl Observed {
                     timeout.extract::<f64>()?
                 };
                 let timeout: Bound<'_, PyAny> = timeout.into_bound_py_any(py)?;
-                let withheld: &[&str] = if native_field(args, "command")?.eq(COMPILE_COMMAND)? {
+                let withheld: &[&str] = if compiling {
                     COMPILE_WITHHELD_KINDS
                 } else {
                     &[]

@@ -4,6 +4,7 @@ use crate::discovery::main::python_files::provider_by_name::provider_by_name;
 use crate::discovery::main::python_files::provider_usages::provider_usages;
 use sqlbuild_core::constants::{EVENT_SINKS_PATH, PROVIDERS_PATH};
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
@@ -173,16 +174,19 @@ fn provider_instance<'py>(
 
 /// Provider classes under providers/.
 #[pyfunction]
-#[pyo3(signature = (*, project_dir, secret_policy = SecretPolicy::Require.name()))]
+#[pyo3(signature = (*, project_dir, secret_policy = SecretPolicy::Require.name(), sink_files = None))]
 pub(crate) fn discover_provider_classes<'py>(
     project_dir: Bound<'py, PyAny>,
     secret_policy: &str,
+    sink_files: Option<HashSet<PathBuf>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = project_dir.py();
     let policy: SecretPolicy = SecretPolicy::parse(secret_policy)?;
     let mut allowed: Vec<String> = Vec::new();
     let project = ProjectDir { path: project_dir };
-    if let Some(cached) = project.cached_extensions()? {
+    if let Some(cached) = project.cached_extensions()?
+        && complete_inventory(&project, &cached.get_item(0)?)?
+    {
         let providers: Bound<'py, PyAny> = cached.get_item(0)?;
         for provider in providers.try_iter()? {
             let provider: Bound<'py, PyAny> = provider?;
@@ -213,7 +217,22 @@ pub(crate) fn discover_provider_classes<'py>(
     }
     let mut providers: Vec<Bound<'py, PyAny>> = Vec::new();
     let mut seen: Vec<(String, Bound<'py, PyAny>)> = Vec::new();
-    for file_path in project.module_files(PROVIDERS_PATH, true)? {
+    let files = project.module_files(PROVIDERS_PATH, true)?;
+    let selected = if let Some(paths) = sink_files {
+        let known: HashSet<PathBuf> = files
+            .iter()
+            .map(|file| file.extract())
+            .collect::<PyResult<_>>()?;
+        paths.is_subset(&known).then_some(paths)
+    } else {
+        None
+    };
+    for file_path in files {
+        if let Some(paths) = &selected
+            && !paths.contains(&file_path.extract::<PathBuf>()?)
+        {
+            continue;
+        }
         let module: Bound<'py, PyAny> =
             project.load(UserCodeHost::LoadProviderModule, &file_path)?;
         let classes: Bound<'py, PyAny> =
@@ -267,6 +286,20 @@ pub(crate) fn discover_provider_classes<'py>(
     }
     report_allowed(py, policy, &allowed)?;
     tuple_of(py, providers)
+}
+
+/// A sink's startup inventory may cover only the modules its parameters imported.
+fn complete_inventory(project: &ProjectDir<'_>, providers: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let known: HashSet<PathBuf> = providers
+        .try_iter()?
+        .map(|item| native_field(&item?, "file_path")?.extract())
+        .collect::<PyResult<_>>()?;
+    for file in project.module_files(PROVIDERS_PATH, true)? {
+        if !known.contains(&file.extract::<PathBuf>()?) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Note on stderr the providers running with missing secrets: all under `Allow`, the target's listed ones under `Require`.
