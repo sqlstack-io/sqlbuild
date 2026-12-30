@@ -195,12 +195,7 @@ fn given_child_runs_and_two_requesters_when_reading_runs_pages_then_counts_follo
                 let status: u16 = response.status().as_u16();
                 (status, response.json().await.unwrap_or(Value::Null))
             };
-            let counts = |body: &Value| {
-                (
-                    body["counts"]["active"].as_u64(),
-                    body["counts"]["queued"].as_u64(),
-                )
-            };
+            let counts = |body: &Value| serde_json::json!({"active": body["counts"]["active"], "queued": body["counts"]["queued"]});
             let ids = |body: &Value| -> Vec<String> {
                 body["runs"]
                     .as_array()
@@ -212,7 +207,7 @@ fn given_child_runs_and_two_requesters_when_reading_runs_pages_then_counts_follo
                     .unwrap_or_default()
             };
             let member_id: String = roles.member_id.to_string();
-            let mut answers: Vec<(&str, u16, (Option<u64>, Option<u64>))> = Vec::new();
+            let mut answers: Vec<(&str, u16, Value)> = Vec::new();
             for (name, query) in [
                 ("top level", serde_json::json!({})),
                 (
@@ -243,11 +238,31 @@ fn given_child_runs_and_two_requesters_when_reading_runs_pages_then_counts_follo
                 (answers, ids(&children), refused),
                 (
                     vec![
-                        ("top level", 200, (Some(2), Some(1))),
-                        ("with children", 200, (Some(3), Some(2))),
-                        ("the member by name, with children", 200, (Some(2), Some(2))),
-                        ("the member by id, with children", 200, (Some(2), Some(2))),
-                        ("someone else", 200, (Some(0), Some(0))),
+                        (
+                            "top level",
+                            200,
+                            serde_json::json!({"active": 2, "queued": 1})
+                        ),
+                        (
+                            "with children",
+                            200,
+                            serde_json::json!({"active": 3, "queued": 2})
+                        ),
+                        (
+                            "the member by name, with children",
+                            200,
+                            serde_json::json!({"active": 2, "queued": 2})
+                        ),
+                        (
+                            "the member by id, with children",
+                            200,
+                            serde_json::json!({"active": 2, "queued": 2})
+                        ),
+                        (
+                            "someone else",
+                            200,
+                            serde_json::json!({"active": 0, "queued": 0})
+                        ),
                     ],
                     vec![Uuid::from_u128(4).to_string()],
                     400,
