@@ -185,9 +185,8 @@ fn prefix_end(text: &str, names: &HashMap<String, usize>) -> usize {
 }
 
 /// Only truncate a valid WITH list whose definitions can refer solely backwards.
-/// Keeping the prefix through the last mention then retains every transitive input.
 fn prefix_index(sql: &str, parts: &QueryParts, dialect: &str) -> Option<HashMap<String, usize>> {
-    let mut names = HashMap::new();
+    let mut names: HashMap<String, usize> = HashMap::new();
     for (index, cte) in parts.ctes.iter().enumerate() {
         if !cte
             .name
@@ -209,8 +208,10 @@ fn prefix_index(sql: &str, parts: &QueryParts, dialect: &str) -> Option<HashMap<
         return None;
     };
     let prefix = with_prefix(sql, parts, parts.ctes.len());
-    parser.read_whole(&format!("{prefix}SELECT 1")).ok()?;
-    Some(names)
+    match parser.read_whole(&format!("{prefix}SELECT 1")) {
+        Ok(_) => Some(names),
+        Err(_) => None,
+    }
 }
 
 /// The probes reading every check's evidence from the analysed query `sql`.

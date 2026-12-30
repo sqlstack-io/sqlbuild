@@ -133,7 +133,7 @@ pub(crate) fn evaluate_custom_rules_cached<'py>(
     if delta.is_some() && !enabled {
         return Err(delta_unsupported(RULES_CACHE_OFF));
     }
-    // Only inspect invocations the current selection and identities actually need.
+
     if let Some(injection) = &delta {
         for (code, subjects) in &plan {
             let subjects = subjects.as_deref().unwrap_or(&[]);
@@ -313,8 +313,8 @@ impl<'py> FactDigests<'py> {
         if let Some(cached) = self.digests.get(key) {
             return Ok(cached.clone());
         }
-        // A rewire changes both the old and new parent's incoming edges.
-        if !key.first().is_some_and(|name| name == "graph.dependents") && let Some(injected) =
+
+        if !key.first().is_some_and(|name| name == crate::rules::constants::GRAPH_DEPENDENTS) && let Some(injected) =
             sqlbuild_python_base::compile_context::main::delta::injected_fact_digest::injected_fact_digest(key)
         {
             self.digests.insert(key.clone(), injected.clone());

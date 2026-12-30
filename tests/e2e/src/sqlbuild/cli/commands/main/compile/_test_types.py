@@ -73,6 +73,9 @@ class VariedCompileCacheTestCase:
 class MacroScalingTestCase:
     description: str
     sections: int
+    files: Callable[[int], dict[str, str]]
+    models: int
+    metric: str
     expected_max_ratio: float
 
 

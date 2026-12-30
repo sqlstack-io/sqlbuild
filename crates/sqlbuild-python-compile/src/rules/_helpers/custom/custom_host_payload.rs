@@ -203,7 +203,7 @@ impl<W: Write> PayloadWriter<W> {
                 for (key, value) in [("authored", authored), ("query", query), ("place", place)] {
                     facts.insert(key.to_owned(), self.part(TEXT_TAG, value.as_bytes())?);
                 }
-                // A read of any omitted fact rejects the evaluation before cache publication.
+
                 for key in ["inferred", "declared", "enums", "constants"] {
                     facts.insert(key.to_owned(), Value::Null);
                 }

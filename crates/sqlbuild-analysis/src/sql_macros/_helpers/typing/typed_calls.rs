@@ -210,15 +210,13 @@ fn parsed_markable_calls(
     calls: &[TypedCall],
     (parse_dialect, marked): (&'static dyn NativeDialect, usize),
 ) -> Vec<TypedCall> {
-    let parsed = parse_dialect.parse(&typed_sql(sql, calls).0);
+    let parsed: Result<Parsed, ParserGap> = parse_dialect.parse(&typed_sql(sql, calls).0);
     if lowered_markers(&parsed) == Some(marked) {
         return calls.to_vec();
     }
-    // Snowflake refuses a bare relation function as soon as it sees the opening
-    // parenthesis. No subset of markers later in the query can change that prefix.
     let blocked = parsed.as_ref().is_err_and(|gap| {
         parse_dialect.name() == SNOWFLAKE_DIALECT
-            && gap.message == "Expected TABLE( ) around a table function"
+            && gap.message == crate::sql_macros::constants::BARE_RELATION_GAP
             && calls.iter().all(|call| call.start > gap.offset)
             && sql
                 .get(..gap.offset)

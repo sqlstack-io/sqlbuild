@@ -5,6 +5,7 @@ use crate::rules::models::EarlySqlLint;
 use sqlbuild_python_base::records::main::registry::class_of::class_of;
 use sqlbuild_python_base::records::models::GetterEntry;
 
+pub(crate) const GRAPH_DEPENDENTS: &str = "graph.dependents";
 pub(crate) const MODEL_TEST_MODE: &str = "model";
 
 /// The rule codes whose fixes `sqb format --fix` may apply after compiler verification.

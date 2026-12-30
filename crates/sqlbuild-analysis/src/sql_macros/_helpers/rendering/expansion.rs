@@ -78,13 +78,7 @@ pub(crate) fn sql_macro_calls(
         .collect();
     let mut cursor = ClauseCursor::default();
     for call in calls.iter_mut().filter(|call| !call.in_python) {
-        let site = CallSite::new(
-            text,
-            &scanned,
-            (call.start, call.end),
-            call.end,
-            &mut cursor,
-        );
+        let site = cursor.site(text, &scanned, (call.start, call.end, call.end));
         call.replaced_end = site.list_replaced_end(call.end);
     }
     Ok((calls, scanned))
@@ -156,7 +150,7 @@ pub(crate) fn expand_text<H: SqlMacroHost>(
         let (expansion, updated) = expand_call(
             host,
             context,
-            (&scanned, parts.as_ref(), &mut clauses, inserted),
+            ((&scanned, parts.as_ref()), &mut clauses, inserted),
             call,
         )?;
         inserted = updated;
@@ -204,14 +198,13 @@ pub(crate) fn expand_call<H: SqlMacroHost>(
     host: &H,
     context: &TextContext<'_>,
     caller: (
-        &[Token],
-        Option<&QueryParts>,
+        (&[Token], Option<&QueryParts>),
         &mut ClauseCursor,
         InsertedNames,
     ),
     call: &SqlMacroCall,
 ) -> Result<(ExpandedText, InsertedNames), ExpansionFailure<H::Error>> {
-    let (scanned, parts, clauses, inserted) = caller;
+    let ((scanned, parts), clauses, inserted) = caller;
     let definition: Arc<SqlMacroDefinition> = host.definition(context.scope, &call.name)?;
     if let Some(position) = context.stack.iter().position(|name| *name == call.name) {
         let mut chain: Vec<String> = context.stack[position..]
@@ -316,12 +309,10 @@ pub(crate) fn expand_call<H: SqlMacroHost>(
             inserted,
         ));
     }
-    let site: CallSite<'_> = CallSite::new(
+    let site: CallSite<'_> = clauses.site(
         context.text,
         scanned,
-        (call.start, call.end),
-        call.replaced_end,
-        clauses,
+        (call.start, call.end, call.replaced_end),
     );
     let checked: bool = matches!(context.scope, SqlMacroScope::Caller) && context.stack.is_empty();
     if let Some(capture) = expansion.captures.first()

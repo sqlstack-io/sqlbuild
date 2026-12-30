@@ -90,15 +90,14 @@ pub(crate) struct CallSite<'a> {
     pub(crate) after_replaced: Option<usize>,
 }
 
-impl<'a> CallSite<'a> {
+impl ClauseCursor {
     /// The call spanning bytes `start..end` of `sql`, replacing it up to `replaced_end`.
-    pub(crate) fn new(
+    pub(crate) fn site<'a>(
+        &mut self,
         sql: &'a str,
         tokens: &'a [Token],
-        (start, end): (usize, usize),
-        replaced_end: usize,
-        cursor: &mut ClauseCursor,
-    ) -> Self {
+        (start, end, replaced_end): (usize, usize, usize),
+    ) -> CallSite<'a> {
         let previous = tokens
             .partition_point(|token| token.end <= start)
             .checked_sub(1);
@@ -108,7 +107,7 @@ impl<'a> CallSite<'a> {
         };
         let next = following(end);
         let after_replaced = following(replaced_end);
-        let mut site = Self {
+        let mut site = CallSite {
             clause: None,
             sql,
             tokens,
@@ -116,12 +115,13 @@ impl<'a> CallSite<'a> {
             next,
             after_replaced,
         };
-        site.clause = site.preceding_clause(cursor);
-        cursor.previous = previous;
-        cursor.clause = site.clause;
+        site.clause = site.preceding_clause(self);
+        self.previous = previous;
+        self.clause = site.clause;
         site
     }
-
+}
+impl<'a> CallSite<'a> {
     /// Whether the expansion replaces the comma right after the call.
     fn absorbs_comma(&self) -> bool {
         self.next != self.after_replaced
@@ -225,7 +225,6 @@ impl<'a> CallSite<'a> {
         let mut depth: usize = 0;
         let previous: usize = self.previous?;
         for index in (0..=previous).rev() {
-            // At the same nesting depth the rest of this search is identical.
             if depth == 0 && cursor.previous == Some(index) {
                 return cursor.clause;
             }

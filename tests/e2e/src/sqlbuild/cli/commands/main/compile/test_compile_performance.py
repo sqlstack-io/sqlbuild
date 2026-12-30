@@ -25,17 +25,19 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     LayeredProductionCompileBenchmarkResult,
     SemanticCompileBenchmarkResult,
     UnionFixtureCompileMeasurement,
-    macro_analysis_cpu_ms,
+    macro_compile_ms,
     measure_compiled_test_sql_bytes,
     measure_declared_model_columns,
     measure_model_sql_bytes,
     measure_union_fixture_compile,
+    nested_macro_files,
     run_advanced_compile_benchmark,
     run_dbt_shaped_compile_benchmark,
     run_inferred_columns_chain_benchmark,
     run_layered_production_compile_benchmark,
     run_semantic_compile_benchmark,
     run_test_heavy_compile_benchmark,
+    wide_macro_files,
     write_union_fixture_test_project,
 )
 
@@ -47,8 +49,21 @@ _LOGGER: logging.Logger = logging.getLogger(__name__)
     "test_case",
     [
         MacroScalingTestCase(
-            description="typed SQL macro sections", sections=40, expected_max_ratio=3.0
-        )
+            description="typed SQL macro sections",
+            sections=40,
+            files=nested_macro_files,
+            models=13,
+            metric="model_analysis_cpu_ms",
+            expected_max_ratio=3.0,
+        ),
+        MacroScalingTestCase(
+            description="200 to 400 SQL macro calls per select",
+            sections=200,
+            files=wide_macro_files,
+            models=40,
+            metric="graph_ms",
+            expected_max_ratio=2.5,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -60,7 +75,7 @@ def test_given_typed_macro_calls_when_doubling_sections_then_analysis_stays_subq
     samples: dict[int, list[int]] = {size: [] for size in sizes}
     for order in (sizes, sizes[::-1], sizes):
         for sections in order:
-            samples[sections].append(macro_analysis_cpu_ms(tmp_path, sections))
+            samples[sections].append(macro_compile_ms(tmp_path, sections, test_case))
     small: float = statistics.median(samples[sizes[0]])
     large: float = statistics.median(samples[sizes[1]])
     assert 0 < large < test_case.expected_max_ratio * small, samples

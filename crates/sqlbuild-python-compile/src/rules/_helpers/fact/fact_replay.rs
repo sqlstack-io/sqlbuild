@@ -123,7 +123,11 @@ const FACTS: [(&str, Fact, Arguments); 30] = [
         Fact::Dependencies,
         Arguments::ModelPath,
     ),
-    ("graph.dependents", Fact::Dependents, Arguments::ModelPath),
+    (
+        crate::rules::constants::GRAPH_DEPENDENTS,
+        Fact::Dependents,
+        Arguments::ModelPath,
+    ),
     ("columns.declared", Fact::Declared, Arguments::ModelPath),
     ("columns.inferred", Fact::Inferred, Arguments::ModelPath),
     ("columns.names", Fact::Names, Arguments::ModelPath),
@@ -639,7 +643,7 @@ impl<'py> FactReplay<'py> {
     /// Capture only fresh native queries, even when all rule invocations hit their cache.
     pub(crate) fn capture_queries(&mut self) -> PyResult<()> {
         let py = self.project.py();
-        let mut queries = BTreeMap::new();
+        let mut queries: BTreeMap<String, (String, String)> = BTreeMap::new();
         for entry in &self.models()?.entries {
             if let Ok(view) = entry.model.cast::<NativeCompiledModel>() {
                 let query = view

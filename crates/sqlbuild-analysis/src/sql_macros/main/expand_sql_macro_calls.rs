@@ -32,7 +32,7 @@ pub fn expand_sql_macro_calls<H: SqlMacroHost>(
         let (text, updated) = crate::sql_macros::_helpers::rendering::expansion::expand_call(
             host,
             context,
-            (&scanned, parts.as_ref(), &mut clauses, inserted),
+            ((&scanned, parts.as_ref()), &mut clauses, inserted),
             call,
         )
         .map_err(|failure| (index, failure))?;

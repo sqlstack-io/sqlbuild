@@ -387,7 +387,7 @@ impl StoredFacts {
         let inferred_inputs: BTreeSet<String> = decoder.strings()?.into_iter().collect();
         let provider_paths =
             decoder.list(|decoder| Some((decoder.string()?, decoder.string()?)))?;
-        let rule_queries = decoder
+        let rule_queries: BTreeMap<String, (String, String)> = decoder
             .list(|decoder| Some((decoder.string()?, (decoder.string()?, decoder.string()?))))?
             .into_iter()
             .collect();

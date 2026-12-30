@@ -55,7 +55,6 @@ pub(crate) fn rule_run_plan<'py>(
         rule_catalogue(&effective_config, &project_dir, include_custom)?;
     let catalogue_tuple: Bound<'py, PyTuple> = PyTuple::new(py, &catalogue)?;
     let custom_payloads: Bound<'py, PyAny> = if include_custom {
-        // An ignore or exception can require selector validation even with select = [].
         let select = field(&effective_config, "select")?;
         let evaluate = select.is_none() || select.is_truthy()?;
         call_with(

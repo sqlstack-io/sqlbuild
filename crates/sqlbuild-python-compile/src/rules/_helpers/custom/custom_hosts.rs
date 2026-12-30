@@ -473,7 +473,6 @@ fn text(path: &Path) -> String {
 }
 
 pub(crate) fn rules_error(py: Python<'_>, message: String) -> PyErr {
-    // A new branch can fail on an absent fact before the host returns its read set.
     if injection().is_some() {
         return delta_unsupported(FullCompile {
             reason: CUSTOM_RULE_READS_MORE,
