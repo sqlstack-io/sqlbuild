@@ -259,3 +259,15 @@ class SnowflakeQuotedModelNamesE2ETestCase:
     description: str
     models: dict[str, str]
     expected_rows: dict[str, tuple[tuple[object, ...], ...]]
+
+
+@dataclass(frozen=True)
+class NativeArrayLoadE2ETestCase:
+    """A loader's Arrow column loaded into a managed source column declared native("ARRAY")."""
+
+    description: str
+    arrow_column: str
+    expected_return_code: int
+    expected_fragment: str
+    rows_sql: str
+    expected_rows: tuple[tuple[object, ...], ...]
