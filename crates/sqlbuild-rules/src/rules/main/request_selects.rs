@@ -3,7 +3,7 @@ use crate::rules::main::assemble_catalogue::assemble_catalogue;
 use crate::rules::main::select::select;
 
 /// Whether the request's configuration selects a rule that `matches`.
-pub(crate) fn request_selects(
+pub fn request_selects(
     request: &EvaluateRequest,
     matches: impl Fn(&RuleMetadata) -> bool,
 ) -> Result<bool, String> {

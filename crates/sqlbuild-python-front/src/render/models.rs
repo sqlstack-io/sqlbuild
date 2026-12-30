@@ -47,7 +47,6 @@ use crate::sqltext::main::optional_record_syntax::optional_record_syntax;
 use crate::sqltext::models::ScannedReference;
 use dagnet_core::text::main::is_decimal_digit::is_decimal_digit;
 use once_cell::sync::OnceCell;
-use pyo3::FromPyObject;
 use pyo3::exceptions::PyIndexError;
 use pyo3::prelude::Bound;
 use pyo3::prelude::Py;
@@ -157,14 +156,6 @@ impl SqlExpansionInputs {
     }
 }
 
-/// The Python classes expansion builds usages and errors from.
-#[derive(Debug, FromPyObject)]
-#[pyo3(from_item_all)]
-pub struct DeclarationExpansionClasses<'py> {
-    pub usage_record: Bound<'py, PyAny>,
-    pub compile_error: Bound<'py, PyAny>,
-}
-
 /// Who reads the declarations, whether it prefers relationship visibility, and its error path.
 #[derive(Debug, Clone)]
 pub struct ExpansionConsumer<'a, 'py> {
@@ -180,9 +171,10 @@ pub struct DeclarationExpansion<'a, 'py> {
     pub references: &'a [ScannedReference],
     pub stop: Option<u8>,
     pub context: &'a Bound<'py, PyAny>,
+    pub effective_vars: &'a Bound<'py, PyAny>,
     pub consumer: ExpansionConsumer<'a, 'py>,
     pub rendering: &'a ConstantRendering,
-    pub classes: &'a DeclarationExpansionClasses<'py>,
+    pub compile_error: &'a Bound<'py, PyAny>,
     /// What SQL macro calls read beyond the context; `None` where SQL macros are not expanded.
     pub sql_macros: Option<SqlMacroSource<'a, 'py>>,
 }
@@ -230,12 +222,18 @@ impl ConstantRendering {
     }
 
     /// One visible constant as SQL, its failures located at `file_path`.
-    pub fn render(&self, declaration: &Bound<'_, PyAny>, file_path: &str) -> PyResult<String> {
+    pub fn render<'py>(
+        &self,
+        declaration: &Bound<'py, PyAny>,
+        file_path: &str,
+        vars: &Bound<'py, PyAny>,
+    ) -> PyResult<String> {
         let py: Python<'_> = declaration.py();
         constant_declaration_sql(
             declaration,
             self.value_renderer.bind(py),
             (self.collection_rendering.bind(py), Some(file_path)),
+            vars,
         )
     }
 }

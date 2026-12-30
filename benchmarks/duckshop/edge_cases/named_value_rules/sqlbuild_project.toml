@@ -6,5 +6,8 @@ adapter = "snowflake"
 database = "ANALYTICS"
 schema = "ORDERS"
 
+[vars]
+phase = "PLACED"
+
 [rules]
 select = ["SQBRDECLARATION101", "SQBRDECLARATION103", "SQBRDECLARATION104"]

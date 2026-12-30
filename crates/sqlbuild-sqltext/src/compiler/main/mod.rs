@@ -1,5 +1,6 @@
 pub mod declaration_references;
 pub mod header_word_value;
+pub mod interpolate_literal;
 pub mod model_header_byte_matching;
 pub mod model_header_column_locations;
 pub mod model_header_columns;

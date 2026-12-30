@@ -1,10 +1,11 @@
 //! Enum and constant references expanded natively, for model queries and every other caller.
 
 use crate::render::models::DeclarationExpansion;
-use crate::render::models::DeclarationExpansionClasses;
 use crate::render::models::ExpandedDeclarations;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult};
-use pyo3::types::{PyDict, PyDictMethods, PyInt, PyTuple};
+use pyo3::types::{
+    PyDict, PyDictMethods, PyInt, PyString, PyStringMethods, PyTuple, PyTupleMethods,
+};
 use sqlbuild_analysis::compiled_project::errors::DeclarationError;
 use sqlbuild_analysis::compiled_project::main::declaration_error_message::declaration_error_message;
 use sqlbuild_analysis::compiled_project::main::enum_member_literal::enum_member_literal;
@@ -19,7 +20,17 @@ use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 use crate::render::_helpers::sql_macros::sql_macro_host::{
     expanded_sql_macro_calls, is_sql_macro_reference, reject_bare_macro_calls,
 };
+use crate::sqltext::main::interpolated::interpolated;
+use crate::sqltext::models::InterpolationSources;
 use crate::sqltext::models::ScannedReference;
+use sqlbuild_python_base::records::main::construct::error_class::error_class;
+use sqlbuild_python_base::records::main::construct::new_record::new_record;
+use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::fields::replaced::replaced;
+use sqlbuild_python_base::records::main::registry::native_attr::native_attr;
+use sqlbuild_python_base::records::types::ErrorId;
+use sqlbuild_python_base::records::types::NativeAttr;
+use sqlbuild_python_base::records::types::RecordId;
 
 const ENUM_REFERENCE_KIND: u8 = 0;
 const ENUM_KIND: &str = "enum";
@@ -99,12 +110,7 @@ pub(crate) fn expand_declarations<'py>(
         };
         if let Some(consumer) = &request.consumer.identity {
             for record in usage_visibility(&visibility, request.consumer.relationship_visibility)? {
-                usages.push(usage(
-                    request.classes,
-                    consumer,
-                    &record,
-                    member.as_deref(),
-                )?);
+                usages.push(usage(consumer, &record, member.as_deref())?);
             }
         }
         splices.push(DeclarationSplice {
@@ -243,14 +249,77 @@ fn enum_text<'py>(
     ))
 }
 
+/// Expand only declaration-owned text, before binding arguments supplied by a caller.
+pub(crate) fn declaration_vars(
+    vars: &Bound<'_, PyAny>,
+    text: String,
+    path: &str,
+    (literal, syntax): (bool, Option<&LexicalSyntax>),
+) -> PyResult<String> {
+    if !text.contains("@@") {
+        return Ok(text);
+    }
+    let sources = InterpolationSources(
+        vars.cast()?.clone(),
+        None,
+        None,
+        native_attr(vars.py(), NativeAttr::RenderProjectVarText)?,
+        syntax.cloned(),
+    );
+    let (sql, _, error) = interpolated(sources, &text, path, literal)?;
+    if let Some(message) = error {
+        return Err(PyErr::from_value(
+            error_class(vars.py(), ErrorId::CompileInput)?
+                .call1((format!("{path}: {message}"),))?,
+        ));
+    }
+    Ok(sql.unwrap_or(text))
+}
+
+/// Keep strings typed until the adapter has quoted them, including collection members.
+pub(crate) fn interpolated_value<'py>(
+    vars: &Bound<'py, PyAny>,
+    value: &Bound<'py, PyAny>,
+    declaration: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let payload = native_field(value, VALUE)?;
+    let py = value.py();
+    let expanded = if let Ok(text) = payload.cast::<PyString>() {
+        let text = text.to_str()?;
+        if !text.contains("@@") {
+            return Ok(value.clone());
+        }
+        let path: String = native_field(declaration, "relative_path")?
+            .str()?
+            .extract()?;
+        let rendered = declaration_vars(vars, text.to_owned(), &path, (true, None))?;
+        PyString::new(py, &rendered).into_any()
+    } else if let Ok(items) = payload.cast::<PyTuple>() {
+        let mut values = Vec::with_capacity(items.len());
+        for item in items.iter() {
+            values.push(if let Ok(pair) = item.cast::<PyTuple>() {
+                let entry = interpolated_value(vars, &pair.get_item(1)?, declaration)?;
+                PyTuple::new(py, [pair.get_item(0)?, entry])?.into_any()
+            } else {
+                interpolated_value(vars, &item, declaration)?
+            });
+        }
+        PyTuple::new(py, values)?.into_any()
+    } else {
+        return Ok(value.clone());
+    };
+    replaced(value, &[(VALUE, expanded)])
+}
+
 fn constant_text<'py>(
     request: &DeclarationExpansion<'_, 'py>,
     name: &str,
 ) -> PyResult<(String, Bound<'py, PyAny>)> {
     let declaration: Bound<'py, PyAny> = visible_declaration(request, CONSTANT_KIND, name)?;
-    let rendered: String = request
-        .rendering
-        .render(&declaration, request.consumer.path)?;
+    let rendered: String =
+        request
+            .rendering
+            .render(&declaration, request.consumer.path, request.effective_vars)?;
     Ok((rendered, visibility(request, CONSTANT_VISIBILITY, name)?))
 }
 
@@ -354,17 +423,16 @@ pub(crate) fn usage_visibility<'py>(
 }
 
 pub(crate) fn usage<'py>(
-    classes: &DeclarationExpansionClasses<'py>,
     consumer: &Bound<'py, PyAny>,
     record: &Bound<'py, PyAny>,
     member: Option<&str>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let fields: Bound<'py, PyDict> = PyDict::new(consumer.py());
     fields.set_item(CONSUMER, consumer)?;
-    fields.set_item(DECLARATION, record.getattr(DECLARATION)?)?;
-    fields.set_item(THROUGH, record.getattr(THROUGH)?)?;
+    fields.set_item(DECLARATION, native_field(record, DECLARATION)?)?;
+    fields.set_item(THROUGH, native_field(record, THROUGH)?)?;
     fields.set_item(ENUM_MEMBER, member)?;
-    classes.usage_record.call((), Some(&fields))
+    new_record(consumer.py(), RecordId::UsageRecord, (), Some(&fields))
 }
 
 pub(crate) fn compile_error(
@@ -372,7 +440,7 @@ pub(crate) fn compile_error(
     error: &DeclarationError,
 ) -> PyErr {
     let message: String = declaration_error_message(error, request.consumer.path);
-    match request.classes.compile_error.call1((message,)) {
+    match request.compile_error.call1((message,)) {
         Ok(instance) => PyErr::from_value(instance),
         Err(failure) => failure,
     }

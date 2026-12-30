@@ -794,6 +794,8 @@ pub struct EvaluateRequest {
     pub dialect: String,
     pub config: RulesConfig,
     pub models: Vec<Model>,
+    /// SQL macro name and source by project-relative path, once per definition.
+    pub sql_macros: BTreeMap<String, (String, String)>,
     pub sql_tests: Vec<SqlTestFact>,
     pub sql_scenarios: Vec<SqlScenarioFact>,
     pub public_enums: Vec<Declaration>,
@@ -850,6 +852,7 @@ impl Default for EvaluateRequest {
             dialect: "generic".into(),
             config: RulesConfig::default(),
             models: vec![],
+            sql_macros: BTreeMap::new(),
             sql_tests: vec![],
             sql_scenarios: vec![],
             public_enums: vec![],
