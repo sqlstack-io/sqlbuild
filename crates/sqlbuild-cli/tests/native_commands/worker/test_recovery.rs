@@ -59,7 +59,7 @@ fn given_an_unlaunchable_committed_claim_when_recovering_then_rejection_retries_
              WHEN NEW.event_type='{}' BEGIN SELECT RAISE(ABORT, 'synthetic unavailable publication'); END;", test_case.failure_event
         )).expect("expire the departed leader and interrupt durable publication");
         let mut replacement = start_recovery_scheduler(&control, &url, ("orders", None));
-        wait_for_worker_log(&mut replacement, "Retrying worker shutdown publication").await;
+        wait_for_worker_log(&mut replacement, "Retrying run process shutdown publication").await;
         let held: (i64, i64) = connection.query_row(
             "SELECT (SELECT COUNT(*) FROM sqb_write_claims), (SELECT COUNT(*) FROM sqb_runs WHERE worker_instance IS NOT NULL)",
             [], |row| Ok((row.get(0)?, row.get(1)?)),
@@ -105,7 +105,7 @@ fn given_an_unlaunchable_committed_claim_when_recovering_then_rejection_retries_
         assert!(
             std::fs::read_to_string(&replacement.stderr)
                 .expect("shutdown recovery log")
-                .contains("Worker shutdown recovered")
+                .contains("Run process shutdown recovered")
         );
         });
     }
