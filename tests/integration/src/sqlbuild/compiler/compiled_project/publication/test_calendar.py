@@ -198,13 +198,13 @@ def test_given_a_served_calendar_when_a_provider_recovers_after_exhaustion_then_
         write_server_config(
             config,
             {
-                "launchers": {
+                "sandbox_workers": {
                     "local": [
                         {
                             "location": "orders",
                             "target": "development",
                             "server_url": api.url,
-                            "max_workers": 1,
+                            "slots": 1,
                             "project_dir": str(project),
                             "executable": str(Path(sys.executable).with_name("sqb")),
                         }
