@@ -21,6 +21,7 @@ from sqlbuild._native import (
     PYTHON_INIT_MODULE_STEM,
     PYTHON_NODE_ROOT,
     PYTHON_PACKAGE_NAME,
+    DiscoveredEventExporterDeclaration,
     DiscoveredProvider,
     DiscoveredProviderUsage,
     EventExporterDiscoveryError,
@@ -29,6 +30,7 @@ from sqlbuild._native import (
     project_relative_path,
 )
 from sqlbuild.runtime.event_exporting.constants import EVENT_EXPORTER_EVENT_PARAMETER_NAME
+from sqlbuild.runtime.event_exporting.types import LifecycleEventKind
 
 if TYPE_CHECKING:
     from pydantic.fields import FieldInfo
@@ -84,6 +86,38 @@ def parameter_annotations(function: Callable[..., object]) -> tuple[tuple[str, o
         (parameter.name, type_hints.get(parameter.name, parameter.annotation))
         for parameter in parameters
     )
+
+
+def sink_provider_files(
+    declarations: tuple[DiscoveredEventExporterDeclaration, ...],
+) -> set[Path] | None:
+    """Narrow discovery only when neither delivery nor provider lifecycle work can run."""
+
+    from dagnet.provider.classes.provider import Provider
+    from dagnet.provider.exceptions import ProviderInputError
+
+    files: set[Path] = set()
+    for declaration in declarations:
+        if LifecycleEventKind.INVOCATION in declaration.event_kinds:
+            return None
+        for name, annotation in parameter_annotations(declaration.function)[1:]:
+            if not isinstance(annotation, type) or not issubclass(annotation, Provider):
+                return None
+            if (
+                annotation.setup is not Provider.setup
+                or annotation.teardown is not Provider.teardown
+                or annotation.model_fields
+                or annotation.model_config.get("env_file") is not None
+                or annotation.model_config.get("secrets_dir") is not None
+            ):
+                return None
+            try:
+                if annotation.name() != name:
+                    return None
+                files.add(Path(inspect.getfile(annotation)))
+            except (TypeError, OSError, ProviderInputError):
+                return None
+    return files
 
 
 def validate_event_exporter_signature(
