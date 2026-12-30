@@ -122,9 +122,9 @@ export const RECALL_EVENT_TYPES = [
 	// A Python node's `ctx.log` line: few, deliberate, kept as events.
 	'node_log',
 	'invocation_started',
-	// A finished step of the worker's command: discovered, compiled, matched, connected, inspected, planned, or a saved discovered set.
+	// A finished step of the run process's command: discovered, compiled, matched, connected, inspected, planned, or a saved discovered set.
 	'invocation_phase',
-	// A step of the worker's command starting, named as it will finish: the Preparing line names it while it runs.
+	// A step of the run process's command starting, named as it will finish: the Preparing line names it while it runs.
 	'invocation_phase_started',
 	'invocation_completed',
 	'invocation_failed',
@@ -437,7 +437,7 @@ export type RunProvenance = {
 	/** The frozen selection the run was authorized for. */
 	selection: string[];
 	exclude: string[];
-	/** Null where the server does not report the command the worker ran. */
+	/** Null where the server does not report the command the run process ran. */
 	command: string | null;
 };
 
@@ -531,11 +531,11 @@ export type AdhocPermission = { action: Capability; allowed: boolean; reason: st
 /** The server's dry run: what launching would run and whether this person may launch it. */
 export type AdhocRunCheck = {
 	verb: LaunchVerb | null;
-	/** The exact nodes the worker would run. */
+	/** The exact nodes the run process would run. */
 	selection: string[];
 	/** Nodes the run would write and reserve; empty for read-only verbs. */
 	writeSet: string[];
-	/** Accepted flags as the worker receives them, by setting name, without the variables. */
+	/** Accepted flags as the run process receives them, by setting name, without the variables. */
 	settings: Record<string, unknown>;
 	/** The variables the command sets, by name. */
 	variables: RunVariable[];

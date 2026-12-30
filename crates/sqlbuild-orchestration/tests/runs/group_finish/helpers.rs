@@ -143,7 +143,7 @@ async fn next_member(store: &ControlStore, lease: &SchedulerLease, location: Uui
 async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
     change_run::<SqlRunHost>(
         store,
-        RunAuthority::Worker {
+        RunAuthority::RunProcess {
             run_id: claim.request.run_id,
             claim_id: claim.claim_id,
         },

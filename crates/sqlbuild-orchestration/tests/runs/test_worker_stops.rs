@@ -20,12 +20,12 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::run_process::models::RunProcessSignal;
 use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::RunReasonCode;
-use dagnet_server::worker::models::WorkerSignal;
 
 #[test]
 fn given_a_cancelled_run_whose_worker_was_signalled_when_runs_are_listed_then_it_says_how_its_worker_stopped()
@@ -95,8 +95,8 @@ fn given_a_cancelled_run_whose_worker_was_signalled_when_runs_are_listed_then_it
                 change,
             };
             for (signal, at) in [
-                (WorkerSignal::Terminate, "2031-01-01T00:00:10Z"),
-                (WorkerSignal::Kill, "2031-01-01T00:01:10Z"),
+                (RunProcessSignal::Terminate, "2031-01-01T00:00:10Z"),
+                (RunProcessSignal::Kill, "2031-01-01T00:01:10Z"),
             ] {
                 let signalled = scheduler(RunChange::WorkerSignalled {
                     signal,

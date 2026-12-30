@@ -19,4 +19,4 @@ pub type KnownTakeovers = Mutex<BTreeMap<Uuid, Takeover>>;
 pub type LostContact = std::sync::OnceLock<std::time::Instant>;
 
 /// A run's outbox of lifecycle changes.
-pub type RunOutbox = dagnet_worker::worker::models::Outbox<RunChangeRequest>;
+pub type RunOutbox = dagnet_run_process::run_process::models::Outbox<RunChangeRequest>;

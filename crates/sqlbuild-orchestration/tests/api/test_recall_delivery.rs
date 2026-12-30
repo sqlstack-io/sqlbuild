@@ -19,6 +19,7 @@ use crate::worker::main::connect_worker::connect_worker;
 use crate::worker::main::start_worker::start_worker;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_server::run_process::models::RunProcessSignal;
 use dagnet_server::runs::constants::NODE_WAITS_CLEARED_EVENT;
 use dagnet_server::runs::constants::NODE_WAITS_EVENT;
 use dagnet_server::runs::main::execution::change_run::change_run;
@@ -32,7 +33,6 @@ use dagnet_server::runs::models::RecallDeliveryWindow;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::RunReasonCode;
-use dagnet_server::worker::models::WorkerSignal;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -928,7 +928,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
             late_events: &[],
             worker_reports: || Vec::new(),
-            scheduler_changes: |_| vec![worker_signalled(WorkerSignal::Kill)],
+            scheduler_changes: |_| vec![worker_signalled(RunProcessSignal::Kill)],
             worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Failed)],
             stored_statuses: &[],
             expected_endings: Vec::new(),
@@ -941,7 +941,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
             late_events: &[],
             worker_reports: || Vec::new(),
-            scheduler_changes: |_| vec![worker_signalled(WorkerSignal::Terminate)],
+            scheduler_changes: |_| vec![worker_signalled(RunProcessSignal::Terminate)],
             worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Failed)],
             stored_statuses: &[],
             expected_endings: vec![("invocation_failed", "scheduler")],
@@ -964,7 +964,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
                     RunChange::Finished {
                         outcome: RunOutcome::Failed,
                         reason: "the worker stopped".into(),
-                        reason_code: Some(RunReasonCode::WorkerLost),
+                        reason_code: Some(RunReasonCode::RunProcessLost),
                         exit_code: Some(137),
                         help: None,
                     },
@@ -986,7 +986,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
                 vec![RunChange::Finished {
                     outcome: RunOutcome::Failed,
                     reason: "the worker stopped".into(),
-                    reason_code: Some(RunReasonCode::WorkerLost),
+                    reason_code: Some(RunReasonCode::RunProcessLost),
                     exit_code: Some(137),
                     help: None,
                 }]
@@ -1085,7 +1085,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
             late_events: &[],
             worker_reports: || Vec::new(),
-            scheduler_changes: |_| vec![worker_signalled(WorkerSignal::Kill)],
+            scheduler_changes: |_| vec![worker_signalled(RunProcessSignal::Kill)],
             worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Failed)],
             stored_statuses: &[],
             expected_endings: Vec::new(),
@@ -1098,7 +1098,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
             worker_events: &[("invocation_started", 1), ("statement_completed", 1)],
             late_events: &[],
             worker_reports: || Vec::new(),
-            scheduler_changes: |_| vec![worker_signalled(WorkerSignal::Terminate)],
+            scheduler_changes: |_| vec![worker_signalled(RunProcessSignal::Terminate)],
             worker_finishes: &[(NodeOutcome::Failed, RunOutcome::Failed)],
             stored_statuses: &[],
             expected_endings: vec![("invocation_failed", "scheduler")],
@@ -1121,7 +1121,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
                     RunChange::Finished {
                         outcome: RunOutcome::Failed,
                         reason: "the worker stopped".into(),
-                        reason_code: Some(RunReasonCode::WorkerLost),
+                        reason_code: Some(RunReasonCode::RunProcessLost),
                         exit_code: Some(137),
                         help: None,
                     },
@@ -1143,7 +1143,7 @@ fn given_a_finished_run_whose_worker_ending_never_reached_the_server_when_its_lo
                 vec![RunChange::Finished {
                     outcome: RunOutcome::Failed,
                     reason: "the worker stopped".into(),
-                    reason_code: Some(RunReasonCode::WorkerLost),
+                    reason_code: Some(RunReasonCode::RunProcessLost),
                     exit_code: Some(137),
                     help: None,
                 }]

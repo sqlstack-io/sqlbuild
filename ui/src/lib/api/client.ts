@@ -192,11 +192,11 @@ export interface ApiClient extends PlatformApi {
 	listLostRunBlocks(scope: Scope): Promise<LostRunBlock[]>;
 	/** Confirms a lost run's warehouse statements stopped, which clears every node it still blocks. Resolves to the nodes cleared. Needs `run.cancel`. */
 	confirmStopped(scope: Scope, runId: string, reason: string): Promise<string[]>;
-	/** Writes a `cancel_requested` fact; the scheduler then signals the worker. */
+	/** Writes a `cancel_requested` fact; the scheduler then signals the run process. */
 	cancelRun(scope: Scope, runId: string): Promise<Run>;
 	/**
 	 * Cancels one job of a group run still under way: a queued job leaves the queue, a running one stops, and the jobs
-	 * after it are held back until it is retried. `force`, only while that cancel is under way, stops its worker at once.
+	 * after it are held back until it is retried. `force`, only while that cancel is under way, stops its run process at once.
 	 */
 	cancelGroupMember(scope: Scope, groupRunId: string, jobKey: string, force: boolean): Promise<void>;
 	/**

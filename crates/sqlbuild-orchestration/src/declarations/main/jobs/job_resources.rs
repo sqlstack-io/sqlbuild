@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::declarations::types::JobDefinition;
-use dagnet_server::launchers::models::RunResources;
+use dagnet_server::sandbox_workers::models::RunResources;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

@@ -14,6 +14,7 @@ use crate::runs::tests::failure_event_helpers::{MISSING, end_run, report, summar
 use crate::runs::tests::helpers::{queue, request, request_runs, snapshot};
 use crate::runs::tests::test_types::{
     RunFailureEventTestCase, RunFailureListingTestCase, RunFailureSummary,
+    StoredFailurePhaseTestCase,
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -26,6 +27,38 @@ use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::TransactionMode;
 use dagnet_store::store::testing::STATEMENTS;
+
+#[test]
+fn given_a_stored_failure_phase_when_read_then_both_spellings_of_a_run_process_that_never_started_read_the_same()
+ {
+    let test_cases = [
+        StoredFailurePhaseTestCase {
+            description: "a failure stored before the rename names the worker",
+            stored: "\"worker_start\"",
+            expected_phase: RunFailurePhase::RunProcessStart,
+        },
+        StoredFailurePhaseTestCase {
+            description: "a failure stored now names the run process",
+            stored: "\"run_process_start\"",
+            expected_phase: RunFailurePhase::RunProcessStart,
+        },
+        StoredFailurePhaseTestCase {
+            description: "another phase keeps its own name",
+            stored: "\"load\"",
+            expected_phase: RunFailurePhase::Load,
+        },
+    ];
+    for test_case in test_cases {
+        let phase: RunFailurePhase =
+            serde_json::from_str(test_case.stored).expect(test_case.description);
+        assert_eq!(phase, test_case.expected_phase, "{}", test_case.description);
+    }
+    assert_eq!(
+        serde_json::to_string(&RunFailurePhase::RunProcessStart).expect("phase"),
+        "\"run_process_start\"",
+        "the server writes the run process's spelling, which the run page reads"
+    );
+}
 
 #[test]
 fn given_a_failed_run_when_it_finishes_then_its_run_failed_event_says_why_where_and_links_to_it() {

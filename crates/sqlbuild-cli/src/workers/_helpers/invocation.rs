@@ -9,9 +9,12 @@ use sqlbuild_orchestration::runs::models::RunClaim;
 use sqlbuild_orchestration::webhooks::constants::SECURITY_AUDIT_WEBHOOK_VARIABLE;
 use sqlbuild_recall::records::constants::SQLBUILD_INTEGRATION_NAME;
 
-use dagnet_server::launchers::models::LauncherScope;
+use dagnet_server::sandbox_workers::models::SandboxWorkerScope;
 
-pub(in crate::workers) fn arguments(scope: &LauncherScope<'_>, claim: &RunClaim) -> Vec<String> {
+pub(in crate::workers) fn arguments(
+    scope: &SandboxWorkerScope<'_>,
+    claim: &RunClaim,
+) -> Vec<String> {
     [
         "location".into(),
         "execute".into(),

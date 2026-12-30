@@ -177,7 +177,7 @@ impl LostStatements {
     pub fn cancel(&self, py: Python<'_>, takeover: &Takeover) -> PyResult<Option<String>> {
         let Some(lost) = self.0.get() else {
             return Ok(Some(format!(
-                "can't confirm run {}'s statements stopped: this worker has no warehouse connection to stop them",
+                "can't confirm run {}'s statements stopped: this run process has no warehouse connection to stop them",
                 takeover.run_id
             )));
         };

@@ -4,7 +4,8 @@ import { shellQuote } from '$lib/run/command';
 import { queueEntriesOf as queueEntriesWith, toRun as sharedRun, runRowPageOver as rowPageWith, toRuns as toRunsWith } from '@sqlstack/dagnet-ui/run-wire';
 import type { Capability, Principal } from './types';
 import type { AdhocRunCheck, CancelProgress, GroupPlanMember, GroupPlanWaits, GroupRootFailure, LaunchVerb, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRowPage, RunRowQuery, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
-import { RECALL_EVENT_TYPES, SCHEDULER_FACTS, variablesOf } from './types/operate';
+import { RECALL_EVENT_TYPES, variablesOf } from './types/operate';
+import { schedulerFact } from '@sqlstack/dagnet-ui/runs';
 
 export { RUN_WINDOW, fullWindow, parseRunCursor, toUnreadableRuns, windowEnd } from '@sqlstack/dagnet-ui/run-wire';
 
@@ -213,7 +214,7 @@ function cancellerOf(wire: Wire['RunRecord']): Principal | null {
 }
 
 /**
- * A cancel and how the server stopped the run's worker: the signals it sent, the grace it gave and the exit code it ended
+ * A cancel and how the server stopped the run process: the signals it sent, the grace it gave and the exit code it ended
  * the run with. Kept once a cancelled run has ended, so it says how its cancel went; null for any other ended run.
  */
 function cancelOf(run: Run, wire: Wire['RunRecord']): CancelProgress | null {
@@ -391,14 +392,6 @@ export function groupRunNodes(own: RunNode[], children: RunNode[]): RunNode[] {
 }
 
 const KNOWN_EVENTS: ReadonlySet<string> = new Set(RECALL_EVENT_TYPES);
-/** Scheduler facts are stored as `run_<fact>` events in the scheduler invocation. */
-const SCHEDULER_EVENTS: ReadonlySet<string> = new Set(SCHEDULER_FACTS.map((f) => `run_${f}`));
-
-/** An event type as the server stores it: a scheduler fact as its `run_<fact>` event. */
-export function wireEventType(type: RunEvent['type']): string {
-	return SCHEDULER_EVENTS.has(`run_${type}`) ? `run_${type}` : type;
-}
-
 /** Builds record a model under its materialization, while the run keys every model as `model:`. */
 const MODEL_RESOURCE_KINDS: ReadonlySet<string> = new Set(['table', 'view', 'custom', 'snapshot']);
 
@@ -436,9 +429,9 @@ function durationText(ms: number | null | undefined): string {
  * Event kinds the run page does not show (operations, node projections) are dropped.
  */
 export function toRunEvent(wire: Wire['RunEventRecord'], runId: string): RunEvent | null {
-	const scheduler = SCHEDULER_EVENTS.has(wire.event_type);
-	if (!scheduler && !KNOWN_EVENTS.has(wire.event_type)) return null;
-	const type = (scheduler ? wire.event_type.slice('run_'.length) : wire.event_type) as RunEvent['type'];
+	const fact = schedulerFact(wire.event_type);
+	if (!fact && !KNOWN_EVENTS.has(wire.event_type)) return null;
+	const type = (fact ?? wire.event_type) as RunEvent['type'];
 	const rows = wire.affected_rows ?? wire.row_count;
 	const failure = [wire.error_type, wire.error_code].filter(Boolean).join(': ');
 	const facts = [durationText(wire.duration_ms), rows === null || rows === undefined ? '' : `${rows} ${rows === 1 ? 'row' : 'rows'}`].filter(Boolean).join(' · ');

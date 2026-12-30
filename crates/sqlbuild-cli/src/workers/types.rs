@@ -1,2 +1,2 @@
 pub(crate) type Workers =
-    dagnet_server::launchers::models::Workers<crate::workers::models::ClaimedWorker>;
+    dagnet_server::sandbox_workers::models::RunProcesses<crate::workers::models::ClaimedWorker>;

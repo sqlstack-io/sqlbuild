@@ -153,7 +153,7 @@ impl NativeOrchestrationSnapshot {
         })
     }
 
-    /// Retain the verified claim and its independent native heartbeat in the worker interpreter.
+    /// Retain the verified claim and its independent native heartbeat in the run process interpreter.
     pub(crate) fn start_worker(
         &self,
         py: Python<'_>,
@@ -172,7 +172,7 @@ pub(crate) struct RowProgress {
     pub(crate) reported: Option<(Instant, i64)>,
 }
 
-/// A finished node's result as the worker reports it.
+/// A finished node's result as the run process reports it.
 #[derive(Clone, Debug)]
 pub(crate) struct Completion {
     pub(crate) outcome: NodeOutcome,
@@ -248,9 +248,9 @@ pub struct WorkerBuild {
     held: Mutex<BTreeMap<String, Completion>>,
     /// The worst attached outcome of each node, for commands that only run tests or audits.
     checked: Mutex<BTreeMap<String, NodeOutcome>>,
-    /// The command's own exit code once it returned, having run every check it planned, rather than being refused or raising; the run's end reports it, though the worker exits nonzero for any failed run.
+    /// The command's own exit code once it returned, having run every check it planned, rather than being refused or raising; the run's end reports it, though the run process exits nonzero for any failed run.
     returned: Mutex<Option<i32>>,
-    /// Why the worker refused the run before executing anything, reported as the run's status reason.
+    /// Why the run process refused the run before executing anything, reported as the run's status reason.
     refusal: Mutex<Option<String>>,
     /// Why the command failed outside any node and what its error advised, once it returned a failing exit code instead of raising.
     command_failure: Mutex<Option<(String, Option<String>)>>,
@@ -258,7 +258,7 @@ pub struct WorkerBuild {
     ignored_audit_failures: AtomicU32,
     /// The build's cost finalization, collected once the run has reported its outcome.
     deferred_cost: DeferredCost,
-    /// Rows each running node has written so far, and when the worker last reported them.
+    /// Rows each running node has written so far, and when the run process last reported them.
     progress: Mutex<BTreeMap<String, RowProgress>>,
     /// The write claims this build has given up.
     released: Mutex<BTreeSet<String>>,
@@ -887,7 +887,7 @@ impl WorkerBuild {
         self.complete(py, &format!("asset:{name}"), completion)
     }
 
-    /// The asset `name` is running its cancel callbacks and may take `grace_seconds` to stop; the supervisor waits that long, within the server's cap, before it kills the worker.
+    /// The asset `name` is running its cancel callbacks and may take `grace_seconds` to stop; the supervisor waits that long, within the server's cap, before it kills the run process.
     pub fn asset_stopping(&self, py: Python<'_>, name: &str, grace_seconds: u32) -> PyResult<()> {
         let key: String = format!("asset:{name}");
         if !self.in_run(&key)? {
@@ -1300,7 +1300,7 @@ impl WorkerBuild {
                 "skipped" => NodeOutcome::Skipped,
                 _ => {
                     return Err(PyValueError::new_err(format!(
-                        "unsupported worker node outcome {status}"
+                        "unsupported run process node outcome {status}"
                     )));
                 }
             };
@@ -1522,7 +1522,7 @@ impl WorkerBuild {
         Ok((reason, None))
     }
 
-    /// Terminal publication follows executor teardown and the invocation's bounded Recall drain. `None` once the worker has lost its control server, after saying why on stderr: that is the run's failure.
+    /// Terminal publication follows executor teardown and the invocation's bounded Recall drain. `None` once the run process has lost its control server, after saying why on stderr: that is the run's failure.
     pub fn finish(&self, py: Python<'_>, exit_code: i32) -> PyResult<Option<RunOutcome>> {
         match self.publish_finish(py, exit_code) {
             Ok(outcome) => Ok(Some(outcome)),
@@ -1538,7 +1538,7 @@ impl WorkerBuild {
                 write_stderr_line(
                     py,
                     &format!(
-                        "Run stopped: {}\nThis worker's output is kept on its host: in its stderr and the project's logs folder.\n",
+                        "Run stopped: {}\nThis run process's output is kept on its host: in its stderr and the project's logs folder.\n",
                         error.value(py)
                     ),
                 )?;
@@ -1587,7 +1587,7 @@ impl WorkerBuild {
             (Some(reason), _) => (reason, None),
             (None, RunOutcome::Failed) => self.failure_reason(exit_code)?,
             (None, _) => (
-                "worker executor completed and closed its connections".into(),
+                "run process executor completed and closed its connections".into(),
                 None,
             ),
         };
@@ -1634,7 +1634,7 @@ impl WorkerBuild {
     }
 }
 
-/// A worker build's write claims: the nodes other runs still hold, and the ones it gives up.
+/// A run process build's write claims: the nodes other runs still hold, and the ones it gives up.
 #[pyclass(frozen, module = "sqlbuild._native")]
 #[derive(Debug)]
 pub struct WriteClaims {
@@ -1693,7 +1693,7 @@ impl WriteClaims {
     }
 }
 
-/// Counts each statement a worker build sends without its tag, when called.
+/// Counts each statement a run process build sends without its tag, when called.
 #[pyclass(frozen, module = "sqlbuild._native")]
 #[derive(Debug)]
 pub struct UntaggedStatements {
@@ -1713,7 +1713,7 @@ impl UntaggedStatements {
     }
 }
 
-/// Sends a build's `ctx.log` lines through its orchestration worker, from the log sender's thread.
+/// Sends a build's `ctx.log` lines through its orchestration run process, from the log sender's thread.
 #[derive(Debug)]
 struct WorkerLogReport {
     worker: Py<NativeOrchestrationWorker>,
@@ -1736,7 +1736,7 @@ pub struct NativeOrchestrationWorker {
 }
 
 impl NativeOrchestrationWorker {
-    /// Run `work` on the open owner without holding the GIL; a closed worker is unavailable.
+    /// Run `work` on the open owner without holding the GIL; a closed run process is unavailable.
     pub(crate) fn with_owner<T: Send>(
         &self,
         py: Python<'_>,
@@ -1748,7 +1748,7 @@ impl NativeOrchestrationWorker {
         })
     }
 
-    /// The most cancel grace, in seconds, a Python step gets once the worker lost its server; `None` while the server hears from it.
+    /// The most cancel grace, in seconds, a Python step gets once the run process lost its server; `None` while the server hears from it.
     pub fn lost_control_grace(&self, py: Python<'_>) -> PyResult<Option<f64>> {
         self.with_owner(py, |owner| {
             Ok(owner
@@ -1758,7 +1758,7 @@ impl NativeOrchestrationWorker {
         })
     }
 
-    /// Why the worker stopped on its own after losing its control server, if it did; that is a failure, not a cancellation.
+    /// Why the run process stopped on its own after losing its control server, if it did; that is a failure, not a cancellation.
     pub fn lost_control(&self, py: Python<'_>) -> PyResult<Option<String>> {
         self.with_owner(py, |owner| Ok(owner.session.lost_control()))
     }
@@ -1791,7 +1791,7 @@ impl NativeOrchestrationWorker {
         py.detach(|| self.send_change(key, change))
     }
 
-    /// End the run as failed, naming the refusal that stopped its reports, when the server refused them but still answers; on an outage or a lost claim it can't hear this, and the worker's stderr says why instead. Why that report failed too, if it did.
+    /// End the run as failed, naming the refusal that stopped its reports, when the server refused them but still answers; on an outage or a lost claim it can't hear this, and the run process's stderr says why instead. Why that report failed too, if it did.
     fn report_refusal(&self, exit_code: i64) -> Option<WorkerError> {
         let owner = self.owner.lock().unwrap_or_else(PoisonError::into_inner);
         let owner = owner.as_ref()?;
@@ -1799,7 +1799,7 @@ impl NativeOrchestrationWorker {
         let change = RunChange::Finished {
             outcome: RunOutcome::Failed,
             reason: format!(
-                "{refusal}; the run's record stops there, and the worker's output on its host has the rest"
+                "{refusal}; the run's record stops there, and the run process's output on its host has the rest"
             ),
             reason_code: Some(RunReasonCode::ReportsRefused),
             exit_code: Some(exit_code),
@@ -1812,7 +1812,7 @@ impl NativeOrchestrationWorker {
             .err()
     }
 
-    /// `change` from a thread that holds no Python lock, such as the worker's log sender.
+    /// `change` from a thread that holds no Python lock, such as the run process's log sender.
     pub fn send_change(&self, key: &str, change: RunChange) -> PyResult<()> {
         let (outbox, request) = {
             let owner = self.owner.lock().map_err(|_| unavailable())?;
@@ -1901,7 +1901,7 @@ impl NativeOrchestrationWorker {
         })
     }
 
-    /// Cancellation remains sticky; a closed worker cannot authorize further work.
+    /// Cancellation remains sticky; a closed run process cannot authorize further work.
     pub fn cancel_requested(&self, py: Python<'_>) -> bool {
         py.detach(|| {
             self.owner.lock().map_or(true, |owner| {

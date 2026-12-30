@@ -200,7 +200,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                 for change in changes {
                     change_run::<SqlRunHost>(
                         store,
-                        RunAuthority::Worker {
+                        RunAuthority::RunProcess {
                             run_id: claim.request.run_id,
                             claim_id: claim.claim_id,
                         },
@@ -546,7 +546,7 @@ fn given_cancelled_nodes_when_rerunning_from_failure_then_every_unfinished_node_
                     .await
                     .expect("claim")
                     .expect("source run");
-                let worker = || RunAuthority::Worker {
+                let worker = || RunAuthority::RunProcess {
                     run_id: source_id,
                     claim_id: source.claim_id,
                 };
@@ -711,7 +711,7 @@ fn given_a_janitor_run_when_rerun_then_the_rerun_claims_its_whole_target_again()
             ] {
                 change_run::<SqlRunHost>(
                     store,
-                    RunAuthority::Worker {
+                    RunAuthority::RunProcess {
                         run_id: source_id,
                         claim_id: source.claim_id,
                     },

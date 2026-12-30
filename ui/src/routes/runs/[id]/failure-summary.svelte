@@ -12,7 +12,7 @@
 	import type { RunDetailState } from './state.svelte';
 
 	// What made the run fail, under its title: one line, opening to the first failure in full and the
-	// rest one line each. Only failed checks and nodes lead; the worker's own end line never does.
+	// rest one line each. Only failed checks and nodes lead; the run process's own end line never does.
 	let { view }: { view: RunDetailState } = $props();
 
 	const target = $derived(view.run?.target ?? '');

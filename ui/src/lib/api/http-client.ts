@@ -2,6 +2,7 @@ import { csrfToken as cookieToken } from '@sqlstack/dagnet-ui/shell/session';
 import { withJobPools } from '@sqlstack/dagnet-ui/catalog/folders';
 import { toPlatformHealth } from '@sqlstack/dagnet-ui/scheduler';
 import { runTabCountsOf } from '@sqlstack/dagnet-ui/run-wire';
+import { schedulerEventType } from '@sqlstack/dagnet-ui/runs';
 import createFetch from 'openapi-fetch';
 import { shortName } from '$lib/build-area/labels';
 import { isActiveRun } from '$lib/status';
@@ -29,7 +30,7 @@ import { toHealthDetails, toServerHealth } from './http-health';
 import { roleDetailOf, toRoleDefinition } from './http-roles';
 import { jobDetailOf, runWindowOf, toJob, toTick, toTrigger, toTriggerStateEvent, triggerDetailOf } from './http-jobs';
 import { timelineOf } from './http-timeline';
-import { RUN_WINDOW, fullWindow, groupRunNodes, toUnreadableRuns, windowEnd, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
+import { RUN_WINDOW, fullWindow, groupRunNodes, toUnreadableRuns, windowEnd, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, toRunNode, toRuns, toRunEvent, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
 import { toSelectionEvaluation, toSelectionVariables, toSelectionVocabulary } from './http-selection';
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
@@ -436,7 +437,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			const query = {
 				events_after: from.eventsAfter ?? undefined,
 				events_limit: from.eventLimit,
-				event_types: from.eventTypes.map(wireEventType).join(','),
+				event_types: from.eventTypes.map(schedulerEventType).join(','),
 				statements_after: from.statementsAfter ?? undefined,
 				statements_limit: STATEMENT_LIMIT,
 				output: printed,

@@ -6,13 +6,13 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
 use crate::workers::types::Workers;
-use dagnet_server::launchers::main::check_executable_releases::check_executable_releases;
-use dagnet_server::launchers::models::Launchers;
+use dagnet_server::sandbox_workers::main::check_executable_releases::check_executable_releases;
+use dagnet_server::sandbox_workers::models::SandboxWorkers;
 
 /// Validate the configured launchers and that each local one runs this release, then resolve each location name in the opened store.
 pub(crate) async fn open_workers(
     store: &ControlStore,
-    mut configuration: Launchers,
+    mut configuration: SandboxWorkers,
     (control_variable, scheduler_enabled, snapshot_files_days): (String, bool, u16),
     max_cancel_grace: Duration,
 ) -> Result<Workers, ControlError> {

@@ -345,7 +345,7 @@ describe('run Recall reads', () => {
 			['launch_failed', 'error'],
 			['unresponsive', 'warn'],
 			['recovered', 'debug'],
-			['worker_lost', 'error']
+			['run_process_lost', 'error']
 		]);
 	});
 
