@@ -114,20 +114,6 @@ fn given_runs_in_two_locations_when_one_location_reads_its_runs_page_then_it_lis
     }
 }
 
-/// `query` as the UI sends it in `?query=`, percent-encoded.
-fn page_query(query: &Value) -> String {
-    query
-        .to_string()
-        .bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => {
-                char::from(byte).to_string()
-            }
-            _ => format!("%{byte:02X}"),
-        })
-        .collect()
-}
-
 #[test]
 fn given_child_runs_and_two_requesters_when_reading_runs_pages_then_counts_follow_the_filter_and_two_node_keys_are_refused()
  {
@@ -135,10 +121,28 @@ fn given_child_runs_and_two_requesters_when_reading_runs_pages_then_counts_follo
         RunPageFilterTestCase {
             description: "SQLite",
             backend: crate::control_store::tests::store_test_types::Backend::Sqlite,
+            expected_counts: serde_json::json!({
+                "top level": {"status": 200, "active": 2, "queued": 1},
+                "with children": {"status": 200, "active": 3, "queued": 2},
+                "the member by name, with children": {"status": 200, "active": 2, "queued": 2},
+                "the member by id, with children": {"status": 200, "active": 2, "queued": 2},
+                "someone else": {"status": 200, "active": 0, "queued": 0},
+            }),
+            expected_children: vec![Uuid::from_u128(4).to_string()],
+            expected_two_node_status: 400,
         },
         RunPageFilterTestCase {
             description: "PostgreSQL",
             backend: crate::control_store::tests::store_test_types::Backend::Postgres,
+            expected_counts: serde_json::json!({
+                "top level": {"status": 200, "active": 2, "queued": 1},
+                "with children": {"status": 200, "active": 3, "queued": 2},
+                "the member by name, with children": {"status": 200, "active": 2, "queued": 2},
+                "the member by id, with children": {"status": 200, "active": 2, "queued": 2},
+                "someone else": {"status": 200, "active": 0, "queued": 0},
+            }),
+            expected_children: vec![Uuid::from_u128(4).to_string()],
+            expected_two_node_status: 400,
         },
     ];
     for test_case in test_cases {
@@ -182,12 +186,15 @@ fn given_child_runs_and_two_requesters_when_reading_runs_pages_then_counts_follo
             commit(transaction).await.expect("commit");
             let api = start_api_with_facts(store, authentication(), ServerFacts::default()).await;
             let page_url = |query: Value| {
-                format!(
-                    "{}/api/control/locations/{}/targets/development/runs/page?query={}",
-                    api.url,
-                    roles.location_id,
-                    page_query(&query)
+                reqwest::Url::parse_with_params(
+                    &format!(
+                        "{}/api/control/locations/{}/targets/development/runs/page",
+                        api.url, roles.location_id
+                    ),
+                    [("query", query.to_string())],
                 )
+                .expect("page url")
+                .to_string()
             };
             let headers = session_cookie(&roles.administrator);
             let read = async |query: Value| -> (u16, Value) {
@@ -195,7 +202,7 @@ fn given_child_runs_and_two_requesters_when_reading_runs_pages_then_counts_follo
                 let status: u16 = response.status().as_u16();
                 (status, response.json().await.unwrap_or(Value::Null))
             };
-            let counts = |body: &Value| serde_json::json!({"active": body["counts"]["active"], "queued": body["counts"]["queued"]});
+            let counts = |status: u16, body: &Value| serde_json::json!({"status": status, "active": body["counts"]["active"], "queued": body["counts"]["queued"]});
             let ids = |body: &Value| -> Vec<String> {
                 body["runs"]
                     .as_array()
@@ -207,7 +214,7 @@ fn given_child_runs_and_two_requesters_when_reading_runs_pages_then_counts_follo
                     .unwrap_or_default()
             };
             let member_id: String = roles.member_id.to_string();
-            let mut answers: Vec<(&str, u16, Value)> = Vec::new();
+            let mut answers: serde_json::Map<String, Value> = serde_json::Map::new();
             for (name, query) in [
                 ("top level", serde_json::json!({})),
                 (
@@ -228,44 +235,18 @@ fn given_child_runs_and_two_requesters_when_reading_runs_pages_then_counts_follo
                 ),
             ] {
                 let (status, body) = read(query).await;
-                answers.push((name, status, counts(&body)));
+                answers.insert(name.to_owned(), counts(status, &body));
             }
             let (_, children) = read(serde_json::json!({"parentRunId": Uuid::from_u128(2)})).await;
             let (refused, _) =
                 read(serde_json::json!({"filter": {"nodeKeys": ["orders", "customers"]}})).await;
 
             assert_eq!(
-                (answers, ids(&children), refused),
+                (Value::Object(answers), ids(&children), refused),
                 (
-                    vec![
-                        (
-                            "top level",
-                            200,
-                            serde_json::json!({"active": 2, "queued": 1})
-                        ),
-                        (
-                            "with children",
-                            200,
-                            serde_json::json!({"active": 3, "queued": 2})
-                        ),
-                        (
-                            "the member by name, with children",
-                            200,
-                            serde_json::json!({"active": 2, "queued": 2})
-                        ),
-                        (
-                            "the member by id, with children",
-                            200,
-                            serde_json::json!({"active": 2, "queued": 2})
-                        ),
-                        (
-                            "someone else",
-                            200,
-                            serde_json::json!({"active": 0, "queued": 0})
-                        ),
-                    ],
-                    vec![Uuid::from_u128(4).to_string()],
-                    400,
+                    test_case.expected_counts,
+                    test_case.expected_children,
+                    test_case.expected_two_node_status,
                 ),
                 "{}: active and queued counts per filter, the parent's page holds its child, and two node keys are refused",
                 test_case.description

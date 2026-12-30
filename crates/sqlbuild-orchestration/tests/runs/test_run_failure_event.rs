@@ -11,10 +11,10 @@ use crate::platform::types::PlatformEvent;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunFailurePhase};
 use crate::runs::tests::failure_event_helpers::{MISSING, end_run, report, summarize};
+use crate::runs::tests::failure_event_test_types::RunFailureSummary;
 use crate::runs::tests::helpers::{queue, request, request_runs, snapshot};
 use crate::runs::tests::test_types::{
-    RunFailureEventTestCase, RunFailureListingTestCase, RunFailureSummary,
-    StoredFailurePhaseTestCase,
+    RunFailureEventTestCase, RunFailureListingTestCase, StoredFailurePhaseTestCase,
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -34,23 +34,23 @@ fn given_a_stored_failure_phase_when_read_then_both_spellings_of_a_run_process_t
     let test_cases = [
         StoredFailurePhaseTestCase {
             description: "a failure stored before the rename names the worker",
-            stored: "\"worker_start\"",
+            stored_phase: "\"worker_start\"",
             expected_phase: RunFailurePhase::RunProcessStart,
         },
         StoredFailurePhaseTestCase {
             description: "a failure stored now names the run process",
-            stored: "\"run_process_start\"",
+            stored_phase: "\"run_process_start\"",
             expected_phase: RunFailurePhase::RunProcessStart,
         },
         StoredFailurePhaseTestCase {
             description: "another phase keeps its own name",
-            stored: "\"load\"",
+            stored_phase: "\"load\"",
             expected_phase: RunFailurePhase::Load,
         },
     ];
     for test_case in test_cases {
         let phase: RunFailurePhase =
-            serde_json::from_str(test_case.stored).expect(test_case.description);
+            serde_json::from_str(test_case.stored_phase).expect(test_case.description);
         assert_eq!(phase, test_case.expected_phase, "{}", test_case.description);
     }
     assert_eq!(
