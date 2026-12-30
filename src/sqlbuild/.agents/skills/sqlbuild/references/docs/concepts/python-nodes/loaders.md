@@ -93,6 +93,12 @@ BigQuery), and models read the column as that type. Undeclared columns are infer
 `dict`/`list` -> `JSON`; other types load as text). SQLLoad also adds `_sqlload_load_id` and
 `_sqlload_loaded_at`.
 
+NaN and infinities load as themselves in a `float` column or an `array(float)` list. Inside a
+nested value that loads as `JSON`, they fail the load and name the column, except on Snowflake,
+whose `VARIANT`, `ARRAY` and `OBJECT` keep them. Pass `on_nonfinite="null"` on `@loader` to load
+them as `NULL` instead. See SQLLoad's
+[NaN and infinities](https://sqlload.io/docs/sources/python/#nan-and-infinities).
+
 By default, SQLLoad normalizes table and column names to `snake_case` (`OrderID` -> `order_id`).
 Pass `naming="source"` on `@loader` to preserve exact source casing (intermediate loaders default
 to `"source"`).
