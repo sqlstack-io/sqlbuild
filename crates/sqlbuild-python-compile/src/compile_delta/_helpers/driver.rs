@@ -190,17 +190,27 @@ pub(crate) struct Rerun {
 }
 
 impl Rerun {
-    /// The rerun set grown by every SQL test it touches and every model those tests run.
-    fn with_tests(mut self, image: &ProjectImage, changed_tests: &BTreeSet<String>) -> Self {
+    /// Include affected test chains and restore local declarations for unkeyed tests lint expands.
+    fn with_tests(
+        mut self,
+        image: &ProjectImage,
+        changed_tests: &BTreeSet<String>,
+        injection: &DeltaInjection,
+    ) -> Self {
         self.test_paths = changed_tests.clone();
-        let test_files: BTreeSet<&str> = image
+        let test_files: HashMap<&str, bool> = image
             .tests
             .iter()
-            .map(|test| test.relative_path.as_str())
+            .map(|test| (test.relative_path.as_str(), test.scoped))
             .collect();
+        for (path, key) in injection.lint_file_keys.iter().flatten() {
+            if key.is_none() && test_files.get(path.as_str()) == Some(&true) {
+                self.test_paths.insert(path.clone());
+            }
+        }
         for diagnostic in &image.diagnostics {
             for path in &diagnostic.paths {
-                if test_files.contains(path.as_str()) {
+                if test_files.contains_key(path.as_str()) {
                     self.test_paths.insert(path.clone());
                 }
             }
@@ -661,7 +671,7 @@ pub(crate) fn rounds<'py>(
         if rerun.models.len() > limit {
             return stopped(TOO_MANY_MODELS);
         }
-        rerun = rerun.with_tests(&image, &changed_tests);
+        rerun = rerun.with_tests(&image, &changed_tests, &injection);
         if image
             .diagnostics
             .iter()
