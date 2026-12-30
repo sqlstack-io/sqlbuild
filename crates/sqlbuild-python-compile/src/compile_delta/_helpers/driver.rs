@@ -44,7 +44,6 @@ use crate::compile_delta::models::SpliceScope;
 use crate::compile_driver::main::stages::unrecorded_compile::unrecorded_compile;
 use crate::compile_driver::types::PhasesOutcome;
 use crate::compile_outputs::models::NativeReuseAttempt;
-use crate::rules::main::custom::stored_custom_rule_refusal::stored_custom_rule_refusal;
 use sqlbuild_discovery::header_changes::constants::AUDIT_KEYS;
 use sqlbuild_discovery::header_changes::constants::COLUMN_KEYS;
 use sqlbuild_discovery::header_changes::main::custom_rule_reads::custom_rule_reads;
@@ -320,6 +319,7 @@ fn lent_injection(
             .into_iter()
             .collect(),
         model_subjects: image.model_subjects.take(),
+        rule_queries: std::mem::take(&mut image.rule_queries),
         text_models: image.text_models.clone().unwrap_or_default(),
         model_shapes: std::mem::take(&mut image.model_shapes),
         coverage: image.coverage.take(),
@@ -342,6 +342,7 @@ fn returned(mut image: ProjectImage, injection: DeltaInjection) -> ProjectImage 
     image.relations = injection.relations.into();
     image.fact_digests = injection.fact_digests.into_iter().collect();
     image.model_subjects = injection.model_subjects;
+    image.rule_queries = injection.rule_queries;
     image.model_shapes = injection.model_shapes;
     image.coverage = injection.coverage;
     image.lint_model_keys = injection.lint_model_keys;
@@ -588,17 +589,6 @@ pub(crate) fn prepared(
         Ok(found) => found,
         Err(reason) => return Ok(Err(reason)),
     };
-    let all_sources: bool = gate
-        .fact_digests
-        .iter()
-        .any(|(key, _)| lists_all_sources(key));
-    if let Some(reason) = stored_custom_rule_refusal(
-        &project_dir,
-        (&rerun.model_paths, &rerun.changed),
-        all_sources,
-    ) {
-        return Ok(Err(reason.into()));
-    }
     let limit: usize = MAX_RERUN_MODELS.max(gate.models.len() * MAX_RERUN_PERCENT / 100);
     if rerun.models.len() > limit {
         return Ok(Err(TOO_MANY_MODELS.into()));
@@ -1213,6 +1203,10 @@ fn patched_image(base: ProjectImage, rerun: &Rerun, capture: ImageCapture) -> Pr
         }
     }
     image.usages.extend(capture.usages);
+    image
+        .rule_queries
+        .retain(|path, _| !rerun.model_paths.contains(path));
+    image.rule_queries.extend(capture.rule_queries);
     let mut fresh_tests: HashMap<String, CapturedTest> = capture
         .test_chains
         .into_iter()

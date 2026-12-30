@@ -6,7 +6,7 @@
 
 Online: https://sqlbuild.com/docs/concepts/rules/execution-and-caching/
 
-SQLBuild evaluates a project in this order:
+Run `sqb compile` to check the whole project. SQLBuild evaluates the selected Rules in this order:
 
 1. discovery, expansion, and mandatory compiler correctness
 2. selected native built-in Rules
@@ -30,9 +30,21 @@ own.
 
 ## Dependency-aware caching
 
-Rules cache their results per subject (per model for model-subject Rules, per file for Python Rules,
-and once for project-subject Rules), so editing one file re-checks only what it affects. `SQBRPYTHON305`
-and `SQBRPYTHON306` inspect the whole Python tree, so any Python edit re-checks them.
+SQLBuild rechecks a Rule when a fact it reads changes. It saves results per model for model Rules,
+per file for Python Rules, and once for project Rules. `SQBRPYTHON305` and `SQBRPYTHON306` inspect
+the whole Python tree, so any Python edit rechecks them.
+
+After a SQL edit, a custom Rule can read the following facts without forcing SQLBuild to recompile
+unchanged models:
+
+- Model names, paths, and materializations, including models under a folder
+- Dependencies and dependents, including their names, paths, and materializations
+- Authored and expanded SQL and the source position of the query
+- Public enums and constants
+
+For example, a project Rule can check every model's expanded SQL after you edit one model.
+If it also needs an unchanged model's inferred columns, SQLBuild can run a full compile instead.
+The `Full compile:` message identifies the Rule and the missing fact, such as `columns.inferred`.
 
 Pass `--no-cache` to `sqb compile`, `sqb plan`, or `sqb build` to evaluate every built-in and
 custom Rule fresh without reading or writing cached results.

@@ -395,7 +395,8 @@ fn write_inputs(path: &Path, request: &HostRequest<'_, '_>) -> PyResult<()> {
 /// Stream the payload into a new file at `path`, never holding it whole in memory.
 fn write_payload_file(path: &Path, request: &HostRequest<'_, '_>) -> PyResult<()> {
     let file: BufWriter<File> = BufWriter::new(File::create(path)?);
-    let mut file: BufWriter<File> = write_payload(file, request.project, request.config)?;
+    let mut file: BufWriter<File> =
+        write_payload(file, request.project_dir, request.project, request.config)?;
     file.flush()?;
     Ok(())
 }

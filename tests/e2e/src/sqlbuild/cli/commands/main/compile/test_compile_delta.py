@@ -344,7 +344,6 @@ _BUILT_IN_RULES_OFF: tuple[str, str, str] = (
     'select = ["SQBR", "SQLCLEAN", "XSQBR"]',
     'select = ["XSQBR"]',
 )
-_RULE_READ_MORE: str = "Full compile: a custom rule read more than the changed models"
 _PERFORMANCE_RULES_ON: tuple[str, str, str] = (
     "sqlbuild_project.toml",
     'select = ["SQBR", "SQLCLEAN", "XSQBR"]',
@@ -368,6 +367,30 @@ _EDITED_MODEL: str = (
 _SCOPED_PROJECT: Path = Path("benchmarks/duckshop/edge_cases/scoped_test_lint")
 _MACRO_TEST: str = "tests/unit/macros/models/shop/staging/orders/test_cap_quantity.sql"
 _MODEL_TEST: str = "tests/unit/shop/staging/orders/test_order_summary.sql"
+
+
+def test_given_custom_rule_edits_when_region_changes_then_rules_see_fresh_sql(
+    tmp_path: Path,
+) -> None:
+    project = shutil.copytree(
+        "benchmarks/duckshop/edge_cases/custom_rule_edits", tmp_path / "orders"
+    )
+    env = {"ORDER_REGION": "east", DELTA_COMPILE_VERIFY_ENV_VAR: "1"}
+    stored = run_delta_compile(project_dir=project, args=_JSON_COMPILE, env=env)
+    assert stored.returncode == 0, stored.stdout
+
+    replace_project_text(project, "sql/models/totals.sql", "id + 1", "id + 2")
+    edited = run_delta_compile(project_dir=project, args=_JSON_COMPILE, env=env)
+    assert edited.returncode == 0, edited.stderr
+    assert DELTA_VERIFIED_LINE in edited.stderr, edited.stderr
+
+    env["ORDER_REGION"] = "west"
+    cached = run_delta_compile(project_dir=project, args=_JSON_COMPILE, env=env)
+    fresh = run_delta_compile(project_dir=project, args=(*_JSON_COMPILE, "--no-cache"), env=env)
+    assert cached.returncode == fresh.returncode == 1
+    findings = json.loads(cached.stdout)["diagnostics"]
+    assert [item["code"] for item in findings] == ["XSQBRORDER002"]
+    assert findings == json.loads(fresh.stdout)["diagnostics"]
 
 
 @pytest.mark.parametrize(
@@ -657,7 +680,7 @@ def test_given_stored_compile_when_compiling_an_edit_then_it_prints_what_a_full_
             description="a model-subject custom rule listing models under a folder",
             files=(_FOLDER_RULE, _FOLDER_RULE_CASES),
             edits=(_BODY_EDIT,),
-            expected_delta_line=False,
+            expected_delta_line=True,
         ),
         DeltaCompileProjectShapeTestCase(
             description="an edit to dynamic column families compiles in full",
@@ -782,11 +805,11 @@ def test_given_project_shape_when_compiling_an_edit_then_it_prints_what_a_full_c
             expected_stderr_line=_FAMILIES_CHANGED,
         ),
         DeltaCompileVerifyTestCase(
-            description="a rule listing models under a folder names why it fell back",
+            description="a rule listing models under a folder sees the full project",
             files=(_FOLDER_RULE, _FOLDER_RULE_CASES),
             edits=(_BODY_EDIT,),
             env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
-            expected_stderr_line=_RULE_READ_MORE,
+            expected_stderr_line=DELTA_VERIFIED_LINE,
         ),
         DeltaCompileVerifyTestCase(
             description="the performance rules off Snowflake keep the delta",
