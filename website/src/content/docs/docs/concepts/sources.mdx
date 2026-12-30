@@ -160,7 +160,8 @@ the load's file that sets `table:` and no `database`, `schema` or `expression` r
 load. Listing the source adds what a source can say: a description, column types, audits,
 freshness and contracts. A source the load fills can't set `database`, `schema`, `expression`,
 `managed` or a loading setting such as `write_strategy`; those belong to the load. Column types are declared on the sources, not under
-`load.tables`, and SQLLoad uses them as the table's pinned types. A source's
+`load.tables`, and SQLLoad uses them as the table's pinned types. Models read a logical array, such as `array(float)`,
+as the array type SQLLoad creates for it. A source's
 [`on_schema_change`](/docs/concepts/python-nodes/loaders#schema-changes) goes to its table the same
 way, and the load's `tables` can't set it for that table too.
 

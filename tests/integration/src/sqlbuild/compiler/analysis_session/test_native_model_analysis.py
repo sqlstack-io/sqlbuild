@@ -135,6 +135,39 @@ _EXPRESSION_SOURCE_PROJECT: dict[str, str] = _DECLARED_SOURCE_PROJECT | {
     ),
 }
 
+_LOADED_ARRAY_SOURCE_PROJECT: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "scores"\nadapter = "duckdb"\n\n'
+        '[connections.landing]\nkind = "filesystem"\nroot = "landing"\n'
+    ),
+    "sql/sources/shop.yml": (
+        "load:\n  name: shop\n  kind: files\n  connection: landing\n"
+        "  path: scores/\n  format: parquet\n  table_name: shop__scores\n"
+        "sources:\n  - name: shop__scores\n    description: Scores.\n    columns:\n"
+        "      - name: id\n        type: BIGINT\n"
+        "      - name: scores\n        type: array(float)\n"
+    ),
+    "sql/models/scores.sql": (
+        'MODEL (description "Scores");\n\nSELECT id, scores FROM __source("shop__scores")\n'
+    ),
+}
+_SNOWFLAKE_LOADED_ARRAY_SOURCE_PROJECT: dict[str, str] = _LOADED_ARRAY_SOURCE_PROJECT | {
+    "sqlbuild_project.toml": (
+        'name = "scores"\nadapter = "snowflake"\n\n'
+        '[connection]\naccount = "example"\nuser = "example"\ndatabase = "RAW"\nschema = "SHOP"\n\n'
+        '[connections.landing]\nkind = "filesystem"\nroot = "landing"\n'
+    ),
+}
+_SNOWFLAKE_UNMANAGED_ARRAY_SOURCE_PROJECT: dict[str, str] = {
+    "sqlbuild_project.toml": _SNOWFLAKE_LOADED_ARRAY_SOURCE_PROJECT["sqlbuild_project.toml"],
+    "sql/sources/shop.yml": (
+        "sources:\n  - name: shop__scores\n    description: Scores.\n    columns:\n"
+        "      - name: id\n        type: BIGINT\n"
+        "      - name: scores\n        type: array(float)\n"
+    ),
+    "sql/models/scores.sql": _LOADED_ARRAY_SOURCE_PROJECT["sql/models/scores.sql"],
+}
+
 _MIXED_CASE_SOURCE_PROJECT: dict[str, str] = {
     "sqlbuild_project.toml": 'name = "customers"\nadapter = "duckdb"\n',
     "sql/sources/raw.yml": (
@@ -494,6 +527,49 @@ def test_given_typed_source_when_analysing_natively_then_its_columns_are_typed(
             lineage_mode=test_case.lineage_mode,
             tmp_path=tmp_path,
             dialect=test_case.dialect,
+        )
+        == test_case.expected_types
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SourceTypesTestCase(
+            description="a DuckDB load's logical array reads as the list SQLLoad creates",
+            files=_LOADED_ARRAY_SOURCE_PROJECT,
+            lineage_mode=ColumnLineageMode.RICH,
+            expected_types=(("id", "BIGINT"), ("scores", "DOUBLE[]")),
+        ),
+        SourceTypesTestCase(
+            description="a Snowflake load's logical array reads as the ARRAY SQLLoad creates",
+            files=_SNOWFLAKE_LOADED_ARRAY_SOURCE_PROJECT,
+            lineage_mode=ColumnLineageMode.RICH,
+            expected_types=(("id", "BIGINT"), ("scores", "ARRAY")),
+            dialect="snowflake",
+            renderer_class=SnowflakeAdapter,
+        ),
+        SourceTypesTestCase(
+            description="a source SQLLoad doesn't create keeps its declared type",
+            files=_SNOWFLAKE_UNMANAGED_ARRAY_SOURCE_PROJECT,
+            lineage_mode=ColumnLineageMode.RICH,
+            expected_types=(("id", "BIGINT"), ("scores", "array(float)")),
+            dialect="snowflake",
+            renderer_class=SnowflakeAdapter,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_loaded_array_source_when_analysing_then_its_column_has_the_type_sqlload_creates(
+    test_case: SourceTypesTestCase, tmp_path: Path
+) -> None:
+    assert (
+        first_model_types(
+            files=test_case.files,
+            lineage_mode=test_case.lineage_mode,
+            tmp_path=tmp_path,
+            dialect=test_case.dialect,
+            renderer_class=test_case.renderer_class,
         )
         == test_case.expected_types
     )
