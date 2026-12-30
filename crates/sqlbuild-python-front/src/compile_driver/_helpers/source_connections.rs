@@ -27,6 +27,7 @@ pub(crate) const CONNECTION_TEMPLATES: TemplateOptions = TemplateOptions {
     allow_context: false,
     preserve_context_tokens: false,
     preserve_unknown_context: false,
+    keep_literal_templates: false,
 };
 
 /// Reject a source connection whose settings SQLLoad refuses, as defined and as each target overrides it, its templates expanded where compile can resolve them, naming the file that sets them.

@@ -5,6 +5,7 @@ use pyo3::types::{PyDict, PyDictMethods, PyTuple, PyTupleMethods};
 use sqlbuild_analysis::assembly::project::models::{SyntaxCheck, SyntaxMode};
 use sqlbuild_attachments::cursor_intrinsics::main::intrinsic_free::intrinsic_free;
 use sqlbuild_attachments::cursor_intrinsics::models::IntrinsicCheck;
+use sqlbuild_model_config::templates::main::environment_references::environment_references;
 use sqlbuild_model_config::templates::models::TemplateOptions;
 
 use crate::input_loops::_helpers::model::model_loop::LoopContext;
@@ -91,8 +92,11 @@ pub(crate) fn attached_sources<'py>(
             template_text(context, &entry, "database", &label("database"))?;
         let schema: Option<String> = template_text(context, &entry, "schema", &label("schema"))?;
         let table: Option<String> = template_text(context, &entry, "table", &label("table"))?;
-        let description: Option<String> =
-            template_text(context, &entry, "description", &label("description"))?;
+        let description: Option<String> = description_text(
+            context,
+            &entry,
+            (&format!("source '{name}'"), &label("description")),
+        )?;
         let meta: Bound<'py, PyAny> =
             template_value(context, &native_field(&entry, "meta")?, &label("meta"))?;
         let created_by: Option<Warehouse> = if sqlload_creates(&entry)? {
@@ -319,6 +323,24 @@ fn template_text(
     ))
 }
 
+/// `owner`'s description expanded, refused when it reads an environment variable so no value from the build machine reaches the catalog or a warehouse comment.
+fn description_text(
+    context: &LoopContext<'_, '_>,
+    owner: &Bound<'_, PyAny>,
+    (named, label): (&str, &str),
+) -> PyResult<Option<String>> {
+    let raw: Bound<'_, PyAny> = native_field(owner, "description")?;
+    if let Ok(text) = raw.extract::<String>()
+        && let Some(name) = environment_references(&text).first()
+    {
+        let message: String = format!(
+            "{named} description reads ${{ENV:{name}}}; remove it, or write $${{ENV:{name}}} for the literal text"
+        );
+        return Err(compile_error(context.classes, &message, None));
+    }
+    template_text(context, owner, "description", label)
+}
+
 /// `_expand_source_template_object`: `${...}` templates expanded without context values.
 fn template_value<'py>(
     context: &LoopContext<'_, 'py>,
@@ -339,6 +361,7 @@ pub(crate) fn expanded_template<'py>(
         allow_context: false,
         preserve_context_tokens: preserve,
         preserve_unknown_context: false,
+        keep_literal_templates: preserve,
     };
     expanded_from(context, value, label, (PyDict::new(value.py()), options))
 }
@@ -354,6 +377,7 @@ pub(crate) fn expanded_with_context<'py>(
         allow_context: true,
         preserve_context_tokens: false,
         preserve_unknown_context: false,
+        keep_literal_templates: false,
     };
     expanded_from(context, value, label, (values, options))
 }
@@ -420,7 +444,14 @@ fn expanded_column(
     changes.set_item("type", column_type)?;
     changes.set_item(
         "description",
-        template_text(context, column, "description", &label("description"))?,
+        description_text(
+            context,
+            column,
+            (
+                &format!("source '{source}' column '{column_name}'"),
+                &label("description"),
+            ),
+        )?,
     )?;
     changes.set_item(
         "meta",

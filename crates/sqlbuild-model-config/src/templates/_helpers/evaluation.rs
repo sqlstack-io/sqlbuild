@@ -1,5 +1,6 @@
 //! The Python template evaluator: references, `if`, `eq`, `ne` and `coalesce`.
 
+use crate::templates::_helpers::literal::{kept_value_text, value_text};
 use crate::templates::_helpers::missing_values::is_missing_value_message;
 use crate::templates::_helpers::substitution::rendered;
 use crate::templates::errors::TemplateError;
@@ -30,12 +31,12 @@ pub(crate) fn evaluate<H: TemplateHost>(
     options: TemplateOptions,
 ) -> Result<H::Value, TemplateFailure> {
     match expression {
-        Expression::Text(text) => host.text(text),
+        Expression::Text(text) => host.text(&value_text(text, options)),
         Expression::Interpolated(parts) => {
             let mut joined = String::new();
             for part in parts {
                 match part {
-                    TextPart::Text(text) => joined.push_str(text),
+                    TextPart::Text(text) => joined.push_str(&value_text(text, options)),
                     TextPart::Template { body, expression } => {
                         joined.push_str(&rendered(host, body, expression, options)?);
                     }
@@ -62,14 +63,18 @@ fn evaluate_reference<H: TemplateHost>(
         _ => {}
     }
     let Some((namespace, name)) = reference.split_once(':') else {
-        return host.variable(reference)?.ok_or_else(|| {
+        let value = host.variable(reference)?.ok_or_else(|| {
             TemplateFailure::Missing(TemplateError::UnknownVariable(reference.to_owned()))
-        });
+        })?;
+        return kept_value(host, value, options);
     };
     match namespace {
-        ENVIRONMENT_NAMESPACE => host.environment(name)?.ok_or_else(|| {
-            TemplateFailure::Missing(TemplateError::MissingEnvironment(name.to_owned()))
-        }),
+        ENVIRONMENT_NAMESPACE => {
+            let value = host.environment(name)?.ok_or_else(|| {
+                TemplateFailure::Missing(TemplateError::MissingEnvironment(name.to_owned()))
+            })?;
+            kept_value(host, value, options)
+        }
         CONTEXT_NAMESPACE if !options.allow_context => {
             if options.preserve_context_tokens {
                 host.text(&format!("${{{reference}}}"))
@@ -92,6 +97,18 @@ fn evaluate_reference<H: TemplateHost>(
         _ => Err(TemplateFailure::Invalid(
             TemplateError::UnsupportedNamespace(namespace.to_owned()),
         )),
+    }
+}
+
+/// A variable or environment value as this pass writes it: values are final text, so a pass that keeps literal templates keeps theirs too.
+fn kept_value<H: TemplateHost>(
+    host: &H,
+    value: H::Value,
+    options: TemplateOptions,
+) -> Result<H::Value, TemplateFailure> {
+    match options.keep_literal_templates {
+        true => host.with_text(value, kept_value_text),
+        false => Ok(value),
     }
 }
 

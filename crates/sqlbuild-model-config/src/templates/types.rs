@@ -1,6 +1,11 @@
 //! What template evaluation reads from its caller.
 
+use std::borrow::Cow;
+
 use crate::templates::models::{ContextValue, Scalar, TemplateFailure};
+
+/// Rewrites a text value's text.
+pub type TextWriter = for<'a> fn(&'a str) -> Cow<'a, str>;
 
 /// The variables, environment and context one template expansion reads, owned by the caller.
 pub trait TemplateHost {
@@ -19,6 +24,12 @@ pub trait TemplateHost {
     fn boolean(&self, flag: bool) -> Result<Self::Value, TemplateFailure>;
     /// Return the null value.
     fn null(&self) -> Self::Value;
+    /// Return `value` with its text passed through `write` when it is a string, else unchanged.
+    fn with_text(
+        &self,
+        value: Self::Value,
+        write: TextWriter,
+    ) -> Result<Self::Value, TemplateFailure>;
     /// Return `value` as the resolver compares it: `None`, a `bool` or its `str()`.
     fn scalar(&self, value: &Self::Value) -> Result<Scalar, TemplateFailure>;
     /// Render `value` inside a larger string as `render_project_var_text` does for `label`.

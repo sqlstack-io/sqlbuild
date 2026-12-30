@@ -1,5 +1,6 @@
 //! `${...}` templates in config values expanded over the build's variables, environment and context.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 
 use crate::config_values::main::config_entry::config_entry;
@@ -11,11 +12,12 @@ use crate::model_config_build::constants::{CONTEXT_READ, ENVIRONMENT_READ, TEMPL
 use crate::model_config_build::models::ConfigBuildHalt;
 use crate::model_config_build::types::{ConfigBuildHost, HostEntries, HostHalt, HostNode};
 use crate::templates::main::expand_template_string::expand_template_string;
+use crate::templates::main::literal_template_text::literal_template_text;
 use crate::templates::main::template_error_message::template_error_message;
 use crate::templates::models::{
     ContextValue, Scalar, StringExpansion, TemplateFailure, TemplateOptions,
 };
-use crate::templates::types::TemplateHost;
+use crate::templates::types::{TemplateHost, TextWriter};
 use crate::types::{AuthoredNode, NodeKind};
 
 /// What one expansion reads: variables, the caller's environment and context values.
@@ -105,6 +107,27 @@ impl<B: ConfigBuildHost> TemplateHost for BuildTemplateHost<'_, B> {
 
     fn null(&self) -> Self::Value {
         ConfigNode::Null
+    }
+
+    fn with_text(
+        &self,
+        value: Self::Value,
+        write: TextWriter,
+    ) -> Result<Self::Value, TemplateFailure> {
+        let text: Option<&str> = match &value {
+            ConfigNode::Str(text) => Some(text),
+            ConfigNode::Host(opaque)
+                if opaque.facts.kind == NodeKind::Str && opaque.facts.strict_text =>
+            {
+                opaque.facts.text.as_deref()
+            }
+            _ => None,
+        };
+        let written: Option<String> = text.and_then(|text| match write(text) {
+            Cow::Owned(written) => Some(written),
+            Cow::Borrowed(_) => None,
+        });
+        Ok(written.map_or(value, ConfigNode::Str))
     }
 
     fn scalar(&self, value: &Self::Value) -> Result<Scalar, TemplateFailure> {
@@ -201,6 +224,57 @@ fn expanded<B: ConfigBuildHost>(
     }
 }
 
+/// `value` with every string's literal templates written as `${...}`, or `None` when it holds none.
+pub(crate) fn literal_value<H: Clone>(value: &ConfigNode<H>) -> Option<ConfigNode<H>> {
+    let text = |text: &str| match literal_template_text(text) {
+        Cow::Owned(literal) => Some(ConfigNode::Str(literal)),
+        Cow::Borrowed(_) => None,
+    };
+    let items = |values: &[ConfigNode<H>]| {
+        let written: Vec<Option<ConfigNode<H>>> = values.iter().map(literal_value).collect();
+        written.iter().any(Option::is_some).then(|| {
+            written
+                .into_iter()
+                .zip(values)
+                .map(|(literal, value)| literal.unwrap_or_else(|| value.clone()))
+                .collect::<Vec<_>>()
+        })
+    };
+    let entries = |mapping: &[(ConfigNode<H>, ConfigNode<H>)]| {
+        let written: Vec<Option<ConfigNode<H>>> = mapping
+            .iter()
+            .map(|(_, item)| literal_value(item))
+            .collect();
+        written.iter().any(Option::is_some).then(|| {
+            written
+                .into_iter()
+                .zip(mapping)
+                .map(|(literal, (key, item))| {
+                    (key.clone(), literal.unwrap_or_else(|| item.clone()))
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    match value {
+        ConfigNode::Str(written) => text(written),
+        ConfigNode::Map(mapping) => entries(mapping).map(ConfigNode::Map),
+        ConfigNode::List(values) => items(values).map(ConfigNode::List),
+        ConfigNode::Tuple(values) => items(values).map(ConfigNode::Tuple),
+        ConfigNode::Host(opaque) => match (&opaque.children, opaque.facts.kind) {
+            (_, NodeKind::Str) if opaque.facts.strict_text => {
+                opaque.facts.text.as_deref().and_then(text)
+            }
+            (HostChildren::Entries(mapping), NodeKind::Map) => {
+                entries(mapping).map(ConfigNode::Map)
+            }
+            (HostChildren::Items(values), NodeKind::List) => items(values).map(ConfigNode::List),
+            (HostChildren::Items(values), NodeKind::Tuple) => items(values).map(ConfigNode::Tuple),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// An expansion's result and the `(kind, name)` reads it made, in order.
 pub(crate) type Expanded<B> = (
     Result<ConfigNode<<B as ConfigBuildHost>::Handle>, HostHalt<B>>,
@@ -227,6 +301,7 @@ fn with_host<B: ConfigBuildHost, T>(
         allow_context: true,
         preserve_context_tokens: false,
         preserve_unknown_context,
+        keep_literal_templates: true,
     };
     let result = expand(&host, options).map_err(|failure| host.halt(failure));
     (result, host.reads.into_inner())
