@@ -2172,3 +2172,17 @@ class SharedProjectBuildsTestCase:
     together: tuple[str, ...]
     rounds: int
     expected_exit_codes: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class RelativeFilePathTestCase:
+    description: str
+    model_sql: str
+    expected_origins: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class UnspliceableFilePathTestCase:
+    description: str
+    model_sql: str
+    refused: str

@@ -3084,3 +3084,9 @@ class GroupingLineageE2ETestCase:
     # `model.column` traced upstream, and the one input column and transform it comes from.
     column: str
     expected_trace: tuple[str, str]
+
+
+@dataclass(frozen=True)
+class DuckdbRelativeFilePathE2ETestCase:
+    description: str
+    model: str

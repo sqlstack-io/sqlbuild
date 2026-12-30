@@ -16,6 +16,7 @@ pub mod definition_changes;
 pub mod diff_selection;
 pub mod dynamic_refresh;
 pub mod explicit_references;
+pub mod file_paths;
 pub mod fingerprint_storage;
 pub mod graph;
 pub mod identifier_fitting;
