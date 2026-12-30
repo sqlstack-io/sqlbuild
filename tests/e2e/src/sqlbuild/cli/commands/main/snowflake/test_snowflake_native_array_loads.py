@@ -59,7 +59,8 @@ _LOADER: str = (
             expected_fragment='column scores: row 2 of a batch holds "not json", which isn\'t JSON',
             rows_sql=(
                 "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES "
-                "WHERE TABLE_SCHEMA = UPPER('{schema}') AND ROW_COUNT > 0"
+                "WHERE TABLE_SCHEMA = UPPER('{schema}') AND ROW_COUNT > 0 "
+                "AND NOT STARTSWITH(TABLE_NAME, '_SQLBUILD')"
             ),
             expected_rows=(("0",),),
         ),
