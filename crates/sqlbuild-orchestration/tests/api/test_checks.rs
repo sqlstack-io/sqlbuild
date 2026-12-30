@@ -352,6 +352,58 @@ fn given_checks_sharing_an_audit_name_when_people_read_them_then_binding_keys_an
             );
             remove_fault(store, &fault).await;
 
+            // Two failures, then alternating passes and failures: the newest 20 start with a pass,
+            // the oldest 20 (with the earlier pass) with pass, fail, fail.
+            let later: Vec<Value> = (0..22)
+                .map(|index| {
+                    let mut record = base.clone();
+                    for (key, value) in data["checks"][2].as_object().expect("check") {
+                        record[key] = value.clone();
+                    }
+                    record["audit_name"] = data["audit_name"].clone();
+                    record["result_id"] = json!(format!("archived-orders-later-{index}"));
+                    record["occurred_at"] = json!(format!("2026-03-01T00:00:{index:02}Z"));
+                    record["outcome"] = json!(if index >= 2 && index % 2 == 0 {
+                        "pass"
+                    } else {
+                        "fail"
+                    });
+                    record
+                })
+                .collect();
+            assert!(
+                ingest_audit_results(
+                    store,
+                    (location, "development"),
+                    &batch(session_id, "audit_results", later)
+                )
+                .await
+                .expect("real audit ingestion")
+                .applied
+            );
+            let (_, list) = get(&client, (&api.url, &viewer), &base_path).await;
+            let archived_check = list
+                .as_array()
+                .expect("checks")
+                .iter()
+                .find(|check| check["binding_key"] == archived_key)
+                .expect("archived check");
+            assert_eq!(
+                (
+                    archived_check["outcome"].clone(),
+                    archived_check["recent_outcomes"].clone()
+                ),
+                (
+                    json!("fail"),
+                    json!(
+                        (2..22)
+                            .map(|index| if index % 2 == 0 { "pass" } else { "fail" })
+                            .collect::<Vec<_>>()
+                    )
+                ),
+                "a check with more than 20 results shows its newest 20, oldest first"
+            );
+
             stop_api(api).await;
             close_test_store(fixture_store).await;
         });
