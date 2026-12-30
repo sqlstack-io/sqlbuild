@@ -39,9 +39,15 @@ pub(crate) fn record_test_chains_inner(
                 .to_str()?
                 .replace('\\', "/"),
             chain,
+            scoped: false,
         });
     }
-    capture(|capture| capture.test_chains = captured);
+    capture(|capture| {
+        for test in &mut captured {
+            test.scoped = capture.scoped_test_paths.contains(&test.relative_path);
+        }
+        capture.test_chains = captured;
+    });
     Ok(())
 }
 
