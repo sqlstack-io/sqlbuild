@@ -1,6 +1,5 @@
 """Project runtime extension discovery entrypoint."""
 
-import inspect
 from dataclasses import replace
 from pathlib import Path
 
@@ -24,7 +23,7 @@ from sqlbuild.compiler.discovery._helpers.filesystem.command_output_sinks import
     bind_command_output_sink_declarations,
     discover_command_output_sink_declarations,
 )
-from sqlbuild.compiler.discovery._helpers.filesystem.project_modules import parameter_annotations
+from sqlbuild.compiler.discovery._helpers.filesystem.project_modules import sink_provider_files
 from sqlbuild.compiler.discovery._helpers.filesystem.recall_sinks import split_recall_sinks
 
 
@@ -65,7 +64,7 @@ def _command_extensions(
         return DiscoveredRuntimeExtensions(), False
     files: set[Path] | None = None
     if compiling and not output_declarations:
-        files = _sink_provider_files(declarations)
+        files = sink_provider_files(declarations)
     providers: tuple[DiscoveredProvider, ...] = discover_provider_classes(
         project_dir=project_dir, secret_policy="defer", sink_files=files
     )
@@ -97,38 +96,6 @@ def _command_extensions(
         recall_output_sink=recall_output_sink,
     )
     return extensions, files is None
-
-
-def _sink_provider_files(
-    declarations: tuple[DiscoveredEventExporterDeclaration, ...],
-) -> set[Path] | None:
-    """Narrow discovery only when neither delivery nor provider lifecycle work can run."""
-
-    from dagnet.provider.classes.provider import Provider
-    from dagnet.provider.exceptions import ProviderInputError
-
-    files: set[Path] = set()
-    for declaration in declarations:
-        if "invocation" in declaration.event_kinds:
-            return None
-        for name, annotation in parameter_annotations(declaration.function)[1:]:
-            if not isinstance(annotation, type) or not issubclass(annotation, Provider):
-                return None
-            if (
-                annotation.setup is not Provider.setup
-                or annotation.teardown is not Provider.teardown
-                or annotation.model_fields
-                or annotation.model_config.get("env_file") is not None
-                or annotation.model_config.get("secrets_dir") is not None
-            ):
-                return None
-            try:
-                if annotation.name() != name:
-                    return None
-                files.add(Path(inspect.getfile(annotation)))
-            except (TypeError, OSError, ProviderInputError):
-                return None
-    return files
 
 
 def _apply_runtime_filter(
