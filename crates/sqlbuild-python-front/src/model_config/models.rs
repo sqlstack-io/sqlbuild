@@ -398,6 +398,8 @@ impl<'py> PythonHost<'py> {
                 allow_context: false,
                 preserve_context_tokens: false,
                 preserve_unknown_context: false,
+                // A var's literal templates stay as written until the value it lands in is final.
+                keep_literal_templates: true,
             };
             PyString::new(self.py, &expand_template_text(self, &text, options)?).into_any()
         } else {

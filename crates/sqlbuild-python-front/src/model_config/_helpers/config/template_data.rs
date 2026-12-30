@@ -63,6 +63,8 @@ pub(crate) fn expand_template_data<'py>(
                 allow_context: flag("allow_context")?,
                 preserve_context_tokens: flag("preserve_context_tokens")?,
                 preserve_unknown_context: flag("preserve_unknown_context")?,
+                keep_literal_templates: flag("preserve_context_tokens")?
+                    || flag("preserve_unknown_context")?,
             },
             &request.get("context_label")?.extract::<String>()?,
         ),

@@ -9,6 +9,7 @@ use pyo3::types::{
     PyTupleMethods,
 };
 use sqlbuild_model_config::templates::main::expand_template_string::expand_template_string;
+use sqlbuild_model_config::templates::main::literal_template_text::literal_template_text;
 use sqlbuild_model_config::templates::models::{StringExpansion, TemplateOptions};
 
 /// Expand every template in `value` and the containers inside it.
@@ -25,7 +26,14 @@ pub fn expanded<'py>(
         }
         return match expand_template_string(host, text, options) {
             Ok(StringExpansion::Unchanged) => Ok(PyString::new(py, text).into_any()),
-            Ok(StringExpansion::Value(result)) => Ok(result),
+            Ok(StringExpansion::Value(result)) => match result.cast::<PyString>() {
+                // A whole-string `${var}` whose text kept literal templates for this final pass.
+                Ok(text) if !options.keep_literal_templates => {
+                    let text = text.to_str().map_err(Stop::Python)?;
+                    Ok(PyString::new(py, &literal_template_text(text)).into_any())
+                }
+                _ => Ok(result),
+            },
             Ok(StringExpansion::Text(result)) => Ok(PyString::new(py, &result).into_any()),
             Err(failure) => Err(host.stop(failure)),
         };

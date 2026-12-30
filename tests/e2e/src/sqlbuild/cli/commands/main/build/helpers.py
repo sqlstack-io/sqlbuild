@@ -3523,6 +3523,33 @@ def comments_project(
     )
 
 
+def described_templates_project(
+    tmp_path: Path, model_description: str, column_description: str, source_description: str
+) -> Path:
+    """A DuckDB project with var `currency`, a described table `orders` with column `id` over the
+    seed, and a described source `raw_orders`."""
+
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="comments_project",
+        repo_files={
+            "sqlbuild_project.toml": f'{_COMMENTS_PROJECT_TOML}\n\n[vars]\ncurrency = "EUR"\n',
+            "sql/seeds/schema.yml": _COMMENTS_SEED_YAML,
+            "sql/seeds/orders_raw.csv": "id,amount\n1,10\n2,20\n",
+            "sql/sources/raw.yml": (
+                "sources:\n  - name: raw_orders\n"
+                f"    description: '{source_description}'\n"
+                "    schema: main\n    table: orders_raw\n"
+            ),
+            "sql/models/orders.sql": (
+                f'MODEL (description "{model_description}", materialized table,'
+                f' columns (id (description "{column_description}")));\n\n'
+                'SELECT id, amount FROM __seed("orders_raw")\n'
+            ),
+        },
+    )
+
+
 def undescribed_model_project(tmp_path: Path, settings: str, extra_files: dict[str, str]) -> Path:
     """A DuckDB project with a described table `named`, an undescribed table `bare` and
     `extra_files`."""

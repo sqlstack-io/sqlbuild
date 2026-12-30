@@ -279,6 +279,7 @@ fn given_template_strings_when_expanding_then_values_and_reads_match_python() {
             allow_context: true,
             preserve_context_tokens: false,
             preserve_unknown_context: true,
+            keep_literal_templates: false,
         };
         let expansion = expand_template_string(&host, test_case.text, options);
         assert_eq!(

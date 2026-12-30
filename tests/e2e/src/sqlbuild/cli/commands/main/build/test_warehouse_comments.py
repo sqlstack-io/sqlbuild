@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -9,7 +10,9 @@ import duckdb
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    EnvironmentDescriptionE2ETestCase,
     KeptCommentsE2ETestCase,
+    LiteralTemplateE2ETestCase,
     UndescribedModelE2ETestCase,
     WarehouseCommentsE2ETestCase,
 )
@@ -17,6 +20,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     build_succeeds,
     commented_incremental_sql,
     comments_project,
+    described_templates_project,
     duckdb_relation_comments,
     undescribed_model_project,
 )
@@ -159,3 +163,107 @@ def test_given_kept_incremental_when_descriptions_change_then_only_changes_are_w
 
     assert unchanged["orders_incremental.id"] == test_case.expected_unchanged_note
     assert duckdb_relation_comments(project_dir) == test_case.expected_edited
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LiteralTemplateE2ETestCase(
+            description="each $${...} stays the literal ${...} through every expansion pass",
+            model_description=(
+                "Orders for ${CTX:model.name}, priced in ${currency}, written $${currency}."
+            ),
+            column_description="Keyed by $${id}.",
+            source_description="Raw orders, keyed by $${order_key}.",
+            expected_comments={
+                "orders_raw": "Raw orders.",
+                "orders_raw.id": "Order id.",
+                "orders": "Orders for orders, priced in EUR, written ${currency}.",
+                "orders.id": "Keyed by ${id}.",
+            },
+            expected_source_description="Raw orders, keyed by ${order_key}.",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_literal_templates_in_descriptions_when_building_then_the_literal_text_is_stored(
+    test_case: LiteralTemplateE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = described_templates_project(
+        tmp_path,
+        test_case.model_description,
+        test_case.column_description,
+        test_case.source_description,
+    )
+
+    build_succeeds(project_dir)
+    dag: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "dag", "--json"), project_dir=project_dir
+    )
+
+    assert duckdb_relation_comments(project_dir) == test_case.expected_comments
+    assert dag.returncode == 0, dag.stdout + dag.stderr
+    descriptions: dict[str, str] = {
+        node["name"]: node["description"] for node in json.loads(dag.stdout)["nodes"]
+    }
+    assert descriptions["raw_orders"] == test_case.expected_source_description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        EnvironmentDescriptionE2ETestCase(
+            description="a model description",
+            model_description="Orders in ${ENV:SQB_DESCRIPTION_REGION}.",
+            column_description="Order id.",
+            source_description="Raw orders.",
+            expected_message=(
+                "model 'orders' description reads ${ENV:SQB_DESCRIPTION_REGION}; remove it,"
+                " or write $${ENV:SQB_DESCRIPTION_REGION} for the literal text"
+            ),
+        ),
+        EnvironmentDescriptionE2ETestCase(
+            description="a column description",
+            model_description="Orders.",
+            column_description="Order id in ${ENV:SQB_DESCRIPTION_REGION}.",
+            source_description="Raw orders.",
+            expected_message=(
+                "model 'orders' column 'id' description reads ${ENV:SQB_DESCRIPTION_REGION};"
+                " remove it, or write $${ENV:SQB_DESCRIPTION_REGION} for the literal text"
+            ),
+        ),
+        EnvironmentDescriptionE2ETestCase(
+            description="a source description",
+            model_description="Orders.",
+            column_description="Order id.",
+            source_description="Raw orders in ${ENV:SQB_DESCRIPTION_REGION}.",
+            expected_message=(
+                "source 'raw_orders' description reads ${ENV:SQB_DESCRIPTION_REGION}; remove it,"
+                " or write $${ENV:SQB_DESCRIPTION_REGION} for the literal text"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_description_reading_an_environment_variable_when_building_then_compile_refuses_it(
+    test_case: EnvironmentDescriptionE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = described_templates_project(
+        tmp_path,
+        test_case.model_description,
+        test_case.column_description,
+        test_case.source_description,
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"),
+        project_dir=project_dir,
+        env={"SQB_DESCRIPTION_REGION": "eu-private-region"},
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == 1, output
+    assert test_case.expected_message in output
+    assert "eu-private-region" not in output

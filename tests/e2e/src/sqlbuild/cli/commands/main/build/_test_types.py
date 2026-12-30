@@ -2744,6 +2744,29 @@ class UndescribedModelE2ETestCase:
 
 
 @dataclass(frozen=True)
+class LiteralTemplateE2ETestCase:
+    """Descriptions holding `$${...}`, and the comments and source description one build stores."""
+
+    description: str
+    model_description: str
+    column_description: str
+    source_description: str
+    expected_comments: dict[str, object]
+    expected_source_description: str
+
+
+@dataclass(frozen=True)
+class EnvironmentDescriptionE2ETestCase:
+    """Descriptions of which one reads an environment variable, and the error the build stops with."""
+
+    description: str
+    model_description: str
+    column_description: str
+    source_description: str
+    expected_message: str
+
+
+@dataclass(frozen=True)
 class WarehouseCommentsE2ETestCase:
     """A project's settings and the comments its relations carry after one build."""
 

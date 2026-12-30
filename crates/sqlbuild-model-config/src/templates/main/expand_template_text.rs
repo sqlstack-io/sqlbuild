@@ -2,6 +2,7 @@
 
 use crate::templates::_helpers::pattern::template_spans;
 use crate::templates::_helpers::substitution::substituted;
+use crate::templates::main::literal_template_text::literal_template_text;
 use crate::templates::models::{TemplateFailure, TemplateOptions};
 use crate::templates::types::TemplateHost;
 
@@ -11,5 +12,9 @@ pub fn expand_template_text<H: TemplateHost>(
     text: &str,
     options: TemplateOptions,
 ) -> Result<String, TemplateFailure> {
-    substituted(host, text, &template_spans(text), options)
+    let expanded: String = substituted(host, text, &template_spans(text), options)?;
+    Ok(match options.keep_literal_templates {
+        true => expanded,
+        false => literal_template_text(&expanded).into_owned(),
+    })
 }

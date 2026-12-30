@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 
 use sqlbuild_model_config::templates::errors::TemplateError;
 use sqlbuild_model_config::templates::main::expand_template_string::expand_template_string;
+use sqlbuild_model_config::templates::main::literal_template_text::literal_template_text;
 use sqlbuild_model_config::templates::main::template_error_message::template_error_message;
 use sqlbuild_model_config::templates::models::{
     ContextValue, Scalar, StringExpansion, TemplateFailure, TemplateOptions,
@@ -157,6 +158,7 @@ pub(crate) fn expanded_text(
         allow_context: context.is_some(),
         preserve_context_tokens: false,
         preserve_unknown_context: false,
+        keep_literal_templates: false,
     };
     let host = TargetHost {
         inputs,
@@ -166,7 +168,7 @@ pub(crate) fn expanded_text(
     };
     match expand_template_string(&host, text, options) {
         Ok(StringExpansion::Unchanged) => Ok(text.to_owned()),
-        Ok(StringExpansion::Value(value)) => Ok(python_str(value)),
+        Ok(StringExpansion::Value(value)) => Ok(literal_template_text(&python_str(value)).into_owned()),
         Ok(StringExpansion::Text(expanded)) => Ok(expanded),
         Err(TemplateFailure::Missing(error) | TemplateFailure::Invalid(error)) => {
             Err(AssemblyError::CompileInput {
