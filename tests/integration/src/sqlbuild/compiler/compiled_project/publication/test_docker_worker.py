@@ -385,7 +385,7 @@ def test_given_an_executing_container_when_scheduler_restarts_then_the_same_work
             tmp_path / "replacement-scheduler.stdout",
         ) as process:
             replacement: ScheduledWorker = worker._replace(process=process, log=log)
-            wait_for_log(process, log, "Worker supervision recovered for run", timeout=45)
+            wait_for_log(process, log, "Run process supervision recovered for run", timeout=45)
             assert (
                 worker_container(worker.docker, worker.api.location_id, active["run_id"])["Pid"]
                 == before["Pid"]

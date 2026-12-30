@@ -193,7 +193,7 @@ def test_given_a_running_local_worker_when_scheduler_dies_then_restart_adopts_an
                 tmp_path / "replacement-scheduler.stdout",
             ) as process:
                 replacement: ScheduledWorker = worker._replace(process=process, log=log)
-                wait_for_log(process, log, "Worker supervision recovered for run", timeout=45)
+                wait_for_log(process, log, "Run process supervision recovered for run", timeout=45)
                 with sqlite3.connect(worker.control_store) as control:
                     assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (
                         1,
@@ -289,7 +289,7 @@ def test_given_an_unstarted_orphan_when_recovery_publication_fails_then_claims_w
                 log,
                 tmp_path / "replacement-scheduler.stdout",
             ) as process:
-                wait_for_log(process, log, "Worker supervision recovered for run", timeout=45)
+                wait_for_log(process, log, "Run process supervision recovered for run", timeout=45)
                 signal.pidfd_send_signal(handle, 0)
                 with sqlite3.connect(worker.control_store) as control:
                     assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (
@@ -299,7 +299,7 @@ def test_given_an_unstarted_orphan_when_recovery_publication_fails_then_claims_w
                         "launched",
                     )
                 signal.pidfd_send_signal(handle, signal.SIGKILL)
-                wait_for_log(process, log, "Retrying worker shutdown publication")
+                wait_for_log(process, log, "Retrying run process shutdown publication")
                 assert process.poll() is None, log.read_text()
                 assert "Run process launched for run" not in log.read_text()
                 with sqlite3.connect(worker.control_store) as control:
@@ -318,8 +318,8 @@ def test_given_an_unstarted_orphan_when_recovery_publication_fails_then_claims_w
             with location_process(
                 arguments, log, tmp_path / "second-replacement-scheduler.stdout"
             ) as process:
-                wait_for_log(process, log, "Worker supervision recovered for run", timeout=45)
-                wait_for_log(process, log, "Retrying worker shutdown publication")
+                wait_for_log(process, log, "Run process supervision recovered for run", timeout=45)
+                wait_for_log(process, log, "Retrying run process shutdown publication")
                 assert process.poll() is None, log.read_text()
                 assert "Run process launched for run" not in log.read_text()
                 assert int((worker.project / "worker.pid").read_text()) == pid
@@ -413,7 +413,7 @@ def test_given_a_worker_lost_with_its_scheduler_when_restarted_then_the_run_fail
             log,
             tmp_path / "replacement-scheduler.stdout",
         ) as process:
-            wait_for_log(process, log, "Worker supervision recovered for run", timeout=45)
+            wait_for_log(process, log, "Run process supervision recovered for run", timeout=45)
             run: dict[str, Any] = wait_for_run(worker.api, process, log)
             assert (run["status"], run["status_reason"]) == (
                 test_case.expected_status,

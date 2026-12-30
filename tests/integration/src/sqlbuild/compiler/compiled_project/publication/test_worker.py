@@ -3737,7 +3737,7 @@ def test_given_a_stopped_worker_when_terminal_publication_fails_then_shutdown_re
     test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
-        wait_for_log(worker.process, worker.log, "Retrying worker shutdown publication")
+        wait_for_log(worker.process, worker.log, "Retrying run process shutdown publication")
         assert worker.process.poll() is None, worker.log.read_text()
         with sqlite3.connect(worker.control_store) as control:
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (1,)
