@@ -151,16 +151,22 @@ fn given_clickhouse_model_sql_when_probing_the_native_parser_then_only_unreadabl
             expected_gap: None,
         },
         NativeGapTestCase {
-            description: "WITH TIES is a named gap at its line and column",
+            description: "LIMIT WITH TIES reads",
             sql: "SELECT 'é' AS a\nFROM t ORDER BY a\n  LIMIT 1 WITH TIES",
             placeholders: &[],
+            expected_gap: None,
+        },
+        NativeGapTestCase {
+            description: "WITH TOTALS without GROUP BY is a named gap at its line and column",
+            sql: "SELECT 'é' AS a\nFROM t\n  WITH TOTALS ORDER BY a",
+            placeholders: &[],
             expected_gap: Some(LocatedGap {
-                construct: "with_ties".to_owned(),
-                message: "with_ties".to_owned(),
+                construct: "totals_without_group_by".to_owned(),
+                message: "totals_without_group_by".to_owned(),
                 line: 3,
-                column: 11,
+                column: 15,
                 syntax: false,
-                source_offset: Some(44),
+                source_offset: Some(37),
             }),
         },
         NativeGapTestCase {
