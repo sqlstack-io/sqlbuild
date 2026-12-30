@@ -471,7 +471,12 @@ impl Builder<'_> {
                 _ => {}
             }
         }
-        for operand in operands.iter().copied() {
+        for (index, operand) in operands.iter().copied().enumerate() {
+            if index == 1
+                && let Some(span) = span
+            {
+                next_token = operand_tokens.partition_point(|(start, _, _)| *start < span.operator);
+            }
             let first: usize = next_token;
             next_token += operand
                 .dfs()

@@ -77,7 +77,9 @@ impl InterpolationHost for PythonInterpolationHost<'_> {
     }
 
     fn environment(&self, name: &str) -> Result<Option<String>, String> {
-        let environment = &self.sources.1;
+        let Some(environment) = &self.sources.1 else {
+            return Err("@@ENV is not supported in constants or SQL macro bodies".to_owned());
+        };
         if !environment
             .contains(name)
             .map_err(|error| self.hold(error))?

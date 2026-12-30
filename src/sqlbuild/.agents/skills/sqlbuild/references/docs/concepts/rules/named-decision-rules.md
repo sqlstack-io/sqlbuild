@@ -69,7 +69,11 @@ and `timestamptz` for a time with `Z` or an offset.
 
 ## Details
 
-- A value written through `@const(...)` or `@enum(...)` passes.
+- `SQBRDECLARATION103` checks models and SQL macro bodies, but skips SQL tests. A macro such as
+  `@stage = 'PLACED'` gets one finding at its definition. Use `@stage = @enum("order_status").PLACED`.
+- A value written through `@const(...)` or `@enum(...)` passes, even when the same text appears
+  elsewhere in the query. Constants and SQL macro bodies can use project variables such as
+  `@@phase`. They cannot use `@@ENV:NAME` or `@@CTX:name`.
 - `SQBRDECLARATION103` skips the empty string `''` and dates, which `SQBRDECLARATION104` reports.
 - `SQBRDECLARATION103` skips a column of an enum type when `SQBRDECLARATION101` is selected, so the
   comparison gets one finding.

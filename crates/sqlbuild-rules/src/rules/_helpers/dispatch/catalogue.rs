@@ -272,7 +272,7 @@ pub(crate) fn catalogue() -> Vec<RuleMetadata> {
         ),
         rule!(
             "SQBRDECLARATION103",
-            RuleScope::Model,
+            RuleScope::ModelAndProject,
             "declarations",
             "named-string-decisions",
             "string comparisons must use named values",

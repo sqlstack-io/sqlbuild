@@ -1,0 +1,8 @@
+name = "duckdb_partial_column_comments"
+adapter = "duckdb"
+
+[connection]
+database = "warehouse.duckdb"
+
+[settings]
+check_declared_columns = false

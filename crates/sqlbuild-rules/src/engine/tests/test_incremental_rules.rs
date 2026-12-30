@@ -22,7 +22,7 @@ const REVIEWED_SCOPES: &[(&str, RuleScope)] = &[
     ("SQBRCONTRACT106", RuleScope::Model),
     ("SQBRDECLARATION101", RuleScope::Model),
     ("SQBRDECLARATION102", RuleScope::Model),
-    ("SQBRDECLARATION103", RuleScope::Model),
+    ("SQBRDECLARATION103", RuleScope::ModelAndProject),
     ("SQBRDECLARATION104", RuleScope::Model),
     ("SQBRDECLARATION201", RuleScope::Project),
     ("SQBRDECLARATION301", RuleScope::Project),

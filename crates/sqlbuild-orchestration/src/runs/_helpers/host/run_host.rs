@@ -60,8 +60,8 @@ impl dagnet_server::runs::types::RunHost for SqlRunHost {
         Ok((transaction, reason))
     }
     type Record = RunRecord;
-    const RUN_FIELDS: &'static str = "s.sqb_version, r.request_json AS rewrite_history, r.ignored_audit_failures, r.request_json AS narrowing, r.request_json AS backfill_window, r.request_json AS member_attempt, r.authored_json AS command, \
-         r.request_json AS work, r.request_json AS stale_reads, r.request_json AS settings, r.request_json AS adhoc_jobs";
+    /// The frozen request is read once, as `frozen_request`: it holds every selected node, so each copy costs as much as the rest of the row many times over.
+    const RUN_FIELDS: &'static str = "s.sqb_version, r.ignored_audit_failures, r.authored_json AS command, r.request_json AS frozen_request";
     /// Checks are recorded apart from run nodes, so only models and other nodes are listed.
     const LISTED_NODE_KINDS: &'static str = "'node'";
     type RunNodes = RunNodesRecord;

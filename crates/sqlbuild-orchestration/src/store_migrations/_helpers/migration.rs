@@ -274,6 +274,13 @@ pub(crate) const SQLBUILD_MIGRATIONS: &[Migration] = &[
         step: None,
         rebuilds_views: false,
     },
+    Migration {
+        name: "location_health_kinds",
+        sqlite: include_str!("../sql/0037_location_health_kinds.sqlite.sql"),
+        postgres: include_str!("../sql/0037_location_health_kinds.postgres.sql"),
+        step: None,
+        rebuilds_views: false,
+    },
 ];
 
 /// SQLBuild's components: the core control plane, then SQLBuild's own tables and Recall, which reference it.

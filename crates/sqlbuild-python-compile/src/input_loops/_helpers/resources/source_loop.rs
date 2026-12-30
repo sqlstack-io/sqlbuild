@@ -5,6 +5,7 @@ use pyo3::types::{PyDict, PyDictMethods, PyTuple, PyTupleMethods};
 use sqlbuild_analysis::assembly::project::models::{SyntaxCheck, SyntaxMode};
 use sqlbuild_attachments::cursor_intrinsics::main::intrinsic_free::intrinsic_free;
 use sqlbuild_attachments::cursor_intrinsics::models::IntrinsicCheck;
+use sqlbuild_model_config::templates::main::environment_references::environment_references;
 use sqlbuild_model_config::templates::models::TemplateOptions;
 
 use crate::input_loops::_helpers::model::model_loop::LoopContext;
@@ -15,6 +16,8 @@ use crate::input_loops::_helpers::model_loop::model_loop_macros::expanded_with;
 use crate::input_loops::models::NativeModelLoop;
 use crate::project_assembly::main::syntax_error_message::syntax_error_message;
 use crate::project_assembly::main::syntax_error_messages::syntax_error_messages;
+use sqlbuild_load::loads::main::created_array_type::created_array_type;
+use sqlbuild_load::warehouses::main::load_warehouse::load_warehouse;
 use sqlbuild_project::models::ReferenceRow;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::model_config::main::config::expanded::expanded;
@@ -23,7 +26,6 @@ use sqlbuild_python_front::model_config::main::config::raised_config_exception::
 use sqlbuild_python_front::model_config::main::config::template_error::template_error;
 use sqlbuild_python_front::model_config::models::{PythonHost, Stop, TemplateSources};
 use sqlbuild_python_front::render::main::declarations::expand_declarations::expand_declarations;
-use sqlbuild_python_front::render::models::DeclarationExpansionClasses;
 use sqlbuild_python_front::render::models::SqlMacroSource;
 use sqlbuild_python_front::render::models::{
     DeclarationExpansion, ExpandedDeclarations, ExpansionConsumer,
@@ -37,6 +39,7 @@ use sqlbuild_python_project::compiled_project::types::SourceSettings;
 use sqlbuild_python_project::resource_views::main::source_views::replaced::replaced;
 use sqlbuild_python_project::resource_views::models::SourceHandles;
 use sqlbuild_python_project::resource_views::types::AttachedSource;
+use sqlload::column_types::models::Warehouse;
 
 const MACRO_TOKEN: char = '@';
 const NATIVE_CONTEXTS_ATTRIBUTE: &str = "native_contexts";
@@ -55,6 +58,10 @@ pub(crate) fn attached_sources<'py>(
 ) -> PyResult<Vec<AttachedSource>> {
     let (default_contract, validate, source_kind) = settings;
     let py: Python<'py> = context.host.py();
+    let warehouse: Option<Warehouse> = match load_warehouse(&context.host.get().adapter_name(py)) {
+        Ok((warehouse, _motherduck)) => Some(warehouse),
+        Err(_no_sqlload_route) => None,
+    };
     let source_kind: Bound<'py, PyAny> = source_kind.into_bound(py);
     let mut parsed: Vec<Option<ParsedExpression>> = if validate {
         parsed_expressions(py, &rows)
@@ -85,13 +92,21 @@ pub(crate) fn attached_sources<'py>(
             template_text(context, &entry, "database", &label("database"))?;
         let schema: Option<String> = template_text(context, &entry, "schema", &label("schema"))?;
         let table: Option<String> = template_text(context, &entry, "table", &label("table"))?;
-        let description: Option<String> =
-            template_text(context, &entry, "description", &label("description"))?;
+        let description: Option<String> = description_text(
+            context,
+            &entry,
+            (&format!("source '{name}'"), &label("description")),
+        )?;
         let meta: Bound<'py, PyAny> =
             template_value(context, &native_field(&entry, "meta")?, &label("meta"))?;
+        let created_by: Option<Warehouse> = if sqlload_creates(&entry)? {
+            warehouse
+        } else {
+            None
+        };
         let mut columns: Vec<Py<PyAny>> = Vec::new();
         for column in native_field(&entry, "columns")?.try_iter()? {
-            columns.push(expanded_column(context, &name, &column?)?);
+            columns.push(expanded_column(context, (&name, created_by), &column?)?);
         }
         let mut audits: Vec<Py<PyAny>> = Vec::new();
         for audit in native_field(&entry, "audits")?.try_iter()? {
@@ -212,13 +227,14 @@ pub(crate) fn expanded_authored_sql<'py>(
     let (interpolated_sql, reads, error) = interpolated(
         InterpolationSources(
             hooks.effective_vars.clone(),
-            hooks.environment.clone(),
+            Some(hooks.environment.clone()),
             None,
             hooks.render_project_var.clone(),
             Some(context.syntax.clone()),
         ),
         sql,
         file_path,
+        false,
     )?;
     let reads: Vec<(String, String)> = reads
         .into_iter()
@@ -235,22 +251,19 @@ pub(crate) fn expanded_authored_sql<'py>(
     let mut argument_references: Vec<ReferenceRow> = Vec::new();
     let mut expanded_sql: String = interpolated_sql.clone();
     if !references.is_empty() || stop.is_some() {
-        let classes: DeclarationExpansionClasses<'py> = DeclarationExpansionClasses {
-            usage_record: context.classes.usage_record.clone(),
-            compile_error: context.classes.compile_error.clone(),
-        };
         let expanded: ExpandedDeclarations<'py> = expand_declarations(&DeclarationExpansion {
             sql: &interpolated_sql,
             references: &references,
             stop,
             context: declarations,
+            effective_vars: hooks.effective_vars.as_any(),
             consumer: ExpansionConsumer {
                 identity: (!consumer.is_none()).then(|| consumer.clone()),
                 relationship_visibility: false,
                 path: file_path,
             },
             rendering: context.host.get(),
-            classes: &classes,
+            compile_error: &context.classes.compile_error,
             sql_macros: Some(SqlMacroSource {
                 loaded_macros: Some(context.classes.macros.loaded_macros.bind(py).as_any()),
                 origin: None,
@@ -310,6 +323,24 @@ fn template_text(
     ))
 }
 
+/// `owner`'s description expanded, refused when it reads an environment variable so no value from the build machine reaches the catalog or a warehouse comment.
+fn description_text(
+    context: &LoopContext<'_, '_>,
+    owner: &Bound<'_, PyAny>,
+    (named, label): (&str, &str),
+) -> PyResult<Option<String>> {
+    let raw: Bound<'_, PyAny> = native_field(owner, "description")?;
+    if let Ok(text) = raw.extract::<String>()
+        && let Some(name) = environment_references(&text).first()
+    {
+        let message: String = format!(
+            "{named} description reads ${{ENV:{name}}}; remove it, or write $${{ENV:{name}}} for the literal text"
+        );
+        return Err(compile_error(context.classes, &message, None));
+    }
+    template_text(context, owner, "description", label)
+}
+
 /// `_expand_source_template_object`: `${...}` templates expanded without context values.
 fn template_value<'py>(
     context: &LoopContext<'_, 'py>,
@@ -330,6 +361,7 @@ pub(crate) fn expanded_template<'py>(
         allow_context: false,
         preserve_context_tokens: preserve,
         preserve_unknown_context: false,
+        keep_literal_templates: preserve,
     };
     expanded_from(context, value, label, (PyDict::new(value.py()), options))
 }
@@ -345,6 +377,7 @@ pub(crate) fn expanded_with_context<'py>(
         allow_context: true,
         preserve_context_tokens: false,
         preserve_unknown_context: false,
+        keep_literal_templates: false,
     };
     expanded_from(context, value, label, (values, options))
 }
@@ -385,23 +418,40 @@ fn expanded_from<'py>(
     }
 }
 
-/// `expand_source_column_templates`.
+/// Whether SQLLoad creates the table of source `entry`: a `load:`, or a `@loader` with a `write_strategy`.
+fn sqlload_creates(entry: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let set = |field: &str| -> PyResult<bool> { Ok(!native_field(entry, field)?.is_none()) };
+    Ok(set("load")? || (set("loader")? && set("write_strategy")?))
+}
+
+/// `expand_source_column_templates`; a logical array, such as `array(float)`, of a table SQLLoad creates in `created_by` is the type SQLLoad creates for it, which analysis then reads.
 fn expanded_column(
     context: &LoopContext<'_, '_>,
-    source: &str,
+    (source, created_by): (&str, Option<Warehouse>),
     column: &Bound<'_, PyAny>,
 ) -> PyResult<Py<PyAny>> {
     let py: Python<'_> = column.py();
     let column_name: String = native_field(column, "name")?.str()?.extract()?;
     let label = |field: &str| format!("source {source} column {column_name} {field}");
     let changes: Bound<'_, PyDict> = PyDict::new(py);
-    changes.set_item(
-        "type",
-        template_text(context, column, "type", &label("type"))?,
-    )?;
+    let column_type: Option<String> = template_text(context, column, "type", &label("type"))?;
+    let column_type: Option<String> = match (column_type, created_by) {
+        (Some(declared), Some(warehouse)) => {
+            Some(created_array_type(&declared, warehouse).unwrap_or(declared))
+        }
+        (column_type, _) => column_type,
+    };
+    changes.set_item("type", column_type)?;
     changes.set_item(
         "description",
-        template_text(context, column, "description", &label("description"))?,
+        description_text(
+            context,
+            column,
+            (
+                &format!("source '{source}' column '{column_name}'"),
+                &label("description"),
+            ),
+        )?,
     )?;
     changes.set_item(
         "meta",

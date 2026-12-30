@@ -260,7 +260,7 @@ reason = "Native code resolves these through the sqlbuild._native_host name tabl
 
 [[targets.python.dead_code.roots]]
 modules = ["sqlbuild.compiler.discovery.main.runtime_extensions"]
-symbols = ["discover_runtime_extensions"]
+symbols = ["_command_extensions"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
@@ -2630,7 +2630,7 @@ pending_budgets = [
     "crates/sqlbuild-python-front/src/render/_helpers/calls/macro_arguments.rs=4",
     "crates/sqlbuild-python-front/src/render/_helpers/calls/macro_call_classes.rs=1",
     "crates/sqlbuild-python-front/src/render/_helpers/declarations/authored_sql.rs=2",
-    "crates/sqlbuild-python-front/src/render/_helpers/declarations/declaration_expansion.rs=24",
+    "crates/sqlbuild-python-front/src/render/_helpers/declarations/declaration_expansion.rs=23",
     "crates/sqlbuild-python-front/src/render/_helpers/declarations/declaration_indexes.rs=1",
     "crates/sqlbuild-python-front/src/render/_helpers/declarations/declaration_values.rs=7",
     "crates/sqlbuild-python-front/src/render/_helpers/expansion/macro_evaluation.rs=14",

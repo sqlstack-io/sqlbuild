@@ -52,12 +52,11 @@ pub(crate) fn context_render_constant(
     args: &Bound<'_, PyTuple>,
     kwargs: Option<&Bound<'_, PyDict>>,
 ) -> PyResult<Py<PyAny>> {
-    let py: Python<'_> = instance.py();
     let name: Bound<'_, PyAny> = call_argument((args, kwargs), "name", 0)?;
     let value_renderer: Bound<'_, PyAny> = native_field(instance, "_value_renderer")?;
     if value_renderer.is_none() {
         return Err(compile_input_error(
-            py,
+            instance.py(),
             "Constant SQL rendering is available only during a project macro invocation",
         )?);
     }
@@ -66,7 +65,7 @@ pub(crate) fn context_render_constant(
         native_field(instance, "_constant_declarations")?.call_method1("get", (&name,))?;
     if declaration.is_none() {
         return Err(compile_input_error(
-            py,
+            instance.py(),
             "Constant SQL rendering requires a declaration resolved for this macro invocation",
         )?);
     }
@@ -74,8 +73,9 @@ pub(crate) fn context_render_constant(
         &declaration,
         &value_renderer,
         (&native_field(instance, "_collection_rendering")?, None),
+        &native_field(instance, "vars")?,
     )?
-    .into_py_any(py)
+    .into_py_any(instance.py())
 }
 
 /// `MacroContext.render_enum_member(*, enum_name, member_name)`: one member as a SQL literal.

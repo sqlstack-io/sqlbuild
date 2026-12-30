@@ -2744,11 +2744,57 @@ class UndescribedModelE2ETestCase:
 
 
 @dataclass(frozen=True)
+class LiteralTemplateE2ETestCase:
+    """Descriptions holding `$${...}`, and the comments and source description one build stores."""
+
+    description: str
+    model_settings: str
+    column_description: str
+    source_description: str
+    expected_comments: dict[str, object]
+    expected_source_description: str
+
+
+@dataclass(frozen=True)
+class EnvironmentDescriptionE2ETestCase:
+    """Descriptions, one reading an environment variable, and the error the build stops with."""
+
+    description: str
+    model_settings: str
+    column_description: str
+    source_description: str
+    expected_message: str
+    project_settings: str = ""
+
+
+@dataclass(frozen=True)
+class VariableLiteralTemplateE2ETestCase:
+    """Vars and an environment value holding templates, and the SQL values and model comment one
+    build stores."""
+
+    description: str
+    model_settings: str
+    project_settings: str
+    environment_value: str
+    expected_rows: list[tuple[str, str]]
+    expected_model_comment: str
+
+
+@dataclass(frozen=True)
 class WarehouseCommentsE2ETestCase:
     """A project's settings and the comments its relations carry after one build."""
 
     description: str
     settings: str
+    expected_comments: dict[str, object]
+
+
+@dataclass(frozen=True)
+class PartialColumnsCommentsE2ETestCase:
+    """The comments tables carry when compile knows only part of their columns, after a first
+    build and after an unchanged rebuild."""
+
+    description: str
     expected_comments: dict[str, object]
 
 

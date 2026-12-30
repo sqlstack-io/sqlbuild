@@ -27,6 +27,7 @@ use sqlbuild_rules::models::{
     Declaration, DeclarationMember, EvaluateRequest, Fault, LineageColumn, Model, ModelRow,
     ModelRowsContext, RowsEvaluation, RowsRequest, RulesConfig,
 };
+use sqlbuild_rules::rules::main::request_selects::request_selects;
 
 use crate::rules::_helpers::checking::early_builtin_rules::EarlyBuiltinRules;
 use crate::rules::_helpers::checking::findings::FindingClasses;
@@ -45,6 +46,7 @@ use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::cache::main::current_code_identity::current_code_identity;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field;
+use sqlbuild_python_base::records::main::fields::path_posix::path_posix;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::type_system::main::types_equal::types_equal;
@@ -350,6 +352,21 @@ fn built_request<'py>(
         .collect::<PyResult<_>>()?;
     compiler_guard(|| {
         let mut request: EvaluateRequest = serde_json::from_value(header).map_err(value_error)?;
+        const NAMED_STRING_RULE: &str = "SQBRDECLARATION103";
+        if request_selects(&request, |rule| rule.code == NAMED_STRING_RULE).map_err(value_error)? {
+            for loaded in mapping_values(&project_attribute(&project, "loaded_macros")?)? {
+                if field(&loaded, "language")?.eq("sql")? {
+                    let path = path_posix(&field(&loaded, "relative_path")?)?;
+                    request.sql_macros.insert(
+                        path,
+                        (
+                            field(&loaded, "name")?.extract()?,
+                            field(&loaded, "raw_source")?.extract()?,
+                        ),
+                    );
+                }
+            }
+        }
         request.sql_tests = sql_tests
             .iter()
             .map(sql_test_fact)

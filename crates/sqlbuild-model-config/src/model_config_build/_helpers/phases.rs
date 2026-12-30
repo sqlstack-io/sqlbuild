@@ -9,7 +9,9 @@ use crate::model_config_build::_helpers::checks::{
     check_hooks, check_no_config_macros, key_text, own_facts,
 };
 use crate::model_config_build::_helpers::context::{model_context, run_context, string_entry};
-use crate::model_config_build::_helpers::expansion::{ExpansionSources, expand_entries};
+use crate::model_config_build::_helpers::expansion::{
+    ExpansionSources, expand_entries, literal_value,
+};
 use crate::model_config_build::_helpers::layers::{
     Entries, kept_own, layered_own, path_default_values, project_defaults,
 };
@@ -201,7 +203,15 @@ pub(crate) fn finished<B: ConfigBuildHost>(
         layer_schema_configured,
     } = set_aside;
     let (header, config) = (&model.header, ConfigBuildHalt::Config);
-    let mut resolved: Entries<B::Handle> = targeted.phase.values;
+    let mut resolved: Entries<B::Handle> = targeted
+        .phase
+        .values
+        .into_iter()
+        .map(|(key, value)| {
+            let literal = literal_value(&value);
+            (key, literal.unwrap_or(value))
+        })
+        .collect();
     for (key, value) in hooks {
         resolved = inserted_entry(resolved, key, value);
     }

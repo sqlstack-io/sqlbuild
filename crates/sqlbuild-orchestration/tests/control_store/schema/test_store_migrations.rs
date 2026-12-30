@@ -108,6 +108,11 @@ const SQLITE_CHECKSUMS: &[(&str, i64, &str)] = &[
         36,
         "62b5c6bad15feddbd53d34070fb2c9141c6a0b93a9c782730a35aa797ef4dfcc",
     ),
+    (
+        "sqlbuild",
+        37,
+        "a429838a27450c919b67fa711970b4b4350360f01a355adeaa645c4d21e91693",
+    ),
 ];
 
 /// Each PostgreSQL component's checksum by version: append one with each of its migrations and never edit one.
@@ -171,6 +176,11 @@ const POSTGRES_CHECKSUMS: &[(&str, i64, &str)] = &[
         "sqlbuild",
         36,
         "42885051a38a93c402e6b0e085ace6a937b2d5e93ebbfc10ccb13610b63c7768",
+    ),
+    (
+        "sqlbuild",
+        37,
+        "63d66feedeaf03c91137e2079a54468f01f5f8a67c84b4e6af421e5c5a2552e3",
     ),
 ];
 /// A version 1 store mid-run: a child run holding a concurrency slot, a jobs document and an audit result.
