@@ -1,4 +1,4 @@
-//! Run requests stored before 0.245 still carry `concurrency_groups`, and job group runs stored before the `job_group` rename say `group`; the server reads both, so such runs still claim, retry, rerun and cancel.
+//! Run requests stored before 0.245 still carry `concurrency_groups`, and job group runs stored before the `job_group` rename say `group`; the server reads both, so such runs still claim, retry, rerun and cancel. A listed run reads each field from its stored request once, however many nodes the request selects.
 
 use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
@@ -16,9 +16,12 @@ use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::JobRunRequest;
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{
-    age_stored_requests, group_snapshot, respell_stored_group_requests, snapshot,
+    age_stored_requests, group_snapshot, request, request_runs, respell_stored_group_requests,
+    snapshot,
 };
-use crate::runs::tests::test_types::{StoredJobGroupRequestTestCase, StoredRequestTestCase};
+use crate::runs::tests::test_types::{
+    ListedRequestTestCase, StoredJobGroupRequestTestCase, StoredRequestTestCase,
+};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -30,6 +33,10 @@ use dagnet_server::runs::models::CancelRunRequest;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::{NodeOutcome, RunOrigin};
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[test]
 fn given_requests_stored_before_0_245_when_the_server_reads_them_then_runs_claim_retry_rerun_and_cancel()
@@ -237,6 +244,117 @@ fn given_a_job_group_run_stored_with_kind_group_when_the_server_advances_it_then
                 ),
                 test_case.expected_claim,
                 "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_stored_request_setting_every_listed_field_beside_thousands_of_nodes_when_its_run_is_listed_then_it_is_read_once_and_each_field_lists()
+ {
+    // The run's own threads replace its jobs'; the jobs' warehouse stays. Ad hoc jobs list in wait order, not by name.
+    let listed = json!({
+        "rewrite_history": true,
+        "narrowing": {"select": ["orders"], "exclude": ["customers"]},
+        "settings": {"from_target": "production", "threads": 8, "warehouse": "small"},
+        "window": {"kind": "integer", "start": 3, "end": 11},
+        "member_attempt": 2,
+        "work": {"command": "clone", "clone_from": "production"},
+        "stale_reads": [{"node_key": "model:orders", "built_on_generation": 1,
+            "changed_in_generation": 2, "built_by_run_id": Uuid::from_u128(9)}],
+        "adhoc_jobs": ["sync_customers", "daily_orders"],
+    });
+    let test_cases = [
+        ListedRequestTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_request_reads: 1,
+            expected_listed: listed.clone(),
+        },
+        ListedRequestTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_request_reads: 1,
+            expected_listed: listed,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location_id = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let published = publish_snapshot(store, &snapshot(location_id))
+                .await
+                .expect("snapshot");
+            let queued = request((location_id, published.snapshot_id), 1, 0, &["orders"]);
+            request_runs(store, std::slice::from_ref(&queued)).await;
+            let nodes: Vec<String> = (0..2_000).map(|n| format!("model:orders_{n:04}")).collect();
+            let mut frozen = serde_json::to_value(&queued).expect("request");
+            for (key, value) in [
+                ("selection", json!(nodes)),
+                ("write_set", json!(nodes)),
+                ("command", json!("clone")),
+                (
+                    "narrowing",
+                    json!({"select": ["orders"], "exclude": ["customers"]}),
+                ),
+                (
+                    "settings",
+                    json!({"from_target": "production", "threads": 8}),
+                ),
+                ("job_settings", json!({"threads": 4, "warehouse": "small"})),
+                ("window", json!({"kind": "integer", "start": 3, "end": 11})),
+                ("member_attempt", json!(2)),
+                (
+                    "stale_reads",
+                    test_case.expected_listed["stale_reads"].clone(),
+                ),
+                ("rewrite_history", json!(true)),
+                (
+                    "adhoc_group",
+                    json!({"declaration": {"jobs": {
+                    "daily_orders": ["sync_customers"], "sync_customers": []}}}),
+                ),
+            ] {
+                frozen[key] = value;
+            }
+            let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+            let (transaction, _) = query(
+                transaction,
+                "UPDATE sqb_runs SET request_json=$1, status='success' WHERE run_id=$2",
+                vec![Parameter::Json(frozen), Parameter::Id(queued.run_id)],
+            )
+            .await
+            .expect("store the request");
+            commit(transaction).await.expect("commit");
+
+            let listing = list_runs(store, (location_id, "development"), 50)
+                .await
+                .expect("runs");
+            let record =
+                serde_json::to_value(listing.runs.first().expect("the run lists")).expect("record");
+            let fields = test_case.expected_listed.as_object().expect("fields");
+
+            assert_eq!(
+                (
+                    <SqlRunHost as dagnet_server::runs::types::RunHost>::RUN_FIELDS
+                        .matches("request_json")
+                        .count(),
+                    listing.unreadable.len(),
+                    fields
+                        .keys()
+                        .map(|key| (key.clone(), record[key].clone()))
+                        .collect::<serde_json::Map<String, serde_json::Value>>(),
+                ),
+                (test_case.expected_request_reads, 0, fields.clone(),),
+                "{}: the listing reads the stored request once, and lists each field it holds",
                 test_case.description
             );
             close_test_store(fixture).await;
