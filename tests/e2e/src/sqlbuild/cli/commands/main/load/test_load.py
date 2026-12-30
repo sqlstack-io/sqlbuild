@@ -16,6 +16,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.load._test_types import (
     IntermediateLoaderDefaultE2ETestCase,
     IntermediateLoaderStrategyE2ETestCase,
     LoaderWaffleShopE2ETestCase,
+    ReturnedArrowLoaderE2ETestCase,
     SourceLoaderErrorE2ETestCase,
     SourceLoaderSchemaEvolutionE2ETestCase,
     SourceLoaderStrategiesE2ETestCase,
@@ -193,6 +194,68 @@ def test_given_non_contract_loader_when_late_column_appears_then_existing_target
     rows: list[tuple[object, ...]] = query_duckdb(
         db_path=db_path,
         sql="SELECT event_id, note FROM raw_events ORDER BY event_id",
+    )
+    assert tuple(rows) == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ReturnedArrowLoaderE2ETestCase(
+            description="a returned pyarrow table loads its rows",
+            returned="__import__('pyarrow').table({'event_id': [1, 2]})",
+            expected_rows=((1,), (2,)),
+        ),
+        ReturnedArrowLoaderE2ETestCase(
+            description="a returned polars DataFrame loads its rows",
+            returned="__import__('polars').DataFrame({'event_id': [1, 2]})",
+            expected_rows=((1,), (2,)),
+        ),
+        ReturnedArrowLoaderE2ETestCase(
+            description="a returned pandas DataFrame loads its rows",
+            returned="__import__('pandas').DataFrame({'event_id': [1, 2]})",
+            expected_rows=((1,), (2,)),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_loader_returning_arrow_data_when_loading_then_its_rows_load_as_if_yielded(
+    tmp_path: Path,
+    test_case: ReturnedArrowLoaderE2ETestCase,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="source_loader_schema_behavior",
+        repo_files=build_schema_behavior_project_files(
+            source_yaml=(
+                "sources:\n"
+                "  - name: raw_events\n    description: Test source raw_events.\n"
+                "    managed: true\n"
+                "    columns:\n"
+                "      - name: event_id\n"
+                "        type: BIGINT\n"
+            ),
+            node_files={
+                "python/nodes/loaders/source_rows/loader.py": (
+                    "from sqlbuild.loaders import loader\n\n"
+                    "@loader(write_strategy='replace')\n"
+                    "def raw_events(ctx):\n"
+                    f"    '''Test loader raw_events.'''\n    return {test_case.returned}\n"
+                ),
+                "python/nodes/loaders/source_rows/__init__.py": "from .loader import raw_events\n",
+            },
+        ),
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "load"),
+        project_dir=project_dir,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    rows: list[tuple[object, ...]] = query_duckdb(
+        db_path=project_dir / "source_loader_schema_behavior.duckdb",
+        sql="SELECT event_id FROM raw_events ORDER BY event_id",
     )
     assert tuple(rows) == test_case.expected_rows
 

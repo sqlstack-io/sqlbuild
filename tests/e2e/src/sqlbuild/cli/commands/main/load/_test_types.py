@@ -275,3 +275,10 @@ class RerunLoadE2ETestCase:
     arguments: tuple[str, ...]
     expected_calls: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class ReturnedArrowLoaderE2ETestCase:
+    description: str
+    returned: str
+    expected_rows: tuple[tuple[object, ...], ...]
