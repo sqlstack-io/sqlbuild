@@ -3883,7 +3883,7 @@ wheels = [
 
 [[package]]
 name = "sqlbuild"
-version = "0.419.2"
+version = "0.420.0"
 source = { editable = "." }
 dependencies = [
     { name = "dagnet" },

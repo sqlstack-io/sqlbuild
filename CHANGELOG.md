@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.420.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.419.2...v0.420.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* run loads on SQLLoad 0.124.0 ([#2886](https://github.com/sqlstack-io/sqlbuild/issues/2886))
+
+### Features
+
+* run loads on SQLLoad 0.124.0 ([#2886](https://github.com/sqlstack-io/sqlbuild/issues/2886)) ([612df66](https://github.com/sqlstack-io/sqlbuild/commit/612df66856de8f52e6cf645f38228e6a5cc35d1c))
+
+
+### Bug Fixes
+
+* restore local declarations for tests linted after SQL edits ([#2885](https://github.com/sqlstack-io/sqlbuild/issues/2885)) ([b8b8d92](https://github.com/sqlstack-io/sqlbuild/commit/b8b8d92538b1fe4dd64f282642034ced9d954bbe))
+
 ## [0.419.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.419.1...v0.419.2) (2026-12-30)
 
 
