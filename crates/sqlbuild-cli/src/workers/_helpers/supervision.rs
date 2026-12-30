@@ -1,19 +1,19 @@
 use crate::workers::models::ClaimedWorker;
 use dagnet_cli::run_processes::models::RunProcessExit;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::run_process::models::RunObservation;
 use dagnet_server::sandbox_workers::models::StoppingRunProcess;
 use dagnet_server::sandbox_workers::types::SupervisedRunProcess;
-use dagnet_server::run_process::models::RunObservation;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::models::SqlRunHost;
 
 use sqlbuild_orchestration::runs::models::RunChangeRequest;
 
-use dagnet_server::sandbox_workers::models::{LaunchResult, SandboxWorker, SandboxWorkerScope};
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunDispatch;
+use dagnet_server::sandbox_workers::models::{LaunchResult, SandboxWorker, SandboxWorkerScope};
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
@@ -125,7 +125,10 @@ impl SupervisedRunProcess for ClaimedWorker {
     async fn relaunch(
         &mut self,
         session: (&ControlStore, &SchedulerLease),
-        locations: (&dagnet_server::sandbox_workers::models::SandboxWorkers, &str),
+        locations: (
+            &dagnet_server::sandbox_workers::models::SandboxWorkers,
+            &str,
+        ),
         state: &RunObservation,
     ) -> Result<bool, ControlError> {
         self.retry_container(session, locations, state).await

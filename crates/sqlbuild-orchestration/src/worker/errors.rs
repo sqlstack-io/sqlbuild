@@ -1,9 +1,9 @@
 //! Transport failures are distinct from rejected pinned execution inputs.
 
-use dagnet_server::run_process::constants::MAX_CONTROL_GRACE;
-use dagnet_server::run_process::constants::RUN_PROCESS_SILENCE_LIMIT;
 use dagnet_run_process::run_process::errors::OutboxError;
 use dagnet_run_process::run_process::main::spoken::spoken;
+use dagnet_server::run_process::constants::MAX_CONTROL_GRACE;
+use dagnet_server::run_process::constants::RUN_PROCESS_SILENCE_LIMIT;
 
 #[derive(Debug, thiserror::Error)]
 pub enum WorkerError {

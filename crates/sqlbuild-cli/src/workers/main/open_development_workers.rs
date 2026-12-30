@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::snapshot_files::constants::DEFAULT_SNAPSHOT_FILES_DAYS;
 use crate::workers::types::Workers;
-use dagnet_server::sandbox_workers::models::{SandboxWorkers, LocalSandboxWorker};
+use dagnet_server::sandbox_workers::models::{LocalSandboxWorker, SandboxWorkers};
 
 pub(crate) fn open_development_workers(
     (location_id, target): (Uuid, String),

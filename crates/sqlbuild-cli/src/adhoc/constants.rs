@@ -166,7 +166,11 @@ pub(crate) const REFUSED_DESTS: [(&str, &str, &str); 27] = [
         "--no-sql-analysis",
         "run processes always verify the published SQL",
     ),
-    ("no_cache", "--no-cache", "run processes manage their own cache"),
+    (
+        "no_cache",
+        "--no-cache",
+        "run processes manage their own cache",
+    ),
     (
         "discover",
         "--discover",
@@ -213,13 +217,29 @@ pub(crate) const REFUSED_DESTS: [(&str, &str, &str); 27] = [
         "--event-output",
         "run processes own the run's output",
     ),
-    ("manifest", "--manifest", "run processes own the run's output"),
-    ("no_color", "--no-color", "run processes own the run's output"),
+    (
+        "manifest",
+        "--manifest",
+        "run processes own the run's output",
+    ),
+    (
+        "no_color",
+        "--no-color",
+        "run processes own the run's output",
+    ),
     ("debug", "--debug", "it prints executed SQL"),
     ("help", "--help", "help is not a run"),
     ("version", "--version", "it is not a run"),
-    ("since", "--since", "it needs the run process's Git checkout"),
-    ("explain", "--explain", "it needs the run process's Git checkout"),
+    (
+        "since",
+        "--since",
+        "it needs the run process's Git checkout",
+    ),
+    (
+        "explain",
+        "--explain",
+        "it needs the run process's Git checkout",
+    ),
     (
         "to_target",
         "--to",

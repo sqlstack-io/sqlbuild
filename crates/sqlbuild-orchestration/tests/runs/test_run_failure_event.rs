@@ -30,7 +30,7 @@ use dagnet_store::store::testing::STATEMENTS;
 
 #[test]
 fn given_a_stored_failure_phase_when_read_then_both_spellings_of_a_run_process_that_never_started_read_the_same()
-{
+ {
     let test_cases = [
         StoredFailurePhaseTestCase {
             description: "a failure stored before the rename names the worker",

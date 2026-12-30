@@ -1058,7 +1058,9 @@ impl dagnet_server::runs::types::RunChangeKind for RunChange {
             Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,
             Self::ForceCancelRequested { .. } => FORCE_CANCEL_REQUESTED_EVENT,
             Self::WorkerLost { .. } => "run_worker_lost",
-            Self::WorkerSignalled { .. } => dagnet_server::runs::constants::RUN_PROCESS_SIGNALLED_EVENT,
+            Self::WorkerSignalled { .. } => {
+                dagnet_server::runs::constants::RUN_PROCESS_SIGNALLED_EVENT
+            }
             Self::Finished { .. } => RUN_TERMINATED_EVENT,
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",

@@ -122,8 +122,10 @@ async fn killed(
                 || change["change"]["worker_id"].as_str() == Some(claim))
                 && (row.get("event_type").and_then(Value::as_str) == Some(LOST)
                     || change["change"]["signal"].as_str() == Some(KILL)
-                    || serde_json::from_value::<RunReasonCode>(change["change"]["reason_code"].clone())
-                        .is_ok_and(|code| code == RunReasonCode::RunProcessLost))
+                    || serde_json::from_value::<RunReasonCode>(
+                        change["change"]["reason_code"].clone(),
+                    )
+                    .is_ok_and(|code| code == RunReasonCode::RunProcessLost))
         }),
     ))
 }

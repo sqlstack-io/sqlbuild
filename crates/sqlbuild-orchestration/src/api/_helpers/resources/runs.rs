@@ -104,7 +104,10 @@ pub(crate) async fn report_batch(
     )?;
     let applied = change_run_batch::<SqlRunHost>(
         &store,
-        (RunAuthority::RunProcess { run_id, claim_id }, &batch.changes),
+        (
+            RunAuthority::RunProcess { run_id, claim_id },
+            &batch.changes,
+        ),
         facts.origin.as_deref(),
     )
     .await?;

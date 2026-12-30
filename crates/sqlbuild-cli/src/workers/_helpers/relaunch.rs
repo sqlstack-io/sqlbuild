@@ -9,12 +9,12 @@ use dagnet_auth::credentials::main::tokens::reissue_run_token::reissue_run_token
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::run_process::models::RunObservation;
 use dagnet_server::runs::main::execution::change_run::change_run;
 use dagnet_server::runs::main::liveness::observe_run::observe_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::RunReasonCode;
-use dagnet_server::run_process::models::RunObservation;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest};
@@ -24,7 +24,9 @@ use crate::workers::_helpers::supervisor::{publish, publish_end};
 use crate::workers::models::ClaimedWorker;
 use dagnet_cli::run_processes::models::RunProcessExit;
 use dagnet_server::sandbox_workers::constants::INTERRUPTED_LAUNCH_LIMIT;
-use dagnet_server::sandbox_workers::models::{LaunchFailure, LaunchRetry, Relaunch, RunProcessChild};
+use dagnet_server::sandbox_workers::models::{
+    LaunchFailure, LaunchRetry, Relaunch, RunProcessChild,
+};
 
 impl ClaimedWorker {
     /// After a launch the container API didn't answer: wait out the next back-off and record it, or end the run once `retry` allows no more attempts; whether the run ended. A start whose answer was lost may have started the container anyway, so a run past launching, even one that passed it between the check and a record such a run refuses, goes to monitoring, and an ending run's container is stopped before its claims are released, or, when the container API can't stop it, goes to monitoring, which retries the stop until it is seen stopped.
@@ -132,7 +134,10 @@ impl ClaimedWorker {
     pub(in crate::workers) async fn retry_container(
         &mut self,
         (store, lease): (&ControlStore, &SchedulerLease),
-        (configuration, control_variable): (&dagnet_server::sandbox_workers::models::SandboxWorkers, &str),
+        (configuration, control_variable): (
+            &dagnet_server::sandbox_workers::models::SandboxWorkers,
+            &str,
+        ),
         state: &RunObservation,
     ) -> Result<bool, ControlError> {
         let worker = self;
@@ -143,7 +148,10 @@ impl ClaimedWorker {
             return Ok(false);
         };
         if RunStatus::past_launch(state.status)
-            || matches!(child.try_wait().await, Ok(None | Some(RunProcessExit::Code(_))))
+            || matches!(
+                child.try_wait().await,
+                Ok(None | Some(RunProcessExit::Code(_)))
+            )
         {
             worker.hand_over();
             return Ok(false);
