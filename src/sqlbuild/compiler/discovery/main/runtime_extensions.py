@@ -27,13 +27,7 @@ from sqlbuild.compiler.discovery._helpers.filesystem.project_modules import sink
 from sqlbuild.compiler.discovery._helpers.filesystem.recall_sinks import split_recall_sinks
 
 
-def discover_runtime_extensions(*, project_dir: Path) -> DiscoveredRuntimeExtensions:
-    """Discover providers, typed sinks, Recall replacement sinks and lifecycle delivery settings."""
-
-    return _command_extensions(project_dir=project_dir, compiling=False)[0]
-
-
-def _command_extensions(
+def discover_runtime_extensions(
     *, project_dir: Path, compiling: bool
 ) -> tuple[DiscoveredRuntimeExtensions, bool]:
     """Return the bindings and whether the native launcher must start the live command."""

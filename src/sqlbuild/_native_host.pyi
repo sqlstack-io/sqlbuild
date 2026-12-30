@@ -271,7 +271,7 @@ from sqlbuild.compiler.discovery._helpers.validation.discovery import (
     validate_discovered_inputs as validate_discovered_inputs,
 )
 from sqlbuild.compiler.discovery.main.runtime_extensions import (
-    _command_extensions,
+    discover_runtime_extensions as discover_runtime_extensions,
 )
 from sqlbuild.compiler.macro_bridge.classes.macro_bridge import (
     run_with_macro_bridge as run_with_macro_bridge,
@@ -622,7 +622,6 @@ from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
 )
 from sqlbuild.sql_values.exceptions import SqlValueRenderingError as SqlValueRenderingError
 
-discover_runtime_extensions = _command_extensions
 python_identity_pass = _identity_pass
 package_file: str
 
