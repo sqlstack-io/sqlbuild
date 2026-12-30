@@ -10,7 +10,8 @@ use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
 use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{
-    AdhocCheck, AdhocCheckRequest, AdhocRunRequest, JobRunRequest, PersonRunRequest, RunListing, RunPage,
+    AdhocCheck, AdhocCheckRequest, AdhocRunRequest, JobRunRequest, PersonRunRequest, RunListing,
+    RunPage,
 };
 use crate::runs::types::CommandPlanner;
 use crate::warehouse_metadata::main::person_reads::read_person_catalog::read_person_catalog;

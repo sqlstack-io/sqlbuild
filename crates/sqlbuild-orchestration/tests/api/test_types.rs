@@ -1011,6 +1011,11 @@ pub(crate) struct RunPageTestCase {
     pub(crate) expected_counts: (u64, u64, u64),
 }
 
+pub(crate) struct RunPageFilterTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
+}
+
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct RepublishLoad {
     pub(crate) nodes: usize,
