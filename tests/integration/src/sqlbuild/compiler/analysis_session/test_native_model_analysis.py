@@ -158,6 +158,27 @@ _SNOWFLAKE_LOADED_ARRAY_SOURCE_PROJECT: dict[str, str] = _LOADED_ARRAY_SOURCE_PR
         '[connections.landing]\nkind = "filesystem"\nroot = "landing"\n'
     ),
 }
+_LOADER_ARRAY_SOURCE_PROJECT: dict[str, str] = {
+    "sqlbuild_project.toml": 'name = "scores"\nadapter = "duckdb"\n',
+    "sql/sources/raw.yml": (
+        "sources:\n  - name: raw_scores\n    description: Scores.\n    managed: true\n"
+        "    columns:\n      - name: id\n        type: BIGINT\n"
+        "      - name: scores\n        type: array(float)\n"
+    ),
+    "python/nodes/loaders/raw_scores/loader.py": (
+        "from sqlbuild.loaders import loader\n\n\n"
+        "@loader(write_strategy='replace')\n"
+        "def raw_scores(ctx):\n    '''Load the scores.'''\n    return None\n"
+    ),
+    "sql/models/scores.sql": (
+        'MODEL (description "Scores");\n\nSELECT id, scores FROM __source("raw_scores")\n'
+    ),
+}
+_SELF_MANAGED_ARRAY_SOURCE_PROJECT: dict[str, str] = _LOADER_ARRAY_SOURCE_PROJECT | {
+    "python/nodes/loaders/raw_scores/loader.py": _LOADER_ARRAY_SOURCE_PROJECT[
+        "python/nodes/loaders/raw_scores/loader.py"
+    ].replace("@loader(write_strategy='replace')", "@loader()"),
+}
 _SNOWFLAKE_UNMANAGED_ARRAY_SOURCE_PROJECT: dict[str, str] = {
     "sqlbuild_project.toml": _SNOWFLAKE_LOADED_ARRAY_SOURCE_PROJECT["sqlbuild_project.toml"],
     "sql/sources/shop.yml": (
@@ -548,6 +569,18 @@ def test_given_typed_source_when_analysing_natively_then_its_columns_are_typed(
             expected_types=(("id", "BIGINT"), ("scores", "ARRAY")),
             dialect="snowflake",
             renderer_class=SnowflakeAdapter,
+        ),
+        SourceTypesTestCase(
+            description="a writing @loader's logical array reads as the list SQLLoad creates",
+            files=_LOADER_ARRAY_SOURCE_PROJECT,
+            lineage_mode=ColumnLineageMode.RICH,
+            expected_types=(("id", "BIGINT"), ("scores", "DOUBLE[]")),
+        ),
+        SourceTypesTestCase(
+            description="a self-managed @loader's table is its own, so its column keeps the declared type",
+            files=_SELF_MANAGED_ARRAY_SOURCE_PROJECT,
+            lineage_mode=ColumnLineageMode.RICH,
+            expected_types=(("id", "BIGINT"), ("scores", "array(float)")),
         ),
         SourceTypesTestCase(
             description="a source SQLLoad doesn't create keeps its declared type",
