@@ -14,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     DbtShapedCompilePerformanceGuardTestCase,
     InferredColumnsChainGuardTestCase,
     LayeredProductionCompilePerformanceGuardTestCase,
+    MacroScalingTestCase,
     SemanticCompilePerformanceGuardTestCase,
     SqlTestHeavyCompilePerformanceGuardTestCase,
     UnionFixtureCompileScalingTestCase,
@@ -42,14 +43,27 @@ _LOGGER: logging.Logger = logging.getLogger(__name__)
 
 
 @pytest.mark.performance
-def test_doubling_typed_macro_sections_keeps_analysis_subquadratic(tmp_path: Path) -> None:
-    samples: dict[int, list[int]] = {40: [], 80: []}
-    for order in ((40, 80), (80, 40), (40, 80)):
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MacroScalingTestCase(
+            description="typed SQL macro sections", sections=40, expected_max_ratio=3.0
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_typed_macro_calls_when_doubling_sections_then_analysis_stays_subquadratic(
+    test_case: MacroScalingTestCase,
+    tmp_path: Path,
+) -> None:
+    sizes: tuple[int, int] = (test_case.sections, 2 * test_case.sections)
+    samples: dict[int, list[int]] = {size: [] for size in sizes}
+    for order in (sizes, sizes[::-1], sizes):
         for sections in order:
             samples[sections].append(macro_analysis_cpu_ms(tmp_path, sections))
-    small = statistics.median(samples[40])
-    large = statistics.median(samples[80])
-    assert 0 < large < 3 * small, samples
+    small: float = statistics.median(samples[sizes[0]])
+    large: float = statistics.median(samples[sizes[1]])
+    assert 0 < large < test_case.expected_max_ratio * small, samples
 
 
 @pytest.mark.performance

@@ -1241,6 +1241,9 @@ fn patched_image(base: ProjectImage, rerun: &Rerun, capture: ImageCapture) -> Pr
         image.relations.legacy_models = legacy.into_iter().collect();
     }
     let mut digests: BTreeMap<Vec<String>, String> = image.fact_digests.into_iter().collect();
+    // A rule may stop reading a model, then resume after the model changed.
+    let names = rerun.names();
+    digests.retain(|key, _| !key.iter().skip(1).any(|part| names.contains(part)));
     digests.extend(capture.fact_digests);
     image.fact_digests = digests.into_iter().collect();
     image.diagnostics = capture.diagnostics;

@@ -325,7 +325,7 @@ def macro_analysis_cpu_ms(tmp_path: Path, sections: int) -> int:
         expected_max_wall_seconds=15.0,
     )
     assert isinstance(result.payload, dict)
-    payload = cast(dict[str, object], result.payload)
+    payload: dict[str, object] = cast(dict[str, object], result.payload)
     assert cast(dict[str, int], payload["summary"])["models"] == 13
     assert not payload["diagnostics"]
     return cast(dict[str, int], payload["compile_timings"])["model_analysis_cpu_ms"]

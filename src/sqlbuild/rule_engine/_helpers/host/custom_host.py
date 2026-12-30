@@ -27,6 +27,7 @@ from sqlbuild._native import (
 )
 from sqlbuild.rule_engine._helpers.host.custom_evaluation import evaluate_custom_rules
 from sqlbuild.rule_engine._helpers.host.host_payload import decode_host_payload
+from sqlbuild.rule_engine.classes.fact_reads import FactReads
 from sqlbuild.rule_engine.classes.runtime_guard import RuntimeGuard
 from sqlbuild.rule_engine.constants import (
     CUSTOM_HOST_CANCELLED_EXIT_CODE,
@@ -56,6 +57,8 @@ def main() -> int:
     if protocol != CUSTOM_HOST_PROTOCOL_VERSION or runtime_version != CUSTOM_HOST_RUNTIME_VERSION:
         return _write_error("unsupported custom host protocol or runtime")
     guard: RuntimeGuard | None = None
+    reads: FactReads | None = None
+    delta = False
     try:
         payload: object = request["payload"]
         if not isinstance(payload, dict):
@@ -68,7 +71,8 @@ def main() -> int:
         dialect: str = str(payload.get("dialect", "generic"))
         verify_determinism: bool = payload.get("verify_determinism") is True
         detect_state: bool = payload.get("detect_state") is True
-        track_reads: bool = payload.get("track_reads") is True
+        delta = payload.get("delta") is True
+        reads = FactReads() if payload.get("track_reads") is True else None
         plan: CustomRulePlan = _decode_plan(payload["plan"])
         os.environ.clear()
         os.chdir(project_dir)
@@ -90,7 +94,7 @@ def main() -> int:
                 selected_rules=selected,
                 dialect=dialect,
                 plan=plan,
-                track_reads=track_reads,
+                reads=reads,
                 verify_determinism=verify_determinism,
                 guard=guard,
                 partition=(
@@ -106,6 +110,9 @@ def main() -> int:
         return CUSTOM_HOST_CANCELLED_EXIT_CODE
     except Exception as error:
         violation: Exception | None = None if guard is None else guard.violation
+        if delta and violation is None and reads is not None and reads.current:
+            facts: list[str] = sorted({str(key[0]) for key in reads.current if key})
+            return _write_error(f"{error} (read: {', '.join(facts)})")
         return _write_error(str(violation or error))
     response: dict[str, object] = {
         "protocol": CUSTOM_HOST_PROTOCOL_VERSION,
