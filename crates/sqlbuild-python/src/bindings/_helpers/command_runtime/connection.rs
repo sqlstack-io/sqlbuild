@@ -19,6 +19,7 @@ use sqlbuild_config::command_connection::main::snowflake_key_warning::snowflake_
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_core::fingerprint_identity::main::stable_identity_hash::stable_identity_hash;
 use sqlbuild_host::entries::models::ThirdPartyHost;
+use sqlbuild_python_base::command_runtime::main::keeps_relative_file_paths::keeps_relative_file_paths;
 
 use crate::bindings::_helpers::command_runtime::warehouses::{
     WarehouseInputs, apply_warehouse, selected_target_name,
@@ -125,13 +126,14 @@ pub(crate) fn local_database_path_key(adapter: &Bound<'_, PyAny>) -> PyResult<Op
     native_field(adapter, "local_database_path_key")?.extract()
 }
 
-/// Anchor local database files to the project, and record the project as the folder DuckDB and MotherDuck statements resolve relative file paths from; DuckDB `:memory:` becomes the in-memory database of the project's selected connection, one per process.
+/// Anchor local database files to the project, and record the project as the folder DuckDB and MotherDuck statements resolve relative file paths from unless the connection sets DuckDB's own `file_search_path`; DuckDB `:memory:` becomes the in-memory database of the project's selected connection, one per process.
 pub(crate) fn anchor_local_database_path<'py>(
     config: &Bound<'py, PyDict>,
     (project_dir, adapter_name): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     inputs: WarehouseInputs<'_, 'py>,
 ) -> PyResult<()> {
-    if RELATIVE_FILE_ADAPTERS.contains(&adapter_name.str()?.extract::<String>()?.as_str())
+    if !keeps_relative_file_paths(config.as_any())?
+        && RELATIVE_FILE_ADAPTERS.contains(&adapter_name.str()?.extract::<String>()?.as_str())
         && let Ok(dir) = project_dir.extract::<PathBuf>()
     {
         let root: PathBuf = state_project_dir(&dir);

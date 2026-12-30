@@ -2680,15 +2680,25 @@ _RELATIVE_FILE_MODEL_HEADER: str = (
 )
 
 
-def relative_file_project(*, root: Path, model_sql: str) -> tuple[Path, Path]:
-    """A project whose `data/orders.csv` says `project`, beside a folder whose copy differs."""
+def relative_file_project(
+    *, root: Path, model_sql: str, search_data: bool = False
+) -> tuple[Path, Path]:
+    """A project whose `data/orders.csv` says `project`, beside a folder whose copy differs.
+
+    `search_data` sets DuckDB's `file_search_path` to the project's `data/`.
+    """
 
     project: Path = root / "file_shop"
     elsewhere: Path = root / "elsewhere"
+    search_path: str = (
+        f'\n[connection.settings]\nfile_search_path = "{(project / "data").as_posix()}"\n'
+        if search_data
+        else ""
+    )
     write_files(
         project_dir=project,
         files={
-            "sqlbuild_project.toml": _RELATIVE_FILE_PROJECT_TOML,
+            "sqlbuild_project.toml": _RELATIVE_FILE_PROJECT_TOML + search_path,
             "data/orders.csv": "order_id,origin\n1,project\n",
             "exports/.keep": "",
             "sql/models/orders.sql": _RELATIVE_FILE_MODEL_HEADER + model_sql,

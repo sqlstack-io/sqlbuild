@@ -11,6 +11,7 @@ from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     RelativeFileCompileNoteTestCase,
     RelativeFilePathTestCase,
     RelativeFileQueryTestCase,
+    SearchedFilePathTestCase,
     UnspliceableFilePathTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
@@ -160,3 +161,44 @@ def test_given_a_relative_file_path_when_compiling_then_the_report_says_where_it
         "File paths: relative paths in compiled SQL resolve from the project directory when they run"
         in output
     ) is test_case.expected_note, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SearchedFilePathTestCase(
+            description="a literal path DuckDB finds on its search path",
+            model_sql="SELECT origin FROM read_csv('orders.csv')\n",
+            expected_origins=("project",),
+        ),
+        SearchedFilePathTestCase(
+            description="a path built by an expression, which P030 would refuse without it",
+            model_sql="SELECT origin FROM read_csv('orders' || '.csv')\n",
+            expected_origins=("project",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_duckdbs_file_search_path_when_building_from_another_folder_then_paths_stay_relative_and_compile_allows_them(
+    test_case: SearchedFilePathTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    project, elsewhere = relative_file_project(
+        root=tmp_path, model_sql=test_case.model_sql, search_data=True
+    )
+    monkeypatch.chdir(elsewhere)
+
+    exit_code, output = run_build(project_dir=project, flags=(), capsys=capsys)
+
+    assert exit_code == 0, output
+    assert "P030" not in output, output
+    with duckdb.connect(str(project / "shop.duckdb"), read_only=True) as connection:
+        origins: list[tuple[str]] = connection.execute("SELECT origin FROM mart.orders").fetchall()
+    assert tuple(row[0] for row in origins) == test_case.expected_origins
+    _ = capsys.readouterr()
+    compile_exit: int = main(["--project-dir", str(project), "--no-color", "compile"])
+    compiled: str = "".join(capsys.readouterr())
+    assert compile_exit == 0, compiled
+    assert "File paths: relative paths" not in compiled, compiled

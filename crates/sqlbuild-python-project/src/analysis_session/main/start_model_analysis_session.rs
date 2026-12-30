@@ -25,6 +25,7 @@ pub fn start_model_analysis_session(
     adapter_rules: Option<(Py<PyDict>, Py<PyAny>)>,
 ) -> PyResult<NativeModelAnalysisSession> {
     let py: Python<'_> = catalog.py();
+    let anchors_file_paths: bool = request.anchors_file_paths;
     let mut request: SessionRequest =
         sqlbuild_python_base::compile_context::main::delta::inject_relations::inject_relations(
             session_request(request),
@@ -67,5 +68,6 @@ pub fn start_model_analysis_session(
         cache_stats,
         rule_failure,
         dialect,
+        anchors_file_paths,
     })
 }

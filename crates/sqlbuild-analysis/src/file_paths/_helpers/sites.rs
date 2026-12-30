@@ -2,7 +2,7 @@
 
 use sqlbabel_syntax::tokens::models::{Token, TokenType};
 
-use crate::file_paths::constants::FILE_PATH_FUNCTIONS;
+use crate::file_paths::constants::{FILE_ATTACH_TYPES, FILE_PATH_FUNCTIONS};
 use crate::file_paths::models::FilePathSite;
 
 /// Tokens that open a query inside parentheses, so a `FROM` there scans a relation.
@@ -38,19 +38,21 @@ impl<'a> CharText<'a> {
     }
 }
 
-/// Every file path site of `tokens`, scanned from `text`, in the order they are written; a statement is `ATTACH` by its first word, as DuckDB's tokens spell it plainly, and each open bracket records whether it opens a query.
+/// Every file path site of `tokens`, scanned from `text`, in the order they are written; a statement is `ATTACH` by its first word, as DuckDB's tokens spell it plainly, its path a file unless a `TYPE` option names another kind of database, and each open bracket records whether it opens a query.
 pub(crate) fn sites(text: &CharText<'_>, tokens: &[Token]) -> Vec<FilePathSite> {
     let argument_ends: Vec<usize> = first_argument_ends(tokens);
     let mut found: Vec<FilePathSite> = Vec::new();
     let mut query_frames: Vec<bool> = Vec::new();
     let mut head: Option<(TokenType, bool)> = None;
     let mut attached: bool = false;
+    let mut attach_site: Option<usize> = None;
     for (index, token) in tokens.iter().enumerate() {
         let next: Option<&Token> = tokens.get(index + 1);
         if token.token_type == TokenType::Semicolon {
             query_frames.clear();
             head = None;
             attached = false;
+            attach_site = None;
             continue;
         }
         let (statement, attaching): (TokenType, bool) = *head.get_or_insert_with(|| {
@@ -84,12 +86,31 @@ pub(crate) fn sites(text: &CharText<'_>, tokens: &[Token]) -> Vec<FilePathSite> 
                 && is_string(token) =>
             {
                 attached = true;
-                found.extend(string_site(text, token));
+                if let Some(site) = string_site(text, token) {
+                    attach_site = Some(found.len());
+                    found.push(site);
+                }
+            }
+            _ if attaching
+                && query_frames.len() == 1
+                && text
+                    .slice(token.span.start, token.span.end)
+                    .eq_ignore_ascii_case("type")
+                && next.is_some_and(|kind| !file_attach_type(text, kind)) =>
+            {
+                if let Some(at) = attach_site.take() {
+                    found.remove(at);
+                }
             }
             _ => {}
         }
         if next.is_some_and(|next| next.token_type == TokenType::LParen)
             && file_function(text, token)
+            && !(index > 0
+                && ends_value(&tokens[index - 1])
+                && text
+                    .slice(token.span.start, token.span.end)
+                    .eq_ignore_ascii_case("glob"))
         {
             let end: usize = argument_ends[index + 1].min(tokens.len());
             found.extend(first_argument_sites(
@@ -99,6 +120,30 @@ pub(crate) fn sites(text: &CharText<'_>, tokens: &[Token]) -> Vec<FilePathSite> 
         }
     }
     found
+}
+
+/// Whether `kind`, the word after an `ATTACH` option `TYPE`, names a database kept in a file.
+fn file_attach_type(text: &CharText<'_>, kind: &Token) -> bool {
+    let word: &str = text
+        .slice(kind.span.start, kind.span.end)
+        .trim_matches(['\'', '"']);
+    FILE_ATTACH_TYPES
+        .iter()
+        .any(|file_type| word.eq_ignore_ascii_case(file_type))
+}
+
+/// Whether `token` ends a value, so a `GLOB` after it is the pattern operator, as in `name GLOB ('*.csv')`.
+fn ends_value(token: &Token) -> bool {
+    is_string(token)
+        || matches!(
+            token.token_type,
+            TokenType::Var
+                | TokenType::Identifier
+                | TokenType::QuotedIdentifier
+                | TokenType::Number
+                | TokenType::RParen
+                | TokenType::RBracket
+        )
 }
 
 /// Whether `token` names a function whose first argument is a file path.
@@ -112,7 +157,7 @@ fn file_function(text: &CharText<'_>, token: &Token) -> bool {
     })
 }
 
-/// The sites of a file function call's first argument, the tokens after its opening parenthesis; an expression starting from an absolute path or URL, such as `'s3://bucket/' || name`, resolves the same anywhere, so it is no site.
+/// The sites of a file function call's first argument, the tokens after its opening parenthesis; an expression holding an absolute path or URL, such as `'s3://bucket/' || name` or `format('s3://bucket/{}.csv', name)`, resolves the same anywhere, so it is no site.
 fn first_argument_sites(text: &CharText<'_>, argument: &[Token]) -> Vec<FilePathSite> {
     match argument {
         [] => Vec::new(),
@@ -136,7 +181,10 @@ fn first_argument_sites(text: &CharText<'_>, argument: &[Token]) -> Vec<FilePath
         {
             Vec::new()
         }
-        [first, ..] if plain_string(text, first) && string_site(text, first).is_none() => {
+        _ if argument
+            .iter()
+            .any(|token| plain_string(text, token) && string_site(text, token).is_none()) =>
+        {
             Vec::new()
         }
         [first, ..] => vec![FilePathSite::Unspliceable {

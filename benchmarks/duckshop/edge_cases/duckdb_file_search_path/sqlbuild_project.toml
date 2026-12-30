@@ -1,0 +1,9 @@
+name = "duckdb_file_search_path"
+adapter = "duckdb"
+extra_paths = ["data/"]
+
+[connection]
+database = "shop.duckdb"
+
+[connection.settings]
+file_search_path = "data"

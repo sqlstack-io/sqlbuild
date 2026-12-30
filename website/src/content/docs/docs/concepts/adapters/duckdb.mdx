@@ -124,6 +124,9 @@ Details:
 - A view stores the full path of the files it reads. After you move the project directory, build
   the views that read files again.
 - A path in an escape string, such as `E'orders.csv'`, also stops compile with `P030`.
+- When the connection's `settings` set `file_search_path`, DuckDB searches those folders for relative
+  paths at run time. SQLBuild then leaves them as written, and a path built by an expression doesn't
+  stop compile.
 - In hooks, tests, audits and `sqb query`, a path that isn't a string literal is read from the folder
   you run `sqb` from.
 

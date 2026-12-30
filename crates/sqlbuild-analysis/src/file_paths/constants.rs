@@ -43,6 +43,9 @@ pub(crate) const FILE_PATH_WORDS: &[&str] = &[
     "st_read",
 ];
 
+/// Lowercase `ATTACH` types whose path is a database file; any other `TYPE`, such as `postgres`, takes a connection string.
+pub(crate) const FILE_ATTACH_TYPES: &[&str] = &["duckdb", "sqlite"];
+
 /// Lowercase keywords a quoted file scan follows, as in `FROM 'orders.csv'`.
 pub(crate) const FILE_SCAN_KEYWORDS: &[&str] = &["from", "join"];
 

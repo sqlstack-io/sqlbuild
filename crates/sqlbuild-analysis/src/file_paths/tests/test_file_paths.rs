@@ -69,6 +69,12 @@ fn given_relative_file_paths_when_anchored_then_each_resolves_under_the_project_
             expected_sql: "ATTACH DATABASE IF NOT EXISTS '/work/shop/lookup.duckdb' AS lookup (READ_ONLY)",
         },
         AnchorTestCase {
+            description: "ATTACH files of the file database types, and a glob call after a comma",
+            sql: "ATTACH 'lookup.db' AS l (TYPE sqlite); ATTACH 'more.duckdb' AS m (TYPE DUCKDB); SELECT 1, * FROM glob('data/*.csv')",
+            root: "/work/shop",
+            expected_sql: "ATTACH '/work/shop/lookup.db' AS l (TYPE sqlite); ATTACH '/work/shop/more.duckdb' AS m (TYPE DUCKDB); SELECT 1, * FROM glob('/work/shop/data/*.csv')",
+        },
+        AnchorTestCase {
             description: "a path with an escaped quote",
             sql: "SELECT * FROM read_csv('o''brien.csv')",
             root: "/work/shop",
@@ -186,6 +192,24 @@ fn given_paths_that_resolve_anywhere_or_strings_that_are_not_paths_when_anchored
             expected_sql: "SELECT * FROM t WHERE name GLOB '*.csv'",
         },
         AnchorTestCase {
+            description: "the GLOB operator with a bracketed pattern",
+            sql: "SELECT * FROM t WHERE name GLOB ('*.csv')",
+            root: "/work/shop",
+            expected_sql: "SELECT * FROM t WHERE name GLOB ('*.csv')",
+        },
+        AnchorTestCase {
+            description: "URLs built by format and concat",
+            sql: "SELECT * FROM read_parquet(format('s3://bucket/{}.parquet', 'orders')), read_json(concat('https://example.com/', 'o.json'))",
+            root: "/work/shop",
+            expected_sql: "SELECT * FROM read_parquet(format('s3://bucket/{}.parquet', 'orders')), read_json(concat('https://example.com/', 'o.json'))",
+        },
+        AnchorTestCase {
+            description: "ATTACH connection strings of other database types",
+            sql: "ATTACH 'dbname=shop host=localhost' AS pg (TYPE postgres, READ_ONLY); ATTACH 'host=localhost database=shop' AS m (TYPE 'mysql'); ATTACH 'my_warehouse' AS ice (TYPE iceberg)",
+            root: "/work/shop",
+            expected_sql: "ATTACH 'dbname=shop host=localhost' AS pg (TYPE postgres, READ_ONLY); ATTACH 'host=localhost database=shop' AS m (TYPE 'mysql'); ATTACH 'my_warehouse' AS ice (TYPE iceberg)",
+        },
+        AnchorTestCase {
             description: "strings that only look like files",
             sql: "SELECT 'read_csv' AS f, 'orders.csv' AS name FROM t",
             root: "/work/shop",
@@ -231,6 +255,11 @@ fn given_a_path_built_by_an_expression_when_checked_then_it_is_refused_at_its_ra
             sql: "SELECT * FROM read_csv('orders.csv')",
             expected_refused: None,
         },
+        RefusalTestCase {
+            description: "URLs and absolute paths built by expressions resolve anywhere",
+            sql: "SELECT * FROM read_parquet(format('s3://bucket/{}.parquet', name)), read_json(concat('https://example.com/', name)), read_csv(name || '/srv/data.csv')",
+            expected_refused: None,
+        },
     ];
     for test_case in test_cases {
         let chars: Vec<char> = test_case.sql.chars().collect();
@@ -252,12 +281,14 @@ fn given_a_path_built_by_an_expression_when_checked_then_it_is_refused_at_its_ra
             .into_iter()
             .collect();
         assert_eq!(refused, expected, "{}", test_case.description);
-        assert_eq!(
-            anchor_file_paths(test_case.sql, ROOT) != test_case.sql,
-            test_case.expected_refused.is_none(),
-            "{}: only a spliceable path is rewritten",
-            test_case.description
-        );
+        if test_case.expected_refused.is_some() {
+            assert_eq!(
+                anchor_file_paths(test_case.sql, ROOT),
+                test_case.sql,
+                "{}: a refused path is not rewritten",
+                test_case.description
+            );
+        }
     }
 }
 

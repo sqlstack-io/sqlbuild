@@ -2197,6 +2197,13 @@ class RelativeFileQueryTestCase:
 
 
 @dataclass(frozen=True)
+class SearchedFilePathTestCase:
+    description: str
+    model_sql: str
+    expected_origins: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class RelativeFileCompileNoteTestCase:
     description: str
     model_sql: str

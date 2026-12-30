@@ -29,6 +29,7 @@ from tests.unit.src.sqlbuild.cli.commands._helpers.runtime._test_types import (
     NamedConnectionBehaviorTestCase,
     OfflineConnectionResolutionTestCase,
     ProjectLocalAnchorTestCase,
+    RelativeFileRootTestCase,
     ResolveConnectionConfigWarningTestCase,
     ResolveDbtProfileConnectionConfigTestCase,
     ResolveEnvironmentConnectionConfigTestCase,
@@ -746,6 +747,51 @@ def test_given_project_local_adapter_outside_a_command_when_resolving_then_its_f
     assert connection == {
         key: str(tmp_path / str(value)) for key, value in test_case.expected_connection.items()
     }
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RelativeFileRootTestCase(
+            description="a DuckDB connection resolves relative file paths from the project",
+            adapter_name="duckdb",
+            raw_config={"database": "shop.duckdb", "settings": {"threads": 2}},
+            expected_root=True,
+        ),
+        RelativeFileRootTestCase(
+            description="DuckDB's own file_search_path keeps relative file paths as written",
+            adapter_name="duckdb",
+            raw_config={"database": "shop.duckdb", "settings": {"file_search_path": "/srv/shop"}},
+            expected_root=False,
+        ),
+        RelativeFileRootTestCase(
+            description="a MotherDuck connection with file_search_path keeps them too",
+            adapter_name="motherduck",
+            raw_config={"database": "md:shop", "settings": {"file_search_path": "/srv/shop"}},
+            expected_root=False,
+        ),
+        RelativeFileRootTestCase(
+            description="other adapters get no project folder",
+            adapter_name="sqlite",
+            raw_config={"database": "shop.db"},
+            expected_root=False,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_connection_when_resolving_then_it_names_the_relative_file_folder_unless_duckdb_searches(
+    test_case: RelativeFileRootTestCase,
+    tmp_path: Path,
+) -> None:
+    connection: dict[str, object] = resolve_connection_config(
+        raw_config=test_case.raw_config,
+        project_dir=tmp_path,
+        adapter_name=test_case.adapter_name,
+    )
+
+    assert connection.get(RELATIVE_FILE_ROOT_KEY) == (
+        str(tmp_path) if test_case.expected_root else None
+    )
 
 
 @pytest.mark.parametrize(

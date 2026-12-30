@@ -3094,6 +3094,14 @@ class DuckdbRelativeFilePathE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DuckdbKeptFilePathE2ETestCase:
+    description: str
+    edge_case: str
+    command: tuple[str, ...]
+    expected_rows: dict[str, tuple[tuple[object, ...], ...]]
+
+
+@dataclass(frozen=True)
 class DuckdbUnspliceableFilePathE2ETestCase:
     description: str
     expected_code: str

@@ -15,6 +15,7 @@ use sqlbuild_core::cli_text::models::{
 };
 use sqlbuild_core::full_compile::constants::FULL_COMPILE_REASON_KEY;
 use sqlbuild_host::entries::models::UserCodeHost;
+use sqlbuild_python_base::command_runtime::main::keeps_relative_file_paths::keeps_relative_file_paths;
 use sqlbuild_python_base::python_entry;
 
 use crate::compile_command::_helpers::artifacts::surrogates::SurrogateText;
@@ -450,7 +451,11 @@ fn text_report<'py>(
     let reader: SurrogateText = SurrogateText::default();
     let failed: Bound<'py, PySet> = error_models(inputs)?;
     let dialect: Option<String> =
-        native_field(&inputs.project, "sql_analysis_dialect")?.extract()?;
+        if keeps_relative_file_paths(&native_field(&inputs.project, "effective_connection")?)? {
+            None
+        } else {
+            native_field(&inputs.project, "sql_analysis_dialect")?.extract()?
+        };
     let mut relative_file_paths: bool = false;
     let mut models: Vec<ModelLine> = Vec::new();
     for model in inputs.selected_models()? {

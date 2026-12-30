@@ -135,8 +135,7 @@ pub(crate) fn analysis_record(
         if let PivotOutcome::Proof(proof) = contract {
             record.proof = Some(proof.clone());
         }
-        record.binding =
-            with_sql_macro_findings(located(input, outcome, session.dialect())?, outcome);
+        record.binding = with_sql_macro_findings(located(input, outcome, &session)?, outcome);
         record.binding_validated = analysed.binding_validated;
     }
     if let Some(proof) = record.proof.as_ref().filter(|proof| proof.output_proven) {
@@ -150,11 +149,15 @@ pub(crate) fn analysis_record(
 fn located(
     input: &ModelInputRecord,
     outcome: &ModelOutcome,
-    dialect: &str,
+    session: &NativeModelAnalysisSession,
 ) -> PyResult<Vec<LocatedDiagnostic>> {
+    let dialect: &str = session.dialect();
     let binding: &[DiagnosticRow] = &outcome.analysis.binding_diagnostics;
-    let file_paths: Vec<DiagnosticRow> =
-        model_file_path_diagnostics(dialect, outcome).unwrap_or_default();
+    let file_paths: Vec<DiagnosticRow> = if session.anchors_file_paths() {
+        model_file_path_diagnostics(dialect, outcome).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     if binding.is_empty() && file_paths.is_empty() {
         return Ok(Vec::new());
     }
