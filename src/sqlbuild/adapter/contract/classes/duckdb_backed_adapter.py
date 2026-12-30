@@ -149,7 +149,6 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         escape_string_prefix=True, nested_block_comments=True
     )
     relation_grants_supported: ClassVar[bool] = False
-    # The project folder relative file paths in statements resolve from, once a connection names it.
     _relative_file_root: str | None = None
 
     execution_duration_limit_seconds: ClassVar[int | None] = CANCELLABLE_DURATION_LIMIT_SECONDS

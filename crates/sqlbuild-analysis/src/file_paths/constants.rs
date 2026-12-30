@@ -32,7 +32,15 @@ pub(crate) const FILE_PATH_FUNCTIONS: &[&str] = &[
 
 /// Lowercase words at least one of which SQL holding a file path contains, so other SQL is not scanned.
 pub(crate) const FILE_PATH_WORDS: &[&str] = &[
-    "attach", "copy", "delta_scan", "glob", "iceberg_", "parquet_", "read_", "sniff_csv", "st_read",
+    "attach",
+    "copy",
+    "delta_scan",
+    "glob",
+    "iceberg_",
+    "parquet_",
+    "read_",
+    "sniff_csv",
+    "st_read",
 ];
 
 /// Lowercase keywords a quoted file scan follows, as in `FROM 'orders.csv'`.
@@ -45,7 +53,8 @@ pub(crate) const FILE_PATH_DIALECTS: &[&str] = &["duckdb", "motherduck"];
 pub const UNSPLICEABLE_FILE_PATH_CODE: &str = "P030";
 
 /// The P030 message.
-pub(crate) const UNSPLICEABLE_FILE_PATH_MESSAGE: &str = "this file path is built by an expression, so SQLBuild can't resolve it from the project root";
+pub(crate) const UNSPLICEABLE_FILE_PATH_MESSAGE: &str =
+    "this file path is built by an expression, so SQLBuild can't resolve it from the project root";
 
 /// The P030 remedy.
 pub const UNSPLICEABLE_FILE_PATH_HELP: &str =

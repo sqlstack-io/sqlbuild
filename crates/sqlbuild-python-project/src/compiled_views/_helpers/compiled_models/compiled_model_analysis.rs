@@ -20,7 +20,7 @@ use sqlbuild_analysis::binding_locations::models::{
 use sqlbuild_analysis::file_paths::constants::{
     UNSPLICEABLE_FILE_PATH_CODE, UNSPLICEABLE_FILE_PATH_HELP,
 };
-use sqlbuild_analysis::file_paths::main::file_path_diagnostics::file_path_diagnostics;
+use sqlbuild_analysis::file_paths::main::model_file_path_diagnostics::model_file_path_diagnostics;
 use sqlbuild_analysis::semantic_validation::models::{DiagnosticRow, Expansion};
 use sqlbuild_analysis::sql_macros::constants::{ARGUMENT_CODE, SUPERSEDED_ANALYSIS_CODE};
 use sqlbuild_analysis::sql_macros::main::marker_free_text::marker_free_text;
@@ -153,9 +153,8 @@ fn located(
     dialect: &str,
 ) -> PyResult<Vec<LocatedDiagnostic>> {
     let binding: &[DiagnosticRow] = &outcome.analysis.binding_diagnostics;
-    let file_paths: Vec<DiagnosticRow> = resolved_cleaned_sql(outcome)
-        .map(|cleaned| file_path_diagnostics(dialect, &cleaned))
-        .unwrap_or_default();
+    let file_paths: Vec<DiagnosticRow> =
+        model_file_path_diagnostics(dialect, outcome).unwrap_or_default();
     if binding.is_empty() && file_paths.is_empty() {
         return Ok(Vec::new());
     }

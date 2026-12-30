@@ -92,6 +92,11 @@ schema = "dev"
 
 This lets you develop and test locally with zero MotherDuck compute cost, then deploy to MotherDuck in production. SQLBuild's [scenario replay](../scenarios.md) also runs locally in DuckDB regardless of the production adapter.
 
+## File paths in SQL
+
+A relative local file path in SQL, such as `read_csv('data/orders.csv')`, is relative to the project
+directory, as on [DuckDB](duckdb.md#file-paths-in-sql).
+
 ## Functions in unit tests
 
 `sqb test` copies each SQL UDF and table function the selected tests call into a session

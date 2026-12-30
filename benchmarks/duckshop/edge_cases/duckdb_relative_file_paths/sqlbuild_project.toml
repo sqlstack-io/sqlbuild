@@ -1,5 +1,6 @@
 name = "duckdb_relative_file_paths"
 adapter = "duckdb"
+extra_paths = ["data/"]
 
 [connection]
 database = "shop.duckdb"

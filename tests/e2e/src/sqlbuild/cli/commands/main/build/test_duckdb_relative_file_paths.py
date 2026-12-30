@@ -10,6 +10,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DuckdbRelativeFilePathE2ETestCase,
+    DuckdbUnspliceableFilePathE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import REPO_ROOT, query_duckdb, run_sqb
 
@@ -19,8 +20,12 @@ _EDGE_CASES: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases"
 @pytest.mark.parametrize(
     "test_case",
     [
-        DuckdbRelativeFilePathE2ETestCase(description="read_csv", model="orders_from_file"),
-        DuckdbRelativeFilePathE2ETestCase(description="a quoted file scan", model="orders_scanned"),
+        DuckdbRelativeFilePathE2ETestCase(
+            description="read_csv", model="orders_from_file", expected_rows=(("project",),)
+        ),
+        DuckdbRelativeFilePathE2ETestCase(
+            description="a quoted file scan", model="orders_scanned", expected_rows=(("project",),)
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -44,11 +49,22 @@ def test_given_a_build_started_from_another_folder_when_a_model_reads_a_relative
     rows: list[tuple[object, ...]] = query_duckdb(
         db_path=project_dir / "shop.duckdb", sql=f"SELECT origin FROM main.{test_case.model}"
     )
-    assert tuple(rows) == (("project",),), output
+    assert tuple(rows) == test_case.expected_rows, output
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckdbUnspliceableFilePathE2ETestCase(
+            description="a path built by concatenation",
+            expected_code="P030",
+            expected_model="orders_from_built_path",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_file_path_built_by_an_expression_when_compiling_then_p030_stops_it(
-    tmp_path: Path,
+    test_case: DuckdbUnspliceableFilePathE2ETestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = tmp_path / "duckdb_unspliceable_file_path"
     shutil.copytree(_EDGE_CASES / "duckdb_unspliceable_file_path", project_dir)
@@ -59,5 +75,5 @@ def test_given_a_file_path_built_by_an_expression_when_compiling_then_p030_stops
 
     output: str = compiled.stdout + compiled.stderr
     assert compiled.returncode != 0, output
-    assert "P030" in output, output
-    assert "orders_from_built_path" in output, output
+    assert test_case.expected_code in output, output
+    assert test_case.expected_model in output, output

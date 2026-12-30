@@ -8,55 +8,16 @@ import duckdb
 import pytest
 
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
+    RelativeFileCompileNoteTestCase,
     RelativeFilePathTestCase,
+    RelativeFileQueryTestCase,
     UnspliceableFilePathTestCase,
 )
-from tests.integration.src.sqlbuild.cli.commands.main.helpers import main, run_build
-from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
-
-_PROJECT_TOML: str = (
-    'name = "file_shop"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
-    '[connection]\ndatabase = "shop.duckdb"\n\n[targets.dev]\nschema = "shop"\n'
+from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
+    main,
+    relative_file_project,
+    run_build,
 )
-_HOOKS: dict[str, str] = {
-    "sql/hooks/sql/attach_lookup.sql": (
-        "HOOK (description \"Attach the lookup database\");\n\nATTACH 'lookup.duckdb' AS lookup\n"
-    ),
-    "sql/hooks/sql/detach_lookup.sql": (
-        'HOOK (description "Detach the lookup database");\n\nDETACH lookup\n'
-    ),
-    "sql/hooks/sql/export_orders.sql": (
-        'HOOK (description "Export the orders");\n\n'
-        "COPY (SELECT 1 AS order_id) TO 'exports/orders.csv' (HEADER)\n"
-    ),
-}
-_HOOKED_HEADER: str = (
-    "MODEL (description 'Orders read from a file.', materialized table,\n"
-    '  pre_hooks [sql("attach_lookup")],\n'
-    '  post_hooks [sql("detach_lookup"), sql("export_orders")]);\n\n'
-)
-
-
-def _project_and_elsewhere(*, root: Path, model_sql: str) -> tuple[Path, Path]:
-    """A project whose `data/orders.csv` says `project`, and a folder beside it whose own copy says `elsewhere`."""
-
-    project: Path = root / "file_shop"
-    elsewhere: Path = root / "elsewhere"
-    write_files(
-        project_dir=project,
-        files={
-            "sqlbuild_project.toml": _PROJECT_TOML,
-            "data/orders.csv": "order_id,origin\n1,project\n",
-            "exports/.keep": "",
-            "sql/models/orders.sql": _HOOKED_HEADER + model_sql,
-            **_HOOKS,
-        },
-    )
-    write_files(
-        project_dir=elsewhere,
-        files={"data/orders.csv": "order_id,origin\n1,elsewhere\n", "exports/.keep": ""},
-    )
-    return project, elsewhere
 
 
 @pytest.mark.parametrize(
@@ -84,14 +45,14 @@ def test_given_sqb_runs_from_another_folder_when_building_then_files_resolve_fro
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    project, elsewhere = _project_and_elsewhere(root=tmp_path, model_sql=test_case.model_sql)
+    project, elsewhere = relative_file_project(root=tmp_path, model_sql=test_case.model_sql)
     monkeypatch.chdir(elsewhere)
 
     exit_code, output = run_build(project_dir=project, flags=(), capsys=capsys)
 
     assert exit_code == 0, output
     with duckdb.connect(str(project / "shop.duckdb"), read_only=True) as connection:
-        origins: list[tuple[str]] = connection.execute("SELECT origin FROM shop.orders").fetchall()
+        origins: list[tuple[str]] = connection.execute("SELECT origin FROM mart.orders").fetchall()
     assert tuple(row[0] for row in origins) == test_case.expected_origins
     assert (project / "exports" / "orders.csv").is_file()
     assert not (elsewhere / "exports" / "orders.csv").exists()
@@ -104,21 +65,34 @@ def test_given_sqb_runs_from_another_folder_when_building_then_files_resolve_fro
     assert str(project) not in compiled
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RelativeFileQueryTestCase(
+            description="a quoted file scan",
+            sql="SELECT origin FROM 'data/orders.csv'",
+            expected_origin='"project"',
+            expected_absent_origin='"elsewhere"',
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_sqb_runs_from_another_folder_when_querying_a_file_then_it_reads_the_projects_copy(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    test_case: RelativeFileQueryTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    project, elsewhere = _project_and_elsewhere(root=tmp_path, model_sql="SELECT 1 AS order_id\n")
+    project, elsewhere = relative_file_project(root=tmp_path, model_sql="SELECT 1 AS order_id\n")
     monkeypatch.chdir(elsewhere)
     _ = capsys.readouterr()
 
-    exit_code: int = main(
-        ["--project-dir", str(project), "query", "--json", "SELECT origin FROM 'data/orders.csv'"]
-    )
+    exit_code: int = main(["--project-dir", str(project), "query", "--json", test_case.sql])
 
     out, err = capsys.readouterr()
     assert exit_code == 0, out + err
-    assert '"project"' in out, out
-    assert '"elsewhere"' not in out, out
+    assert test_case.expected_origin in out, out
+    assert test_case.expected_absent_origin not in out, out
 
 
 @pytest.mark.parametrize(
@@ -127,12 +101,12 @@ def test_given_sqb_runs_from_another_folder_when_querying_a_file_then_it_reads_t
         UnspliceableFilePathTestCase(
             description="a path built by concatenation",
             model_sql="SELECT * FROM read_csv('data/' || 'orders.csv')\n",
-            refused="'data/' || 'orders.csv'",
+            expected_refused="'data/' || 'orders.csv'",
         ),
         UnspliceableFilePathTestCase(
             description="a path read from a variable",
             model_sql="SELECT * FROM read_csv(getvariable('orders_file'))\n",
-            refused="getvariable('orders_file')",
+            expected_refused="getvariable('orders_file')",
         ),
     ],
     ids=lambda case: case.description,
@@ -140,7 +114,7 @@ def test_given_sqb_runs_from_another_folder_when_querying_a_file_then_it_reads_t
 def test_given_a_file_path_built_by_an_expression_when_compiling_then_p030_names_the_model_and_remedy(
     test_case: UnspliceableFilePathTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    project, _ = _project_and_elsewhere(root=tmp_path, model_sql=test_case.model_sql)
+    project, _ = relative_file_project(root=tmp_path, model_sql=test_case.model_sql)
     _ = capsys.readouterr()
 
     exit_code: int = main(["--project-dir", str(project), "--no-color", "compile"])
@@ -149,18 +123,33 @@ def test_given_a_file_path_built_by_an_expression_when_compiling_then_p030_names
     assert exit_code != 0, output
     assert "P030" in output, output
     assert "orders" in output, output
+    assert test_case.expected_refused in output, output
     assert (
         "write the path as a string literal relative to the project root, or as an absolute path"
         in output
     ), output
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RelativeFileCompileNoteTestCase(
+            description="a model reading a relative file",
+            model_sql="SELECT origin FROM read_csv('data/orders.csv')\n",
+            expected_note=True,
+        ),
+        RelativeFileCompileNoteTestCase(
+            description="a model reading no file",
+            model_sql="SELECT 1 AS order_id\n",
+            expected_note=False,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_relative_file_path_when_compiling_then_the_report_says_where_it_resolves(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    test_case: RelativeFileCompileNoteTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    project, _ = _project_and_elsewhere(
-        root=tmp_path, model_sql="SELECT origin FROM read_csv('data/orders.csv')\n"
-    )
+    project, _ = relative_file_project(root=tmp_path, model_sql=test_case.model_sql)
     _ = capsys.readouterr()
 
     exit_code: int = main(["--project-dir", str(project), "--no-color", "compile"])
@@ -170,4 +159,4 @@ def test_given_a_relative_file_path_when_compiling_then_the_report_says_where_it
     assert (
         "File paths: relative paths in compiled SQL resolve from the project directory when they run"
         in output
-    ), output
+    ) is test_case.expected_note, output

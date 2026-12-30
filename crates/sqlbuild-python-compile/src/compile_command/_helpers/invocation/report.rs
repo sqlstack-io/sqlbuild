@@ -1,12 +1,12 @@
 //! The `sqb compile` report: human text, the JSON report, and the JSON report of a stopped compile.
 
-use sqlbuild_analysis::file_paths::main::file_path_sites::file_path_sites;
-use sqlbuild_analysis::file_paths::models::FilePathSite;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{
     PyDict, PyDictMethods, PyList, PySet, PySetMethods, PyString, PyTuple, PyTupleMethods,
 };
 use pyo3::{IntoPyObjectExt, pyfunction};
+use sqlbuild_analysis::file_paths::main::file_path_sites::file_path_sites;
+use sqlbuild_analysis::file_paths::models::FilePathSite;
 use sqlbuild_cache::project_reuse::constants::FAILED_COMPILED_DIRECTORY_NAME;
 use sqlbuild_core::cli_text::main::format_compile_text::format_compile_text as compile_text;
 use sqlbuild_core::cli_text::main::semantic_coverage_notice::semantic_coverage_notice as notice_text;

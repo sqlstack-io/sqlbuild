@@ -13,6 +13,7 @@ Online: https://sqlbuild.com/docs/concepts/adapters/duckdb/
 - Extensions and settings
 - Time zone
 - Attaching additional databases
+- File paths in SQL
 - Schema names
 - Functions in unit tests
 - Upgrading from DuckDB 1.x
@@ -100,6 +101,46 @@ entries that come from a dbt profile: they resolve from the SQLBuild project dir
 the dbt project or the working directory.
 Every connection of a command attaches it once: connections to the same project database share the
 attachment.
+
+## File paths in SQL
+
+```sql
+SELECT * FROM read_csv('data/orders.csv')
+```
+
+A relative file path in SQL is relative to the project directory, wherever you run `sqb` from. This
+covers model SQL, hooks, tests, audits and `sqb query`, and these forms:
+
+- The first argument of a file function, such as `read_csv`, `read_parquet`, `read_json` or `glob`,
+  or a list of paths, such as `read_parquet(['a.parquet', 'b.parquet'])`.
+- A quoted file after `FROM` or `JOIN`, such as `FROM 'data/orders.parquet'`.
+- The file of `COPY ... TO` and `COPY ... FROM`, and the database file of `ATTACH`.
+
+Compiled SQL in `target/compiled` and run history show the path as written. On a server, a
+location's runs resolve paths from that location's project directory.
+
+A path in model SQL that SQLBuild can't resolve stops `sqb compile` with `P030`:
+
+| SQL | Result |
+|-----|--------|
+| `read_csv('data/orders.csv')` | Read from `data/orders.csv` in the project directory. |
+| `read_csv('/srv/data/orders.csv')`, `read_csv('~/orders.csv')`, `read_csv('s3://bucket/orders.csv')` | Read as written. |
+| `read_csv('data/' \|\| name)`, `read_csv(getvariable('file'))` | `P030`. Write the path as a string literal relative to the project directory, or as an absolute path. |
+
+Where each adapter reads a relative file path in SQL:
+
+| Adapter | Relative file paths |
+|---------|---------------------|
+| DuckDB, MotherDuck | From the project directory. |
+| ClickHouse (`file()`), PostgreSQL (`COPY ... FROM`), SQL Server (`OPENROWSET`) | On the warehouse server, as the warehouse resolves them. |
+
+Details:
+
+- A view stores the full path of the files it reads. After you move the project directory, build
+  the views that read files again.
+- A path in an escape string, such as `E'orders.csv'`, also stops compile with `P030`.
+- In hooks, tests, audits and `sqb query`, a path that isn't a string literal is read from the folder
+  you run `sqb` from.
 
 ## Schema names
 

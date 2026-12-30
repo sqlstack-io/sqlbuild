@@ -38,44 +38,49 @@ impl<'a> CharText<'a> {
     }
 }
 
-/// Every file path site of `tokens`, scanned from `text`, in the order they are written.
+/// Every file path site of `tokens`, scanned from `text`, in the order they are written; a statement is `ATTACH` by its first word, as DuckDB's tokens spell it plainly, and each open bracket records whether it opens a query.
 pub(crate) fn sites(text: &CharText<'_>, tokens: &[Token]) -> Vec<FilePathSite> {
     let argument_ends: Vec<usize> = first_argument_ends(tokens);
     let mut found: Vec<FilePathSite> = Vec::new();
-    // For each open bracket, whether it opens a query.
-    let mut frames: Vec<bool> = Vec::new();
-    let mut head: Option<TokenType> = None;
+    let mut query_frames: Vec<bool> = Vec::new();
+    let mut head: Option<(TokenType, bool)> = None;
     let mut attached: bool = false;
     for (index, token) in tokens.iter().enumerate() {
         let next: Option<&Token> = tokens.get(index + 1);
         if token.token_type == TokenType::Semicolon {
-            frames.clear();
+            query_frames.clear();
             head = None;
             attached = false;
             continue;
         }
-        let statement: TokenType = *head.get_or_insert(token.token_type);
+        let (statement, attaching): (TokenType, bool) = *head.get_or_insert_with(|| {
+            (
+                token.token_type,
+                text.slice(token.span.start, token.span.end)
+                    .eq_ignore_ascii_case("attach"),
+            )
+        });
         match token.token_type {
-            TokenType::LParen | TokenType::LBracket | TokenType::LBrace => frames.push(
+            TokenType::LParen | TokenType::LBracket | TokenType::LBrace => query_frames.push(
                 token.token_type == TokenType::LParen
                     && next.is_some_and(|next| QUERY_STARTS.contains(&next.token_type)),
             ),
             TokenType::RParen | TokenType::RBracket | TokenType::RBrace => {
-                frames.pop();
+                query_frames.pop();
             }
             TokenType::From | TokenType::Join
-                if frames.last().copied().unwrap_or(true)
+                if query_frames.last().copied().unwrap_or(true)
                     && !(index > 0 && tokens[index - 1].token_type == TokenType::Distinct) =>
             {
                 found.extend(next.and_then(|next| string_site(text, next)));
             }
-            TokenType::To if statement == TokenType::Copy && frames.is_empty() => {
+            TokenType::To if statement == TokenType::Copy && query_frames.is_empty() => {
                 found.extend(next.and_then(|next| string_site(text, next)));
             }
-            _ if statement == TokenType::Attach
+            _ if attaching
                 && index > 0
                 && !attached
-                && frames.is_empty()
+                && query_frames.is_empty()
                 && is_string(token) =>
             {
                 attached = true;
@@ -83,7 +88,8 @@ pub(crate) fn sites(text: &CharText<'_>, tokens: &[Token]) -> Vec<FilePathSite> 
             }
             _ => {}
         }
-        if next.is_some_and(|next| next.token_type == TokenType::LParen) && file_function(text, token)
+        if next.is_some_and(|next| next.token_type == TokenType::LParen)
+            && file_function(text, token)
         {
             let end: usize = argument_ends[index + 1].min(tokens.len());
             found.extend(first_argument_sites(
@@ -100,12 +106,13 @@ fn file_function(text: &CharText<'_>, token: &Token) -> bool {
     !matches!(
         token.token_type,
         TokenType::String | TokenType::QuotedIdentifier | TokenType::Number
-    ) && FILE_PATH_FUNCTIONS
-        .iter()
-        .any(|name| text.slice(token.span.start, token.span.end).eq_ignore_ascii_case(name))
+    ) && FILE_PATH_FUNCTIONS.iter().any(|name| {
+        text.slice(token.span.start, token.span.end)
+            .eq_ignore_ascii_case(name)
+    })
 }
 
-/// The sites of a file function call's first argument, the tokens after its opening parenthesis.
+/// The sites of a file function call's first argument, the tokens after its opening parenthesis; an expression starting from an absolute path or URL, such as `'s3://bucket/' || name`, resolves the same anywhere, so it is no site.
 fn first_argument_sites(text: &CharText<'_>, argument: &[Token]) -> Vec<FilePathSite> {
     match argument {
         [] => Vec::new(),
@@ -129,7 +136,6 @@ fn first_argument_sites(text: &CharText<'_>, argument: &[Token]) -> Vec<FilePath
         {
             Vec::new()
         }
-        // An expression that starts from an absolute path or URL, such as `'s3://bucket/' || name`, resolves the same anywhere.
         [first, ..] if plain_string(text, first) && string_site(text, first).is_none() => {
             Vec::new()
         }
@@ -201,7 +207,11 @@ fn is_string(token: &Token) -> bool {
 /// Whether `token` is written as a plain single-quoted string.
 fn plain_string(text: &CharText<'_>, token: &Token) -> bool {
     let raw: &str = text.slice(token.span.start, token.span.end);
-    token.token_type == TokenType::String && raw.len() >= 2 && raw.starts_with('\'') && raw.ends_with('\'')
+    token.token_type == TokenType::String
+        && raw
+            .strip_prefix('\'')
+            .and_then(|inner| inner.strip_suffix('\''))
+            .is_some()
 }
 
 /// The site of string `token` when it names a file: a relative plain string, or any other string form as unspliceable; `None` for a plain string that isn't relative or a token that isn't a string.

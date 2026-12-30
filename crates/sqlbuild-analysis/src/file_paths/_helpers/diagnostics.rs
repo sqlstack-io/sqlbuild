@@ -8,7 +8,7 @@ use crate::semantic_validation::models::DiagnosticRow;
 
 /// One P030 error per unspliceable file path in `sql`, at its character range.
 #[must_use]
-pub fn file_path_diagnostics(dialect: &str, sql: &str) -> Vec<DiagnosticRow> {
+pub(crate) fn file_path_diagnostics(dialect: &str, sql: &str) -> Vec<DiagnosticRow> {
     file_path_sites(dialect, sql)
         .into_iter()
         .filter_map(|site| match site {

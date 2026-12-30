@@ -2185,4 +2185,19 @@ class RelativeFilePathTestCase:
 class UnspliceableFilePathTestCase:
     description: str
     model_sql: str
-    refused: str
+    expected_refused: str
+
+
+@dataclass(frozen=True)
+class RelativeFileQueryTestCase:
+    description: str
+    sql: str
+    expected_origin: str
+    expected_absent_origin: str
+
+
+@dataclass(frozen=True)
+class RelativeFileCompileNoteTestCase:
+    description: str
+    model_sql: str
+    expected_note: bool

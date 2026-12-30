@@ -27,14 +27,13 @@ pub fn anchor_file_paths<'a>(sql: &'a str, root: &str) -> Cow<'a, str> {
         let FilePathSite::Relative { start, .. } = site else {
             continue;
         };
-        // After the opening quote.
-        let at: usize = text.byte(*start) + 1;
-        if at <= written {
+        let after_quote: usize = text.byte(*start) + 1;
+        if after_quote <= written {
             continue;
         }
-        anchored.push_str(&sql[written..at]);
+        anchored.push_str(&sql[written..after_quote]);
         anchored.push_str(&prefix);
-        written = at;
+        written = after_quote;
     }
     anchored.push_str(&sql[written..]);
     Cow::Owned(anchored)

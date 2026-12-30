@@ -3090,3 +3090,11 @@ class GroupingLineageE2ETestCase:
 class DuckdbRelativeFilePathE2ETestCase:
     description: str
     model: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class DuckdbUnspliceableFilePathE2ETestCase:
+    description: str
+    expected_code: str
+    expected_model: str
