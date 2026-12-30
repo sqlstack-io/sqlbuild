@@ -59,6 +59,7 @@ pub(crate) fn image() -> ProjectImage {
             key: "orders_test".to_owned(),
             relative_path: "tests/unit/orders.sql".to_owned(),
             chain: strings(&["orders", "customers"]),
+            scoped: true,
         }],
         relations: ImageRelations {
             types: vec![
