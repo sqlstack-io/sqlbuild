@@ -1290,6 +1290,13 @@ jobs:
         if: matrix.models == 1000
         run: make test-e2e-diagnostic-compile-performance
 
+      - name: Compare DuckShop Heavy cache scenarios with cold
+        if: matrix.models == 3000
+        run: |
+          uv run --no-sync pytest benchmarks/duckshop-10k/tests/test_generator.py -k heavy -n auto --dist loadfile
+          uv pip install paramiko
+          uv run --no-sync python -m scripts.compare_compile_performance heavy
+
   compile_performance_ratio:
     name: Same-runner compile ratio (${{ matrix.label || matrix.kind }} 3000 models)
     needs: [changes, lockfile]

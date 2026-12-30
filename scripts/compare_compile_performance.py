@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import sys
+
 from scripts.compile_performance_ratio.main.compare import compare_compile_performance
+from scripts.compile_performance_ratio.main.heavy import compare_heavy
 
 
 def main(argv: list[str] | None = None) -> int:
     """Compare base and head compiles on the same machine."""
 
-    return compare_compile_performance(argv)
+    args = sys.argv[1:] if argv is None else argv
+    if args[:1] == ["heavy"]:
+        return compare_heavy(args[1:])
+    return compare_compile_performance(args)
 
 
 if __name__ == "__main__":

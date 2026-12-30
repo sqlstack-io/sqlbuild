@@ -39,6 +39,46 @@ def test_given_full_profile_when_building_then_matches_recorded_checksum() -> No
     assert checksum_line(full()) == (HERE / "checksum.txt").read_text()
 
 
+def test_heavy_profile_is_reproducible_and_keeps_the_compile_workload(tmp_path: Path) -> None:
+    from scripts.compile_performance_ratio.main.heavy import edit_sets
+
+    files = build("heavy")
+    assert checksum_line(files) == (HERE / "checksum-heavy.txt").read_text()
+    assert checksum(build("heavy")) == checksum(files)
+    sql = models(files)
+    assert len(sql) == 12_040
+    plans = [text for path, text in sql.items() if "/planning/" in path]
+    assert len(plans) == 1200
+    assert max(map(len, plans)) > 125_000
+    assert all(
+        "QUALIFY" in text and "@sql.planning_" in text and "@const(" in text for text in plans
+    )
+    assert sum("/planning/" in p and "/_constants/" in p for p in files) == 60
+    assert sum(p.startswith("tests/unit/macros/models/intermediate/planning/") for p in files) == 60
+    assert sum(p.startswith("tests/unit/intermediate/planning/") for p in files) == 3600
+    assert sum(p.startswith("python/nodes/shared/platform/") for p in files) == 90
+    assert sum(p.endswith("/assets.py") and "@factory" in text for p, text in files.items()) == 185
+    assert sum(p.endswith("/provider.py") for p in files) == 12
+    assert "python/event_sinks/publish_events.py" in files
+
+    write_project(sql, tmp_path)
+    edits = edit_sets(tmp_path)
+    assert len(edits["one"]) == 1
+    assert len(edits["percent"]) == 120
+    assert sum("planning" in path.parts for path, _, _ in edits["percent"]) == 12
+    targets = edits["one"] + edits["percent"]
+    assert len({path for path, _, _ in targets}) == 121
+    assert all(old in path.read_text() and old != new for path, old, new in targets)
+
+
+def test_heavy_sql_alone_has_no_scoped_calls_or_extra_fixtures() -> None:
+    files = build("heavy", parts=("sql",))
+    assert len(models(files)) == 12_040
+    assert not any(p.startswith("tests/unit/intermediate/planning/") for p in files)
+    assert not any("@sql.planning_" in sql for sql in files.values())
+    assert not any(p.startswith("python/providers/") for p in files)
+
+
 def test_given_full_profile_when_measuring_then_has_about_eleven_thousand_models_in_real_mix() -> (
     None
 ):
