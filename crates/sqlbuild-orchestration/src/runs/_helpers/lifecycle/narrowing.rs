@@ -10,6 +10,58 @@ use crate::runs::_helpers::lifecycle::pinned_jobs::build_settings;
 use crate::runs::models::{RunCommand, RunNarrowing, RunWindow, RunWork};
 use dagnet_server::runs::models::StaleRead;
 
+/// The column a stored run row brings its frozen request in.
+pub(crate) const FROZEN_REQUEST: &str = "frozen_request";
+
+/// The record fields read from a run's frozen request, by the names stored rows give them: `backfill_window` is the window's.
+pub(crate) const REQUEST_FIELDS: [&str; 8] = [
+    "rewrite_history",
+    "narrowing",
+    "backfill_window",
+    "member_attempt",
+    "work",
+    "stale_reads",
+    "settings",
+    "adhoc_jobs",
+];
+
+/// The keys of a frozen request those fields read, apart from its ad hoc group's jobs; `run_id` marks it as a stored request rather than a projected record.
+const READ_KEYS: [&str; 9] = [
+    "run_id",
+    "rewrite_history",
+    "narrowing",
+    "window",
+    "member_attempt",
+    "command",
+    "settings",
+    "job_settings",
+    "stale_reads",
+];
+
+/// What the record's fields read of a stored frozen request, as a request of its own: without the selection, write set and pinned jobs that make it large, so each field is given a small copy; anything but a request is given as null.
+pub(crate) fn read_request(request: Value) -> Value {
+    let Value::Object(mut request) = (match request {
+        Value::String(text) => serde_json::from_str(&text).unwrap_or(Value::Null),
+        other => other,
+    }) else {
+        return Value::Null;
+    };
+    let mut read: serde_json::Map<String, Value> = READ_KEYS
+        .iter()
+        .filter_map(|key| Some(((*key).to_owned(), request.remove(*key)?)))
+        .collect();
+    if let Some(jobs) = request
+        .get_mut("adhoc_group")
+        .and_then(|group| group.pointer_mut("/declaration/jobs"))
+    {
+        read.insert(
+            "adhoc_group".to_owned(),
+            serde_json::json!({ "declaration": { "jobs": jobs.take() } }),
+        );
+    }
+    Value::Object(read)
+}
+
 /// The narrowing of a stored frozen request, which reruns copy, or of an already projected record.
 pub(crate) fn frozen_narrowing<'de, D: Deserializer<'de>>(
     deserializer: D,

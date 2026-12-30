@@ -1,5 +1,6 @@
 pub mod check_load;
 pub mod check_loader;
+pub mod created_array_type;
 pub mod declared_type_mismatch;
 pub mod load_fingerprint;
 pub mod load_message;

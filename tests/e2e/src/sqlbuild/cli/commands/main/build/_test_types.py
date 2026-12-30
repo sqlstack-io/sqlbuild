@@ -2753,6 +2753,15 @@ class WarehouseCommentsE2ETestCase:
 
 
 @dataclass(frozen=True)
+class PartialColumnsCommentsE2ETestCase:
+    """The comments tables carry when compile knows only part of their columns, after a first
+    build and after an unchanged rebuild."""
+
+    description: str
+    expected_comments: dict[str, object]
+
+
+@dataclass(frozen=True)
 class KeptCommentsE2ETestCase:
     """An incremental model's edited description, and the comments before and after the edit."""
 
