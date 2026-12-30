@@ -40,6 +40,7 @@ pub(crate) fn expanded_connection<'py>(
                 allow_context: false,
                 preserve_context_tokens: false,
                 preserve_unknown_context: false,
+                keep_literal_templates: false,
             },
             CONNECTION_LABEL,
         ),

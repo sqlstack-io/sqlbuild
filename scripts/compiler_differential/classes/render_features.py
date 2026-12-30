@@ -459,15 +459,14 @@ class RenderFeatureWriter:
         self._files["sql/sources/configured.yml"] = (
             "sources:\n"
             "  - name: configured_events\n"
-            f'    description: "Configured feed ${{coalesce(ENV:{GENERATOR_MISSING_ENV_VAR}, '
-            "'events')}\"\n"
+            "    description: \"Configured feed ${'events'}\"\n"
             '    expression: "(SELECT 1 AS id, CAST(2.5 AS DOUBLE) AS amount)"\n'
             "    meta:\n"
             f"      owner: \"${{coalesce(ENV:{GENERATOR_MISSING_ENV_VAR}, 'orders team')}}\"\n"
             "    columns:\n"
             "      - name: id\n"
             "        type: INTEGER\n"
-            f"        description: \"Key ${{coalesce(ENV:{GENERATOR_MISSING_ENV_VAR}, 'id')}}\"\n"
+            "        description: \"Key ${'id'}\"\n"
             "        audits:\n"
             "          - accepted_values:\n"
             f"              values: [\"${{coalesce(ENV:{GENERATOR_MISSING_ENV_VAR}, '1')}}\"]\n"

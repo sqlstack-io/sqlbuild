@@ -8,6 +8,7 @@ from duckshop10k import GENERATOR_VERSION, PROJECT_NAME, SEED
 from duckshop10k.core import Project
 from duckshop10k.declarations import currencies_seed, declare_all
 from duckshop10k.extras import build_extras
+from duckshop10k.heavy import PARTS, add_heavy
 from duckshop10k.layers import build_intermediate
 from duckshop10k.mart_layer import build_marts
 from duckshop10k.rules_gen import build_rules
@@ -27,6 +28,7 @@ class Profile:
 
 PROFILES: dict[str, Profile] = {
     "full": Profile("full", None),
+    "heavy": Profile("heavy", None),
     "smoke": Profile("smoke", 2),
 }
 
@@ -69,7 +71,9 @@ _STAGING_FOLDER = {
 }
 
 
-def build(profile_name: str = "full") -> dict[str, str]:
+def build(
+    profile_name: str = "full", *, parts: tuple[str, ...] = PARTS, macro_every: int = 8
+) -> dict[str, str]:
     profile = PROFILES[profile_name]
     project = Project()
     declare_all(project)
@@ -94,7 +98,13 @@ def build(profile_name: str = "full") -> dict[str, str]:
     build_rules(project)
     _static_files(project)
     project.write("sql/seeds/source_instances.csv", instances_seed(systems))
-    return project.render()
+    files = project.render()
+    if profile_name == "heavy":
+        files["sqlbuild_project.toml"] = (
+            project_toml().partition("[rules]")[0] + "[rules]\nselect = []\n"
+        )
+        add_heavy(files, parts, macro_every)
+    return files
 
 
 def _static_files(project: Project) -> None:

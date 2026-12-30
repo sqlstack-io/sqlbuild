@@ -4,6 +4,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyList, PyString, PyTuple};
 use pyo3::{IntoPyObject, pyfunction};
 
+use crate::render::_helpers::declarations::declaration_expansion::interpolated_value;
 use crate::scopes::models::NativeDeclarationContexts;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
@@ -323,8 +324,9 @@ pub(crate) fn rendered_constant<'py>(
     declaration: &Bound<'py, PyAny>,
     value_renderer: &Bound<'py, PyAny>,
     selected: &Bound<'py, PyAny>,
+    vars: &Bound<'py, PyAny>,
 ) -> PyResult<String> {
-    let value: Bound<'py, PyAny> = native_field(declaration, "value")?;
+    let value = interpolated_value(vars, &native_field(declaration, "value")?, declaration)?;
     let kind: String = native_field(&value, "kind")?.str()?.extract()?;
     let method: &str = if SCALAR_KINDS.contains(&kind.as_str()) {
         "render_typed_scalar"

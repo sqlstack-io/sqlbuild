@@ -9,5 +9,7 @@ pub fn interpolate_sql<H: InterpolationHost>(
     sql: &str,
     file_path: &str,
 ) -> Result<InterpolatedSql, InterpolationFailure> {
-    crate::compiler::_helpers::sql_interpolation::substitution::interpolate(host, sql, file_path)
+    crate::compiler::_helpers::sql_interpolation::substitution::interpolate(
+        host, sql, file_path, false,
+    )
 }

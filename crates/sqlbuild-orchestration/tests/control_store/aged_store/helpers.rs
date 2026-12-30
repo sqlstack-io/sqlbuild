@@ -16,7 +16,7 @@ use dagnet_store::store::testing::writer_turn_so_far;
 use uuid::Uuid;
 
 use crate::api::tests::state_history_helpers::{audit_results, fingerprints};
-use crate::api::tests::warehouse_history_helpers::{batch, fixture};
+use crate::api::tests::warehouse_history_helpers::{batch, fixture, seed_target};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use crate::control_store::tests::aged_store::test_types::{
@@ -103,7 +103,7 @@ const PLAN_DIFF_ROWS: &str = "INSERT INTO sqb_plan_diffs (request_id, model, dif
     SELECT request_id, 'orders', '{}' FROM sqb_location_work";
 
 /// The tables that grow with a store's history, and the aliases the measured statements give them: a plan that reads one whole costs more as the store ages. Location instances are not among them: a store holds one per process session seen within the location horizon, however old it is, so their prune may read them whole.
-const HISTORY_RELATIONS: [&str; 9] = [
+const HISTORY_RELATIONS: [&str; 14] = [
     "recall_events",
     "recall_server_requests",
     "sqb_location_work",
@@ -113,6 +113,11 @@ const HISTORY_RELATIONS: [&str; 9] = [
     "sqb_sensor_evaluation_events",
     "e",
     "later",
+    "sqb_warehouse_audit_results",
+    "a",
+    "n",
+    "r",
+    "cut",
 ];
 
 /// History events per history server request and per completed plan: a store holds far fewer of either than events.
@@ -489,7 +494,7 @@ async fn statement_cost(
 pub(crate) async fn read_cost(
     store: &ControlStore,
     dialect: &AgedStoreDialect,
-    (name, sql, parameters): MeasuredRead,
+    (name, sql, parameters): MeasuredRead<'_>,
 ) -> StatementCost {
     let ((buffers, steps, scans), _) = costliest_writer_turn(async {
         let transaction = begin(store, TransactionMode::Write).await.expect("begin");
@@ -682,35 +687,73 @@ pub(crate) async fn seed_target_history(
         .await;
     }
     ingest_history_templates(store, scope, (session_id, generation)).await;
-    for ((table, named, suffix, columns), (copies, over)) in
-        TARGET_HISTORY_TABLES.into_iter().zip([
-            (size.audit_results, size.checks),
-            (size.statistics, size.models),
-            (size.fingerprints, size.models),
-        ])
-    {
-        let template = only_event(store, table).await;
-        let sql = HISTORY_COPIES
-            .replace("{table}", table)
-            .replace("{named}", named)
-            .replace("{suffix}", suffix)
-            .replace("{columns}", columns)
-            .replace("{uuid}", dialect.uuid)
-            .replace("{at}", dialect.seconds_before)
-            .replace("{series}", dialect.series);
-        for (first, last) in batches(1, copies) {
-            seed(store, &sql, |now| {
-                vec![
-                    Parameter::Time(now),
-                    Parameter::Id(template),
-                    Parameter::Integer(first),
-                    Parameter::Integer(last),
-                    Parameter::Integer(over),
-                ]
-            })
-            .await;
-        }
+    for (table, size) in TARGET_HISTORY_TABLES.into_iter().zip([
+        (size.audit_results, size.checks),
+        (size.statistics, size.models),
+        (size.fingerprints, size.models),
+    ]) {
+        seed_history_copies(store, dialect, table, size).await;
     }
+}
+
+/// `copies` copies of the one row `table` holds, about `over` models or checks, as `HISTORY_COPIES` describes them.
+async fn seed_history_copies(
+    store: &ControlStore,
+    dialect: &'static AgedStoreDialect,
+    (table, named, suffix, columns): (&str, &str, &str, &str),
+    (copies, over): (i64, i64),
+) {
+    let template = only_event(store, table).await;
+    let sql = HISTORY_COPIES
+        .replace("{table}", table)
+        .replace("{named}", named)
+        .replace("{suffix}", suffix)
+        .replace("{columns}", columns)
+        .replace("{uuid}", dialect.uuid)
+        .replace("{at}", dialect.seconds_before)
+        .replace("{series}", dialect.series);
+    for (first, last) in batches(1, copies) {
+        seed(store, &sql, |now| {
+            vec![
+                Parameter::Time(now),
+                Parameter::Id(template),
+                Parameter::Integer(first),
+                Parameter::Integer(last),
+                Parameter::Integer(over),
+            ]
+        })
+        .await;
+    }
+}
+
+/// A migrated `backend` store whose `orders` location's development target holds `results` check results spread evenly over `checks` checks, `wide_1000.valid` onwards, a second apart, plus the one result of `wide_0000.valid` they are copied from, ingested through the real path. Returns the store and the location.
+pub(crate) async fn check_history(
+    (backend, dialect): (Backend, &'static AgedStoreDialect),
+    (results, checks): (i64, i64),
+) -> Option<(TestStore, Uuid)> {
+    let fixture = open_test_store_with(
+        backend,
+        StoreHost {
+            stop_over_budget: |_| false,
+            ..SQLBUILD_STORE_HOST
+        },
+    )
+    .await?;
+    let store = &fixture.store;
+    let (location, session_id) = seed_target(store).await;
+    ingest_audit_results(
+        store,
+        (location, "development"),
+        &batch(
+            session_id,
+            "audit_results",
+            audit_results("wide_0000.valid", 1),
+        ),
+    )
+    .await
+    .expect("check result template");
+    seed_history_copies(store, dialect, TARGET_HISTORY_TABLES[0], (results, checks)).await;
+    Some((fixture, location))
 }
 
 /// One check result, one hour of table statistics and one fingerprint of about 22 KB for `scope`, ingested as the location's reader session sends them for snapshot `generation`.
