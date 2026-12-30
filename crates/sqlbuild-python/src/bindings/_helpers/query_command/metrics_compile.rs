@@ -249,5 +249,7 @@ fn metric_query(flags: &QueryFlags, context: QueryContext) -> Result<MetricQuery
         start_time: flags.start_time.clone(),
         end_time: flags.end_time.clone(),
         context,
+        order_by: Vec::new(),
+        limit: None,
     })
 }
