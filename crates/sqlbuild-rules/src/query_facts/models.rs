@@ -31,6 +31,7 @@ pub(crate) struct ModelShape {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ComparisonSpan {
     pub(crate) start: usize,
+    pub(crate) operator: usize,
     pub(crate) end: usize,
     pub(crate) position: Option<usize>,
 }

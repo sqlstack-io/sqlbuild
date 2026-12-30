@@ -89,3 +89,10 @@ pub(super) struct TemplatedLoadCheckTestCase {
     pub(super) resolved: bool,
     pub(super) expected_result: Result<(), &'static str>,
 }
+
+pub(super) struct CreatedArrayTypeTestCase {
+    pub(super) description: &'static str,
+    pub(super) warehouse: sqlload::column_types::models::Warehouse,
+    pub(super) declared: &'static str,
+    pub(super) expected_created: Option<&'static str>,
+}

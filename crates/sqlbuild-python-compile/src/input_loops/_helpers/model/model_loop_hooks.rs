@@ -39,7 +39,6 @@ use sqlbuild_project::models::ReferenceRow;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::attachments::main::argument_pairs::argument_pairs;
 use sqlbuild_python_front::render::main::declarations::expand_declarations::expand_declarations;
-use sqlbuild_python_front::render::models::DeclarationExpansionClasses;
 use sqlbuild_python_front::render::models::SqlMacroSource;
 use sqlbuild_python_front::render::models::{
     DeclarationExpansion, ExpandedDeclarations, ExpansionConsumer,
@@ -390,13 +389,14 @@ impl<'py> HookRun<'_, '_, 'py> {
         let (interpolated_sql, reads, error) = interpolated(
             InterpolationSources(
                 hooks.effective_vars.clone(),
-                hooks.environment.clone(),
+                Some(hooks.environment.clone()),
                 Some(self.context_values.clone()),
                 hooks.render_project_var.clone(),
                 Some(self.context.syntax.clone()),
             ),
             sql,
             scope.file_path,
+            false,
         )?;
         let reads: Vec<(String, String)> = reads
             .into_iter()
@@ -496,22 +496,19 @@ impl<'py> HookRun<'_, '_, 'py> {
         scope: &Scope<'_, 'py>,
     ) -> PyResult<ExpandedDeclarations<'py>> {
         let (references, stop) = declaration_scan(sql, Some(&self.model_loop.syntax));
-        let classes: DeclarationExpansionClasses<'py> = DeclarationExpansionClasses {
-            usage_record: self.context.classes.usage_record.clone(),
-            compile_error: self.context.classes.compile_error.clone(),
-        };
         expand_declarations(&DeclarationExpansion {
             sql,
             references: &references,
             stop,
             context: declarations,
+            effective_vars: self.classes().effective_vars.as_any(),
             consumer: ExpansionConsumer {
                 identity: Some(scope.consumer.clone()),
                 relationship_visibility: false,
                 path: scope.file_path,
             },
             rendering: self.context.host.get(),
-            classes: &classes,
+            compile_error: &self.context.classes.compile_error,
             sql_macros: Some(SqlMacroSource {
                 loaded_macros: Some(
                     self.context

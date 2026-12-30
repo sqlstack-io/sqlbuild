@@ -15,6 +15,7 @@ pub fn constant_declaration_sql<'py>(
     declaration: &Bound<'py, PyAny>,
     value_renderer: &Bound<'py, PyAny>,
     (collection_rendering, file_path): (&Bound<'py, PyAny>, Option<&str>),
+    vars: &Bound<'py, PyAny>,
 ) -> PyResult<String> {
     let py: Python<'py> = declaration.py();
     let render_as: Bound<'py, PyAny> = native_field(declaration, "render_as")?;
@@ -23,7 +24,7 @@ pub fn constant_declaration_sql<'py>(
     } else {
         collection_rendering.clone()
     };
-    let error: PyErr = match rendered_constant(declaration, value_renderer, &selected) {
+    let error: PyErr = match rendered_constant(declaration, value_renderer, &selected, vars) {
         Ok(rendered) => return Ok(rendered),
         Err(error) => error,
     };

@@ -21,6 +21,62 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
+/// The newest result of every check in target `$2` of location `$1`, by audit name and binding key, and every result without a binding key. Each check's binding key is found by stepping through the binding index, and its newest result by one probe there, so the read costs the same however many results each check has.
+pub(crate) const LATEST_CHECK_RESULTS: &str = "WITH RECURSIVE checks(binding_key) AS (\
+    SELECT (SELECT binding_key FROM sqb_warehouse_audit_results WHERE location_id=$1 AND target=$2 \
+      AND binding_key IS NOT NULL ORDER BY binding_key LIMIT 1) \
+    UNION ALL SELECT (SELECT r.binding_key FROM sqb_warehouse_audit_results r WHERE r.location_id=$1 \
+      AND r.target=$2 AND r.binding_key>c.binding_key ORDER BY r.binding_key LIMIT 1) \
+    FROM checks c WHERE c.binding_key IS NOT NULL) \
+  SELECT event_id,record,ignored FROM (\
+    SELECT a.event_id,a.record_json AS record,a.ignored,a.audit_name,a.binding_key FROM checks c \
+    JOIN sqb_warehouse_audit_results a ON a.event_id=(SELECT n.event_id FROM sqb_warehouse_audit_results n \
+      WHERE n.location_id=$1 AND n.target=$2 AND n.binding_key=c.binding_key \
+      ORDER BY n.observed_at DESC,n.event_id DESC LIMIT 1) \
+    UNION ALL SELECT event_id,record_json,ignored,audit_name,binding_key FROM sqb_warehouse_audit_results \
+    WHERE location_id=$1 AND target=$2 AND binding_key IS NULL) latest \
+  ORDER BY audit_name,binding_key";
+
+/// The outcomes of each check's newest `$3` results in target `$2` of location `$1`, oldest first, by binding key, on SQLite. Each check's oldest wanted result is found by one probe of the binding index, and its results from there by one range of it. The cutoffs are materialized and joined first, with `CROSS JOIN` holding SQLite to that order: otherwise SQLite walks every result and probes for each one.
+const RECENT_OUTCOME_ROWS_SQLITE: &str = "WITH RECURSIVE checks(binding_key) AS (\
+    SELECT (SELECT binding_key FROM sqb_warehouse_audit_results WHERE location_id=$1 AND target=$2 \
+      AND binding_key IS NOT NULL ORDER BY binding_key LIMIT 1) \
+    UNION ALL SELECT (SELECT r.binding_key FROM sqb_warehouse_audit_results r WHERE r.location_id=$1 \
+      AND r.target=$2 AND r.binding_key>c.binding_key ORDER BY r.binding_key LIMIT 1) \
+    FROM checks c WHERE c.binding_key IS NOT NULL), \
+  oldest(binding_key,event_id) AS MATERIALIZED (SELECT c.binding_key,COALESCE(\
+    (SELECT n.event_id FROM sqb_warehouse_audit_results n WHERE n.location_id=$1 AND n.target=$2 \
+      AND n.binding_key=c.binding_key ORDER BY n.observed_at DESC,n.event_id DESC LIMIT 1 OFFSET $3-1), \
+    (SELECT n.event_id FROM sqb_warehouse_audit_results n WHERE n.location_id=$1 AND n.target=$2 \
+      AND n.binding_key=c.binding_key ORDER BY n.observed_at,n.event_id LIMIT 1)) \
+    FROM checks c WHERE c.binding_key IS NOT NULL) \
+  SELECT r.binding_key,r.outcome FROM oldest o CROSS JOIN sqb_warehouse_audit_results cut \
+  CROSS JOIN sqb_warehouse_audit_results r WHERE cut.event_id=o.event_id AND r.location_id=$1 \
+    AND r.target=$2 AND r.binding_key=o.binding_key \
+    AND (r.observed_at,r.event_id)>=(cut.observed_at,cut.event_id) \
+  ORDER BY r.binding_key,r.observed_at,r.event_id";
+
+/// The same outcomes on PostgreSQL, where each check's newest `$3` results are one `LATERAL` range of the binding index.
+const RECENT_OUTCOME_ROWS_POSTGRES: &str = "WITH RECURSIVE checks(binding_key) AS (\
+    SELECT (SELECT binding_key FROM sqb_warehouse_audit_results WHERE location_id=$1 AND target=$2 \
+      AND binding_key IS NOT NULL ORDER BY binding_key LIMIT 1) \
+    UNION ALL SELECT (SELECT r.binding_key FROM sqb_warehouse_audit_results r WHERE r.location_id=$1 \
+      AND r.target=$2 AND r.binding_key>c.binding_key ORDER BY r.binding_key LIMIT 1) \
+    FROM checks c WHERE c.binding_key IS NOT NULL) \
+  SELECT c.binding_key,n.outcome FROM checks c CROSS JOIN LATERAL (\
+    SELECT r.outcome,r.observed_at,r.event_id FROM sqb_warehouse_audit_results r WHERE r.location_id=$1 \
+      AND r.target=$2 AND r.binding_key=c.binding_key ORDER BY r.observed_at DESC,r.event_id DESC LIMIT $3) n \
+  WHERE c.binding_key IS NOT NULL ORDER BY c.binding_key,n.observed_at,n.event_id";
+
+/// The recent-outcomes read for the store's backend.
+pub(crate) fn recent_outcome_rows(postgres: bool) -> &'static str {
+    if postgres {
+        RECENT_OUTCOME_ROWS_POSTGRES
+    } else {
+        RECENT_OUTCOME_ROWS_SQLITE
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct AuditRow {
     pub(crate) event_id: Uuid,
@@ -34,13 +90,12 @@ pub(crate) async fn latest_results(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
 ) -> Result<(ControlTransaction, Vec<AuditRow>), ControlError> {
-    query_records(transaction,
-        "SELECT a.event_id,a.record_json AS record,a.ignored FROM sqb_warehouse_audit_results a \
-         WHERE a.location_id=$1 AND a.target=$2 AND NOT EXISTS (SELECT 1 FROM sqb_warehouse_audit_results b \
-           WHERE b.location_id=a.location_id AND b.target=a.target AND b.binding_key=a.binding_key \
-           AND (b.observed_at,b.event_id)>(a.observed_at,a.event_id)) \
-         ORDER BY a.audit_name,a.binding_key",
-        vec![Parameter::Id(location_id), Parameter::Text(target.into())]).await
+    query_records(
+        transaction,
+        LATEST_CHECK_RESULTS,
+        vec![Parameter::Id(location_id), Parameter::Text(target.into())],
+    )
+    .await
 }
 
 /// The outcomes of each check's newest `limit` results, oldest first, by binding key.
@@ -49,12 +104,17 @@ pub(crate) async fn recent_outcomes(
     (location_id, target): (Uuid, &str),
     limit: i64,
 ) -> Result<(ControlTransaction, HashMap<String, Vec<String>>), ControlError> {
-    let (transaction, rows) = query(transaction,
-        "SELECT binding_key,outcome FROM (SELECT binding_key,outcome,observed_at,event_id,ROW_NUMBER() OVER \
-           (PARTITION BY binding_key ORDER BY observed_at DESC,event_id DESC) AS newest \
-           FROM sqb_warehouse_audit_results WHERE location_id=$1 AND target=$2 AND binding_key IS NOT NULL) recent \
-         WHERE newest<=$3 ORDER BY binding_key,observed_at,event_id",
-        vec![Parameter::Id(location_id), Parameter::Text(target.into()), Parameter::Integer(limit)]).await?;
+    let sql = recent_outcome_rows(transaction.is_postgres());
+    let (transaction, rows) = query(
+        transaction,
+        sql,
+        vec![
+            Parameter::Id(location_id),
+            Parameter::Text(target.into()),
+            Parameter::Integer(limit),
+        ],
+    )
+    .await?;
     let mut outcomes: HashMap<String, Vec<String>> = HashMap::new();
     for row in rows {
         if let (Some(key), Some(outcome)) = (row["binding_key"].as_str(), row["outcome"].as_str()) {

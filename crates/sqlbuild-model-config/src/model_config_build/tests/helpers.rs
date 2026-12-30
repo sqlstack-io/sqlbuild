@@ -69,7 +69,7 @@ fn built_config(
         quoted_alias: |_, _| None,
     };
     let host = FixedHost {
-        environment: vec![("SCHEMA_SUFFIX", "eu")],
+        environment: vec![("SCHEMA_SUFFIX", "eu"), ("LITERAL_SCHEMA", "a${b}$${c}")],
     };
     let header = ModelHeader {
         entries: header,

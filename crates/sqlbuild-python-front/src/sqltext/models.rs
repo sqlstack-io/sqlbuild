@@ -132,7 +132,8 @@ pub struct InterpolationRow {
 #[derive(Debug)]
 pub struct InterpolationSources<'py>(
     pub Bound<'py, PyDict>,
-    pub Bound<'py, PyAny>,
+    /// Declarations may read project variables only.
+    pub Option<Bound<'py, PyAny>>,
     pub Option<Bound<'py, PyDict>>,
     pub Bound<'py, PyAny>,
     /// The lexical rules the SQL is authored in; `None` reads it under the generic rules.

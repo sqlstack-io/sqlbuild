@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.419.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.419.1...v0.419.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* expand project variables in constants and SQL macros and check named strings at their source ([#2881](https://github.com/sqlstack-io/sqlbuild/issues/2881)) ([499be97](https://github.com/sqlstack-io/sqlbuild/commit/499be97dce90b57dd49386b52fc9f3959a755086))
+* write $${...} as a literal ${...} in expanded config values ([#2884](https://github.com/sqlstack-io/sqlbuild/issues/2884)) ([2a5c3bc](https://github.com/sqlstack-io/sqlbuild/commit/2a5c3bc0c7a3400b95e5c35beba554f7aa53661d))
+
+
+### Performance Improvements
+
+* read each check's newest results through the binding index ([#2883](https://github.com/sqlstack-io/sqlbuild/issues/2883)) ([3454790](https://github.com/sqlstack-io/sqlbuild/commit/3454790d49e19aa10c0869c65d7bfcf3f72c4596))
+
+## [0.419.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.419.0...v0.419.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* analyse a loaded logical array as the type SQLLoad creates ([#2878](https://github.com/sqlstack-io/sqlbuild/issues/2878)) ([980303a](https://github.com/sqlstack-io/sqlbuild/commit/980303a5edf2cb14d476a20ba44116ffef574ef3))
+* write column comments a model's inferred columns leave out ([#2880](https://github.com/sqlstack-io/sqlbuild/issues/2880)) ([77e6649](https://github.com/sqlstack-io/sqlbuild/commit/77e6649103dab1a25f351765c9bc22d2d122bd41))
+
+
+### Performance Improvements
+
+* index location health reports by kind and time ([#2877](https://github.com/sqlstack-io/sqlbuild/issues/2877)) ([1610fb3](https://github.com/sqlstack-io/sqlbuild/commit/1610fb3c05e5b2a07cd80510ddf62e75dcb170f3))
+* read each run's stored request once when listing runs ([#2876](https://github.com/sqlstack-io/sqlbuild/issues/2876)) ([f8eb311](https://github.com/sqlstack-io/sqlbuild/commit/f8eb311615b425e6ee2fd747996c72a794ee0dd4))
+
 ## [0.419.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.418.0...v0.419.0) (2026-12-30)
 
 

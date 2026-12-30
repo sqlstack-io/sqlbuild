@@ -6,6 +6,7 @@ from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
 
 from sqlbuild._native import ModelPlanEntry
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.models import RelationComments
 from sqlbuild.adapter.contract.types import PromotionStrategy
 from sqlbuild.adapter.relations.main.cached_relation_columns import cached_relation_columns
@@ -69,7 +70,7 @@ def write_promoted_model_comments(
 def _relation_columns(
     *, context: ModelMaterializationContext, name: str
 ) -> tuple[tuple[str, ...], bool]:
-    """Compile's output columns if known, unless clearing or the adapter reads stored names."""
+    """Compile's output columns when they name every described column, else the relation's own."""
 
     entry: ModelPlanEntry = context.entry
     if not entry.column_comments and not entry.comments_changed:
@@ -78,6 +79,9 @@ def _relation_columns(
         entry.expected_output_columns is not None
         and not entry.comments_changed
         and not context.adapter.comment_columns_read_from_catalog
+        and _lists_every_described(
+            columns=entry.expected_output_columns, comments=entry.column_comments
+        )
     ):
         return entry.expected_output_columns, False
     return tuple(
@@ -90,3 +94,15 @@ def _relation_columns(
             name=name,
         )
     ), True
+
+
+def _lists_every_described(
+    *, columns: tuple[str, ...], comments: tuple[tuple[str, str | None], ...]
+) -> bool:
+    """Whether `columns` holds every described column, matched as the comments will be."""
+
+    matched: tuple[tuple[str, str | None], ...] = matched_column_comments(
+        comments=comments, columns=columns, live=False, clears=False
+    )
+    listed: set[str] = {name[1:-1] if is_quoted_identifier(name) else name for name, _ in matched}
+    return all(name in listed for name, text in comments if text is not None)

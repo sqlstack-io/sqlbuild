@@ -7,9 +7,12 @@ use crate::config_values::main::set_config_entry::set_config_entry;
 use crate::config_values::models::ConfigNode;
 use crate::config_values::types::HostObject;
 use crate::errors::ConfigError;
-use crate::model_config_build::constants::{HOOK_KEYS, SORTED_HOOK_KEYS, TAGS_KEY};
+use crate::model_config_build::constants::{
+    COLUMNS_KEY, DESCRIPTION_KEY, HOOK_KEYS, SORTED_HOOK_KEYS, TAGS_KEY,
+};
 use crate::model_config_build::models::{ConfigBuildHalt, HeaderEntryFacts};
 use crate::model_config_build::types::{ConfigBuildHost, HostHalt, HostNode};
+use crate::templates::main::environment_references::environment_references;
 use crate::types::{AuthoredNode, NodeKind};
 
 /// The `CompileInputError` `model '<name>' <text>`.
@@ -33,6 +36,36 @@ pub(crate) fn check_header_tags<H: HostObject>(
     } else {
         Err(model_error(model_name, "tags entries must be strings"))
     }
+}
+
+/// No model or column description reads an environment variable, so no value from the build machine reaches the catalog or a warehouse comment.
+pub(crate) fn check_description_environment<H: HostObject>(
+    header: &[(ConfigNode<H>, ConfigNode<H>)],
+    model_name: &str,
+) -> Result<(), ConfigError> {
+    let refused = |owner: &str, description: Option<&ConfigNode<H>>| {
+        let names: Vec<String> = description
+            .and_then(|text| text.with_text(environment_references))
+            .unwrap_or_default();
+        match names.first() {
+            Some(name) => Err(model_error(
+                model_name,
+                &format!(
+                    "{owner}description reads ${{ENV:{name}}}; remove it, or write $${{ENV:{name}}} for the literal text"
+                ),
+            )),
+            None => Ok(()),
+        }
+    };
+    refused("", config_entry(header, DESCRIPTION_KEY))?;
+    let Some(columns) = config_entry(header, COLUMNS_KEY) else {
+        return Ok(());
+    };
+    for (column, settings) in columns.entries() {
+        let owner: String = format!("column '{}' ", column.python_str());
+        refused(&owner, config_entry(&settings.entries(), DESCRIPTION_KEY))?;
+    }
+    Ok(())
 }
 
 /// Whether every item of a hook list is a typed hook entry, checked in order.

@@ -116,11 +116,13 @@ use sqlbuild_model_config::path_defaults::main::select_path_default::select_path
 use sqlbuild_model_config::path_defaults::models::PathDefaultChoice;
 use sqlbuild_model_config::templates::errors::TemplateError;
 use sqlbuild_model_config::templates::main::expand_template_text::expand_template_text;
+use sqlbuild_model_config::templates::main::literal_template_text::literal_template_text;
 use sqlbuild_model_config::templates::models::ContextValue;
 use sqlbuild_model_config::templates::models::Scalar;
 use sqlbuild_model_config::templates::models::TemplateFailure;
 use sqlbuild_model_config::templates::models::TemplateOptions;
 use sqlbuild_model_config::templates::types::TemplateHost;
+use sqlbuild_model_config::templates::types::TextWriter;
 use sqlbuild_model_config::types::AuthoredNode;
 use sqlbuild_model_config::types::NodeKind;
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
@@ -131,6 +133,7 @@ use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::result_output::main::json_value::json_value;
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
@@ -398,8 +401,10 @@ impl<'py> PythonHost<'py> {
                 allow_context: false,
                 preserve_context_tokens: false,
                 preserve_unknown_context: false,
+                keep_literal_templates: true,
             };
-            PyString::new(self.py, &expand_template_text(self, &text, options)?).into_any()
+            let kept: String = expand_template_text(self, &text, options)?;
+            PyString::new(self.py, &literal_template_text(&kept)).into_any()
         } else {
             raw
         };
@@ -484,6 +489,22 @@ impl<'py> TemplateHost for PythonHost<'py> {
 
     fn null(&self) -> Self::Value {
         self.py.None().into_bound(self.py)
+    }
+
+    fn with_text(
+        &self,
+        value: Self::Value,
+        write: TextWriter,
+    ) -> Result<Self::Value, TemplateFailure> {
+        let Ok(text) = value.cast::<PyString>() else {
+            return Ok(value);
+        };
+        let written: Option<String> = match write(text.to_str().map_err(|error| self.hold(error))?)
+        {
+            Cow::Owned(written) => Some(written),
+            Cow::Borrowed(_) => None,
+        };
+        Ok(written.map_or(value, |written| PyString::new(self.py, &written).into_any()))
     }
 
     fn scalar(&self, value: &Self::Value) -> Result<Scalar, TemplateFailure> {

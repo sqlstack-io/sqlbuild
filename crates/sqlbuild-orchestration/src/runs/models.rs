@@ -202,6 +202,7 @@ pub struct JobRunRequest {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(remote = "Self")]
 pub struct RunRecord {
     pub run_id: Uuid,
     pub location_id: Uuid,
@@ -336,6 +337,27 @@ pub struct RunRecord {
     /// A group member's upstream members it reads without waiting for, as each stood when it started, from its claim; empty for any other run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub not_waited_for: Vec<dagnet_server::group_outcomes::models::NotWaitedFor>,
+}
+
+impl Serialize for RunRecord {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        RunRecord::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for RunRecord {
+    /// A stored run row brings the run's frozen request once, as `frozen_request`, and each field that reads it is given only what the fields read of it; a projected record is read as it is. Fields are read in key order, as a stored row gives its columns, so a row that can't be read is named by the same error.
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut fields = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
+        if let Some(request) = fields.remove(narrowing::FROZEN_REQUEST) {
+            let read = narrowing::read_request(request);
+            for field in narrowing::REQUEST_FIELDS {
+                fields.insert(field.to_owned(), read.clone());
+            }
+        }
+        fields.sort_keys();
+        RunRecord::deserialize(serde_json::Value::Object(fields)).map_err(serde::de::Error::custom)
+    }
 }
 
 use dagnet_server::runs::models::NodeWait;
