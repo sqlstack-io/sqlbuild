@@ -6,7 +6,9 @@ use crate::analysis_route::types::NativeDialect;
 use crate::sql_macros::_helpers::parsing::body::{
     expand_body, macro_parser, with_line_comment_closed,
 };
-use crate::sql_macros::_helpers::parsing::lexing::{AtConstruct, at_constructs, outer_sql_calls};
+use crate::sql_macros::_helpers::parsing::lexing::{
+    AtConstruct, outer_sql_calls, scanned_constructs,
+};
 use crate::sql_macros::_helpers::parsing::lexing::{Token, line_column, tokens, tokens_with};
 use crate::sql_macros::_helpers::parsing::literal_positions::{
     LiteralRules, literal_error, non_literal_use,
@@ -40,18 +42,22 @@ use sqlbuild_sqltext::sql_scan::main::bounded_expansions::bounded_expansions;
 use sqlbuild_sqltext::sql_scan::main::expansion_followed_by::expansion_followed_by;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
-/// The outer SQL macro calls of `text`, or why its `@` constructs could not be read.
+/// The outer SQL macro calls and the same tokens used to place them.
 pub(crate) fn sql_macro_calls(
     text: &str,
     syntax: Option<&LexicalSyntax>,
-) -> Result<Vec<SqlMacroCall>, SqlMacroError> {
-    let constructs: Vec<AtConstruct> = at_constructs(text, syntax).map_err(|_| {
+) -> Result<(Vec<SqlMacroCall>, Vec<Token>), SqlMacroError> {
+    if !text.contains('@') {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let scanned = tokens_with(text, syntax).map_err(|_| {
         SqlMacroError::new(
             INVALID_DEFINITION_CODE,
             "SQL has an unclosed quote or comment",
         )
     })?;
-    let calls: Vec<SqlMacroCall> = outer_sql_calls(&constructs)
+    let constructs = scanned_constructs(text, &scanned);
+    let mut calls: Vec<SqlMacroCall> = outer_sql_calls(&constructs)
         .into_iter()
         .filter_map(|(construct, in_python)| match construct {
             AtConstruct::Sql {
@@ -70,32 +76,18 @@ pub(crate) fn sql_macro_calls(
             _ => None,
         })
         .collect();
-    if calls.iter().all(|call| call.in_python) {
-        return Ok(calls);
-    }
-    let Ok(scanned) = tokens_with(text, syntax) else {
-        return Ok(calls);
-    };
     let mut cursor = ClauseCursor::default();
-    Ok(calls
-        .into_iter()
-        .map(|call| {
-            if call.in_python {
-                return call;
-            }
-            let site: CallSite<'_> = CallSite::new(
-                text,
-                &scanned,
-                (call.start, call.end),
-                call.end,
-                &mut cursor,
-            );
-            SqlMacroCall {
-                replaced_end: site.list_replaced_end(call.end),
-                ..call
-            }
-        })
-        .collect())
+    for call in calls.iter_mut().filter(|call| !call.in_python) {
+        let site = CallSite::new(
+            text,
+            &scanned,
+            (call.start, call.end),
+            call.end,
+            &mut cursor,
+        );
+        call.replaced_end = site.list_replaced_end(call.end);
+    }
+    Ok((calls, scanned))
 }
 
 fn macro_location(definition: &SqlMacroDefinition, line: usize, column: usize) -> SqlMacroLocation {
@@ -146,19 +138,13 @@ pub(crate) fn expand_text<H: SqlMacroHost>(
     context: &TextContext<'_>,
 ) -> Result<ExpandedText, ExpansionFailure<H::Error>> {
     let syntax: Option<&LexicalSyntax> = host.lexical_syntax();
-    let calls: Vec<SqlMacroCall> = sql_macro_calls(context.text, syntax)?;
+    let (calls, scanned) = sql_macro_calls(context.text, syntax)?;
     if calls.is_empty() {
         return Ok(ExpandedText {
             sql: host.render_declarations(context.scope, context.text)?.sql,
             calls: Vec::new(),
         });
     }
-    let scanned: Vec<Token> = tokens_with(context.text, syntax).map_err(|_| {
-        SqlMacroError::new(
-            INVALID_DEFINITION_CODE,
-            "SQL has an unclosed quote or comment",
-        )
-    })?;
     let mut inserted: InsertedNames = InsertedNames::default();
     let mut spliced_text: String = String::with_capacity(context.text.len());
     let mut typed: Vec<TypedCall> = Vec::new();
