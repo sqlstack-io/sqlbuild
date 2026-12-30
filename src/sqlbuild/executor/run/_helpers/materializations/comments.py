@@ -70,8 +70,7 @@ def write_promoted_model_comments(
 def _relation_columns(
     *, context: ModelMaterializationContext, name: str
 ) -> tuple[tuple[str, ...], bool]:
-    """Compile's output columns if they list every described column, unless clearing or the adapter
-    reads stored names; otherwise the relation's own."""
+    """Compile's output columns when they name every described column, else the relation's own."""
 
     entry: ModelPlanEntry = context.entry
     if not entry.column_comments and not entry.comments_changed:
@@ -80,7 +79,9 @@ def _relation_columns(
         entry.expected_output_columns is not None
         and not entry.comments_changed
         and not context.adapter.comment_columns_read_from_catalog
-        and _lists_every_described(entry.expected_output_columns, entry.column_comments)
+        and _lists_every_described(
+            columns=entry.expected_output_columns, comments=entry.column_comments
+        )
     ):
         return entry.expected_output_columns, False
     return tuple(
@@ -96,7 +97,7 @@ def _relation_columns(
 
 
 def _lists_every_described(
-    columns: tuple[str, ...], comments: tuple[tuple[str, str | None], ...]
+    *, columns: tuple[str, ...], comments: tuple[tuple[str, str | None], ...]
 ) -> bool:
     """Whether `columns` holds every described column, matched as the comments will be."""
 
