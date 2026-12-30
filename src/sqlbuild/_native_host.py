@@ -212,7 +212,7 @@ _TARGETS: dict[str, tuple[str, str]] = {
     ),
     "discover_runtime_extensions": (
         "sqlbuild.compiler.discovery.main.runtime_extensions",
-        "discover_runtime_extensions",
+        "_command_extensions",
     ),
     "run_with_macro_bridge": (
         "sqlbuild.compiler.macro_bridge.classes.macro_bridge",

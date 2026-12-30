@@ -182,10 +182,15 @@ def test_given_python_nodes_when_only_sql_changes_then_sqb_skips_identity_work(
         "benchmarks/duckshop/edge_cases/python_identity_reach", tmp_path / "project"
     )
     marker: Path = tmp_path / "identities.log"
+    imported: Path = tmp_path / "provider.log"
+    provider: Path = project / "python/providers/dispatch.py"
+    with provider.open("a", encoding="utf-8") as stream:
+        _ = stream.write(f"\nfrom pathlib import Path\nPath({str(imported)!r}).touch()\n")
     sink: Path = project / "python/event_sinks/orders.py"
     with sink.open("a", encoding="utf-8") as stream:
         _ = stream.write(
-            "\nimport sqlbuild.compiler.python_nodes.main.identity as identities\n"
+            "\nfrom pathlib import Path\n"
+            "import sqlbuild.compiler.python_nodes.main.identity as identities\n"
             "original = identities.python_identity\n"
             "def observed(**kwargs):\n"
             f"    Path({str(marker)!r}).touch()\n"
@@ -193,8 +198,9 @@ def test_given_python_nodes_when_only_sql_changes_then_sqb_skips_identity_work(
             "identities.python_identity = observed\n"
         )
     cold: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
-    assert cold[0] == 0 and marker.exists()
+    assert cold[0] == 0 and marker.exists() and imported.exists()
     marker.unlink()
+    imported.unlink()
     model: Path = project / "sql/models/orders.sql"
     _ = model.write_text(
         model.read_text(encoding="utf-8").replace(test_case.old_text, test_case.new_text),
@@ -203,12 +209,24 @@ def test_given_python_nodes_when_only_sql_changes_then_sqb_skips_identity_work(
 
     edited: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
 
-    assert edited[0] == 0 and not marker.exists()
+    assert edited[0] == 0 and not marker.exists() and not imported.exists()
     assert compile_timings(edited[1])["project_reuse_misses"] == test_case.expected_misses
     assert test_case.expected_fragment in edited[1].decode()
     full: LauncherRun = run(NATIVE_SQB, args=(*test_case.args, "--no-cache"), cwd=project)
-    assert full[0] == 0 and marker.exists()
+    assert full[0] == 0 and marker.exists() and imported.exists()
     assert without_compile_timings(edited[1]) == without_compile_timings(full[1])
+    imported.unlink()
+    _ = provider.write_text(
+        provider.read_text(encoding="utf-8").replace('"confirmations"', '"recall_writer"'),
+        encoding="utf-8",
+    )
+    _ = model.write_text(
+        model.read_text(encoding="utf-8").replace(test_case.new_text, test_case.old_text),
+        encoding="utf-8",
+    )
+    changed: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+    assert changed[0] != 0 and imported.exists()
+    assert b"recall_writer" in changed[1]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the logging handoff is a POSIX shell script")
@@ -250,6 +268,36 @@ def test_given_run_sink_when_it_switches_to_invocations_then_warm_hits_deliver_b
     warm: LauncherRun = run(program, args=test_case.args, cwd=project)
     assert warm[0] == 0 and compile_timings(warm[1])["project_reuse_hits"] == 1
     assert log.read_text(encoding="utf-8").splitlines() == events * 2
+    _ = shutil.copy(
+        project / "variants/duplicate_ledger.py.in", project / "python/providers/backup.py"
+    )
+    duplicate: LauncherRun = run(program, args=test_case.args, cwd=project)
+    assert duplicate[0] != 0
+    assert log.read_text(encoding="utf-8").splitlines() == events * 2
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [JsonReuseTestCase(description="run sink setup", args=("compile", "--json"), expected_hits=1)],
+    ids=lambda case: case.description,
+)
+def test_given_run_sink_with_setup_when_reusing_compile_then_provider_lifecycle_still_runs(
+    test_case: JsonReuseTestCase, tmp_path: Path
+) -> None:
+    project: Path = shutil.copytree(
+        "benchmarks/duckshop/edge_cases/python_identity_reach", tmp_path / "project"
+    )
+    _ = shutil.copy(
+        project / "variants/ledger_with_setup.py.in", project / "python/providers/ledger.py"
+    )
+    first: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+
+    warm: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+
+    assert first[0] == warm[0] == 0
+    assert compile_timings(warm[1])["project_reuse_hits"] == test_case.expected_hits
+    log: Path = project / "logs/orders.log"
+    assert log.read_text(encoding="utf-8").splitlines() == ["setup", "teardown"] * 2
 
 
 @pytest.mark.parametrize(
