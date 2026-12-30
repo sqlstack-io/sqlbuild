@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.419.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.419.1...v0.419.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* expand project variables in constants and SQL macros and check named strings at their source ([#2881](https://github.com/sqlstack-io/sqlbuild/issues/2881)) ([499be97](https://github.com/sqlstack-io/sqlbuild/commit/499be97dce90b57dd49386b52fc9f3959a755086))
+* write $${...} as a literal ${...} in expanded config values ([#2884](https://github.com/sqlstack-io/sqlbuild/issues/2884)) ([2a5c3bc](https://github.com/sqlstack-io/sqlbuild/commit/2a5c3bc0c7a3400b95e5c35beba554f7aa53661d))
+
+
+### Performance Improvements
+
+* read each check's newest results through the binding index ([#2883](https://github.com/sqlstack-io/sqlbuild/issues/2883)) ([3454790](https://github.com/sqlstack-io/sqlbuild/commit/3454790d49e19aa10c0869c65d7bfcf3f72c4596))
+
 ## [0.419.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.419.0...v0.419.1) (2026-12-30)
 
 
