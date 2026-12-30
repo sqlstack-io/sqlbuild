@@ -282,3 +282,13 @@ class ReturnedArrowLoaderE2ETestCase:
     description: str
     returned: str
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class NonFiniteUnnestLoaderE2ETestCase:
+    description: str
+    settings: str
+    expected_return_code: int
+    expected_fragment: str
+    rows_sql: str
+    expected_rows: tuple[tuple[object, ...], ...]

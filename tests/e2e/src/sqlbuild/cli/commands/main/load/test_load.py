@@ -16,6 +16,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.load._test_types import (
     IntermediateLoaderDefaultE2ETestCase,
     IntermediateLoaderStrategyE2ETestCase,
     LoaderWaffleShopE2ETestCase,
+    NonFiniteUnnestLoaderE2ETestCase,
     ReturnedArrowLoaderE2ETestCase,
     SourceLoaderErrorE2ETestCase,
     SourceLoaderSchemaEvolutionE2ETestCase,
@@ -256,6 +257,87 @@ def test_given_a_loader_returning_arrow_data_when_loading_then_its_rows_load_as_
     rows: list[tuple[object, ...]] = query_duckdb(
         db_path=project_dir / "source_loader_schema_behavior.duckdb",
         sql="SELECT event_id FROM raw_events ORDER BY event_id",
+    )
+    assert tuple(rows) == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        NonFiniteUnnestLoaderE2ETestCase(
+            description="an unnested list keeps NaN and infinity in its child table's float column",
+            settings="unnest=['scores']",
+            expected_return_code=0,
+            expected_fragment="",
+            rows_sql=(
+                "SELECT CAST(value AS VARCHAR) FROM raw_events__scores ORDER BY _sqlload_list_idx"
+            ),
+            expected_rows=(("1.5",), ("nan",), ("inf",)),
+        ),
+        NonFiniteUnnestLoaderE2ETestCase(
+            description="a NaN in a list left as json beside an unnested one fails, naming the column",
+            settings="unnest=['tags']",
+            expected_return_code=1,
+            expected_fragment=(
+                "column scores: row 1 of a batch holds NaN inside a nested value, "
+                "which json can't hold"
+            ),
+            rows_sql="SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'raw_events'",
+            expected_rows=((0,),),
+        ),
+        NonFiniteUnnestLoaderE2ETestCase(
+            description="on_nonfinite='null' loads the json list's NaN and infinity as null",
+            settings="unnest=['tags'], on_nonfinite='null'",
+            expected_return_code=0,
+            expected_fragment="",
+            rows_sql="SELECT CAST(scores AS VARCHAR) FROM raw_events",
+            expected_rows=(("[1.5,null,null]",),),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_nan_in_a_loader_list_when_unnesting_then_it_follows_on_nonfinite(
+    tmp_path: Path,
+    test_case: NonFiniteUnnestLoaderE2ETestCase,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="source_loader_schema_behavior",
+        repo_files=build_schema_behavior_project_files(
+            source_yaml=(
+                "sources:\n"
+                "  - name: raw_events\n    description: Test source raw_events.\n"
+                "    managed: true\n"
+                "    columns:\n"
+                "      - name: event_id\n"
+                "        type: BIGINT\n"
+            ),
+            node_files={
+                "python/nodes/loaders/source_rows/loader.py": (
+                    "from sqlbuild.loaders import loader\n\n"
+                    f"@loader(write_strategy='replace', {test_case.settings})\n"
+                    "def raw_events(ctx):\n"
+                    "    '''Test loader raw_events.'''\n"
+                    "    return [{'event_id': 1, 'tags': ['a'], "
+                    "'scores': [1.5, float('nan'), float('inf')]}]\n"
+                ),
+                "python/nodes/loaders/source_rows/__init__.py": "from .loader import raw_events\n",
+            },
+        ),
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "load"),
+        project_dir=project_dir,
+    )
+
+    assert result.returncode == test_case.expected_return_code, result.stdout + result.stderr
+    assert test_case.expected_fragment in result.stdout + result.stderr, (
+        result.stdout + result.stderr
+    )
+    rows: list[tuple[object, ...]] = query_duckdb(
+        db_path=project_dir / "source_loader_schema_behavior.duckdb",
+        sql=test_case.rows_sql,
     )
     assert tuple(rows) == test_case.expected_rows
 
