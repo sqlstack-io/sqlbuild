@@ -34,7 +34,7 @@ fn given_a_stuck_launcher_when_it_stalls_repeatedly_then_old_epochs_are_fenced_a
     let test_cases = [StalledLoopTestCase {
         description: "three fresh elections before stopping a stuck launcher",
         expected_epochs: [1, 2, 3, 4],
-        expected_step: "polling the worker launcher",
+        expected_step: "polling the sandbox worker",
     }];
     for test_case in test_cases {
         run(async {

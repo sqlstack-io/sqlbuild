@@ -183,7 +183,7 @@ the defaults rarely need changing, and each `_seconds` value is at most `86400`:
 ### Run process outages and server restarts
 
 - **Server unreachable:** run processes keep running and buffer results for
-  `SQLBUILD_WORKER_CONTROL_GRACE` (default `5m`, range `1s`–`8m`). Docker run processes survive server
+  `SQLBUILD_RUN_PROCESS_CONTROL_GRACE` (default `5m`, range `1s`–`8m`). Docker run processes survive server
   restarts and are adopted when the server returns. If the grace period expires, the run process cancels
   running statements, fails the run, and leaves its logs on its host.
 - **Interrupted launch:** if the server stops or loses the scheduler lease after it claims a Docker

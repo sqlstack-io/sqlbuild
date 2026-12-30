@@ -257,10 +257,10 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                 },
             )
             .await
-            .expect_err("a group run has no worker to force");
+            .expect_err("a group run has no run process to force");
             assert_eq!(
                 forced.to_string(),
-                "invalid control-plane data: a job group run has no worker to force; force the cancel of a member instead",
+                "invalid control-plane data: a job group run has no run process to force; force the cancel of a member instead",
                 "{}",
                 test_case.description
             );

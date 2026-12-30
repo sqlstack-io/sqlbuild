@@ -33,9 +33,9 @@ pub enum WorkerError {
         "this run process runs SQLBuild {version} and can't read a run request from a newer server ({detail}); upgrade the location"
     )]
     NewerServer { version: String, detail: String },
-    /// `SQLBUILD_WORKER_CONTROL_GRACE` isn't a duration this worker can wait out and still stop before its server would stop it.
+    /// `SQLBUILD_RUN_PROCESS_CONTROL_GRACE` isn't a duration this run process can wait out and still stop before its server would stop it.
     #[error(
-        "SQLBUILD_WORKER_CONTROL_GRACE is {value:?}; set a duration from 1s to {max}, such as \"5m\", so the run process stops itself before the server stops a run process it hasn't heard from for {silence}",
+        "SQLBUILD_RUN_PROCESS_CONTROL_GRACE is {value:?}; set a duration from 1s to {max}, such as \"5m\", so the run process stops itself before the server stops a run process it hasn't heard from for {silence}",
         max = spoken(&MAX_CONTROL_GRACE),
         silence = spoken(&RUN_PROCESS_SILENCE_LIMIT)
     )]

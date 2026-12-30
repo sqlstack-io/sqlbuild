@@ -117,7 +117,7 @@ docker compose up -d --no-deps location
 
 Active run processes keep their existing image, process, mounts, and independent network endpoint.
 They also keep running while the server restarts: a run process holds its run's results and output
-until the server answers again, for up to `SQLBUILD_WORKER_CONTROL_GRACE` (5 minutes by default,
+until the server answers again, for up to `SQLBUILD_RUN_PROCESS_CONTROL_GRACE` (5 minutes by default,
 at most 8), and the restarted server adopts it. A longer outage fails the run; see
 [Run process outages and server restarts](https://sqlbuild.com/docs/concepts/orchestration/server/#run-process-outages-and-server-restarts).
 New publications affect only new runs. A failed compile does not replace the last good snapshot;

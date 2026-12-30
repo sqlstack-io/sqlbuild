@@ -134,7 +134,7 @@ def test_given_the_control_server_down_mid_build_when_it_returns_then_the_run_su
             grace="3s",
             expected_log=(
                 "Run stopped: the run process stopped reporting its run: the control server was "
-                "unreachable for 3s, the run process's grace period (SQLBUILD_WORKER_CONTROL_GRACE)"
+                "unreachable for 3s, the run process's grace period (SQLBUILD_RUN_PROCESS_CONTROL_GRACE)"
             ),
         )
     ],
@@ -143,7 +143,7 @@ def test_given_the_control_server_down_mid_build_when_it_returns_then_the_run_su
 def test_given_the_control_server_down_past_the_grace_period_when_a_worker_builds_then_it_stops_naming_the_outage_and_keeps_its_output(
     test_case: ControlOutageTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("SQLBUILD_WORKER_CONTROL_GRACE", test_case.grace)
+    monkeypatch.setenv("SQLBUILD_RUN_PROCESS_CONTROL_GRACE", test_case.grace)
     with (
         relayed_control(monkeypatch) as relays,
         scheduled_worker(
@@ -175,7 +175,7 @@ def test_given_the_control_server_down_past_the_grace_period_when_a_worker_build
             expected_status="failed",
             grace="9m",
             expected_log=(
-                'SQLBUILD_WORKER_CONTROL_GRACE is "9m"; set a duration from 1s to 8m, such as '
+                'SQLBUILD_RUN_PROCESS_CONTROL_GRACE is "9m"; set a duration from 1s to 8m, such as '
                 '"5m", so the run process stops itself before the server stops a run process it hasn\'t '
                 "heard from for 10m"
             ),
@@ -186,7 +186,7 @@ def test_given_the_control_server_down_past_the_grace_period_when_a_worker_build
 def test_given_a_grace_period_the_server_could_outlast_when_a_worker_starts_then_it_refuses_before_any_write(
     test_case: ControlOutageTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("SQLBUILD_WORKER_CONTROL_GRACE", test_case.grace)
+    monkeypatch.setenv("SQLBUILD_RUN_PROCESS_CONTROL_GRACE", test_case.grace)
     (tmp_path / "release").touch()
     with scheduled_worker(
         tmp_path,

@@ -79,7 +79,7 @@ class RunStatementsMixin:
         cancel: Callable[[StatementT], None],
         untagged_statements: int,
     ) -> RunStatementsCancellation:
-        """Stop the run's statements when this worker ran them; another principal's fail closed."""
+        """Stop the run's statements when this run process ran them; another principal's fail closed."""
 
         try:
             worker: str | None = self._warehouse_user(connection=connection)
@@ -131,7 +131,7 @@ class RunStatementsMixin:
     def _other_principal_detail(
         self, *, ran_as: str | None, worker: str | None, remedy: str
     ) -> str:
-        """Both principals, and what would let this worker see and cancel the other's work."""
+        """Both principals, and what would let this run process see and cancel the other's work."""
 
         return (
             f"they ran as {ran_as or UNRECORDED_PRINCIPAL}, "
