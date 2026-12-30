@@ -43,6 +43,7 @@ const DEBUG_COMMAND: &str = "debug";
 const LINEAGE_COMMAND: &str = "lineage";
 /// Compile's phase operations and steps stay out of project lifecycle sinks; its start and outcome do not.
 const COMPILE_COMMAND: &str = "compile";
+const INVOCATION_KIND: &str = "invocation";
 const COMPILE_WITHHELD_KINDS: &[&str] =
     &["operation", "invocation_phase", "invocation_phase_started"];
 const INVOCATION_COMPLETED: &str = "invocation_completed";
@@ -363,7 +364,14 @@ impl Observed {
             let sinks: Bound<'_, PyAny> = native_field(&extensions, "command_output_sinks")?;
             command_output_sinks = sinks.is_truthy()?;
             if event_exporters.is_truthy()? || command_output_sinks {
-                withhold_launch_record(py)?;
+                let mut needs_delivery = command_output_sinks;
+                for exporter in event_exporters.try_iter()? {
+                    needs_delivery |=
+                        native_field(&exporter?, "event_kinds")?.contains(INVOCATION_KIND)?;
+                }
+                if needs_delivery {
+                    withhold_launch_record(py)?;
+                }
                 let timeout: Bound<'_, PyAny> =
                     native_field(&extensions, "lifecycle_shutdown_timeout_seconds")?;
                 let timeout: f64 = if timeout.is_none() {
