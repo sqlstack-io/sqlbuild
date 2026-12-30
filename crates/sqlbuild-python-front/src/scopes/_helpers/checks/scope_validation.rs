@@ -2,15 +2,16 @@
 
 use crate::scopes::main::checks::relocated_declarations::relocated_declarations;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods, PyTuple, PyTupleMethods};
+use pyo3::types::{PyDict, PyDictMethods, PySet, PySetMethods, PyTuple, PyTupleMethods};
 use pyo3::{IntoPyObjectExt, pyfunction};
+use sqlbuild_python_base::compile_context::main::delta::capture::capture;
 use sqlbuild_scopes::compile_usages::models::UsageKey;
 use sqlbuild_scopes::placement::main::diagnostic_order::diagnostic_order;
 use sqlbuild_scopes::placement::main::placement_diagnostics::placement_diagnostics;
 use sqlbuild_scopes::placement::models::{
     DiagnosticOrderKey, PlacementCode, PlacementDiagnostic, PlacementIndex,
 };
-use sqlbuild_scopes::scope_index::models::ResourceIdentity;
+use sqlbuild_scopes::scope_index::models::{ResourceIdentity, ScopeKind};
 
 use crate::scopes::_helpers::declarations::placement::{QualifiedRow, resource_identity};
 use crate::scopes::_helpers::index::scope_objects::{
@@ -28,12 +29,13 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::types::CompilerDetach;
 
 pub(crate) const RUNTIME_USAGE: usize = 2;
+pub(crate) const TEST_INPUTS: &str = "test_inputs";
 /// Compile input groups whose items carry declaration usages, after the model inputs.
 pub(crate) const COMPILE_USAGE_GROUPS: [&str; 5] = [
     "source_inputs",
     "sql_function_inputs",
     "audit_inputs",
-    "test_inputs",
+    TEST_INPUTS,
     "scenario_inputs",
 ];
 
@@ -295,4 +297,35 @@ pub(crate) fn scope_relocated_declarations(
 
 pub(crate) fn usage_records<'py>(records: &Bound<'py, PyAny>) -> PyResult<Vec<Bound<'py, PyAny>>> {
     records.try_iter()?.collect()
+}
+
+/// The identities whose visibility depends on the consumer's scope.
+pub(crate) fn scoped_identities<'py>(index: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PySet>> {
+    let scoped = PySet::empty(index.py())?;
+    for record in native_field(index, "declarations")?.try_iter()? {
+        let record = record?;
+        if !native_field(&record, "scope")?.eq(ScopeKind::Global.as_str())? {
+            scoped.add(native_field(&record, "identity")?)?;
+        }
+    }
+    Ok(scoped)
+}
+
+/// Expected models grant even unused constants and enums. Only record actual uses.
+pub(crate) fn record_scoped_test(
+    item: &Bound<'_, PyAny>,
+    records: &[Bound<'_, PyAny>],
+    scoped: &Bound<'_, PySet>,
+) -> PyResult<()> {
+    for usage in records {
+        if scoped.contains(native_field(usage, "declaration")?)? {
+            let file = native_field(item, "test_file")?;
+            let path = native_field(&file, "relative_path")?.str()?.to_string();
+            capture(|capture| {
+                capture.scoped_test_paths.insert(path.replace('\\', "/"));
+            });
+            break;
+        }
+    }
+    Ok(())
 }

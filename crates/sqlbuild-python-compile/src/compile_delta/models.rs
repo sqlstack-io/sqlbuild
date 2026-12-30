@@ -182,6 +182,7 @@ impl ImageGate {
             encoder.string(&test.key);
             encoder.string(&test.relative_path);
             encoder.strings(test.chain.iter().map(String::as_str));
+            encoder.flag(test.scoped);
         }
         encoder.count(self.fact_digests.len());
         for (key, digest) in &self.fact_digests {
@@ -220,6 +221,7 @@ impl ImageGate {
                     key: decoder.string()?,
                     relative_path: decoder.string()?,
                     chain: decoder.strings()?,
+                    scoped: decoder.flag()?,
                 })
             })?,
             fact_digests: decoder.list(|decoder| Some((decoder.strings()?, decoder.string()?)))?,

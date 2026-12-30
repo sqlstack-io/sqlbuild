@@ -120,6 +120,8 @@ pub struct ImageCapture {
     pub pinned_sources: BTreeSet<String>,
     /// The sources each SQL test file reads, which a delta compile keeps when it reruns it.
     pub test_sources: BTreeMap<String, BTreeSet<String>>,
+    /// Test files that use non-global declarations.
+    pub scoped_test_paths: BTreeSet<String>,
     /// The relation facts the model analysis session ended with.
     pub relations: Option<RelationTables>,
     /// The built-in rules request and its raw findings, before suppressions.
@@ -193,6 +195,7 @@ pub struct CapturedTest {
     pub key: String,
     pub relative_path: String,
     pub chain: Vec<String>,
+    pub scoped: bool,
 }
 
 /// What a delta compile hands the stages it reruns for the changed models.

@@ -365,6 +365,50 @@ _TRACKED_VARIABLE_ADDED: str = "Full compile: the set of tracked environment var
 _EDITED_MODEL: str = (
     "sql/models/sales000/intermediate/clean/batch00000/sales000__int_clean__orders_00003.sql"
 )
+_SCOPED_PROJECT: Path = Path("benchmarks/duckshop/edge_cases/scoped_test_lint")
+_MACRO_TEST: str = "tests/unit/macros/models/shop/staging/orders/test_cap_quantity.sql"
+_MODEL_TEST: str = "tests/unit/shop/staging/orders/test_order_summary.sql"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DeltaCompileVerifyTestCase(
+            description="scoped_declarations_in_macro_and_model_tests",
+            files=(),
+            edits=(
+                ("sql/models/shop/staging/orders/order_edits.sql", "1 < 5", "1 < 6"),
+                (_MACRO_TEST, "500 AS quantity", "501 AS quantity"),
+                (_MODEL_TEST, "1 AS order_id", "2 AS order_id"),
+            ),
+            env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=DELTA_VERIFIED_LINE,
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_scoped_tests_when_linting_edits_then_delta_matches_full(
+    test_case: DeltaCompileVerifyTestCase, tmp_path: Path
+) -> None:
+    project: Path = shutil.copytree(_SCOPED_PROJECT, tmp_path / "orders")
+    stored: DeltaCompileOutcome = run_delta_compile(project_dir=project, args=_JSON_COMPILE, env={})
+    assert stored.returncode == 0, stored.stderr
+    for path, old, new in test_case.edits:
+        replace_project_text(project, path, old, new)
+        edited: DeltaCompileOutcome = run_delta_compile(
+            project_dir=project, args=_JSON_COMPILE, env=test_case.env
+        )
+        assert edited.returncode == 0, edited.stderr
+        assert test_case.expected_stderr_line in edited.stderr, edited.stderr
+
+    replace_project_text(project, _MACRO_TEST, "order_quantity_max", "other_limit")
+    invalid: DeltaCompileOutcome = run_delta_compile(
+        project_dir=project, args=_JSON_COMPILE, env={}
+    )
+    full: DeltaCompileOutcome = run_full_compile(project, args=(*_JSON_COMPILE, "--no-cache"))
+    assert invalid.returncode == full.returncode != 0
+    assert "Constant 'other_limit' is known but inaccessible" in invalid.stdout
+    assert json.loads(invalid.stdout)["diagnostics"] == json.loads(full.stdout)["diagnostics"]
 
 
 @pytest.mark.parametrize(
