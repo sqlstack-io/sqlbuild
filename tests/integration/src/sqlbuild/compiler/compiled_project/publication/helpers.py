@@ -653,7 +653,9 @@ def launcher_health(health_url: str) -> dict[str, Any]:
         report = json.load(degraded)
     names: list[str] = [component["component"] for component in report["components"]]
     assert names.count("sandbox_worker") == 1, report
-    return {component["component"]: component for component in report["components"]}["sandbox_worker"]
+    return {component["component"]: component for component in report["components"]}[
+        "sandbox_worker"
+    ]
 
 
 def wait_for_launcher_health(

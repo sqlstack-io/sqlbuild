@@ -79,7 +79,10 @@ class RunStatementsMixin:
         cancel: Callable[[StatementT], None],
         untagged_statements: int,
     ) -> RunStatementsCancellation:
-        """Stop the run's statements when this run process ran them; another principal's fail closed."""
+        """Stop the run's statements when this run process ran them.
+
+        Another principal's statements fail closed.
+        """
 
         try:
             worker: str | None = self._warehouse_user(connection=connection)

@@ -154,12 +154,12 @@ fn remove_abandoned_directory(directory: &Bound<'_, PyAny>) -> PyResult<bool> {
     Ok(true)
 }
 
-/// `ThreadPoolExecutor(slots=1, thread_name_prefix=prefix)`.
+/// `ThreadPoolExecutor(max_workers=1, thread_name_prefix=prefix)`.
 fn single_thread_executor<'py>(py: Python<'py>, prefix: &str) -> PyResult<Bound<'py, PyAny>> {
     call_with(
         &imported(py, "concurrent.futures", "ThreadPoolExecutor")?,
         &[
-            ("slots", 1_i64.into_bound_py_any(py)?),
+            ("max_workers", 1_i64.into_bound_py_any(py)?),
             ("thread_name_prefix", prefix.into_bound_py_any(py)?),
         ],
     )

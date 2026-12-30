@@ -173,7 +173,8 @@ class WorkerExecutionTestCase:
     store_edit: Callable[[sqlite3.Connection], None] = lambda _: None
     pools: dict[str, int] = field(default_factory=dict)
     launcher: Literal["native", "uncooperative", "docker"] = "native"
-    # A Docker sandbox worker's [sandbox_workers.docker.run] settings and the worker HostConfig they produce.
+    # A Docker sandbox worker's [sandbox_workers.docker.run] settings and the worker HostConfig
+    # they produce.
     launcher_settings: dict[str, Any] = field(default_factory=dict)
     expected_host_config: dict[str, Any] = field(default_factory=dict)
     warehouse_setup: Callable[[Path], None] = lambda _: None
