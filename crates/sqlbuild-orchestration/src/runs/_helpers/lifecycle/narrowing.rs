@@ -13,11 +13,11 @@ use dagnet_server::runs::models::StaleRead;
 /// The column a stored run row brings its frozen request in.
 pub(crate) const FROZEN_REQUEST: &str = "frozen_request";
 
-/// The record fields read from a run's frozen request.
+/// The record fields read from a run's frozen request, by the names stored rows give them: `backfill_window` is the window's.
 pub(crate) const REQUEST_FIELDS: [&str; 8] = [
     "rewrite_history",
     "narrowing",
-    "window",
+    "backfill_window",
     "member_attempt",
     "work",
     "stale_reads",

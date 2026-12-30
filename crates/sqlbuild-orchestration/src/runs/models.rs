@@ -346,7 +346,7 @@ impl Serialize for RunRecord {
 }
 
 impl<'de> Deserialize<'de> for RunRecord {
-    /// A stored run row brings the run's frozen request once, as `frozen_request`, and each field that reads it is given only what the fields read of it; a projected record is read as it is.
+    /// A stored run row brings the run's frozen request once, as `frozen_request`, and each field that reads it is given only what the fields read of it; a projected record is read as it is. Fields are read in key order, as a stored row gives its columns, so a row that can't be read is named by the same error.
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let mut fields = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
         if let Some(request) = fields.remove(narrowing::FROZEN_REQUEST) {
@@ -355,6 +355,7 @@ impl<'de> Deserialize<'de> for RunRecord {
                 fields.insert(field.to_owned(), read.clone());
             }
         }
+        fields.sort_keys();
         RunRecord::deserialize(serde_json::Value::Object(fields)).map_err(serde::de::Error::custom)
     }
 }
