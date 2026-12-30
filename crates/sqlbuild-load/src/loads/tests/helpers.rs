@@ -1,8 +1,7 @@
 use sqlload::adapters::dispatch::main::dialect::sql_adapter::sql_adapter;
 use sqlload::column_types::models::{ColumnType, Warehouse};
 
-use crate::loads::_helpers::column_types::created_type;
-use crate::loads::main::declared_type_mismatch::declared_type_mismatch;
+use crate::loads::_helpers::column_types::{created_type, declarable};
 
 use crate::loads::main::check_load::check_load;
 use crate::loads::models::{FilledSource, LoadCheck, LoadDeclaration};
@@ -92,12 +91,6 @@ pub(super) fn advice_creates_exactly(warehouse: Warehouse, column_type: &ColumnT
     let created: String = sql_adapter(warehouse)
         .render_loader_logical_type(column_type)
         .sql;
-    let advice: String = declared_type_mismatch(
-        &[("c".to_owned(), column_type.to_string())],
-        warehouse,
-        |_, _| false,
-    )
-    .map(|mismatch| mismatch.declare)
-    .unwrap_or_default();
+    let advice: String = declarable(&created, warehouse);
     created_type(&advice, warehouse).as_deref() == Some(created.as_str())
 }

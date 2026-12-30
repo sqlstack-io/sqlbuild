@@ -8,7 +8,9 @@ use dagnet_server::platform::testing::location_history_pages;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::{ControlStore, Parameter, StoreHost, TransactionMode};
+use dagnet_store::store::models::{
+    ControlStore, ControlTransaction, Parameter, StoreHost, TransactionMode,
+};
 use dagnet_store::store::testing::writer_turn_so_far;
 
 use uuid::Uuid;
@@ -18,15 +20,19 @@ use crate::api::tests::warehouse_history_helpers::{batch, fixture};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use crate::control_store::tests::aged_store::test_types::{
-    AgedStore, AgedStoreDialect, AgedTargetHistory, PagedDeletion, RetentionCost, RowsLeftCount,
-    StatementCost,
+    AgedStore, AgedStoreDialect, AgedTargetHistory, MeasuredRead, PagedDeletion, RetentionCost,
+    RowsLeftCount, StatementCost,
 };
 use crate::control_store::tests::store_helpers::{
     close_test_store, costliest_writer_turn, open_test_store_with,
 };
-use crate::control_store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_test_types::{Backend, TestStore};
 use crate::health::models::ServerRequestRetention;
+use crate::platform::_helpers::location::health_events::health_event;
 use crate::platform::_helpers::maintenance::retention::{PAGED_RETENTION, page_deletion, retain};
+use crate::platform::main::health::report_location_health::report_location_health;
+use crate::platform::models::{LocationHealth, LocationHealthReport};
+use crate::runs::models::SinkDelivery;
 use crate::runs::tests::helpers::{request, request_runs, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -466,28 +472,10 @@ async fn statement_cost(
                 .await
                 .expect("delete what the pass deletes first");
         }
-        let (transaction, plan) = query(
-            transaction,
-            &format!("{} {}", dialect.explain, measured.sql),
-            parameters(measured),
-        )
-        .await
-        .expect("explain");
-        let before = writer_turn_so_far().expect("counted writer turn").now.1;
-        let (transaction, _) = query(transaction, &measured.sql, parameters(measured))
-            .await
-            .expect("delete a page");
-        let steps = writer_turn_so_far().expect("counted writer turn").now.1 - before;
+        let (transaction, cost) =
+            measured_run(transaction, dialect, (&measured.sql, parameters(measured))).await;
         drop(transaction);
-        let lines: Vec<&str> = plan
-            .iter()
-            .filter_map(|row| row[dialect.plan_column].as_str())
-            .collect();
-        (
-            plan_buffers(&lines),
-            steps,
-            full_scans(&lines.join(dialect.node_separator)),
-        )
+        cost
     })
     .await;
     StatementCost {
@@ -495,6 +483,57 @@ async fn statement_cost(
         work: buffers + steps,
         full_scans: scans,
     }
+}
+
+/// `sql` read once with `parameters` at the store's clock, in a writer turn rolled back afterwards, so SQLite counts its VM steps: what it costs, as `statement_cost` measures a deletion.
+pub(crate) async fn read_cost(
+    store: &ControlStore,
+    dialect: &AgedStoreDialect,
+    (name, sql, parameters): MeasuredRead,
+) -> StatementCost {
+    let ((buffers, steps, scans), _) = costliest_writer_turn(async {
+        let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+        let now = transaction.now;
+        let (transaction, cost) = measured_run(transaction, dialect, (sql, parameters(now))).await;
+        drop(transaction);
+        cost
+    })
+    .await;
+    StatementCost {
+        name,
+        work: buffers + steps,
+        full_scans: scans,
+    }
+}
+
+/// `sql`'s plan, then `sql` run once in `transaction`: the buffers its PostgreSQL plan touched, the VM steps SQLite took for it, and each node of its plan that reads a history table whole.
+async fn measured_run(
+    transaction: ControlTransaction,
+    dialect: &AgedStoreDialect,
+    (sql, parameters): (&str, Vec<Parameter>),
+) -> (ControlTransaction, (u64, u64, Vec<String>)) {
+    let (transaction, plan) = query(
+        transaction,
+        &format!("{} {sql}", dialect.explain),
+        parameters.clone(),
+    )
+    .await
+    .expect("explain");
+    let before = writer_turn_so_far().expect("counted writer turn").now.1;
+    let (transaction, _) = query(transaction, sql, parameters)
+        .await
+        .expect("measured statement");
+    let steps = writer_turn_so_far().expect("counted writer turn").now.1 - before;
+    let lines: Vec<&str> = plan
+        .iter()
+        .filter_map(|row| row[dialect.plan_column].as_str())
+        .collect();
+    let cost = (
+        plan_buffers(&lines),
+        steps,
+        full_scans(&lines.join(dialect.node_separator)),
+    );
+    (transaction, cost)
 }
 
 /// The shared buffers a PostgreSQL plan's top node touched, hit or read; none for a SQLite plan.
@@ -746,4 +785,102 @@ async fn keyed(store: &ControlStore, snapshot_id: Uuid) -> Vec<String> {
     // In byte order, as both backends compare the keys the run nodes are copied by.
     keys.sort();
     keys
+}
+
+/// Copies of the Recall event whose ID is `$2`, one per row of the dialect's series, each at `$1` less `i` seconds and in its invocation after it; `{uuid}` numbers each.
+const EVENT_COPIES: &str = "INSERT INTO recall_events (event_id, invocation_sequence, occurred_at, \
+    event_type, event_kind, severity, producer, event_schema_version, payload, invocation_id, \
+    invocation_started_at, schema_version, producer_version, ingested_at, content_hash) \
+    SELECT {uuid}, e.invocation_sequence + i, {at}, e.event_type, e.event_kind, e.severity, \
+    e.producer, e.event_schema_version, e.payload, e.invocation_id, e.invocation_started_at, \
+    e.schema_version, e.producer_version, e.ingested_at, e.content_hash \
+    FROM recall_events e CROSS JOIN (SELECT i {series}) AS s WHERE e.event_id = $2";
+
+/// A migrated `backend` store whose `orders` location reported its health as its interpreters do: `recent` sink delivery reports in the last few days among `others` Recall delivery reports, and `older` sink delivery reports from the week before. Each kind is copied from one report sent through the real path, a second apart.
+pub(crate) async fn location_health_history(
+    (backend, dialect): (Backend, &'static AgedStoreDialect),
+    (recent, older, others): (i64, i64, i64),
+) -> Option<TestStore> {
+    let fixture = open_test_store_with(
+        backend,
+        StoreHost {
+            stop_over_budget: |_| false,
+            ..SQLBUILD_STORE_HOST
+        },
+    )
+    .await?;
+    migrate_store(&fixture.store).await.expect("migrate");
+    let store = &fixture.store;
+    let location = create_location(store, "orders", "test-owner")
+        .await
+        .expect("location");
+    let sinks = health_template(
+        store,
+        location,
+        LocationHealth::SinkDeliveries {
+            sinks: vec![SinkDelivery {
+                name: "kafka".into(),
+                accepted: 10,
+                delivered: 4,
+                dropped: 0,
+                failed: 6,
+            }],
+        },
+    )
+    .await;
+    let deliveries = health_template(
+        store,
+        location,
+        LocationHealth::RecallDelivery {
+            missing: 0,
+            run_log_days: None,
+            since: None,
+            oldest_missing_at: None,
+            delivered: 1,
+            incomplete: 0,
+            error: None,
+        },
+    )
+    .await;
+    let sql = EVENT_COPIES
+        .replace("{uuid}", dialect.uuid)
+        .replace("{at}", dialect.seconds_before)
+        .replace("{series}", dialect.series);
+    // Each series numbers its rows after the ones before it, so every event ID differs and the recent reports stay inside the week.
+    for (template, age, (first, last)) in [
+        (deliveries, TimeDelta::zero(), (1, others)),
+        (sinks, TimeDelta::zero(), (others + 1, others + recent - 1)),
+        (
+            sinks,
+            TimeDelta::days(8),
+            (others + recent, others + recent + older - 1),
+        ),
+    ] {
+        for (first, last) in batches(first, last) {
+            seed(store, &sql, |now| {
+                vec![
+                    Parameter::Time(now - age),
+                    Parameter::Text(template.to_string()),
+                    Parameter::Integer(first),
+                    Parameter::Integer(last),
+                ]
+            })
+            .await;
+        }
+    }
+    Some(fixture)
+}
+
+/// The Recall event ID of `health`, reported for `location` through the real path.
+async fn health_template(store: &ControlStore, location: Uuid, health: LocationHealth) -> Uuid {
+    let report = LocationHealthReport {
+        event_id: Uuid::now_v7(),
+        session_id: Uuid::now_v7(),
+        target: "development".into(),
+        health,
+    };
+    report_location_health(store, location, &report)
+        .await
+        .expect("report");
+    health_event(location, &report, Utc::now()).event_id
 }

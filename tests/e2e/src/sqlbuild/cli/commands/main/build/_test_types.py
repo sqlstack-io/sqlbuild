@@ -2757,7 +2757,7 @@ class LiteralTemplateE2ETestCase:
 
 @dataclass(frozen=True)
 class EnvironmentDescriptionE2ETestCase:
-    """Descriptions of which one reads an environment variable, and the error the build stops with."""
+    """Descriptions, one reading an environment variable, and the error the build stops with."""
 
     description: str
     model_description: str | None
@@ -2773,6 +2773,15 @@ class WarehouseCommentsE2ETestCase:
 
     description: str
     settings: str
+    expected_comments: dict[str, object]
+
+
+@dataclass(frozen=True)
+class PartialColumnsCommentsE2ETestCase:
+    """The comments tables carry when compile knows only part of their columns, after a first
+    build and after an unchanged rebuild."""
+
+    description: str
     expected_comments: dict[str, object]
 
 

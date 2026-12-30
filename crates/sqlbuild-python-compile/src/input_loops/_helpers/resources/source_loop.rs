@@ -16,6 +16,8 @@ use crate::input_loops::_helpers::model_loop::model_loop_macros::expanded_with;
 use crate::input_loops::models::NativeModelLoop;
 use crate::project_assembly::main::syntax_error_message::syntax_error_message;
 use crate::project_assembly::main::syntax_error_messages::syntax_error_messages;
+use sqlbuild_load::loads::main::created_array_type::created_array_type;
+use sqlbuild_load::warehouses::main::load_warehouse::load_warehouse;
 use sqlbuild_project::models::ReferenceRow;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::model_config::main::config::expanded::expanded;
@@ -38,6 +40,7 @@ use sqlbuild_python_project::compiled_project::types::SourceSettings;
 use sqlbuild_python_project::resource_views::main::source_views::replaced::replaced;
 use sqlbuild_python_project::resource_views::models::SourceHandles;
 use sqlbuild_python_project::resource_views::types::AttachedSource;
+use sqlload::column_types::models::Warehouse;
 
 const MACRO_TOKEN: char = '@';
 const NATIVE_CONTEXTS_ATTRIBUTE: &str = "native_contexts";
@@ -56,6 +59,10 @@ pub(crate) fn attached_sources<'py>(
 ) -> PyResult<Vec<AttachedSource>> {
     let (default_contract, validate, source_kind) = settings;
     let py: Python<'py> = context.host.py();
+    let warehouse: Option<Warehouse> = match load_warehouse(&context.host.get().adapter_name(py)) {
+        Ok((warehouse, _motherduck)) => Some(warehouse),
+        Err(_no_sqlload_route) => None,
+    };
     let source_kind: Bound<'py, PyAny> = source_kind.into_bound(py);
     let mut parsed: Vec<Option<ParsedExpression>> = if validate {
         parsed_expressions(py, &rows)
@@ -93,9 +100,14 @@ pub(crate) fn attached_sources<'py>(
         )?;
         let meta: Bound<'py, PyAny> =
             template_value(context, &native_field(&entry, "meta")?, &label("meta"))?;
+        let created_by: Option<Warehouse> = if sqlload_creates(&entry)? {
+            warehouse
+        } else {
+            None
+        };
         let mut columns: Vec<Py<PyAny>> = Vec::new();
         for column in native_field(&entry, "columns")?.try_iter()? {
-            columns.push(expanded_column(context, &name, &column?)?);
+            columns.push(expanded_column(context, (&name, created_by), &column?)?);
         }
         let mut audits: Vec<Py<PyAny>> = Vec::new();
         for audit in native_field(&entry, "audits")?.try_iter()? {
@@ -409,20 +421,30 @@ fn expanded_from<'py>(
     }
 }
 
-/// `expand_source_column_templates`.
+/// Whether SQLLoad creates the table of source `entry`: a `load:`, or a `@loader` with a `write_strategy`.
+fn sqlload_creates(entry: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let set = |field: &str| -> PyResult<bool> { Ok(!native_field(entry, field)?.is_none()) };
+    Ok(set("load")? || (set("loader")? && set("write_strategy")?))
+}
+
+/// `expand_source_column_templates`; a logical array, such as `array(float)`, of a table SQLLoad creates in `created_by` is the type SQLLoad creates for it, which analysis then reads.
 fn expanded_column(
     context: &LoopContext<'_, '_>,
-    source: &str,
+    (source, created_by): (&str, Option<Warehouse>),
     column: &Bound<'_, PyAny>,
 ) -> PyResult<Py<PyAny>> {
     let py: Python<'_> = column.py();
     let column_name: String = native_field(column, "name")?.str()?.extract()?;
     let label = |field: &str| format!("source {source} column {column_name} {field}");
     let changes: Bound<'_, PyDict> = PyDict::new(py);
-    changes.set_item(
-        "type",
-        template_text(context, column, "type", &label("type"))?,
-    )?;
+    let column_type: Option<String> = template_text(context, column, "type", &label("type"))?;
+    let column_type: Option<String> = match (column_type, created_by) {
+        (Some(declared), Some(warehouse)) => {
+            Some(created_array_type(&declared, warehouse).unwrap_or(declared))
+        }
+        (column_type, _) => column_type,
+    };
+    changes.set_item("type", column_type)?;
     changes.set_item(
         "description",
         description_text(

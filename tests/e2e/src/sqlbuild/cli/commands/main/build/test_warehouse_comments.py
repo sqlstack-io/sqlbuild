@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     EnvironmentDescriptionE2ETestCase,
     KeptCommentsE2ETestCase,
     LiteralTemplateE2ETestCase,
+    PartialColumnsCommentsE2ETestCase,
     UndescribedModelE2ETestCase,
     WarehouseCommentsE2ETestCase,
 )
@@ -24,7 +26,11 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     duckdb_relation_comments,
     undescribed_model_project,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import REPO_ROOT, run_sqb
+
+_PARTIAL_COLUMNS_FIXTURE: Path = (
+    REPO_ROOT / "benchmarks/duckshop/edge_cases/duckdb_partial_column_comments"
+)
 
 
 @pytest.mark.parametrize(
@@ -307,3 +313,35 @@ def test_given_literal_templates_in_a_variable_and_the_environment_when_building
         connection.close()
     assert rows == [("Priced in ${currency}", "eu$${zone}${rack}")]
     assert duckdb_relation_comments(project_dir)["orders"] == "Sold in eu$${zone}${rack}."
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PartialColumnsCommentsE2ETestCase(
+            description="COLUMNS(*) and an opened struct carry every column comment",
+            expected_comments={
+                "orders_columns": "Every column of a named query, selected with COLUMNS(*).",
+                "orders_columns.a": "Column a.",
+                "orders_columns.b": "Column b.",
+                "orders_struct": "A struct opened into its fields with UNNEST.",
+                "orders_struct.a": "Field a.",
+                "orders_struct.b": "Field b.",
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_partly_known_columns_when_building_then_first_and_unchanged_builds_comment_them(
+    test_case: PartialColumnsCommentsE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = tmp_path / "duckdb_partial_column_comments"
+    shutil.copytree(_PARTIAL_COLUMNS_FIXTURE, project_dir)
+
+    build_succeeds(project_dir)
+    first: dict[str, object] = duckdb_relation_comments(project_dir)
+    build_succeeds(project_dir)
+
+    assert first == test_case.expected_comments
+    assert duckdb_relation_comments(project_dir) == test_case.expected_comments

@@ -584,6 +584,19 @@ class SnowflakeColumnCommentsTestCase:
 
 
 @dataclass(frozen=True)
+class PartialColumnsCommentsTestCase:
+    """Compile's DuckDB columns, the table's own, and the catalog reads and comments a build
+    makes."""
+
+    description: str
+    column_comments: tuple[tuple[str, str | None], ...]
+    compiled_columns: tuple[str, ...]
+    listed_columns: tuple[str, ...]
+    expected_catalog_reads: int
+    expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class WidenedRebuildFailureTestCase:
     """Whether a failed promotion of a widened copy dropped the live table, and what remains."""
 
