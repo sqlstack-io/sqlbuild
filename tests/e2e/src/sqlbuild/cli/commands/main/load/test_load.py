@@ -268,7 +268,7 @@ def test_given_a_loader_returning_arrow_data_when_loading_then_its_rows_load_as_
             description="an unnested list keeps NaN and infinity in its child table's float column",
             settings="unnest=['scores']",
             expected_return_code=0,
-            expected_fragment="",
+            expected_fragment="PASS=1",
             rows_sql=(
                 "SELECT CAST(value AS VARCHAR) FROM raw_events__scores ORDER BY _sqlload_list_idx"
             ),
@@ -289,7 +289,7 @@ def test_given_a_loader_returning_arrow_data_when_loading_then_its_rows_load_as_
             description="on_nonfinite='null' loads the json list's NaN and infinity as null",
             settings="unnest=['tags'], on_nonfinite='null'",
             expected_return_code=0,
-            expected_fragment="",
+            expected_fragment="PASS=1",
             rows_sql="SELECT CAST(scores AS VARCHAR) FROM raw_events",
             expected_rows=(("[1.5,null,null]",),),
         ),
