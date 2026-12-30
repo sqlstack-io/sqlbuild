@@ -206,7 +206,7 @@ fn given_clickhouse_model_sql_when_probing_the_native_parser_then_only_unreadabl
                 .collect(),
         };
         assert_eq!(
-            native_gap(&ClickHouseDialect, &check),
+            native_gap(&ClickHouseDialect, &check, &Default::default()),
             Ok(test_case.expected_gap),
             "{}",
             test_case.description
