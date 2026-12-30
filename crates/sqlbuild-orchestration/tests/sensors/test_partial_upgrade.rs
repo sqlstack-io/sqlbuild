@@ -105,12 +105,14 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
             // them before the upgrade creates them.
             let mut transaction = begin(store, TransactionMode::Write).await.expect("lend");
             for statement in [
+                // Terminal release clears this 0043 field even for a local run.
+                "ALTER TABLE sqb_runs ADD COLUMN sandbox_worker_session_id UUID",
                 "ALTER TABLE sqb_snapshot_nodes ADD COLUMN source_owner TEXT",
                 "ALTER TABLE sqb_snapshot_sources RENAME TO sqb_source_links",
             ] {
                 (transaction, _) = query(transaction, statement, Vec::new())
                     .await
-                    .expect("lend the snapshot writer its source layout");
+                    .expect("lend the run and snapshot writers their columns");
             }
             for lent in MIGRATIONS.iter().filter(|migration| {
                 [
@@ -193,6 +195,7 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
                 "ALTER TABLE sqb_snapshot_nodes DROP COLUMN source_owner",
                 "DROP TABLE sqb_write_claim_waits",
                 "DROP TABLE sqb_node_resource_waits",
+                "ALTER TABLE sqb_runs DROP COLUMN sandbox_worker_session_id",
                 "ALTER TABLE sqb_run_nodes DROP COLUMN action",
                 "ALTER TABLE sqb_run_nodes DROP COLUMN warning_count",
                 "DROP INDEX sqb_run_nodes_changed",
