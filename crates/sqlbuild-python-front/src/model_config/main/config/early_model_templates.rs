@@ -26,6 +26,7 @@ pub fn early_model_templates<'py>(
                 allow_context: true,
                 preserve_context_tokens: false,
                 preserve_unknown_context: true,
+                keep_literal_templates: true,
             },
             MODEL_CONFIG_LABEL,
         ),

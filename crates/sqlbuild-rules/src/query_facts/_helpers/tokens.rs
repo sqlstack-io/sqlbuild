@@ -625,6 +625,7 @@ impl<'a> QueryTokens<'a> {
         let (first, last) = self.extent(anchor, operator, negated);
         Some(ComparisonSpan {
             start: self.start(first),
+            operator: self.start(anchor),
             end: self.end(last),
             position: self.leaf_start(&(first..last + 1)),
         })

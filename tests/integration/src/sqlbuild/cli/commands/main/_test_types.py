@@ -269,6 +269,14 @@ class NamedValueFixtureIntegrationTestCase:
 
 
 @dataclass(frozen=True)
+class RuntimeTokenTestCase:
+    description: str
+    filename: str
+    token: str
+    expected_error: str
+
+
+@dataclass(frozen=True)
 class RulePassIntegrationTestCase:
     """One compiler-integrated Rules command expected to pass."""
 

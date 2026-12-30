@@ -1,6 +1,8 @@
 //! Where each `${...}` template in a string starts and ends.
 
 const TEMPLATE_OPEN: &str = "${";
+/// Doubled before a template's `${`, it makes the `${` literal text: `$${name}` stays `$${name}` through every expansion pass and reads `${name}` once the value is final.
+const LITERAL_MARK: char = '$';
 const ESCAPE: char = '\\';
 /// How deep templates may nest inside quoted arguments; a deeper one does not close.
 const MAX_NESTING: usize = 8;
@@ -18,6 +20,10 @@ pub(crate) fn counted_template_spans(text: &str) -> (Vec<(usize, usize)>, usize)
     while let Some(offset) = text[index..].find(TEMPLATE_OPEN) {
         let start = index + offset;
         let body = start + TEMPLATE_OPEN.len();
+        if text[..start].ends_with(LITERAL_MARK) {
+            index = body;
+            continue;
+        }
         let (quoted, quoted_steps) = nested_body_length(&text[body..], 0);
         steps += quoted_steps;
         let length = match quoted {

@@ -23,6 +23,7 @@ pub fn expanded_named_warehouse(
                 allow_context: false,
                 preserve_context_tokens: false,
                 preserve_unknown_context: false,
+                keep_literal_templates: false,
             },
             &authored.context_label(),
         ),

@@ -1,6 +1,10 @@
 {
   "findings": [
     ["SQBRDECLARATION101", "sql/models/open_orders.sql", 12, 7],
+    ["SQBRDECLARATION103", "sql/models/_macros/sql/filter_phase.sql", 2, 44],
+    ["SQBRDECLARATION103", "sql/models/_macros/sql/is_placed.sql", 3, 1],
+    ["SQBRDECLARATION103", "sql/models/_macros/sql/not_placed.sql", 2, 18],
+    ["SQBRDECLARATION103", "sql/models/_macros/sql/phase_flag.sql", 2, 18],
     ["SQBRDECLARATION103", "sql/models/coalesced_region_orders.sql", 8, 7],
     ["SQBRDECLARATION103", "sql/models/coalesced_region_orders.sql", 9, 7],
     ["SQBRDECLARATION103", "sql/models/regional_orders.sql", 5, 44],

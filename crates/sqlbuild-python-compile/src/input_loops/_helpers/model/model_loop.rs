@@ -173,7 +173,7 @@ pub(crate) fn prepared_rows<'py>(
     let interpolated: Vec<SqlInterpolationRow> = interpolation_batch(
         InterpolationSources(
             hooks.effective_vars.clone(),
-            hooks.environment.clone(),
+            Some(hooks.environment.clone()),
             None,
             hooks.render_project_var.clone(),
             Some(syntax.clone()),

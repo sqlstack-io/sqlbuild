@@ -17,7 +17,6 @@ use crate::render::_helpers::declarations::declaration_expansion::expand_declara
 use crate::render::_helpers::declarations::declaration_values::resolved_declaration_context;
 use crate::render::_helpers::expansion::macro_expansion_result::macro_output;
 use crate::render::models::ConstantRendering;
-use crate::render::models::DeclarationExpansionClasses;
 use crate::render::models::ExpansionRequest;
 use crate::render::models::SqlMacroSource;
 use crate::render::models::{DeclarationExpansion, ExpandedDeclarations, ExpansionConsumer};
@@ -30,7 +29,6 @@ use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
-use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::registry::native_attr::native_attr;
 use sqlbuild_python_base::records::types::ErrorId;
@@ -64,7 +62,7 @@ fn substituted<'py>(
     let py: Python<'py> = sql.py();
     let sources = InterpolationSources(
         effective_vars.cast()?.clone(),
-        unicode_environment(py)?,
+        Some(unicode_environment(py)?),
         if context_values.is_none() {
             None
         } else {
@@ -134,7 +132,11 @@ fn declaration_context<'py>(
 /// `sql` with natively scanned enum and constant references spliced, and their spans.
 fn declarations_expanded<'py>(
     sql: &str,
-    (file_path, loaded_macros): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (file_path, loaded_macros, effective_vars): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
     (declarations, value_renderer, collection_rendering): (
         &Bound<'py, PyAny>,
         &Bound<'py, PyAny>,
@@ -152,23 +154,20 @@ fn declarations_expanded<'py>(
         value_renderer.clone().unbind(),
         collection_rendering.clone().unbind(),
     );
-    let classes = DeclarationExpansionClasses {
-        usage_record: record_class(py, RecordId::UsageRecord)?,
-        compile_error: error_class(py, ErrorId::CompileInput)?,
-    };
     let path: String = file_path.str()?.extract()?;
     let expanded: ExpandedDeclarations<'py> = expand_declarations(&DeclarationExpansion {
         sql,
         references: &references,
         stop,
         context: &context,
+        effective_vars,
         consumer: ExpansionConsumer {
             identity: None,
             relationship_visibility: false,
             path: &path,
         },
         rendering: &rendering,
-        classes: &classes,
+        compile_error: &error_class(py, ErrorId::CompileInput)?,
         sql_macros: Some(SqlMacroSource {
             loaded_macros: Some(loaded_macros),
             origin: None,
@@ -205,7 +204,11 @@ pub(crate) fn authored_expansion(sources: AuthoredSources<'_, '_>) -> PyResult<A
     )?;
     let (declared, declaration_spans) = declarations_expanded(
         &interpolated,
-        (sources.file_path, sources.loaded_macros),
+        (
+            sources.file_path,
+            sources.loaded_macros,
+            sources.effective_vars,
+        ),
         (
             sources.declarations,
             sources.value_renderer,

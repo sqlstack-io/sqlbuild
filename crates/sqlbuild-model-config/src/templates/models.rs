@@ -60,6 +60,8 @@ pub struct TemplateOptions {
     pub allow_context: bool,
     pub preserve_context_tokens: bool,
     pub preserve_unknown_context: bool,
+    /// Leave each `$${...}` as written for a later pass; a final expansion writes it as the literal `${...}`.
+    pub keep_literal_templates: bool,
 }
 
 /// One string's expansion.

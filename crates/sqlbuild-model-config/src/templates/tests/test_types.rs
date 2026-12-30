@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use crate::templates::errors::TemplateError;
 use crate::templates::models::{ContextValue, Scalar, StringExpansion, TemplateFailure};
-use crate::templates::types::TemplateHost;
+use crate::templates::types::{TemplateHost, TextWriter};
 
 /// A template value standing in for the Python objects the bindings evaluate.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,6 +63,13 @@ impl TemplateHost for TestHost {
         Value::Null
     }
 
+    fn with_text(&self, value: Value, write: TextWriter) -> Result<Value, TemplateFailure> {
+        Ok(match value {
+            Value::Text(text) => Value::Text(write(&text).into_owned()),
+            other => other,
+        })
+    }
+
     fn scalar(&self, value: &Value) -> Result<Scalar, TemplateFailure> {
         Ok(match value {
             Value::Null => Scalar::Null,
@@ -94,6 +101,13 @@ pub(super) struct TemplateTestCase {
     pub(super) text: &'static str,
     pub(super) expected: Result<StringExpansion<Value>, TemplateFailure>,
     pub(super) expected_reads: &'static [&'static str],
+}
+
+/// A config string and the final text it reads after one final pass, and after a pass that keeps literal templates followed by a final one.
+pub(super) struct LiteralTemplateTestCase {
+    pub(super) description: &'static str,
+    pub(super) text: &'static str,
+    pub(super) expected_text: &'static str,
 }
 
 /// A malformed template string and the most characters per input character its scan may visit.

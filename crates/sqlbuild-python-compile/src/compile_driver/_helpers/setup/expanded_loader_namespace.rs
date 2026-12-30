@@ -19,6 +19,7 @@ pub(crate) fn expanded_loader_namespace<'py>(
                 allow_context: false,
                 preserve_context_tokens: false,
                 preserve_unknown_context: false,
+                keep_literal_templates: false,
             },
             LOADER_NAMESPACE_LABEL,
         ),
