@@ -15,6 +15,12 @@ fn given_a_declared_type_when_handing_it_to_sqlload_then_only_a_warehouse_type_i
             expected_sqlload_type: "BIGINT",
         },
         SqlloadColumnTypeTestCase {
+            description: "a logical array is passed as written, so SQLLoad loads it as that array",
+            warehouse: Warehouse::Snowflake,
+            declared: "array(float)",
+            expected_sqlload_type: "array(float)",
+        },
+        SqlloadColumnTypeTestCase {
             description: "a DuckDB type SQLLoad has no logical type for is pinned",
             warehouse: Warehouse::DuckDb,
             declared: "HUGEINT",

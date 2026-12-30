@@ -67,7 +67,9 @@ options (`write_strategy`, `cursor_column`, `unique_key`, etc.). Models read man
 ## Column types and naming
 
 Declared source column types are cast during loading and validated at compile time against the
-type SQLLoad creates for the active adapter. Undeclared columns are inferred from Python values
+type SQLLoad creates for the active adapter. A logical array such as `array(float)` is created as
+the adapter's own array type (`ARRAY` on Snowflake, `DOUBLE[]` on DuckDB, `ARRAY<FLOAT64>` on
+BigQuery), and models read the column as that type. Undeclared columns are inferred from Python values
 (`bool` -> `BOOLEAN`, `int` -> `BIGINT`, `float` -> `DOUBLE`, `Decimal` -> `DECIMAL`, `str` ->
 `VARCHAR`, `bytes` -> `BLOB`, `date` -> `DATE`, `datetime` -> `TIMESTAMP` / `TIMESTAMP WITH TIME ZONE`,
 `dict`/`list` -> `JSON`; other types load as text). SQLLoad also adds `_sqlload_load_id` and

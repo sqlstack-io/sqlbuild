@@ -48,6 +48,7 @@ from tests.integration.src.sqlbuild.compiler.helpers import GoldenEntry, golden_
 
 if TYPE_CHECKING:
     from sqlbuild._native import CompileInputsView, ModelInput
+    from sqlbuild.compiler.compile.types import TypedSqlValueRenderer
 
 LINEAGE_NATIVE: str = "native"
 
@@ -576,21 +577,26 @@ def shared_analysis_files(
 
 
 def compile_inputs(
-    *, project_dir: Path, files: dict[str, str], dialect: str | None = "duckdb"
+    *,
+    project_dir: Path,
+    files: dict[str, str],
+    dialect: str | None = "duckdb",
+    renderer_class: type[TypedSqlValueRenderer] = DuckDbAdapter,
 ) -> CompileInputsView:
-    """Write a project and attach its compile inputs, compiled under `dialect`."""
+    """Write a project and attach inputs under `dialect`, rendered by `renderer_class`."""
 
     for relative_path, contents in files.items():
         path: Path = project_dir / relative_path
         path.parent.mkdir(parents=True, exist_ok=True)
         _ = path.write_text(contents, encoding="utf-8")
+    renderer: TypedSqlValueRenderer = renderer_class()
     return build_compile_inputs(
         discovered_inputs=discover_project_inputs(project_dir=project_dir),
         adapter_context=CompileAdapterContext(
-            value_renderer=DuckDbAdapter(),
+            value_renderer=renderer,
             collection_rendering=CollectionRendering.VALUE_LIST,
             python_functions_inherit_default_namespace=True,
-            sql_lexical_syntax=DuckDbAdapter.sql_lexical_syntax,
+            sql_lexical_syntax=renderer.sql_lexical_syntax,
             sql_analysis_dialect=dialect,
         ),
         run_id="integration_run",
@@ -776,11 +782,15 @@ def first_model_types(
     lineage_mode: ColumnLineageMode,
     tmp_path: Path,
     dialect: str = "duckdb",
+    renderer_class: type[TypedSqlValueRenderer] = DuckDbAdapter,
 ) -> tuple[tuple[str, str | None], ...]:
     """The first analysed model's output names and types, analysed natively under `dialect`."""
 
     inputs: CompileInputsView = compile_inputs(
-        project_dir=tmp_path / "project", files=files, dialect=dialect
+        project_dir=tmp_path / "project",
+        files=files,
+        dialect=dialect,
+        renderer_class=renderer_class,
     )
     runs: NativeAnalysisRuns = NativeAnalysisRuns()
     analyse_natively(
