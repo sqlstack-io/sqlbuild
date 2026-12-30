@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::runs::models::{RunChange, RunWindow};
+use crate::runs::models::{RunChange, RunFailurePhase, RunWindow};
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_server::group_outcomes::models::JobGroupRootFailure;
 use dagnet_server::groups::models::RunStatus;
@@ -1048,6 +1048,13 @@ pub(crate) struct RunFailureEventTestCase {
     pub(crate) nodes: &'static [ReportedNode],
     pub(crate) failed_end_audits: &'static [&'static str],
     pub(crate) expected_summary: RunFailureSummary,
+}
+
+pub(crate) struct StoredFailurePhaseTestCase {
+    pub(crate) description: &'static str,
+    /// The phase as a stored run failure spells it.
+    pub(crate) stored: &'static str,
+    pub(crate) expected_phase: RunFailurePhase,
 }
 
 pub(crate) struct RunFailureListingTestCase {

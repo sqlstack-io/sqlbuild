@@ -618,8 +618,9 @@ pub enum RunTriggerKind {
 pub enum RunFailurePhase {
     /// The launcher could not start a worker.
     Launch,
-    /// A worker was started but never reported starting the run.
-    WorkerStart,
+    /// A run process was started but never reported starting the run; runs that ended before the rename stored `worker_start`.
+    #[serde(alias = "worker_start")]
+    RunProcessStart,
     /// The worker failed loading the project, before compiling it.
     Load,
     /// The worker failed compiling, inspecting the warehouse or planning.
