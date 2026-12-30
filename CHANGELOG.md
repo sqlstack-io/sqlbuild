@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.418.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.6...v0.418.0) (2026-12-30)
+
+
+### Features
+
+* build on SQLBabel 0.171.1 ([#2868](https://github.com/sqlstack-io/sqlbuild/issues/2868)) ([9fbb332](https://github.com/sqlstack-io/sqlbuild/commit/9fbb3324bfca3295e860547c0b05b485bc7ee398))
+
+
+### Bug Fixes
+
+* on Status, the health banner names a degraded part without a link back to Status ([3ad0fac](https://github.com/sqlstack-io/sqlbuild/commit/3ad0faccb73fd13f187465bf25b03c617665d8ee))
+
+
+### Dependencies
+
+* SQLBuild now uses DagNet 0.33.1, which keeps concurrent catalog reads on one catalog build while a location republishes ([3ad0fac](https://github.com/sqlstack-io/sqlbuild/commit/3ad0faccb73fd13f187465bf25b03c617665d8ee))
+
 ## [0.417.6](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.5...v0.417.6) (2026-12-29)
 
 
