@@ -147,11 +147,11 @@ load in place.
   `load:`. SQLLoad then downloads the files unchanged and PUTs them to the user stage `@~`, which is
   much slower. Files SQLLoad has to read, such as xlsx, xml or ZIP files, or a table with checks or
   masked columns, still load through SQLLoad.
-- Parquet lists, lists of lists and whole rows (`shape = "record"`) of floats load in place as
-  `VARIANT`, 32-bit floats included. A float keeps its value, and NaN and infinities stay `NaN` and
-  `Infinity`. A 32-bit float reads back as the double Snowflake widens it to, so `0.1` reads as
-  `0.10000000149011612`. Structs, maps, decimals, times, timestamps and binary inside a list or a
-  whole row fail the plan, naming the column. See
+- Parquet lists, lists of lists and whole rows (`shape = "record"`) holding only text, integers,
+  booleans, dates and floats load in place as `VARIANT`, 32-bit floats included. A float keeps its
+  value, and NaN and infinities stay `NaN` and `Infinity`. A 32-bit float reads back as the double
+  Snowflake widens it to, so `0.1` reads as `0.10000000149011612`. Structs, maps, decimals, times,
+  timestamps and binary inside a list or a whole row fail the plan, naming the column. See
   [Files into Snowflake](https://sqlload.io/docs/targets/snowflake/#files-into-snowflake).
 - A table with masked columns loads through SQLLoad, which has to see its rows; the plan says why.
   A `replace` with checks still loads in place: Snowflake copies the files into a build table, the
