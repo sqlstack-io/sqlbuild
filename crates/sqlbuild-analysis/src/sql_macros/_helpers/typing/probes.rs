@@ -91,24 +91,18 @@ fn from_tail(body: &str) -> Option<String> {
     Some(from.map_or_else(String::new, |start| body[start..].to_owned()))
 }
 
-/// The `WITH` prefix and `FROM` tail a probe at `scope` selects through.
-fn scope_frame(sql: &str, parts: &QueryParts, scope: &CallScope) -> Option<(String, String)> {
+/// The number of visible CTEs and the `FROM` tail a probe at `scope` selects through.
+fn scope_frame(sql: &str, parts: &QueryParts, scope: &CallScope) -> Option<(usize, String)> {
     match scope {
         CallScope::WithList => None,
-        CallScope::Main => Some((
-            with_prefix(sql, parts, parts.ctes.len()),
-            from_tail(&sql[parts.main..])?,
-        )),
+        CallScope::Main => Some((parts.ctes.len(), from_tail(&sql[parts.main..])?)),
         CallScope::Cte(name) => {
             let index: usize = parts
                 .ctes
                 .iter()
                 .position(|cte| cte.name.eq_ignore_ascii_case(name))?;
             let body: (usize, usize) = parts.ctes[index].body;
-            Some((
-                with_prefix(sql, parts, index),
-                from_tail(sql[body.0..body.1].trim())?,
-            ))
+            Some((index, from_tail(sql[body.0..body.1].trim())?))
         }
     }
 }
@@ -116,7 +110,8 @@ fn scope_frame(sql: &str, parts: &QueryParts, scope: &CallScope) -> Option<(Stri
 /// The probe listing relation `name`'s columns at `scope`: a `FROM` alias first, then a CTE.
 fn relation_probe(sql: &str, parts: &QueryParts, scope: &CallScope, name: &str) -> Option<String> {
     let bare: String = unquoted(name);
-    let frame: Option<(String, String)> = scope_frame(sql, parts, scope);
+    let frame =
+        scope_frame(sql, parts, scope).map(|(end, tail)| (with_prefix(sql, parts, end), tail));
     if let Some((prefix, tail)) = &frame
         && defines_alias(tail, &bare)
     {
@@ -179,8 +174,47 @@ fn ends_relation(tail: &str, token: &Token) -> bool {
         .any(|keyword| token.is_word(tail, keyword))
 }
 
+/// Last CTE possibly read, counting even aliases, quoted names, strings and comments.
+fn prefix_end(text: &str, names: &HashMap<String, usize>) -> usize {
+    text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .filter(|word| !word.is_empty())
+        .filter_map(|word| names.get(&word.to_ascii_lowercase()))
+        .copied()
+        .max()
+        .unwrap_or(0)
+}
+
+/// Only truncate a valid WITH list whose definitions can refer solely backwards.
+/// Keeping the prefix through the last mention then retains every transitive input.
+fn prefix_index(sql: &str, parts: &QueryParts, dialect: &str) -> Option<HashMap<String, usize>> {
+    let mut names = HashMap::new();
+    for (index, cte) in parts.ctes.iter().enumerate() {
+        if !cte
+            .name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            || names
+                .insert(cte.name.to_ascii_lowercase(), index + 1)
+                .is_some()
+        {
+            return None;
+        }
+    }
+    for (index, cte) in parts.ctes.iter().enumerate() {
+        if prefix_end(&sql[cte.body.0..cte.body.1], &names) > index {
+            return None;
+        }
+    }
+    let AnalysisRoute::Native(parser) = analysis_route(Some(dialect)) else {
+        return None;
+    };
+    let prefix = with_prefix(sql, parts, parts.ctes.len());
+    parser.read_whole(&format!("{prefix}SELECT 1")).ok()?;
+    Some(names)
+}
+
 /// The probes reading every check's evidence from the analysed query `sql`.
-pub(crate) fn probe_plan(sql: &str, checks: &[SqlMacroCheck]) -> ProbePlan {
+pub(crate) fn probe_plan(sql: &str, checks: &[SqlMacroCheck], dialect: &str) -> ProbePlan {
     let mut plan: ProbePlan = ProbePlan::default();
     let parts: Option<QueryParts> = match tokens(sql) {
         Ok(scanned) => top_level_parts(sql, &scanned),
@@ -244,14 +278,21 @@ pub(crate) fn probe_plan(sql: &str, checks: &[SqlMacroCheck]) -> ProbePlan {
         }
         plan.evidence.push(evidence);
     }
+    let names = if scopes.len() > 1 && !parts.ctes.is_empty() {
+        prefix_index(sql, &parts, dialect)
+    } else {
+        None
+    };
     for probe in scopes {
-        let Some((prefix, tail)) = scope_frame(sql, &parts, probe.scope) else {
+        let Some((end, tail)) = scope_frame(sql, &parts, probe.scope) else {
             continue;
         };
-        plan.probes.push(format!(
-            "{prefix}SELECT {} {tail}",
-            probe.columns.join(", ")
-        ));
+        let select = format!("SELECT {} {tail}", probe.columns.join(", "));
+        let needed = names
+            .as_ref()
+            .map_or(end, |names| prefix_end(&select, names).min(end));
+        let prefix = with_prefix(sql, &parts, needed);
+        plan.probes.push(format!("{prefix}{select}"));
         let index: usize = plan.probes.len() - 1;
         for (column, (check, argument)) in probe.arguments.into_iter().enumerate() {
             plan.evidence[check][argument] = Some(Evidence::Column(

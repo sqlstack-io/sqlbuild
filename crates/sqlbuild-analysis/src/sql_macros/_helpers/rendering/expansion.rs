@@ -17,7 +17,9 @@ use crate::sql_macros::_helpers::rendering::arguments::{
 };
 use crate::sql_macros::_helpers::rendering::cte_rename::{renamed_ctes, take_cte_argument};
 use crate::sql_macros::_helpers::rendering::placement::top_level_parts;
-use crate::sql_macros::_helpers::rendering::placement::{CallSite, cte_names, select_names};
+use crate::sql_macros::_helpers::rendering::placement::{
+    CallSite, QueryParts, cte_names, select_names,
+};
 use crate::sql_macros::_helpers::typing::return_types::returns_type_error;
 use crate::sql_macros::_helpers::typing::returns_check::{check_body_returns, check_body_types};
 use crate::sql_macros::_helpers::typing::typed_calls::{shifted, spliced};
@@ -156,8 +158,10 @@ pub(crate) fn expand_text<H: SqlMacroHost>(
     let mut typed: Vec<TypedCall> = Vec::new();
     let mut cursor: usize = 0;
     let mut expansions: Vec<ExpandedText> = Vec::with_capacity(calls.len());
+    let parts = top_level_parts(context.text, &scanned);
     for call in &calls {
-        let (expansion, updated) = expand_call(host, context, (&scanned, inserted), call)?;
+        let (expansion, updated) =
+            expand_call(host, context, (&scanned, parts.as_ref(), inserted), call)?;
         inserted = updated;
         expansions.push(expansion);
     }
@@ -202,10 +206,10 @@ fn unavailable(definition: &SqlMacroDefinition, reason: &str) -> SqlMacroError {
 pub(crate) fn expand_call<H: SqlMacroHost>(
     host: &H,
     context: &TextContext<'_>,
-    caller: (&[Token], InsertedNames),
+    caller: (&[Token], Option<&QueryParts>, InsertedNames),
     call: &SqlMacroCall,
 ) -> Result<(ExpandedText, InsertedNames), ExpansionFailure<H::Error>> {
-    let (scanned, inserted) = caller;
+    let (scanned, parts, inserted) = caller;
     let definition: Arc<SqlMacroDefinition> = host.definition(context.scope, &call.name)?;
     if let Some(position) = context.stack.iter().position(|name| *name == call.name) {
         let mut chain: Vec<String> = context.stack[position..]
@@ -334,14 +338,15 @@ pub(crate) fn expand_call<H: SqlMacroHost>(
     if checked {
         let mut arguments: Vec<ArgumentCheck> = argument_checks(&definition, &bound, &rendered);
         arguments.extend(capture_checks(&definition, &expansion.captures));
-        let check: SqlMacroCheck = SqlMacroCheck {
-            macro_name: definition.name.clone(),
-            scope: call_scope(context.text, scanned, call.start),
-            plain_select: plain_select(context.text, scanned, call.start),
-            arguments,
-            call: None,
-        };
-        if !check.arguments.is_empty() {
+        if !arguments.is_empty() {
+            let check: SqlMacroCheck = SqlMacroCheck {
+                macro_name: definition.name.clone(),
+                scope: parts.map_or(CallScope::Main, |parts| parts.scope_of(call.start)),
+                plain_select: parts
+                    .is_some_and(|parts| parts.plain_select(context.text, scanned, call.start)),
+                arguments,
+                call: None,
+            };
             host.record_check(check, (call.start, call.end));
         }
     }
@@ -782,17 +787,4 @@ fn capture_checks(definition: &SqlMacroDefinition, captures: &[SlotCapture]) -> 
         }
     }
     checks
-}
-
-/// The top-level query part holding the byte `offset` of `text`.
-fn call_scope(text: &str, scanned: &[Token], offset: usize) -> CallScope {
-    match top_level_parts(text, scanned) {
-        Some(parts) => parts.scope_of(offset),
-        None => CallScope::Main,
-    }
-}
-
-/// Whether the call at byte `offset` of `text` stands in its scope's one select.
-fn plain_select(text: &str, scanned: &[Token], offset: usize) -> bool {
-    top_level_parts(text, scanned).is_some_and(|parts| parts.plain_select(text, scanned, offset))
 }

@@ -90,10 +90,15 @@ impl<'a> CallSite<'a> {
         (start, end): (usize, usize),
         replaced_end: usize,
     ) -> Self {
-        let previous: Option<usize> = tokens.iter().rposition(|token| token.end <= start);
-        let next: Option<usize> = tokens.iter().position(|token| token.start >= end);
-        let after_replaced: Option<usize> =
-            tokens.iter().position(|token| token.start >= replaced_end);
+        let previous = tokens
+            .partition_point(|token| token.end <= start)
+            .checked_sub(1);
+        let following = |offset| {
+            let index = tokens.partition_point(|token| token.start < offset);
+            (index < tokens.len()).then_some(index)
+        };
+        let next = following(end);
+        let after_replaced = following(replaced_end);
         Self {
             sql,
             tokens,
@@ -538,10 +543,12 @@ impl QueryParts {
         };
         let mut queries: Vec<bool> = Vec::new();
         let mut nested_at_call: Option<bool> = None;
+        let start = scanned.partition_point(|token| token.start < range.0);
         let inside = scanned
             .iter()
             .enumerate()
-            .filter(|(_, token)| range.0 <= token.start && token.end <= range.1);
+            .skip(start)
+            .take_while(|(_, token)| token.end <= range.1);
         for (index, token) in inside {
             if nested_at_call.is_none() && token.start >= offset {
                 nested_at_call = Some(queries.iter().any(|query| *query));
