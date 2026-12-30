@@ -58,8 +58,8 @@ each preparation step finishes:
 | --- | --- | --- |
 | `discovered` | Declarations and Python were read | `duration_ms` |
 | `compiled` | Project compiled | `duration_ms`, `count` (models) |
-| `matched` | Worker compile matched its published snapshot | `duration_ms` |
-| `discovered_set` | Worker loaded a saved discovered set | `name`, `count`, `detail` |
+| `matched` | Run process compile matched its published snapshot | `duration_ms` |
+| `discovered_set` | Run process loaded a saved discovered set | `name`, `count`, `detail` |
 | `connected` | Warehouse connections opened | `duration_ms`, `name` (adapter), `count` |
 | `inspected` | Required warehouse state was read | `duration_ms` |
 | `planned` | Plan generated | `duration_ms`, `count` (nodes), `detail` |

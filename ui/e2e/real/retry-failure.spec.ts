@@ -44,12 +44,12 @@ test("a retry that couldn't start says so on its job, under the title and in its
 	// failed node explains nothing about it.
 	const members = await server.members(groupRunId);
 	const retry = latest(members, 'load_job')!;
-	expect([retry.status, retry.failure?.phase, retry.failure?.code], server.tail()).toEqual(['failed', 'worker_start', 'PythonNodeDiscoveryError']);
+	expect([retry.status, retry.failure?.phase, retry.failure?.code], server.tail()).toEqual(['failed', 'run_process_start', 'PythonNodeDiscoveryError']);
 
 	const said = "attempt 2 couldn't start: PythonNodeDiscoveryError";
 	const cause = page.getByTestId('root-cause').filter({ hasText: 'load_job' });
 	await expect(cause).toContainText(said, { timeout: 30_000 });
-	await expect(cause).not.toContainText('worker stopped');
+	await expect(cause).not.toContainText('run process stopped');
 	await expect(page.locator(`.line.job[data-row="j:${retry.run_id}"]`)).toContainText(said);
 	await expect(page.getByTestId('run-summary')).toContainText('2 failed');
 	// Its jobs say why the group run failed, so no banner repeats the group's own end line.
@@ -58,9 +58,9 @@ test("a retry that couldn't start says so on its job, under the title and in its
 	await page.screenshot({ path: test.info().outputPath('group-run.png') });
 	await cause.getByRole('button', { name: 'load_job' }).click();
 	await expect(page.getByTestId('job-error')).toContainText(said);
-	// Each attempt says its own outcome: the retry where it stopped, not its unbuilt nodes or the worker's line.
+	// Each attempt says its own outcome: the retry where it stopped, not its unbuilt nodes or the run process's line.
 	await expect(page.getByTestId('attempt-outcome').filter({ hasText: "couldn't start: PythonNodeDiscoveryError" })).toHaveCount(1);
-	await expect(page.getByTestId('attempt-outcome').filter({ hasText: 'worker stopped' })).toHaveCount(0);
+	await expect(page.getByTestId('attempt-outcome').filter({ hasText: 'run process stopped' })).toHaveCount(0);
 	await page.screenshot({ path: test.info().outputPath('job-panel.png') });
 
 	// The retry's own page leads with where it stopped and the error the server names.

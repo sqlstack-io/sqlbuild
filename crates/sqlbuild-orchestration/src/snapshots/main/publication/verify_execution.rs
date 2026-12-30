@@ -13,22 +13,22 @@ pub fn verify_execution(
     let request = &expected.claim.request;
     if input.location_id != request.location_id || input.target != request.target {
         return Err(ControlError::Invalid(
-            "worker location or target differs from the pinned run".into(),
+            "run process location or target differs from the pinned run".into(),
         ));
     }
     if input.image_id != request.image_id {
         return Err(ControlError::Invalid(
-            "worker image differs from the pinned run".into(),
+            "run process image differs from the pinned run".into(),
         ));
     }
     if input.environment_hash != expected.environment_hash {
         return Err(ControlError::Invalid(
-            "worker environment differs from the pinned snapshot".into(),
+            "run process environment differs from the pinned snapshot".into(),
         ));
     }
     if input.sqb_version != expected.sqb_version {
         return Err(ControlError::Invalid(
-            "worker SQLBuild version differs from the pinned snapshot".into(),
+            "run process SQLBuild version differs from the pinned snapshot".into(),
         ));
     }
     let hashes = node_hashes(input)?;
@@ -37,7 +37,7 @@ pub fn verify_execution(
         .find(|key| !expected.node_hashes.contains_key(*key))
     {
         return Err(ControlError::Invalid(format!(
-            "worker node set differs from the pinned snapshot: {key} is not in it"
+            "run process node set differs from the pinned snapshot: {key} is not in it"
         )));
     }
     if let Some(key) = expected
@@ -46,7 +46,7 @@ pub fn verify_execution(
         .find(|key| !hashes.contains_key(*key))
     {
         return Err(ControlError::Invalid(format!(
-            "worker node set differs from the pinned snapshot: {key} is missing"
+            "run process node set differs from the pinned snapshot: {key} is missing"
         )));
     }
     if let Some(key) = hashes
@@ -55,7 +55,7 @@ pub fn verify_execution(
         .map(|(key, _)| key)
     {
         return Err(ControlError::Invalid(format!(
-            "worker node content differs from the pinned snapshot: {key}"
+            "run process node content differs from the pinned snapshot: {key}"
         )));
     }
     Ok(())

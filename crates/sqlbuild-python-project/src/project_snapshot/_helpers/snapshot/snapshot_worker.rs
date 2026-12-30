@@ -19,7 +19,7 @@ pub(crate) struct WorkerOwner {
 }
 
 pub(crate) fn unavailable() -> pyo3::PyErr {
-    PyRuntimeError::new_err("native worker session is closed or unavailable")
+    PyRuntimeError::new_err("native run process session is closed or unavailable")
 }
 
 impl WorkerOwner {

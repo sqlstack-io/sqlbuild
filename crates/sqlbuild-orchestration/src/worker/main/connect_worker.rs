@@ -13,7 +13,7 @@ pub fn connect_worker(
     (run_id, claim_id): (Uuid, Uuid),
 ) -> Result<WorkerClient, WorkerError> {
     Ok(WorkerClient(
-        dagnet_server::worker::main::connect_worker::connect_worker(
+        dagnet_server::run_process::main::connect_run_process::connect_run_process(
             client_release(),
             server_url,
             bearer,

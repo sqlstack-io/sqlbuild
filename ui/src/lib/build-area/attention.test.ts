@@ -200,7 +200,7 @@ describe('a failed run in the alerts', () => {
 	it("says where it stopped before building, not the worker's end line", () => {
 		const failed: AttentionItem = {
 			kind: 'run_problem',
-			run: { ...run('r1', 'shop_daily'), status: 'failed', statusReason: 'worker executor completed and closed its connections', failure: { phase: 'planning', code: 'ConnectionError', message: null }, nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, notRun: 3, running: 0, pending: 0 }, endedAt: ago(2) },
+			run: { ...run('r1', 'shop_daily'), status: 'failed', statusReason: 'run process executor completed and closed its connections', failure: { phase: 'planning', code: 'ConnectionError', message: null }, nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, notRun: 3, running: 0, pending: 0 }, endedAt: ago(2) },
 			acknowledged: null
 		};
 		expect(attentionViews([failed], now).map(({ view }) => view.detail)).toEqual(["couldn't plan: ConnectionError"]);
@@ -208,7 +208,7 @@ describe('a failed run in the alerts', () => {
 	it("says a run that failed on its checks alone failed a check, not the worker's end line", () => {
 		const checks: AttentionItem = {
 			kind: 'run_problem',
-			run: { ...run('r2', 'shop_daily'), status: 'failed', statusReason: 'worker executor completed and closed its connections', nodeCounts: { success: 4, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 0, pending: 0 }, endedAt: ago(2) },
+			run: { ...run('r2', 'shop_daily'), status: 'failed', statusReason: 'run process executor completed and closed its connections', nodeCounts: { success: 4, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 0, pending: 0 }, endedAt: ago(2) },
 			acknowledged: null
 		};
 		expect(attentionViews([checks], now).map(({ view }) => view.detail)).toEqual(['a check failed']);

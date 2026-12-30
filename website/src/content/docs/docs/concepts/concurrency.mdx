@@ -1,6 +1,6 @@
 ---
 title: "Concurrency"
-description: "Choose how many models and runs SQLBuild works on at once: concurrency, max_workers, write claims, overlap and pools."
+description: "Choose how many models and runs SQLBuild works on at once: concurrency, slots, write claims, overlap and pools."
 ---
 
 SQLBuild has one setting for each kind of "not too much at once". Pick the row that matches what
@@ -9,7 +9,7 @@ you want:
 | I want… | Use |
 | --- | --- |
 | More or fewer models building at once in a run | [`concurrency`](#models-at-once-in-a-run-concurrency) |
-| At most N runs on this server | [`max_workers`](#runs-at-once-on-a-server-max_workers) |
+| At most N runs on this server | [`slots`](#runs-at-once-on-a-server-slots) |
 | Two runs never writing the same tables at once | Nothing: automatic ([write claims](#runs-writing-the-same-tables-write-claims)) |
 | Runs on a local DuckDB or SQLite file never opening it at once | Nothing: automatic ([one file](#runs-on-a-local-database-file)) |
 | A job that's triggered while already running to wait, or be dropped | [`overlap = "queue"` or `"skip"`](#a-job-triggered-while-it-runs-overlap) |
@@ -59,23 +59,23 @@ warehouse connection. Discovered items also stay within their set's `max_paralle
   torn down if an asset is still running then.
 - On an in-memory DuckDB, MotherDuck or SQLite database, Python assets run one at a time.
 
-## Runs at once on a server: `max_workers`
+## Runs at once on a server: `slots`
 
-Each launcher in `server.toml` runs at most `max_workers` runs of its location and target at once.
+Each sandbox worker in `server.toml` runs at most `slots` runs of its location and target at once.
 Further runs wait in the queue:
 
 ```toml
 # server.toml
-[[launchers.local]]
+[[sandbox_workers.local]]
 location = "orders"
 target = "production"
 server_url = "http://127.0.0.1:8000"
-max_workers = 4
+slots = 4
 project_dir = "/srv/orders"
 executable = "/usr/local/bin/sqb"
 ```
 
-The server's total is the sum of its launchers' `max_workers`. See
+The server's total is the sum of its sandbox workers' `slots`. See
 [Configure the server](/docs/concepts/orchestration/server#configure-the-server).
 
 ## Runs writing the same tables: write claims
@@ -200,7 +200,7 @@ Details:
   room. An earlier queued run taking the same pool goes first.
 - A job group takes every pool its members take, each at the largest amount, when it starts. Its
   members then use the group's slots, one member per pool at a time.
-- The server can lower a limit for one launcher with `pool_caps`, never raise it; see
+- The server can lower a limit for one sandbox worker with `pool_caps`, never raise it; see
   [Cap pools](/docs/concepts/orchestration/server#cap-pools). A job whose amount is above the cap takes the whole
   capped pool, and the location's health shows a warning naming it.
 - The job's page shows each pool it takes, its limit and the other jobs taking it. A queued run's

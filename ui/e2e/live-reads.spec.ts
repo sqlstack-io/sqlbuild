@@ -195,8 +195,8 @@ test('the runs list refreshes a shown run under way as it moves, and not for a j
 	// The group run is on the page and under way: its own progress refreshes the list once, at most every 3 s.
 	const shown = fake.requested.length;
 	for (let i = 0; i < 5; i++) fake.notify(`run:${run.id}`);
-	const reads = await readsAfter(page, fake, shown, 'runs?limit=1000');
-	expect(reads['runs?limit=1000']).toBeLessThanOrEqual(2);
+	const reads = await readsAfter(page, fake, shown, 'runs/page');
+	expect(reads['runs/page']).toBeLessThanOrEqual(2);
 });
 
 // The Overview while a group run is under way. Every API read the page makes is counted, the shell's included,

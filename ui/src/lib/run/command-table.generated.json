@@ -347,17 +347,17 @@
 				{
 					"flag": "--no-sql-analysis",
 					"aliases": [],
-					"reason": "workers always verify the published SQL"
+					"reason": "run processes always verify the published SQL"
 				},
 				{
 					"flag": "--no-cache",
 					"aliases": [],
-					"reason": "workers manage their own cache"
+					"reason": "run processes manage their own cache"
 				},
 				{
 					"flag": "--discover",
 					"aliases": [],
-					"reason": "workers run the discovered sets the snapshot saved"
+					"reason": "run processes run the discovered sets the snapshot saved"
 				},
 				{
 					"flag": "--defer-to",
@@ -382,22 +382,22 @@
 				{
 					"flag": "--json",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--manifest",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--json-output",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--event-output",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--allow-missing-migration-origin",
@@ -407,39 +407,39 @@
 				{
 					"flag": "--select-file",
 					"aliases": [],
-					"reason": "it reads a file on the worker"
+					"reason": "it reads a file on the run process"
 				},
 				{
 					"flag": "--dbt-project-dir",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-profiles-dir",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-target",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-target-path",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--project-dir",
 					"aliases": [
 						"--sqb-project-dir"
 					],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--no-color",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--debug",
@@ -549,12 +549,12 @@
 				{
 					"flag": "--no-sql-analysis",
 					"aliases": [],
-					"reason": "workers always verify the published SQL"
+					"reason": "run processes always verify the published SQL"
 				},
 				{
 					"flag": "--json",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--target",
@@ -564,54 +564,54 @@
 				{
 					"flag": "--since",
 					"aliases": [],
-					"reason": "it needs the worker's Git checkout"
+					"reason": "it needs the run process's Git checkout"
 				},
 				{
 					"flag": "--explain",
 					"aliases": [],
-					"reason": "it needs the worker's Git checkout"
+					"reason": "it needs the run process's Git checkout"
 				},
 				{
 					"flag": "--json-output",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--select-file",
 					"aliases": [],
-					"reason": "it reads a file on the worker"
+					"reason": "it reads a file on the run process"
 				},
 				{
 					"flag": "--dbt-project-dir",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-profiles-dir",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-target",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-target-path",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--project-dir",
 					"aliases": [
 						"--sqb-project-dir"
 					],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--no-color",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--debug",
@@ -681,7 +681,7 @@
 				{
 					"flag": "--json",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--target",
@@ -691,24 +691,24 @@
 				{
 					"flag": "--json-output",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--select-file",
 					"aliases": [],
-					"reason": "it reads a file on the worker"
+					"reason": "it reads a file on the run process"
 				},
 				{
 					"flag": "--project-dir",
 					"aliases": [
 						"--sqb-project-dir"
 					],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--no-color",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--debug",
@@ -778,7 +778,7 @@
 				{
 					"flag": "--no-sql-analysis",
 					"aliases": [],
-					"reason": "workers always verify the published SQL"
+					"reason": "run processes always verify the published SQL"
 				},
 				{
 					"flag": "--defer-to",
@@ -793,49 +793,49 @@
 				{
 					"flag": "--json",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--json-output",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--select-file",
 					"aliases": [],
-					"reason": "it reads a file on the worker"
+					"reason": "it reads a file on the run process"
 				},
 				{
 					"flag": "--dbt-project-dir",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-profiles-dir",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-target",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-target-path",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--project-dir",
 					"aliases": [
 						"--sqb-project-dir"
 					],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--no-color",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--debug",
@@ -925,12 +925,12 @@
 				{
 					"flag": "--no-sql-analysis",
 					"aliases": [],
-					"reason": "workers always verify the published SQL"
+					"reason": "run processes always verify the published SQL"
 				},
 				{
 					"flag": "--json",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--target",
@@ -940,44 +940,44 @@
 				{
 					"flag": "--json-output",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--select-file",
 					"aliases": [],
-					"reason": "it reads a file on the worker"
+					"reason": "it reads a file on the run process"
 				},
 				{
 					"flag": "--dbt-project-dir",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-profiles-dir",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-target",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-target-path",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--project-dir",
 					"aliases": [
 						"--sqb-project-dir"
 					],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--no-color",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--debug",
@@ -1117,7 +1117,7 @@
 				{
 					"flag": "--json",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--target",
@@ -1127,24 +1127,24 @@
 				{
 					"flag": "--json-output",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--select-file",
 					"aliases": [],
-					"reason": "it reads a file on the worker"
+					"reason": "it reads a file on the run process"
 				},
 				{
 					"flag": "--project-dir",
 					"aliases": [
 						"--sqb-project-dir"
 					],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--no-color",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--debug",
@@ -1246,7 +1246,7 @@
 				{
 					"flag": "--no-sql-analysis",
 					"aliases": [],
-					"reason": "workers always verify the published SQL"
+					"reason": "run processes always verify the published SQL"
 				},
 				{
 					"flag": "--to",
@@ -1256,49 +1256,49 @@
 				{
 					"flag": "--select-file",
 					"aliases": [],
-					"reason": "it reads a file on the worker"
+					"reason": "it reads a file on the run process"
 				},
 				{
 					"flag": "--dbt-project-dir",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-profiles-dir",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-target",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--dbt-target-path",
 					"aliases": [],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--json-output",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--event-output",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--project-dir",
 					"aliases": [
 						"--sqb-project-dir"
 					],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--no-color",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--debug",
@@ -1383,7 +1383,7 @@
 				{
 					"flag": "--json",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--target",
@@ -1400,12 +1400,12 @@
 					"aliases": [
 						"--sqb-project-dir"
 					],
-					"reason": "workers run the published project"
+					"reason": "run processes run the published project"
 				},
 				{
 					"flag": "--no-color",
 					"aliases": [],
-					"reason": "workers own the run's output"
+					"reason": "run processes own the run's output"
 				},
 				{
 					"flag": "--debug",

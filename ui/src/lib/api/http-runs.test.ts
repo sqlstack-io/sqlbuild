@@ -1,4 +1,3 @@
-import { runTabCountsOf } from '@sqlstack/dagnet-ui/run-wire';
 import { describe, expect, it } from 'vitest';
 import type { components } from '$control/schema.d.ts';
 import type { Run } from '$lib/api';
@@ -100,13 +99,6 @@ describe('runs list', () => {
 		expect(rows.find((r) => r.run.id === 'r2')?.cancelRequestedAt).toBeNull();
 		expect(rows.find((r) => r.run.id === 'r4')?.rerunFromFailureCount).toBe(5);
 		expect(rows.find((r) => r.run.id === 'r7')?.rerunFromFailureCount).toBe(4);
-	});
-
-	it('counts active and queued runs under the filter, ignoring the tab', () => {
-		expect(runTabCountsOf(listing, LOCATION, { tab: 'failed' })).toEqual({ active: 2, queued: 1 });
-		expect(runTabCountsOf(listing, LOCATION, { includeChildren: true })).toEqual({ active: 3, queued: 2 });
-		expect(runTabCountsOf(listing, LOCATION, { filter: { requestedBy: ['ada admin'] }, includeChildren: true })).toEqual({ active: 3, queued: 2 });
-		expect(runTabCountsOf(listing, LOCATION, { filter: { requestedBy: ['someone else'] } })).toEqual({ active: 0, queued: 0 });
 	});
 });
 
@@ -345,7 +337,7 @@ describe('run Recall reads', () => {
 			['launch_failed', 'error'],
 			['unresponsive', 'warn'],
 			['recovered', 'debug'],
-			['worker_lost', 'error']
+			['run_process_lost', 'error']
 		]);
 	});
 

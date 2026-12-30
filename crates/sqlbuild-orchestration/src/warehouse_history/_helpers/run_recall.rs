@@ -417,7 +417,7 @@ fn retry_summary(payload: &Value) -> Option<String> {
     ))
 }
 
-/// What a launch started: the container it names, or a worker running as a local process.
+/// What a launch started: the container it names, or a run process running locally.
 fn launch_message(payload: &Value) -> Result<Option<String>, ControlError> {
     let Some(payload) = event_payload(payload)? else {
         return Ok(None);
@@ -426,7 +426,7 @@ fn launch_message(payload: &Value) -> Result<Option<String>, ControlError> {
     Ok(Some(
         match container {
             Some(_) => "Container started",
-            None => "Worker started (local process)",
+            None => "Run process started (local)",
         }
         .to_owned(),
     ))

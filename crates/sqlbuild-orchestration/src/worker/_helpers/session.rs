@@ -6,10 +6,10 @@ use std::sync::atomic::Ordering;
 use crate::worker::constants::CONTROL_GRACE_VARIABLE;
 use crate::worker::models::WorkerSession;
 use crate::worker::types::{KnownTakeovers, WaitingNodes};
+use dagnet_run_process::run_process::main::spoken::spoken;
+use dagnet_server::run_process::main::lost_control_grace::lost_control_grace;
 use dagnet_server::runs::models::HeartbeatResponse;
 use dagnet_server::runs::models::Takeover;
-use dagnet_server::worker::main::lost_control_grace::lost_control_grace;
-use dagnet_worker::worker::main::spoken::spoken;
 
 impl WorkerSession {
     /// Cancellation and credential revocation are monotonic for one pinned worker invocation.
@@ -29,7 +29,7 @@ impl WorkerSession {
     pub fn lost_control(&self) -> Option<String> {
         self.control_lost.load(Ordering::Acquire).then(|| {
             format!(
-                "no heartbeat reached the control server for {}, the worker's grace period ({CONTROL_GRACE_VARIABLE}), so the worker stopped its statements and started no more nodes",
+                "no heartbeat reached the control server for {}, the run process's grace period ({CONTROL_GRACE_VARIABLE}), so the run process stopped its statements and started no more nodes",
                 spoken(&self.grace)
             )
         })

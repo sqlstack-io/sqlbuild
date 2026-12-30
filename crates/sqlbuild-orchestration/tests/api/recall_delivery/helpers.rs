@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, TimeDelta, Utc};
-use dagnet_server::worker::models::WorkerSignal;
+use dagnet_server::run_process::models::RunProcessSignal;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use sqlbuild_recall::records::main::event_object_row::event_object_row;
 use sqlbuild_recall::records::models::{RecallRow, RecallValue, RowEnvelope};
@@ -553,7 +553,7 @@ pub(crate) async fn store_run_status(store: &ControlStore, run_id: Uuid, status:
 }
 
 /// The scheduler's record that it sent the run's worker `signal`.
-pub(crate) fn worker_signalled(signal: WorkerSignal) -> RunChange {
+pub(crate) fn worker_signalled(signal: RunProcessSignal) -> RunChange {
     RunChange::WorkerSignalled {
         signal,
         at: Utc::now(),

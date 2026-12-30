@@ -46,5 +46,5 @@ pub(crate) fn is_function(key: &str) -> bool {
 }
 
 pub(crate) fn poisoned() -> pyo3::PyErr {
-    PyRuntimeError::new_err("worker build outcome lock is unavailable")
+    PyRuntimeError::new_err("run process build outcome lock is unavailable")
 }

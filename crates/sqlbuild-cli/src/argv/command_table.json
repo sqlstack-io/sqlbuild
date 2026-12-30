@@ -241,7 +241,7 @@
         "kind": "store",
         "options": ["--image-id"],
         "dest": "location_image_id",
-        "help": "immutable deployment image identity to pin for workers",
+        "help": "immutable deployment image identity to pin for run processes",
         "group": 1
        },
        {
@@ -834,7 +834,7 @@
              "help": "nonblank reason recorded with the cancellation fact and security audit",
              "group": 1
             },
-            {"kind": "store_true", "options": ["--force"], "dest": "admin_force", "nargs": 0, "const": true, "default": false, "help": "kill the run's worker now instead of waiting for it to stop; only for a run already being cancelled", "group": 1},
+            {"kind": "store_true", "options": ["--force"], "dest": "admin_force", "nargs": 0, "const": true, "default": false, "help": "kill the run process now instead of waiting for it to stop; only for a run already being cancelled", "group": 1},
             {"kind": "store_true", "options": ["--json"], "dest": "json", "nargs": 0, "const": true, "default": false, "help": "print only the JSON result, on stdout", "group": 1},
             {"kind": "store_true", "options": ["--verbose", "-v"], "dest": "verbose", "nargs": 0, "const": true, "default": false, "help": "also say when the control store opens and is ready", "group": 1}
            ]
@@ -1364,7 +1364,7 @@
         ],
         "dest": "control_snapshot_files_retention_days",
         "type": "int",
-        "help": "days a location without a worker image keeps an older snapshot's file copy after it was last published or run; a copy a queued or running run uses always stays (default: 7)",
+        "help": "days a location without a run process image keeps an older snapshot's file copy after it was last published or run; a copy a queued or running run uses always stays (default: 7)",
         "group": 1
        },
        {

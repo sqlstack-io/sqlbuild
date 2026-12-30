@@ -2,11 +2,11 @@
 
 use chrono::{TimeDelta, Utc};
 use dagnet_server::groups::models::RunStatus;
-use dagnet_server::worker::models::RunObservation;
+use dagnet_server::run_process::models::RunObservation;
 
 use crate::workers::tests::helpers::worker_leading;
 use crate::workers::tests::test_types::{SupervisorExitTestCase, WatchdogTestCase};
-use dagnet_server::launchers::models::WorkerChild;
+use dagnet_server::sandbox_workers::models::RunProcessChild;
 
 #[test]
 fn given_an_exit_without_a_report_when_the_supervisor_stopped_the_worker_then_it_names_the_cause() {
@@ -27,7 +27,7 @@ fn given_an_exit_without_a_report_when_the_supervisor_stopped_the_worker_then_it
             description: "an unexplained exit with the same code remains a loss",
             cause: None,
             cancelled: false,
-            expected_code: "worker_lost",
+            expected_code: "run_process_lost",
         },
     ];
     for test_case in test_cases {
@@ -49,10 +49,10 @@ fn given_an_exit_without_a_report_when_the_supervisor_stopped_the_worker_then_it
                     .spawn()
                     .expect("local child");
                 child.wait().await.expect("exit before shutdown");
-                worker.child = Some(WorkerChild::Local(child));
-                use dagnet_server::launchers::types::SupervisedWorker;
+                worker.child = Some(RunProcessChild::Local(child));
+                use dagnet_server::sandbox_workers::types::SupervisedRunProcess;
                 let exit = worker
-                    .worker()
+                    .run_process()
                     .reap::<sqlbuild_orchestration::runs::models::RunChangeRequest>(
                         None,
                         (None, std::time::Duration::ZERO),
@@ -119,7 +119,7 @@ fn given_a_claim_past_startup_when_supervising_then_only_silence_or_cancellation
             status: RunStatus::Unresponsive,
             heartbeat_age: 601,
             cancelled: false,
-            expected_reason: Some("the worker exceeded the heartbeat silence limit"),
+            expected_reason: Some("the run process exceeded the heartbeat silence limit"),
         },
     ];
     for test_case in test_cases {

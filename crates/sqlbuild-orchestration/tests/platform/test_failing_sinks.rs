@@ -106,7 +106,7 @@ fn given_a_run_whose_sink_failed_when_the_store_is_scanned_then_the_sink_is_fail
             ] {
                 change_run::<SqlRunHost>(
                     store,
-                    RunAuthority::Worker {
+                    RunAuthority::RunProcess {
                         run_id: claim.request.run_id,
                         claim_id: claim.claim_id,
                     },

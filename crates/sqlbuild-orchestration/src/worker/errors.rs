@@ -1,43 +1,43 @@
 //! Transport failures are distinct from rejected pinned execution inputs.
 
-use dagnet_server::worker::constants::MAX_CONTROL_GRACE;
-use dagnet_server::worker::constants::WORKER_SILENCE_LIMIT;
-use dagnet_worker::worker::errors::OutboxError;
-use dagnet_worker::worker::main::spoken::spoken;
+use dagnet_run_process::run_process::errors::OutboxError;
+use dagnet_run_process::run_process::main::spoken::spoken;
+use dagnet_server::run_process::constants::MAX_CONTROL_GRACE;
+use dagnet_server::run_process::constants::RUN_PROCESS_SILENCE_LIMIT;
 
 #[derive(Debug, thiserror::Error)]
 pub enum WorkerError {
-    #[error("invalid worker connection: {0}")]
+    #[error("invalid run process connection: {0}")]
     Configuration(&'static str),
-    #[error("worker API request failed: {0}")]
+    #[error("run process API request failed: {0}")]
     Transport(#[from] reqwest::Error),
-    #[error("worker API rejected the request with HTTP {0}")]
+    #[error("run process API rejected the request with HTTP {0}")]
     Rejected(reqwest::StatusCode),
     /// A server only refuses the shape of a worker's own report when it is older than the worker; the reason it gave, if any.
     #[error(
-        "the control server is older than this worker and refused its run report; upgrade the server before its workers{}",
+        "the control server is older than this run process and refused its run report; upgrade the server before its run processes{}",
         .0.as_ref().map(|refusal| format!(": {refusal}")).unwrap_or_default()
     )]
     OlderServer(Option<String>),
-    #[error("worker heartbeat could not start: {0}")]
+    #[error("run process heartbeat could not start: {0}")]
     Heartbeat(#[from] std::io::Error),
     #[error(transparent)]
     Verification(#[from] dagnet_store::store::errors::ControlError),
     #[error("run cancellation was requested before execution")]
     Cancelled,
     /// Part of the execution this worker's release can't read, such as an unknown field or variant, named with where it is.
-    #[error("the run request has a part this worker can't read: {0}")]
+    #[error("the run request has a part this run process can't read: {0}")]
     UnreadableExecution(String),
     /// The run request has a part this worker's release can't read, so it can't run all of what was asked.
     #[error(
-        "this worker runs SQLBuild {version} and can't read a run request from a newer server ({detail}); upgrade the location"
+        "this run process runs SQLBuild {version} and can't read a run request from a newer server ({detail}); upgrade the location"
     )]
     NewerServer { version: String, detail: String },
-    /// `SQLBUILD_WORKER_CONTROL_GRACE` isn't a duration this worker can wait out and still stop before its server would stop it.
+    /// `SQLBUILD_RUN_PROCESS_CONTROL_GRACE` isn't a duration this run process can wait out and still stop before its server would stop it.
     #[error(
-        "SQLBUILD_WORKER_CONTROL_GRACE is {value:?}; set a duration from 1s to {max}, such as \"5m\", so the worker stops itself before the server stops a worker it hasn't heard from for {silence}",
+        "SQLBUILD_RUN_PROCESS_CONTROL_GRACE is {value:?}; set a duration from 1s to {max}, such as \"5m\", so the run process stops itself before the server stops a run process it hasn't heard from for {silence}",
         max = spoken(&MAX_CONTROL_GRACE),
-        silence = spoken(&WORKER_SILENCE_LIMIT)
+        silence = spoken(&RUN_PROCESS_SILENCE_LIMIT)
     )]
     ControlGrace { value: String },
     /// The server refused a request and said why, or the run's lifecycle changes could not be delivered: the server refused them or stayed unreachable past the grace period.

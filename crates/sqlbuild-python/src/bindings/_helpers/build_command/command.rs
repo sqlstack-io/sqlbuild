@@ -87,7 +87,7 @@ fn run_planned_build(context: &BuildContext<'_>, providers: &Bound<'_, PyAny>) -
         worker.check_cancelled(context.py())?;
         if !context.get("effective_defer_clone_from")?.is_none() {
             return Err(pyo3::exceptions::PyValueError::new_err(
-                "worker defer-clone requires claimed boundary writers and is not yet supported",
+                "run process defer-clone requires claimed boundary writers and is not yet supported",
             ));
         }
     }

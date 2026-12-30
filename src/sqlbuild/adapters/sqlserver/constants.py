@@ -63,8 +63,8 @@ SEES_ALL_SESSIONS_SQL: str = (
 )
 SEES_ALL_SESSIONS_VALUE: str = "1"
 HIDDEN_SESSIONS_MESSAGE: str = (
-    "without VIEW SERVER STATE this worker sees only its own sessions; grant it, with ALTER ANY "
-    "CONNECTION to end them, to this worker's login"
+    "without VIEW SERVER STATE this run process sees only its own sessions; grant it, with ALTER "
+    "ANY CONNECTION to end them, to this run process's login"
 )
 RUN_SESSIONS_SQL: str = (
     "SELECT session_id FROM sys.dm_exec_sessions "
