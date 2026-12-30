@@ -7,7 +7,7 @@ marketplace partners, carriers, warehouses, retail stores, suppliers, payment ga
 networks, messaging, affiliates, support tools, ledgers, wholesale desks, returns portals and a
 product catalogue. Every name and value is invented.
 
-Only the generators, their tests and `checksum.txt` are committed. The generated project is written
+Only the generators, their tests and checksums are committed. The generated project is written
 to a directory you choose.
 
 ## Usage
@@ -22,6 +22,34 @@ cd /path/to/duckshop-10k && sqb compile                        # no warehouse co
 `--profile smoke` writes a small project of about 1,100 models with the same templates, for fast
 iteration. `checksum.txt` records the full profile only.
 
+## Compare cached compiles with Heavy
+
+Run this from the repository root on Linux with GNU `time` installed. The command generates a
+temporary project and runs three rounds of `sqb compile` with configurable Rules off.
+
+```bash
+uv sync --locked --all-extras && uv pip install paramiko && uv run --no-sync python -m scripts.compare_compile_performance heavy
+```
+
+Each round starts with an empty cache, repeats without changes, changes one rank cutoff, then
+edits 108 short and 12 long models. Compare the median wall and CPU times and each scenario's
+wall time relative to its own cold run. Heavy is for internal CI and compiler work. Dense remains
+the public benchmark and uses short, regular queries without Python nodes or providers.
+
+Heavy has 12,040 models and 988 Python nodes. To isolate costs, pass a subset such as
+`heavy --parts sql scopes` to the comparison command. Only the standard profile enforces ratios.
+
+| Part | Work added to the full project |
+|---|---|
+| `sql` | 1,200 demand models with joins, windows, `CASE` and `QUALIFY`, up to about 128,000 characters |
+| `scopes` | Private constants, macros and macro tests in 60 planning areas |
+| `tests` | 3,600 SQL tests with order fixtures (requires `sql`) |
+| `python` | 555 factory assets sharing a library of 90 modules |
+| `providers` | 12 clients, including one used by a lifecycle event sink |
+
+To keep a project, use `generate.py --profile heavy --out heavy10k`. Add `--parts sql scopes
+--macro-every 1` to call the macro in every section instead of every eighth section.
+
 ## Determinism and versioning
 
 The generator uses no randomness, clocks or environment: the same generator version always writes
@@ -31,7 +59,8 @@ byte-identical files. `checksum.txt` holds the generator version, the file count
 project root holds only project files.
 
 When a change alters any generated file, bump `GENERATOR_VERSION` in `duckshop10k/__init__.py` and
-run `python benchmarks/duckshop-10k/generate.py --update-checksum`.
+run `python benchmarks/duckshop-10k/generate.py --update-checksum`. Repeat with `--profile heavy`
+for `checksum-heavy.txt`. Use the same profile flag with `--check` or `--verify`.
 
 ## Shape
 
