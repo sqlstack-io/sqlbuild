@@ -15,7 +15,7 @@ import type { Run as SharedRun, RunNode as SharedRunNode, RunRow as SharedRunRow
 import type { VocabularyEntry } from '@sqlstack/dagnet-ui/selector-suggest';
 import type { PlanCantRun } from '@sqlstack/dagnet-ui/cant-run';
 import type { PlanChanged, PlanSectionCount as SectionCount, PlanWarning, PlanWarningGroup } from '@sqlstack/dagnet-ui/plan';
-import type { RunKind, RunOrigin, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '@sqlstack/dagnet-ui/runs';
+import type { RunKind, RunOrigin, RunTabCounts, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '@sqlstack/dagnet-ui/runs';
 export { RUN_TABS, RUN_KINDS, RUN_ORIGINS, SCHEDULER_FACTS, type RunEdge, type RunTab, type RunKind, type RunOrigin, type NodeCounts, type RunFailurePhase, type RunFailure, type RunNodeError, type UnreadableRun, type RunOutputLine, type RunEventLevel, type RunEventPhase, type MemberRetryScope, type RunVariable, type RunTabCounts, type RunFilter, type RunRowQuery, type Timeline, type TimelineBar, type TimelineTickMarker, type PoolUse, type NodeOutputIndex, type NodeOutputRow, type NodeOutputPage, type NodeOutputLine, type NodeOutputLevel, type GroupRootFailure, type CancelProgress, type LostRunBlocks, type CursorWindow, type SkippedBecauseOf, type SkippedVersion, type StaleRead, type NotWaitedFor, type SchedulerFact } from '@sqlstack/dagnet-ui/runs';
 
 // ---- runs ----

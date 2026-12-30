@@ -1082,6 +1082,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/runs/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/checks/{result_id}/evidence": {
         parameters: {
             query?: never;
@@ -6368,6 +6384,20 @@ export interface components {
             stream: string;
             text: string;
         };
+        /** @description The runs list's page as the run core serves it: filtered runs, their children before any row filter, and the status tabs' counts before the tab filter. */
+        RunPage: {
+            /** @description Each listed run's member run count. */
+            children: {
+                [key: string]: number;
+            };
+            counts: components["schemas"]["RunTabCounts"];
+            /** @description Pass back as the query's `cursor` for the next page; null on the last page. */
+            next_cursor: string | null;
+            /** @description Newest first. */
+            runs: components["schemas"]["RunRecord"][];
+            /** @description Rows among those read for the page that couldn't be read. */
+            unreadable: components["schemas"]["UnreadableRun"][];
+        };
         /**
          * @description The signal the server sent a run process to stop it.
          * @enum {string}
@@ -6651,6 +6681,16 @@ export interface components {
         };
         /** @enum {string} */
         RunStatus: "queued" | "launched" | "running" | "unresponsive" | "success" | "warn" | "failed" | "cancelled" | "skipped" | "blocked";
+        /** @description Active and queued runs for the status tabs, counted before the tab filter. */
+        RunTabCounts: {
+            active: number;
+            /**
+             * Format: int64
+             * @description The unfiltered queue, capped at the queue listing's 1000 entries.
+             */
+            queue: number;
+            queued: number;
+        };
         /** @description What started a run: a schedule or sensor by name, or a person or service account (`api`). */
         RunTrigger: {
             kind: components["schemas"]["RunTriggerKind"];
@@ -11059,6 +11099,54 @@ export interface operations {
                 };
             };
             /** @description Only one of the before_* pair was given, or a cursor or node with queued */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    listPersonRunPage: {
+        parameters: {
+            query?: {
+                /** @description JSON object with tab, filter, since, until, includeChildren, parentRunId, cursor and limit (default 50, maximum 1000). Continue with next_cursor. */
+                query?: string;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Filtered runs newest first, with active and queued counts from the newest window before the tab filter */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunPage"];
+                };
+            };
+            /** @description Invalid filter or cursor */
             400: {
                 headers: {
                     [name: string]: unknown;

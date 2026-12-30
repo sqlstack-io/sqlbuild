@@ -277,7 +277,7 @@ export function runsMatching(runs: Run[], query: RunListQuery): Run[] {
 }
 
 /** A page over the loaded windows, newest first; once they run out and the oldest was full, the next page loads one more window. */
-export const runRowPageOver = (windows: Wire['RunListing'][], locationId: string, query: RunRowQuery): RunRowPage => rowPageWith(windows, locationId, query, toRun);
+export const runRowPageOver = (windows: Wire['RunListing'][], locationId: string, query: RunRowQuery): Omit<RunRowPage, 'counts'> => rowPageWith(windows, locationId, query, toRun);
 
 function nodeStatus(status: string): RunNodeStatus {
 	return (['pending', 'running', 'success', 'warn', 'failed', 'skipped', 'cancelled'] as const).find((s) => s === status) ?? 'not_run';

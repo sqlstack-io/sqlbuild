@@ -534,6 +534,7 @@ pub struct RunPage {
     pub children: std::collections::BTreeMap<Uuid, usize>,
     pub counts: RunTabCounts,
     /// Pass back as the query's `cursor` for the next page; null on the last page.
+    #[schema(required = true)]
     pub next_cursor: Option<String>,
 }
 
