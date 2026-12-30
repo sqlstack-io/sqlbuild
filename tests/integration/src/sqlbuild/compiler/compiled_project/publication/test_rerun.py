@@ -335,7 +335,7 @@ def test_given_a_failed_group_when_a_person_reruns_a_named_model_then_its_member
             warehouse_query="SELECT count(*) FROM slow_totals",
             expected_status="failed",
             expected_rows=[(1,)],
-            launcher_settings={"max_workers": 2},
+            launcher_settings={"slots": 2},
         ),
     ],
     ids=lambda case: case.description,

@@ -442,13 +442,13 @@ def _served_location(
         write_server_config(
             configuration,
             {
-                "launchers": {
+                "sandbox_workers": {
                     "local": [
                         {
                             "location": "orders",
                             "target": "development",
                             "server_url": api.url,
-                            "max_workers": 1,
+                            "slots": 1,
                             "project_dir": str(worker_project),
                             "executable": executable,
                         }

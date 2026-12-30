@@ -1533,14 +1533,14 @@ def scheduled_worker(
                 "location": "orders",
                 "target": "development",
                 "server_url": api.url,
-                "max_workers": 1,
+                "slots": 1,
             }
             | deployment.configuration
             | test_case.launcher_settings
         )
         write_server_config(
             configuration,
-            {"launchers": {deployment.kind: [launcher]}} | (scheduler_settings or {}),
+            {"sandbox_workers": {deployment.kind: [launcher]}} | (scheduler_settings or {}),
         )
         control_store: Path = directory / "control/.sqlbuild/control.sqlite3"
 
