@@ -257,6 +257,16 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                             }
                         }
                     }
+                } else if let Some(calendar) = request.get("renew_calendar") {
+                    let renewal = serde_json::from_value(calendar.clone()).map_err(|_| {
+                        PyValueError::new_err("runtime received an invalid calendar request")
+                    })?;
+                    let directory = location_arguments(py, Some(options.clone()))?
+                        .value("project_dir")?
+                        .extract::<std::path::PathBuf>()?;
+                    let answer = sqlbuild_python_project::native_host::main::evaluate_calendar::evaluate_calendar(py, &directory, env!("CARGO_PKG_VERSION"), &renewal)
+                        .unwrap_or(dagnet_server::calendars::models::CalendarAnswer::CallbackFailed);
+                    serde_json::to_string(&answer)
                 } else if let Some(trial) = request.get(TRY_SENSOR_REQUEST) {
                     let trial: SensorTrial =
                         serde_json::from_value(trial.clone()).map_err(|_| {

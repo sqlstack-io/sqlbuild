@@ -237,7 +237,7 @@ pub(crate) fn compile_declarations(
     if inventory.is_empty() && declarations.is_empty() {
         return Ok(input);
     }
-    if ["jobs", "groups", "triggers"]
+    if ["jobs", "groups", "triggers", "calendar_renewals"]
         .iter()
         .any(|key| input.documents.contains_key(*key))
     {
@@ -453,6 +453,7 @@ pub(crate) fn compile_declarations(
         jobs,
         groups,
         triggers,
+        calendar_renewals,
         sensors,
         ..
     } = compile_sensors(
@@ -501,7 +502,12 @@ pub(crate) fn compile_declarations(
         ("jobs", serde_json::to_value(jobs)),
         ("groups", serde_json::to_value(groups)),
         ("triggers", serde_json::to_value(triggers)),
-    ] {
+    ]
+    .into_iter()
+    .chain(
+        (!calendar_renewals.is_empty())
+            .then(|| ("calendar_renewals", serde_json::to_value(calendar_renewals))),
+    ) {
         input.documents.insert(
             key.into(),
             document.map_err(|error| PyValueError::new_err(error.to_string()))?,

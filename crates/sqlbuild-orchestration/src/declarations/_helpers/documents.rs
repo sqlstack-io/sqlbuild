@@ -43,6 +43,7 @@ pub(crate) fn decode_definitions(
     let mut definitions = Definitions {
         jobs: document(documents, "jobs")?,
         groups: document(documents, "groups")?,
+        calendar_renewals: document(documents, "calendar_renewals")?,
         roles: documents.get("roles").cloned(),
         ..Definitions::default()
     };

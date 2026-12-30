@@ -8,7 +8,6 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use dagnet_control::scheduler::models::Schedule;
 use dagnet_server::dev_events::models::{DevPhase, DevStepState};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
@@ -20,7 +19,6 @@ use sqlbuild_cli::snapshot_files::main::published_file_stamps::published_file_st
 use sqlbuild_cli::snapshot_files::main::without_location_databases::without_location_databases;
 use sqlbuild_cli::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use sqlbuild_core::git_revisions::main::head_commit::head_commit;
-use sqlbuild_orchestration::declarations::models::TriggerDeclaration;
 use sqlbuild_orchestration::dev_events::main::compile_summary::compile_summary;
 use sqlbuild_orchestration::dev_events::main::emit_dev_steps::emit_dev_steps;
 use sqlbuild_orchestration::platform::constants::PUBLISH_PROGRESS_KEY;
@@ -351,25 +349,7 @@ pub(super) fn publish_location<'py>(
             locations.insert(own);
         }
     }
-    let triggers: BTreeMap<String, TriggerDeclaration> = serde_json::from_value(
-        snapshot
-            .input
-            .documents
-            .get("triggers")
-            .cloned()
-            .unwrap_or_else(|| serde_json::json!({})),
-    )
-    .map_err(|error| PyValueError::new_err(error.to_string()))?;
-    let refresh_at = triggers
-        .values()
-        .filter_map(|trigger| match trigger {
-            TriggerDeclaration::Schedule(trigger) => match &trigger.schedule {
-                Schedule::Calendar { refresh_at, .. } => Some(*refresh_at),
-                Schedule::Cron { .. } => None,
-            },
-            TriggerDeclaration::Sensor(_) => None,
-        })
-        .min();
+    let renew_calendars = snapshot.input.documents.contains_key("calendar_renewals");
     let allowed: Vec<String> = target_allowed_missing_secrets(
         &field(&project.discovered, "project_config")?,
         arguments
@@ -431,7 +411,7 @@ pub(super) fn publish_location<'py>(
     Ok(Ok((
         PublishedGeneration {
             record,
-            refresh_at,
+            renew_calendars,
             state_locations: locations.into_iter().collect(),
             missing_secrets,
             secrets_needed_by,

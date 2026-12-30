@@ -112,3 +112,37 @@ pub(crate) async fn metadata(
 }
 
 use dagnet_server::platform::models::SnapshotRecord;
+
+pub(crate) async fn calendar_poll(
+    State(store): State<ControlStore>,
+    Extension(identity): Extension<TokenIdentity>,
+    Path((location, target)): Path<(Uuid, String)>,
+    Json(session): Json<Uuid>,
+) -> Result<Json<Option<dagnet_server::calendars::models::CalendarRequest>>, ApiError> {
+    require_location(&identity, location)?;
+    Ok(Json(
+        dagnet_server::calendars::main::poll_calendar_request::poll_calendar_request(
+            &store,
+            (location, &target),
+            session,
+        )
+        .await?,
+    ))
+}
+
+pub(crate) async fn calendar_complete(
+    State(store): State<ControlStore>,
+    Extension(identity): Extension<TokenIdentity>,
+    Path((location, target)): Path<(Uuid, String)>,
+    Json(reply): Json<dagnet_server::calendars::models::CalendarReply>,
+) -> Result<Json<String>, ApiError> {
+    require_location(&identity, location)?;
+    Ok(Json(
+        dagnet_server::calendars::main::complete_calendar::complete_calendar(
+            &store,
+            (location, &target),
+            reply,
+        )
+        .await?,
+    ))
+}
