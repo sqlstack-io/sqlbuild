@@ -142,6 +142,17 @@ def test_given_snowflake_columns_when_writing_model_comments_then_quoted_names_a
                 "COMMENT ON COLUMN main.orders.\"amount\" IS 'Amount.'",
             ),
         ),
+        PartialColumnsCommentsTestCase(
+            description="a quoted compiled column matches only its exact spelling",
+            column_comments=(("id", "Order id."), ("amount", "Amount.")),
+            compiled_columns=("id", '"Amount"'),
+            listed_columns=("id", "Amount"),
+            expected_catalog_reads=1,
+            expected_statements=(
+                "COMMENT ON COLUMN main.orders.\"id\" IS 'Order id.'",
+                "COMMENT ON COLUMN main.orders.\"Amount\" IS 'Amount.'",
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
