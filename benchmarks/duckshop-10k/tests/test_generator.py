@@ -40,7 +40,7 @@ def test_given_full_profile_when_building_then_matches_recorded_checksum() -> No
 
 
 def test_heavy_profile_is_reproducible_and_keeps_the_compile_workload(tmp_path: Path) -> None:
-    from scripts.compile_performance_ratio.main.heavy import edit_sets
+    from scripts.compile_performance_ratio._helpers.heavy import edit_sets
 
     files = build("heavy")
     assert checksum_line(files) == (HERE / "checksum-heavy.txt").read_text()
