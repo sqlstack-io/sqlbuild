@@ -44,10 +44,10 @@ pub(crate) struct AgedStore {
 pub(crate) type RowsLeftCount = (&'static str, fn(DateTime<Utc>) -> Parameter);
 
 /// A read as the aged-store test measures it: the name it reports, its statement and its parameters at the store's clock.
-pub(crate) type MeasuredRead = (
+pub(crate) type MeasuredRead<'a> = (
     &'static str,
     &'static str,
-    fn(DateTime<Utc>) -> Vec<Parameter>,
+    &'a dyn Fn(DateTime<Utc>) -> Vec<Parameter>,
 );
 
 /// A paged retention deletion as the aged-store test runs it: the name its step carries, its statement, the page it deletes and its horizon at the store's clock.
@@ -108,4 +108,18 @@ pub(crate) struct SinkReportCostTestCase {
     /// How much more work, in percent of the smaller store's, the read may do on the larger.
     pub(crate) expected_most_growth_percent: u64,
     pub(crate) expected_location_reports: usize,
+}
+
+pub(crate) struct CheckReadCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) dialect: &'static AgedStoreDialect,
+    /// Checks the results are spread over, the same in both stores.
+    pub(crate) checks: i64,
+    /// Check results in the smaller and the larger store.
+    pub(crate) results: (i64, i64),
+    /// How much more work, in percent of the smaller store's, either read may do on the larger.
+    pub(crate) expected_most_growth_percent: u64,
+    /// Newest results, one per check, and recent outcomes across every check.
+    pub(crate) expected_rows: (usize, usize),
 }
