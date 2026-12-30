@@ -293,11 +293,6 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.listRunRows(...args);
 	}
 
-	runTabCounts(...args: Parameters<ApiClient['runTabCounts']>) {
-		this.#location(args[0]);
-		return this.#operate.runTabCounts(...args);
-	}
-
 	cancelMatchingRuns(...args: Parameters<ApiClient['cancelMatchingRuns']>) {
 		this.#location(args[0]);
 		return this.#operate.cancelMatchingRuns(...args);

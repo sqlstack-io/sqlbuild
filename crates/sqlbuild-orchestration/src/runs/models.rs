@@ -501,6 +501,29 @@ pub struct RunListing {
     pub unreadable: Vec<UnreadableRun>,
 }
 
+/// The runs list's page as the run core serves it: filtered runs, their children before any row filter, and the status tabs' counts before the tab filter.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunPage {
+    /// Newest first.
+    pub runs: Vec<RunRecord>,
+    /// Rows among those read for the page that couldn't be read.
+    pub unreadable: Vec<UnreadableRun>,
+    /// Each listed run's member run count.
+    pub children: std::collections::BTreeMap<Uuid, usize>,
+    pub counts: RunTabCounts,
+    /// Pass back as the query's `cursor` for the next page; null on the last page.
+    pub next_cursor: Option<String>,
+}
+
+/// Active and queued runs for the status tabs, counted before the tab filter.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunTabCounts {
+    pub active: usize,
+    pub queued: usize,
+    /// The unfiltered queue, capped at the queue listing's 1000 entries.
+    pub queue: u64,
+}
+
 /// Recall event metadata of a run. Payloads are left out: they can carry SQL, request settings and error text.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunEventRecord {

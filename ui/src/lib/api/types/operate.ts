@@ -63,6 +63,8 @@ export type RunRowPage = {
 	unreadable: UnreadableRun[];
 	/** Pass back as `cursor` for the next page; null on the last page. */
 	nextCursor: string | null;
+	/** Active and queued counts for the status tabs, from before the tab filter. */
+	counts: RunTabCounts;
 };
 
 export type BulkRunResult = {

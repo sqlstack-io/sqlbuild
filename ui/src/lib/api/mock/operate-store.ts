@@ -317,15 +317,12 @@ export class MockOperate {
 			};
 		});
 		const next = offset + limit < matching.length ? `c${offset + limit}` : null;
-		return this.#ctx.reply({ rows, unreadable: [], nextCursor: next });
-	}
-
-	runTabCounts(scope: Scope, query: RunRowQuery = {}): Promise<RunTabCounts> {
 		const base = this.#matching(scope, { ...query, tab: 'all' });
-		return this.#ctx.reply({
+		const counts: RunTabCounts = {
 			active: base.filter(({ view }) => isActive(view.status)).length,
 			queued: base.filter(({ view }) => view.status === 'queued').length
-		});
+		};
+		return this.#ctx.reply({ rows, unreadable: [], nextCursor: next, counts });
 	}
 
 	cancelMatchingRuns(scope: Scope, query: RunRowQuery): Promise<BulkRunResult> {

@@ -1003,6 +1003,14 @@ pub(crate) struct RepublishLoadTestCase {
 }
 
 /// One republish under load: the whole-snapshot copies it made, `/livez`'s slowest answer, and the most samples that saw one session idle in a transaction between the same two statements, with that gap's longest wall time.
+/// A location's runs page beside a second location's runs: the expected active, queued and queue counts.
+#[derive(Debug)]
+pub(crate) struct RunPageTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
+    pub(crate) expected_counts: (u64, u64, u64),
+}
+
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct RepublishLoad {
     pub(crate) nodes: usize,

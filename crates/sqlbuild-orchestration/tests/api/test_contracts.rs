@@ -194,6 +194,8 @@ mod test_trigger_upcoming;
 pub(crate) mod test_types;
 #[path = "test_ui_assets.rs"]
 mod test_ui_assets;
+#[path = "test_run_page.rs"]
+mod test_run_page;
 #[path = "test_unreadable_run_listing.rs"]
 mod test_unreadable_run_listing;
 #[path = "test_warehouse_metadata.rs"]

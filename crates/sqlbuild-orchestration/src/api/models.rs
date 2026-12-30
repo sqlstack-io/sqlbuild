@@ -23,6 +23,7 @@ use crate::api::_helpers::resources::{
         person_operations::_schema_cancel_member,
         person_operations::_schema_confirm_stopped,
         person_operations::_schema_recent_runs,
+        person_operations::_schema_run_page,
         person_reads::_schema_run_nodes,
         person_reads::_schema_run_node_changes,
         person_reads::_schema_run_family,

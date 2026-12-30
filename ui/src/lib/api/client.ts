@@ -54,7 +54,6 @@ import type {
 	NodeBuildCost,
 	NodeStates,
 	Snapshot,
-	RunTabCounts,
 	RepublishResult, Scope,
 	Publication,
 	SnapshotChange,
@@ -131,10 +130,8 @@ export interface ApiClient extends PlatformApi {
 
 	// ---- OPERATE: runs, queue, plan page, jobs and triggers (types/operate.ts) ----
 	listRuns(scope: Scope, query?: RunListQuery): Promise<Run[]>;
-	/** One page of the runs list, newest first, with the facts each row's status line needs. */
+	/** One page of the runs list, newest first, with the facts each row's status line needs and the status tabs' counts. */
 	listRunRows(scope: Scope, query?: RunRowQuery): Promise<RunRowPage>;
-	/** Active and queued counts for the status tabs; fetched apart from the rows. */
-	runTabCounts(scope: Scope, query?: RunRowQuery): Promise<RunTabCounts>;
 	/** Requests a cancel of every active run matching the query ("Cancel all"). `run.cancel` */
 	cancelMatchingRuns(scope: Scope, query: RunRowQuery): Promise<BulkRunResult>;
 	getRun(scope: Scope, runId: string): Promise<Run | null>;
