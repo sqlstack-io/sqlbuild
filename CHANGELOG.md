@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.419.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.418.0...v0.419.0) (2026-12-30)
+
+
+### Features
+
+* run loads on SQLLoad 0.123.4 ([#2874](https://github.com/sqlstack-io/sqlbuild/issues/2874)) ([3371a86](https://github.com/sqlstack-io/sqlbuild/commit/3371a8636a6c3a621690e6020511432aa8b28869))
+
+
+### Bug Fixes
+
+* pin DagNet 0.38.1 with core migrations 41 and 42 ([#2873](https://github.com/sqlstack-io/sqlbuild/issues/2873)) ([754a117](https://github.com/sqlstack-io/sqlbuild/commit/754a117951987ab32792833f02eb94249d1174e6))
+
 ## [0.418.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.6...v0.418.0) (2026-12-30)
 
 
