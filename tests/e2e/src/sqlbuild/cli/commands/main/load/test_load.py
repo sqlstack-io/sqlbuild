@@ -275,14 +275,14 @@ def test_given_a_loader_returning_arrow_data_when_loading_then_its_rows_load_as_
             expected_rows=(("1.5",), ("nan",), ("inf",)),
         ),
         NonFiniteUnnestLoaderE2ETestCase(
-            description="a NaN in a list left as json beside an unnested one fails, naming the column",
+            description="a NaN in a list left as json beside an unnested one fails, naming the column, and loads no rows",
             settings="unnest=['tags']",
             expected_return_code=1,
             expected_fragment=(
                 "column scores: row 1 of a batch holds NaN inside a nested value, "
                 "which json can't hold"
             ),
-            rows_sql="SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'raw_events'",
+            rows_sql="SELECT COUNT(*) FROM raw_events",
             expected_rows=((0,),),
         ),
         NonFiniteUnnestLoaderE2ETestCase(
