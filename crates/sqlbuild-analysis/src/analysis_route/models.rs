@@ -100,9 +100,9 @@ pub struct NativeAnalysis {
     pub lineage: Vec<LineageRow>,
     /// `(relation, column)` of the columns that decide which rows the query returns.
     pub row_sources: Vec<(String, String)>,
-    /// The outermost query level projects a star.
+    /// The outermost query level projects a star, or an expansion whose columns analysis cannot list.
     pub has_star: bool,
-    /// Every column a star projects is known.
+    /// Every column a star or expansion projects is known.
     pub star_resolved: bool,
     /// The findings SQLBuild reports, in its codes and at character positions in `sql`.
     pub diagnostics: Vec<DiagnosticRow>,

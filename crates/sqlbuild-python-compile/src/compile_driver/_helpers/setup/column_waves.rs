@@ -116,7 +116,8 @@ fn target_columns(context: &AnalysisContext<'_>, target: &str) -> PyResult<Infer
         && !native_field(&outcome, "star_resolved")?.is_truthy()?
     {
         return Ok(Err(
-            "it selects `*` from a relation whose columns are not known".to_owned(),
+            "it selects columns compile cannot list, such as `*` from a relation whose columns are not known"
+                .to_owned(),
         ));
     }
     let mut found: Vec<(String, Option<String>)> = Vec::new();

@@ -11,6 +11,8 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     KeptCommentsE2ETestCase,
+    OpenOutputColumnsE2ETestCase,
+    OpenOutputMissingColumnE2ETestCase,
     PartialColumnsCommentsE2ETestCase,
     UndescribedModelE2ETestCase,
     WarehouseCommentsE2ETestCase,
@@ -26,6 +28,9 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import REPO_ROOT, run_sq
 
 _PARTIAL_COLUMNS_FIXTURE: Path = (
     REPO_ROOT / "benchmarks/duckshop/edge_cases/duckdb_partial_column_comments"
+)
+_OPEN_OUTPUT_FIXTURE: Path = (
+    REPO_ROOT / "benchmarks/duckshop/edge_cases/duckdb_open_output_declared_columns"
 )
 
 
@@ -197,3 +202,75 @@ def test_given_partly_known_columns_when_building_then_first_and_unchanged_build
 
     assert first == test_case.expected_comments
     assert duckdb_relation_comments(project_dir) == test_case.expected_comments
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        OpenOutputColumnsE2ETestCase(
+            description="a struct opened between columns and COLUMNS(*) over a named query",
+            expected_comments={
+                "orders_shipments": "Orders with their shipment as a struct.",
+                "orders_shipments.id": "Order id.",
+                "orders_shipments.shipment": "Shipment.",
+                "orders_shipments.amount": "Amount.",
+                "orders_opened": "The shipment struct opened between two columns with UNNEST.",
+                "orders_opened.id": "Order id.",
+                "orders_opened.carrier": "Shipment carrier.",
+                "orders_opened.weight": "Shipment weight.",
+                "orders_opened.amount": "Amount.",
+                "orders_named": "Every column of a named query, selected with COLUMNS(*).",
+                "orders_named.id": "Order id.",
+                "orders_named.amount": "Amount.",
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_declared_columns_over_outputs_compile_cannot_list_when_building_then_none_is_reported_missing(
+    test_case: OpenOutputColumnsE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = tmp_path / "duckdb_open_output_declared_columns"
+    shutil.copytree(_OPEN_OUTPUT_FIXTURE, project_dir)
+
+    build_succeeds(project_dir)
+
+    assert duckdb_relation_comments(project_dir) == test_case.expected_comments
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        OpenOutputMissingColumnE2ETestCase(
+            description="a column the listed output leaves out",
+            model_sql=(
+                'MODEL (description "Orders.", materialized table,'
+                ' columns (id (description "Order id."), refunded (description "Refunded.")));\n\n'
+                'SELECT id, amount FROM __ref("orders_shipments")\n'
+            ),
+            expected_message=(
+                "declared column 'refunded' was not found in statically inferred output"
+                " for model 'orders_listed'"
+            ),
+            expected_missing_count=1,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_listed_output_beside_open_ones_when_compiling_then_only_its_missing_column_fails(
+    test_case: OpenOutputMissingColumnE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = tmp_path / "duckdb_open_output_declared_columns"
+    shutil.copytree(_OPEN_OUTPUT_FIXTURE, project_dir)
+    (project_dir / "sql/models/orders_listed.sql").write_text(test_case.model_sql)
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "compile"), project_dir=project_dir
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == 1, output
+    assert test_case.expected_message in output
+    assert output.count("error[K001]") == test_case.expected_missing_count, output

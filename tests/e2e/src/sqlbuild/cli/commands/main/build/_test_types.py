@@ -2762,6 +2762,24 @@ class PartialColumnsCommentsE2ETestCase:
 
 
 @dataclass(frozen=True)
+class OpenOutputColumnsE2ETestCase:
+    """Declared columns over outputs compile cannot list, and the comments one build stores."""
+
+    description: str
+    expected_comments: dict[str, object]
+
+
+@dataclass(frozen=True)
+class OpenOutputMissingColumnE2ETestCase:
+    """A model added beside outputs compile cannot list, and the one declared column it misses."""
+
+    description: str
+    model_sql: str
+    expected_message: str
+    expected_missing_count: int
+
+
+@dataclass(frozen=True)
 class KeptCommentsE2ETestCase:
     """An incremental model's edited description, and the comments before and after the edit."""
 

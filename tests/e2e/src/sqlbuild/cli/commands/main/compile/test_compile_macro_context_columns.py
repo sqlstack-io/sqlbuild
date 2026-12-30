@@ -351,7 +351,8 @@ def test_given_a_stored_compile_when_declarations_change_then_only_their_readers
             call="ctx.columns(ref='opaque')",
             expected_lines=(
                 "probe.sql': model 'opaque' declares no columns, and its columns cannot be"
-                " inferred: it selects `*` from a relation whose columns are not known",
+                " inferred: it selects columns compile cannot list, such as `*` from a relation"
+                " whose columns are not known",
                 "= help: declare every column of the model under `contract enforced` in its"
                 " MODEL header",
             ),
@@ -369,7 +370,8 @@ def test_given_a_stored_compile_when_declarations_change_then_only_their_readers
             expected_lines=(
                 "probe.sql': model 'opaque' declares columns without `contract enforced`, so"
                 " ctx.columns returns its inferred columns, and they cannot be inferred: it"
-                " selects `*` from a relation whose columns are not known",
+                " selects columns compile cannot list, such as `*` from a relation whose columns"
+                " are not known",
                 "= help: declare every column of the model under `contract enforced` in its"
                 " MODEL header",
             ),

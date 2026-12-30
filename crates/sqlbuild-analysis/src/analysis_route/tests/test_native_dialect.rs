@@ -418,6 +418,11 @@ fn given_a_star_when_analysing_then_it_is_resolved_only_over_known_columns() {
             sql: "SELECT * FROM elsewhere",
             expected_star: (true, false, 0),
         },
+        StarTestCase {
+            description: "a star over an unknown relation inside a named query leaves the outer list whole",
+            sql: "WITH picked AS (SELECT * FROM elsewhere) SELECT id, status FROM picked",
+            expected_star: (false, true, 2),
+        },
     ];
     for test_case in test_cases {
         let analysis: NativeAnalysis = analysed(&PivotlessDialect, test_case.sql, &[]);

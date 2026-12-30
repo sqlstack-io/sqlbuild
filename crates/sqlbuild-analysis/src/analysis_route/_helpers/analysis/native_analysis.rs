@@ -55,7 +55,7 @@ pub(crate) fn native_analysis<D: NativeDialect + ?Sized>(
             .into_iter()
             .map(|source| (source.relation, source.column))
             .collect(),
-        has_star: lineage.projects_star,
+        has_star: lineage.projects_star || lineage.open_star,
         star_resolved: !lineage.open_star,
         diagnostics: diagnostics(dialect.name(), input, findings),
     }

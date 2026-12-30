@@ -1,0 +1,5 @@
+name = "duckdb_open_output_declared_columns"
+adapter = "duckdb"
+
+[connection]
+database = "warehouse.duckdb"
