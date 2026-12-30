@@ -301,7 +301,6 @@ fn with_host<B: ConfigBuildHost, T>(
         allow_context: true,
         preserve_context_tokens: false,
         preserve_unknown_context,
-        // Every pass of the build keeps them; `finished` writes the built values' literal templates once.
         keep_literal_templates: true,
     };
     let result = expand(&host, options).map_err(|failure| host.halt(failure));

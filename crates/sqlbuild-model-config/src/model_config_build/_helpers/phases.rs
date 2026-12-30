@@ -203,7 +203,6 @@ pub(crate) fn finished<B: ConfigBuildHost>(
         layer_schema_configured,
     } = set_aside;
     let (header, config) = (&model.header, ConfigBuildHalt::Config);
-    // The values are final here, so each `$${...}` the passes kept becomes its literal `${...}`; hooks expand when they run.
     let mut resolved: Entries<B::Handle> = targeted
         .phase
         .values

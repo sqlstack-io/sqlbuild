@@ -2,11 +2,9 @@
 
 use std::borrow::Cow;
 
+use crate::templates::constants::{LITERAL_TEMPLATE_OPEN, TEMPLATE_OPEN};
 use crate::templates::main::literal_template_text::literal_template_text;
 use crate::templates::models::TemplateOptions;
-
-const TEMPLATE_OPEN: &str = "${";
-const KEPT_TEMPLATE_OPEN: &str = "$${";
 
 /// Authored `text` as this pass leaves it: kept as written for a later pass, else each `$${` written as `${`.
 pub(crate) fn authored_text(text: &str, options: TemplateOptions) -> Cow<'_, str> {
@@ -27,7 +25,7 @@ pub(crate) fn value_text(text: &str, options: TemplateOptions) -> Cow<'_, str> {
 /// `text` with each `${` written as `$${`.
 pub(crate) fn kept_value_text(text: &str) -> Cow<'_, str> {
     if text.contains(TEMPLATE_OPEN) {
-        Cow::Owned(text.replace(TEMPLATE_OPEN, KEPT_TEMPLATE_OPEN))
+        Cow::Owned(text.replace(TEMPLATE_OPEN, LITERAL_TEMPLATE_OPEN))
     } else {
         Cow::Borrowed(text)
     }

@@ -83,7 +83,6 @@ fn evaluate_reference<H: TemplateHost>(
             }
         }
         CONTEXT_NAMESPACE => match host.context(name)? {
-            // Raw even in a kept pass: a model's context values can hold templates the next pass expands.
             ContextValue::Value(value) => Ok(value),
             ContextValue::Unknown if options.preserve_unknown_context => {
                 host.text(&format!("${{{CONTEXT_NAMESPACE}:{name}}}"))

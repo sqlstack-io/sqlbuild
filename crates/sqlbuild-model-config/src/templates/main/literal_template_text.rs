@@ -2,8 +2,7 @@
 
 use std::borrow::Cow;
 
-const LITERAL_TEMPLATE_OPEN: &str = "$${";
-const TEMPLATE_OPEN: &str = "${";
+use crate::templates::constants::{LITERAL_TEMPLATE_OPEN, TEMPLATE_OPEN};
 
 /// `text` with each `$${` that kept a template literal through expansion written as `${`.
 pub fn literal_template_text(text: &str) -> Cow<'_, str> {

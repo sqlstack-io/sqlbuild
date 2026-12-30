@@ -3525,16 +3525,15 @@ def comments_project(
 
 def described_templates_project(
     tmp_path: Path,
-    descriptions: tuple[str | None, str, str],
+    descriptions: tuple[str, str, str],
     project_settings: str = "",
     select_list: str = "id, amount",
 ) -> Path:
     """A DuckDB project with var `currency` and `project_settings`, a table `orders` selecting
-    `select_list` from the seed, described unless its description is None, with a described column
-    `id`, and a described source `raw_orders`."""
+    `select_list` from the seed with the MODEL settings `model_settings` (such as its description)
+    ahead of its own, a described column `id`, and a described source `raw_orders`."""
 
-    model_description, column_description, source_description = descriptions
-    described: str = "" if model_description is None else f'description "{model_description}", '
+    model_settings, column_description, source_description = descriptions
 
     return prepare_inline_project(
         tmp_path=tmp_path,
@@ -3551,7 +3550,7 @@ def described_templates_project(
                 "    schema: main\n    table: orders_raw\n"
             ),
             "sql/models/orders.sql": (
-                f"MODEL ({described}materialized table,"
+                f"MODEL ({model_settings}materialized table,"
                 f' columns (id (description "{column_description}")));\n\n'
                 f'SELECT {select_list} FROM __seed("orders_raw")\n'
             ),

@@ -107,7 +107,7 @@ pub(super) struct TemplateTestCase {
 pub(super) struct LiteralTemplateTestCase {
     pub(super) description: &'static str,
     pub(super) text: &'static str,
-    pub(super) expected: &'static str,
+    pub(super) expected_text: &'static str,
 }
 
 /// A malformed template string and the most characters per input character its scan may visit.

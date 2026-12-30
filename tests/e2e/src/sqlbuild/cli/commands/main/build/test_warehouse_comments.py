@@ -16,6 +16,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     LiteralTemplateE2ETestCase,
     PartialColumnsCommentsE2ETestCase,
     UndescribedModelE2ETestCase,
+    VariableLiteralTemplateE2ETestCase,
     WarehouseCommentsE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
@@ -176,8 +177,9 @@ def test_given_kept_incremental_when_descriptions_change_then_only_changes_are_w
     [
         LiteralTemplateE2ETestCase(
             description="each $${...} stays the literal ${...} through every expansion pass",
-            model_description=(
-                "Orders for ${CTX:model.name}, priced in ${currency}, written $${currency}."
+            model_settings=(
+                'description "Orders for ${CTX:model.name}, priced in ${currency},'
+                ' written $${currency}.", '
             ),
             column_description="Keyed by $${id}.",
             source_description="Raw orders, keyed by $${order_key}.",
@@ -198,7 +200,7 @@ def test_given_literal_templates_in_descriptions_when_building_then_the_literal_
 ) -> None:
     project_dir: Path = described_templates_project(
         tmp_path,
-        (test_case.model_description, test_case.column_description, test_case.source_description),
+        (test_case.model_settings, test_case.column_description, test_case.source_description),
     )
 
     build_succeeds(project_dir)
@@ -219,7 +221,7 @@ def test_given_literal_templates_in_descriptions_when_building_then_the_literal_
     [
         EnvironmentDescriptionE2ETestCase(
             description="a model description",
-            model_description="Orders in ${ENV:SQB_DESCRIPTION_REGION}.",
+            model_settings='description "Orders in ${ENV:SQB_DESCRIPTION_REGION}.", ',
             column_description="Order id.",
             source_description="Raw orders.",
             expected_message=(
@@ -229,7 +231,7 @@ def test_given_literal_templates_in_descriptions_when_building_then_the_literal_
         ),
         EnvironmentDescriptionE2ETestCase(
             description="a column description",
-            model_description="Orders.",
+            model_settings='description "Orders.", ',
             column_description="Order id in ${ENV:SQB_DESCRIPTION_REGION}.",
             source_description="Raw orders.",
             expected_message=(
@@ -239,7 +241,7 @@ def test_given_literal_templates_in_descriptions_when_building_then_the_literal_
         ),
         EnvironmentDescriptionE2ETestCase(
             description="a model description set in a path default",
-            model_description=None,
+            model_settings="",
             column_description="Order id.",
             source_description="Raw orders.",
             expected_message=(
@@ -252,7 +254,7 @@ def test_given_literal_templates_in_descriptions_when_building_then_the_literal_
         ),
         EnvironmentDescriptionE2ETestCase(
             description="a source description",
-            model_description="Orders.",
+            model_settings='description "Orders.", ',
             column_description="Order id.",
             source_description="Raw orders in ${ENV:SQB_DESCRIPTION_REGION}.",
             expected_message=(
@@ -269,7 +271,7 @@ def test_given_a_description_reading_an_environment_variable_when_building_then_
 ) -> None:
     project_dir: Path = described_templates_project(
         tmp_path,
-        (test_case.model_description, test_case.column_description, test_case.source_description),
+        (test_case.model_settings, test_case.column_description, test_case.source_description),
         test_case.project_settings,
     )
 
@@ -285,20 +287,37 @@ def test_given_a_description_reading_an_environment_variable_when_building_then_
     assert "eu-private-region" not in output
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        VariableLiteralTemplateE2ETestCase(
+            description="a variable's literal template and an environment value's templates",
+            model_settings='description "Sold in ${region}.", ',
+            project_settings=(
+                'label = "Priced in $${currency}"\nregion = "${ENV:SQB_LITERAL_REGION}"\n'
+            ),
+            environment_value="eu$${zone}${rack}",
+            expected_rows=[("Priced in ${currency}", "eu$${zone}${rack}")],
+            expected_model_comment="Sold in eu$${zone}${rack}.",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_literal_templates_in_a_variable_and_the_environment_when_building_then_sql_and_comments_read_them_as_written(
+    test_case: VariableLiteralTemplateE2ETestCase,
     tmp_path: Path,
 ) -> None:
     project_dir: Path = described_templates_project(
         tmp_path,
-        ("Sold in ${region}.", "Order id.", "Raw orders."),
-        'label = "Priced in $${currency}"\nregion = "${ENV:SQB_LITERAL_REGION}"\n',
+        (test_case.model_settings, "Order id.", "Raw orders."),
+        test_case.project_settings,
         "id, amount, '@@label' AS label, '@@region' AS region",
     )
 
     result: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"),
         project_dir=project_dir,
-        env={"SQB_LITERAL_REGION": "eu$${zone}${rack}"},
+        env={"SQB_LITERAL_REGION": test_case.environment_value},
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
@@ -311,8 +330,8 @@ def test_given_literal_templates_in_a_variable_and_the_environment_when_building
         ).fetchall()
     finally:
         connection.close()
-    assert rows == [("Priced in ${currency}", "eu$${zone}${rack}")]
-    assert duckdb_relation_comments(project_dir)["orders"] == "Sold in eu$${zone}${rack}."
+    assert rows == test_case.expected_rows
+    assert duckdb_relation_comments(project_dir)["orders"] == test_case.expected_model_comment
 
 
 @pytest.mark.parametrize(

@@ -30,7 +30,6 @@ pub fn build_model_config<B: ConfigBuildHost>(
         set_aside,
         has_templates,
     } = layered(&model, matched_path_default)?;
-    // The merged values, so a description set in the project or path defaults is checked too.
     check_description_environment(&phase.values, name).map_err(ConfigBuildHalt::Config)?;
     if has_templates {
         phase = model_templates(&model, phase)?;

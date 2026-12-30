@@ -403,7 +403,6 @@ impl<'py> PythonHost<'py> {
                 preserve_unknown_context: false,
                 keep_literal_templates: true,
             };
-            // Resolved once its own references are in: a var's value is final text, so `$${x}` reads `${x}`.
             let kept: String = expand_template_text(self, &text, options)?;
             PyString::new(self.py, &literal_template_text(&kept)).into_any()
         } else {
