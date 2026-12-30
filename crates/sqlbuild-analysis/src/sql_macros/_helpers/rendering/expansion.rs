@@ -18,7 +18,7 @@ use crate::sql_macros::_helpers::rendering::arguments::{
 use crate::sql_macros::_helpers::rendering::cte_rename::{renamed_ctes, take_cte_argument};
 use crate::sql_macros::_helpers::rendering::placement::top_level_parts;
 use crate::sql_macros::_helpers::rendering::placement::{
-    CallSite, QueryParts, cte_names, select_names,
+    CallSite, ClauseCursor, QueryParts, cte_names, select_names,
 };
 use crate::sql_macros::_helpers::typing::return_types::returns_type_error;
 use crate::sql_macros::_helpers::typing::returns_check::{check_body_returns, check_body_types};
@@ -76,14 +76,20 @@ pub(crate) fn sql_macro_calls(
     let Ok(scanned) = tokens_with(text, syntax) else {
         return Ok(calls);
     };
+    let mut cursor = ClauseCursor::default();
     Ok(calls
         .into_iter()
         .map(|call| {
             if call.in_python {
                 return call;
             }
-            let site: CallSite<'_> =
-                CallSite::new(text, &scanned, (call.start, call.end), call.end);
+            let site: CallSite<'_> = CallSite::new(
+                text,
+                &scanned,
+                (call.start, call.end),
+                call.end,
+                &mut cursor,
+            );
             SqlMacroCall {
                 replaced_end: site.list_replaced_end(call.end),
                 ..call
@@ -159,9 +165,14 @@ pub(crate) fn expand_text<H: SqlMacroHost>(
     let mut cursor: usize = 0;
     let mut expansions: Vec<ExpandedText> = Vec::with_capacity(calls.len());
     let parts = top_level_parts(context.text, &scanned);
+    let mut clauses = ClauseCursor::default();
     for call in &calls {
-        let (expansion, updated) =
-            expand_call(host, context, (&scanned, parts.as_ref(), inserted), call)?;
+        let (expansion, updated) = expand_call(
+            host,
+            context,
+            (&scanned, parts.as_ref(), &mut clauses, inserted),
+            call,
+        )?;
         inserted = updated;
         expansions.push(expansion);
     }
@@ -206,10 +217,15 @@ fn unavailable(definition: &SqlMacroDefinition, reason: &str) -> SqlMacroError {
 pub(crate) fn expand_call<H: SqlMacroHost>(
     host: &H,
     context: &TextContext<'_>,
-    caller: (&[Token], Option<&QueryParts>, InsertedNames),
+    caller: (
+        &[Token],
+        Option<&QueryParts>,
+        &mut ClauseCursor,
+        InsertedNames,
+    ),
     call: &SqlMacroCall,
 ) -> Result<(ExpandedText, InsertedNames), ExpansionFailure<H::Error>> {
-    let (scanned, parts, inserted) = caller;
+    let (scanned, parts, clauses, inserted) = caller;
     let definition: Arc<SqlMacroDefinition> = host.definition(context.scope, &call.name)?;
     if let Some(position) = context.stack.iter().position(|name| *name == call.name) {
         let mut chain: Vec<String> = context.stack[position..]
@@ -319,6 +335,7 @@ pub(crate) fn expand_call<H: SqlMacroHost>(
         scanned,
         (call.start, call.end),
         call.replaced_end,
+        clauses,
     );
     let checked: bool = matches!(context.scope, SqlMacroScope::Caller) && context.stack.is_empty();
     if let Some(capture) = expansion.captures.first()
@@ -534,7 +551,7 @@ fn placed_text(
                 return Err(SqlMacroError::new(MISPLACED_CALL_CODE, format!("CTE-list macro {name}() must be called inside a WITH list"))
                     .helped(format!("call it between CTEs, such as WITH a AS (...), @sql.{name}(a) b AS (...) SELECT ...")));
             }
-            let Some((list, _)) = site.clause() else {
+            let Some((list, _)) = site.clause else {
                 return Err(SqlMacroError::new(
                     MISPLACED_CALL_CODE,
                     format!("CTE-list macro {name}() must be called inside a WITH list"),
@@ -559,7 +576,7 @@ fn placed_text(
                 return Err(SqlMacroError::new(MISPLACED_CALL_CODE, format!("column-list macro {name}() must be called as an item of a select list"))
                     .helped(format!("call it where a column belongs, such as SELECT o.id, @sql.{name}(o) FROM orders AS o")));
             }
-            let Some((list, _)) = site.clause() else {
+            let Some((list, _)) = site.clause else {
                 return Err(SqlMacroError::new(
                     MISPLACED_CALL_CODE,
                     format!(

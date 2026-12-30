@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import statistics
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     LayeredProductionCompileBenchmarkResult,
     SemanticCompileBenchmarkResult,
     UnionFixtureCompileMeasurement,
+    macro_analysis_cpu_ms,
     measure_compiled_test_sql_bytes,
     measure_declared_model_columns,
     measure_model_sql_bytes,
@@ -37,6 +39,17 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
 )
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
+
+
+@pytest.mark.performance
+def test_doubling_typed_macro_sections_keeps_analysis_subquadratic(tmp_path: Path) -> None:
+    samples: dict[int, list[int]] = {40: [], 80: []}
+    for order in ((40, 80), (80, 40), (40, 80)):
+        for sections in order:
+            samples[sections].append(macro_analysis_cpu_ms(tmp_path, sections))
+    small = statistics.median(samples[40])
+    large = statistics.median(samples[80])
+    assert 0 < large < 3 * small, samples
 
 
 @pytest.mark.performance

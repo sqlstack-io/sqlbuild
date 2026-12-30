@@ -70,8 +70,16 @@ const ITEM_CONTINUING_WORDS: [&str; 14] = [
     "INTERVAL", "ON",
 ];
 
+/// The previous clause search in a single caller's token stream.
+#[derive(Default)]
+pub(crate) struct ClauseCursor {
+    previous: Option<usize>,
+    clause: Option<(usize, &'static str)>,
+}
+
 /// A caller's tokens and where one call stands among them.
 pub(crate) struct CallSite<'a> {
+    pub(crate) clause: Option<(usize, &'static str)>,
     pub(crate) sql: &'a str,
     pub(crate) tokens: &'a [Token],
     /// Index of the last token before the call, if any.
@@ -89,6 +97,7 @@ impl<'a> CallSite<'a> {
         tokens: &'a [Token],
         (start, end): (usize, usize),
         replaced_end: usize,
+        cursor: &mut ClauseCursor,
     ) -> Self {
         let previous = tokens
             .partition_point(|token| token.end <= start)
@@ -99,13 +108,18 @@ impl<'a> CallSite<'a> {
         };
         let next = following(end);
         let after_replaced = following(replaced_end);
-        Self {
+        let mut site = Self {
+            clause: None,
             sql,
             tokens,
             previous,
             next,
             after_replaced,
-        }
+        };
+        site.clause = site.preceding_clause(cursor);
+        cursor.previous = previous;
+        cursor.clause = site.clause;
+        site
     }
 
     /// Whether the expansion replaces the comma right after the call.
@@ -207,10 +221,14 @@ impl<'a> CallSite<'a> {
     }
 
     /// The clause keyword the call stands in and its token index, read backwards.
-    pub(crate) fn clause(&self) -> Option<(usize, String)> {
+    fn preceding_clause(&self, cursor: &ClauseCursor) -> Option<(usize, &'static str)> {
         let mut depth: usize = 0;
         let previous: usize = self.previous?;
         for index in (0..=previous).rev() {
+            // At the same nesting depth the rest of this search is identical.
+            if depth == 0 && cursor.previous == Some(index) {
+                return cursor.clause;
+            }
             let token: &Token = &self.tokens[index];
             match (token.kind, token.text(self.sql)) {
                 (TokenKind::Punct, ")" | "]" | "}") => depth += 1,
@@ -221,9 +239,11 @@ impl<'a> CallSite<'a> {
                     depth -= 1;
                 }
                 (TokenKind::Word, word) if depth == 0 => {
-                    let upper: String = word.to_ascii_uppercase();
-                    if CLAUSE_KEYWORDS.contains(&upper.as_str()) {
-                        return Some((index, upper));
+                    if let Some(keyword) = CLAUSE_KEYWORDS
+                        .iter()
+                        .find(|key| word.eq_ignore_ascii_case(key))
+                    {
+                        return Some((index, *keyword));
                     }
                 }
                 _ => {}
@@ -237,7 +257,7 @@ impl<'a> CallSite<'a> {
         let previous: Option<String> = self
             .previous_token()
             .map(|token| token.text(self.sql).to_ascii_uppercase());
-        match (self.clause(), previous.as_deref()) {
+        match (self.clause, previous.as_deref()) {
             (Some((_, clause)), Some("WITH" | "RECURSIVE" | "," | ")"))
                 if clause == WITH_KEYWORD =>
             {

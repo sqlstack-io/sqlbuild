@@ -745,6 +745,24 @@ _CALL_X: dict[str, str] = orders_model("SELECT @sql.x(1) AS a\n")
             ),
         ),
         SqlMacroErrorTestCase(
+            description="later_call_reads_a_quoted_transitive_input_across_an_unrelated_call",
+            files={
+                **CENTS_TO_DOLLARS,
+                **orders_model(
+                    'WITH raw AS (SELECT * FROM __ref("stg_orders")),\n'
+                    '"Inputs" AS (SELECT status FROM raw),\n'
+                    "fees AS (SELECT @sql.cents_to_dollars(fee_cents) AS fee FROM raw)\n"
+                    "SELECT\n  @sql.cents_to_dollars(i.status) AS total\n"
+                    'FROM "Inputs" AS i\n'
+                ),
+            },
+            expected_code="P017",
+            expected_fragments=(
+                "argument amount_cents of macro cents_to_dollars() expects BIGINT; i.status is VARCHAR",
+                "sql/models/marts/orders.sql:7:3",
+            ),
+        ),
+        SqlMacroErrorTestCase(
             description="argument_of_the_wrong_type_inside_a_cte",
             files={
                 **CENTS_TO_DOLLARS,

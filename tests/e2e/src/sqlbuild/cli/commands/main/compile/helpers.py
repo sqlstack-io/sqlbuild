@@ -291,6 +291,46 @@ class DbtShapedCompileBenchmarkResult(NamedTuple):
     warm_samples_seconds: tuple[float, ...]
 
 
+def macro_analysis_cpu_ms(tmp_path: Path, sections: int) -> int:
+    """Measure argument checking and marker placement in independent query sections."""
+    header: str = 'MODEL (description "Orders", database orders, schema reports);\n'
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": (
+            'name="orders"\nadapter="snowflake"\n[scopes]\nenforce_placement=false\n[rules]\nselect=[]\n'
+        ),
+        "sql/macros/sql/net.sql": (
+            'MACRO (description "Order total", arguments (amount NUMBER), returns NUMBER);\n'
+            "GREATEST(COALESCE(@amount, 0), 0)\n"
+        ),
+        "sql/models/orders.sql": header + "SELECT 42 AS amount\n",
+    }
+    definitions: str = ",\n".join(
+        f"part_{index} AS (SELECT @sql.net(amount + {index}) AS total FROM inputs)"
+        for index in range(sections)
+    )
+    for model in range(12):
+        files[f"sql/models/totals_{model}.sql"] = (
+            header
+            + f'WITH inputs AS (SELECT amount + {model} AS amount FROM __ref("orders")),\n'
+            + definitions
+            + f"\nSELECT * FROM part_{sections - 1}\n"
+        )
+    project: Path = prepare_inline_project(
+        tmp_path=tmp_path, project_name=f"calls_{sections}", repo_files=files
+    )
+    result: _TimedSqbRun = _run_timed_sqb(
+        project_dir=project,
+        label=f"macro-{sections}",
+        sqb_args=("compile", "--json", "--no-cache"),
+        expected_max_wall_seconds=15.0,
+    )
+    assert isinstance(result.payload, dict)
+    payload = cast(dict[str, object], result.payload)
+    assert cast(dict[str, int], payload["summary"])["models"] == 13
+    assert not payload["diagnostics"]
+    return cast(dict[str, int], payload["compile_timings"])["model_analysis_cpu_ms"]
+
+
 def run_advanced_compile_benchmark(
     *,
     project_dir: Path,
