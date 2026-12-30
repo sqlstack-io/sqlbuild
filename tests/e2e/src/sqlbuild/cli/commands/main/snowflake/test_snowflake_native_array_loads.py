@@ -102,3 +102,60 @@ def test_given_a_native_array_source_column_when_loading_on_snowflake_then_each_
         assert stringify_warehouse_rows(rows) == test_case.expected_rows
     finally:
         cleanup_snowflake_schema(schema_name=schema_name)
+
+
+_FLOAT_ARRAY_SOURCE: str = (
+    "sources:\n"
+    "  - name: scores\n    description: Scores per item.\n"
+    "    managed: true\n"
+    "    columns:\n"
+    "      - name: id\n        type: INTEGER\n"
+    "      - name: scores\n        type: array(float)\n"
+)
+_FLOAT_ARRAY_LOADER: str = (
+    "import pyarrow as pa\n"
+    "from sqlbuild.loaders import loader\n\n"
+    "@loader(write_strategy='replace')\n"
+    "def scores(ctx):\n"
+    '    """Scores per item."""\n'
+    "    yield pa.table({'id': pa.array([1], pa.int64()),\n"
+    "                    'scores': pa.array([[1.0, 0.25, -0.0]], pa.list_(pa.float64()))})\n"
+)
+
+
+def test_given_an_array_float_column_when_loading_on_snowflake_then_every_element_is_a_double(
+    tmp_path: Path,
+) -> None:
+    schema_name: str = build_unique_schema_name(prefix="sqlbuild_float_array")
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="snowflake_float_array",
+        repo_files={
+            "sqlbuild_project.toml": build_snowflake_project_toml(
+                project_name="snowflake_float_array", schema_name=schema_name
+            ),
+            "sql/sources/raw.yml": _FLOAT_ARRAY_SOURCE,
+            "python/nodes/loaders/scores/loader.py": _FLOAT_ARRAY_LOADER,
+        },
+    )
+    try:
+        result: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "load"), project_dir=project_dir
+        )
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        rows: tuple[tuple[object, ...], ...] = fetch_snowflake_rows(
+            schema_name=schema_name,
+            sql=(
+                "SELECT f.index, TYPEOF(f.value), f.value::FLOAT, TO_JSON(f.value) "
+                f"FROM {relation_name(schema_name=schema_name, name='scores')} t, "
+                "LATERAL FLATTEN(input => t.scores) f ORDER BY f.index"
+            ),
+        )
+        assert stringify_warehouse_rows(rows) == (
+            ("0", "DOUBLE", "1.0", "1.000000000000000e+00"),
+            ("1", "DOUBLE", "0.25", "2.500000000000000e-01"),
+            ("2", "DOUBLE", "-0.0", "-0.000000000000000e+00"),
+        )
+    finally:
+        cleanup_snowflake_schema(schema_name=schema_name)
