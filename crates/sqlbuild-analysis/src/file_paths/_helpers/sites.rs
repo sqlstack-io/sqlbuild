@@ -43,6 +43,7 @@ impl<'a> CharText<'a> {
 /// Every file path site of `tokens`, scanned from `text`, in the order they are written; a statement is `ATTACH` by its first word, as DuckDB's tokens spell it plainly, its path a file unless a `TYPE` option names another kind of database, and each open bracket records whether it opens a query.
 pub(crate) fn sites(text: &CharText<'_>, tokens: &[Token]) -> Vec<FilePathSite> {
     let argument_ends: Vec<usize> = first_argument_ends(tokens);
+    let plain_strings: Vec<usize> = next_plain_strings(text, tokens);
     let mut found: Vec<FilePathSite> = Vec::new();
     let mut query_frames: Vec<bool> = Vec::new();
     let mut head: Option<(TokenType, bool)> = None;
@@ -115,9 +116,13 @@ pub(crate) fn sites(text: &CharText<'_>, tokens: &[Token]) -> Vec<FilePathSite> 
                     .eq_ignore_ascii_case("glob"))
         {
             let end: usize = argument_ends[index + 1].min(tokens.len());
+            let first_plain: Option<&Token> = plain_strings
+                .get(index + 2)
+                .filter(|&&at| at < end)
+                .map(|&at| &tokens[at]);
             found.extend(first_argument_sites(
                 text,
-                tokens.get(index + 2..end).unwrap_or_default(),
+                (tokens.get(index + 2..end).unwrap_or_default(), first_plain),
             ));
         }
     }
@@ -159,8 +164,11 @@ fn file_function(text: &CharText<'_>, token: &Token) -> bool {
     })
 }
 
-/// The sites of a file function call's first argument, the tokens after its opening parenthesis; an expression whose first string is an absolute path or URL, such as `'s3://bucket/' || name` or `format('s3://bucket/{}.csv', name)`, resolves the same anywhere, so it is no site.
-fn first_argument_sites(text: &CharText<'_>, argument: &[Token]) -> Vec<FilePathSite> {
+/// The sites of a file function call's first argument, the tokens after its opening parenthesis, with its first plain string; an expression whose first string is an absolute path or URL, such as `'s3://bucket/' || name` or `format('s3://bucket/{}.csv', name)`, resolves the same anywhere, so it is no site.
+fn first_argument_sites(
+    text: &CharText<'_>,
+    (argument, first_plain): (&[Token], Option<&Token>),
+) -> Vec<FilePathSite> {
     match argument {
         [] => Vec::new(),
         [only] if is_string(only) => string_site(text, only).into_iter().collect(),
@@ -183,13 +191,7 @@ fn first_argument_sites(text: &CharText<'_>, argument: &[Token]) -> Vec<FilePath
         {
             Vec::new()
         }
-        _ if argument
-            .iter()
-            .find(|token| plain_string(text, token))
-            .is_some_and(|first| string_site(text, first).is_none()) =>
-        {
-            Vec::new()
-        }
+        _ if first_plain.is_some_and(|first| string_site(text, first).is_none()) => Vec::new(),
         [first, ..] => vec![FilePathSite::Unspliceable {
             start: first.span.start,
             end: argument.last().map_or(first.span.end, |last| last.span.end),
@@ -229,6 +231,19 @@ fn first_argument_ends(tokens: &[Token]) -> Vec<usize> {
         }
     }
     ends
+}
+
+/// For each token, the index of the first plain string at or after it, found in one pass from the end; `usize::MAX` when none follows. A nested call's first argument holds every call inside it, so scanning each argument for its first string would take time quadratic in the nesting.
+fn next_plain_strings(text: &CharText<'_>, tokens: &[Token]) -> Vec<usize> {
+    let mut next: Vec<usize> = vec![usize::MAX; tokens.len()];
+    let mut following: usize = usize::MAX;
+    for (index, token) in tokens.iter().enumerate().rev() {
+        if plain_string(text, token) {
+            following = index;
+        }
+        next[index] = following;
+    }
+    next
 }
 
 /// Whether `items` are strings separated by commas, with an optional trailing comma.

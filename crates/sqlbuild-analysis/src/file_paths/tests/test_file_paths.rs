@@ -5,8 +5,10 @@ use std::time::{Duration, Instant};
 use crate::file_paths::_helpers::diagnostics::file_path_diagnostics;
 use crate::file_paths::main::anchor_file_paths::anchor_file_paths;
 use crate::file_paths::main::file_path_sites::file_path_sites;
+use crate::file_paths::tests::helpers::fastest_anchorings;
 use crate::file_paths::tests::test_types::{
-    AnchorTestCase, AnchorWorkTestCase, DialectSitesTestCase, RefusalTestCase,
+    AnchorScalingTestCase, AnchorTestCase, AnchorWorkTestCase, DialectSitesTestCase,
+    RefusalTestCase,
 };
 
 const ROOT: &str = "/work/shop";
@@ -388,6 +390,42 @@ fn given_wide_many_or_deeply_nested_statements_when_anchored_then_work_stays_lin
             took <= test_case.expected_at_most,
             "{}: took {took:?}",
             test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_file_calls_nested_four_times_deeper_when_anchored_then_time_grows_about_fourfold() {
+    let test_cases = [
+        AnchorScalingTestCase {
+            description: "glob calls nested in glob calls",
+            function: "glob",
+            depth: 5_000,
+            expected_at_most_ratio: 8.0,
+        },
+        AnchorScalingTestCase {
+            description: "read_csv calls nested in read_csv calls",
+            function: "read_csv",
+            depth: 5_000,
+            expected_at_most_ratio: 8.0,
+        },
+    ];
+    for test_case in test_cases {
+        let nested = |depth: usize| {
+            format!(
+                "SELECT * FROM {}'orders.csv'{}",
+                format!("{}(", test_case.function).repeat(depth),
+                ")".repeat(depth)
+            )
+        };
+        let (shallow, deep): (Duration, Duration) =
+            fastest_anchorings(&nested(test_case.depth), &nested(test_case.depth * 4));
+        let ratio: f64 = deep.as_secs_f64() / shallow.as_secs_f64().max(f64::EPSILON);
+        assert!(
+            ratio <= test_case.expected_at_most_ratio,
+            "{}: {shallow:?} at depth {}, {deep:?} at four times that ({ratio:.1}x)",
+            test_case.description,
+            test_case.depth
         );
     }
 }
