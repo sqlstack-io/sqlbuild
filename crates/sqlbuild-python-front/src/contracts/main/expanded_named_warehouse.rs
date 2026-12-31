@@ -1,11 +1,11 @@
 //! The warehouse a resolved name maps to, with its `${...}` templates expanded.
 
+use dagnet_core::templates::models::TemplateOptions;
 use pyo3::prelude::{Bound, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyString};
 use sqlbuild_config::command_connection::errors::CommandConnectionError;
 use sqlbuild_config::command_connection::main::check_expanded_warehouse::check_expanded_warehouse;
 use sqlbuild_config::command_connection::models::AuthoredWarehouse;
-use sqlbuild_model_config::templates::models::TemplateOptions;
 
 use crate::model_config::main::config::expanded_template_data::expanded_template_data;
 

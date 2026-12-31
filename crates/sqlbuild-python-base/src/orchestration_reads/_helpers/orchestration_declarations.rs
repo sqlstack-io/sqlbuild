@@ -6,6 +6,8 @@ use crate::native_host::constants::SENSOR_CLASS;
 use crate::native_host::main::host_entry::host_entry as entry;
 use crate::orchestration_reads::models::ImportedDeclarations;
 use crate::orchestration_reads::models::RunControls;
+use dagnet_project::orchestration_files::models as files;
+use dagnet_project::orchestration_files::models::RunFile;
 use dagnet_server::declarations::models::{DeclaredAt, OnFailure, Overlap};
 use dagnet_server::groups::models::DependencyFailure;
 use dagnet_server::sandbox_workers::models::RunResources;
@@ -13,7 +15,6 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyTuple};
 use serde_json::Value;
-use sqlbuild_discovery::orchestration_files::models::{self as files, RunFile};
 use sqlbuild_host::entries::models::UserCodeHost;
 use std::collections::BTreeSet;
 use std::collections::{BTreeMap, HashSet};
@@ -82,15 +83,9 @@ pub(crate) fn run_resources(
     let invalid = |reason: String| PyValueError::new_err(format!("job {name} resources: {reason}"));
     let resources: RunResources = serde_json::from_value(Value::Object(written.clone()))
         .map_err(|error| invalid(error.to_string()))?;
-    if resources
-        .cpus
-        .is_some_and(|cpus| !cpus.is_normal() || cpus.is_sign_negative())
-    {
-        return Err(invalid("cpus must be a positive number".into()));
-    }
-    if resources.pids == Some(0) {
-        return Err(invalid("pids must be a positive whole number".into()));
-    }
+    resources
+        .validate()
+        .map_err(|reason| invalid(reason.into()))?;
     Ok(resources)
 }
 

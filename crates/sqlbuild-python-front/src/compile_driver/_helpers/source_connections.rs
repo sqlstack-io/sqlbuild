@@ -1,13 +1,13 @@
 //! Source connections: the `[connections.*]` entries with a `kind` that no target, catalog or Recall uses, checked by SQLLoad.
 
+use dagnet_core::templates::main::expand_template_string::expand_template_string;
+use dagnet_core::templates::models::{StringExpansion, TemplateFailure, TemplateOptions};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString, PyTuple};
 use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_load::source_connections::main::source_connections::source_connections;
 use sqlbuild_load::source_connections::models::TemplatedSetting;
-use sqlbuild_model_config::templates::main::expand_template_string::expand_template_string;
-use sqlbuild_model_config::templates::models::{StringExpansion, TemplateFailure, TemplateOptions};
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;

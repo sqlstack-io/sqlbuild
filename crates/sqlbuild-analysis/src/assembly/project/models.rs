@@ -1,6 +1,6 @@
 //! The project assembly request Python builds from its compile inputs, and the facts it returns.
 
-use sqlbuild_model_config::templates::models::Scalar;
+use dagnet_core::templates::models::Scalar;
 
 use crate::assembly::analysis_session::types::Pairs;
 use crate::assembly::project::errors::AssemblyError;

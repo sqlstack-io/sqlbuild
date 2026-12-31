@@ -52,9 +52,12 @@ pub fn resolve_job_settings(
         }
     }
     let nodes = match nodes {
-        Some((graph, selection, token_nodes)) => {
-            Some(node_job_settings(graph, selection, &declared, token_nodes)?)
-        }
+        Some((graph, selection, (token_nodes, own_retry))) => Some(node_job_settings(
+            graph,
+            selection,
+            (&declared, own_retry),
+            token_nodes,
+        )?),
         None => None,
     };
     Ok(ResolvedJobSettings {

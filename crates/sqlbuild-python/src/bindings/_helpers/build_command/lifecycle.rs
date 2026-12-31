@@ -314,6 +314,8 @@ struct RuntimeParts<'a, 'py> {
     inputs: &'a LifecycleInputs<'py>,
     /// Each Python node's job warehouse, by name.
     warehouses: BTreeMap<String, String>,
+    /// Each Python node's job `[retry]` by `kind:name`, for a local build; a server worker's run is retried by the server.
+    job_retries: BTreeMap<String, (u8, u32)>,
     /// The first server run of a worker's rerun chain; `None` outside a worker.
     root_run_id: Option<String>,
     /// The most nodes the build runs at once, which ingress loaders run within.
@@ -381,6 +383,10 @@ fn node_runtime<'py>(
             (
                 "node_warehouses",
                 pyo3::IntoPyObject::into_pyobject(parts.warehouses.clone(), py)?.into_any(),
+            ),
+            (
+                "job_retries",
+                pyo3::IntoPyObject::into_pyobject(parts.job_retries.clone(), py)?.into_any(),
             ),
             (
                 "chain_run_id",
@@ -577,6 +583,11 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         relations: (relation_targets, project_relations),
         inputs,
         warehouses: native_field(pipeline, "python_node_warehouses")?.extract()?,
+        job_retries: if context.worker.is_none() {
+            native_field(pipeline, "python_node_retries")?.extract()?
+        } else {
+            BTreeMap::new()
+        },
         root_run_id: context
             .worker
             .as_ref()

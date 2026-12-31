@@ -41,8 +41,6 @@ pub(crate) const DEFAULT_IN_USE_WINDOW: &str = "7d";
 pub(crate) const BOUNDED_REPLAY_PREFIX: &str = "bounded-";
 pub(crate) const ZERO_FLOAT: f64 = 0.0;
 pub(crate) const SHUTDOWN_TIMEOUT_MAX_SECONDS: u64 = 600;
-pub(crate) const SUGGESTION_CUTOFF: f64 = 0.6;
-pub(crate) const LISTED_SUPPORTED_KEYS_LIMIT: usize = 12;
 pub(crate) const RUN_NAMESPACE_MAX_LENGTH: usize = 128;
 pub(crate) const SETTING_SNIPPET_INDENT: &str = "            ";
 pub(crate) const ADDITIONAL_HELP_SEPARATOR: &str = "\n  = help: ";
@@ -235,8 +233,6 @@ pub(crate) const MODEL_HEADER_KEYS: [&str; 80] = [
 ];
 /// `[pools]`: each pool's limit, the most slots its runs may hold at once.
 pub(crate) const POOLS_KEY: &str = "pools";
-/// The highest limit a pool may declare.
-pub(crate) const MAX_POOL_LIMIT: i64 = 10_000;
 /// Where a target's plans read warehouse state: live, or a synced copy checked first.
 pub(crate) const PLAN_FROM_KEY: &str = "plan_from";
 /// What `plan_from` may name; `live` is the default.
@@ -289,15 +285,6 @@ pub(crate) const TARGET_KEYS: [&str; 40] = [
 ];
 /// `[targets.<target>.control]`: how sign-in commands reach the target's server.
 pub(crate) const TARGET_CONTROL_KEY: &str = "control";
-/// The target control key consenting to sign in to a plain-HTTP server.
-pub(crate) const ALLOW_HTTP_LOGIN_KEY: &str = "allow_http_login";
-pub(crate) const CONTROL_KEYS: [&str; 5] = [
-    "location",
-    "server",
-    "sync_at_least_every",
-    "sync_retry_after",
-    "plan_slots",
-];
 pub(crate) const CHANGES_KEYS: [&str; 2] = ["counts", "reach"];
 pub(crate) const SEMANTIC_SECTION_KEYS: [&str; 1] = ["time_spine"];
 /// What `[semantic] time_spine` names: a model, its period column, and, last, that column's granularity.
@@ -309,11 +296,8 @@ pub(crate) const CHANGE_REACHES: [&str; 2] = ["job", "all"];
 /// Shortest safety sync interval, so a typo cannot bring back aggressive warehouse polling.
 pub(crate) const MIN_SYNC_INTERVAL_SECONDS: u64 = 60;
 pub(crate) const SYNC_INTERVAL_OFF: [&str; 3] = ["0", "0s", "off"];
-pub(crate) const SYNC_INTERVAL_HELP: &str =
-    "must be a duration of at least '1m' such as '30m', or '0' or 'off' to turn safety syncs off";
 /// Shortest wait after a failed warehouse read.
 pub(crate) const MIN_SYNC_RETRY_SECONDS: u64 = 1;
-pub(crate) const SYNC_RETRY_HELP: &str = "must be a duration of at least '1s' such as '30s'";
 /// `[git]` key listing repository paths `--since` extracts with the base revision.
 pub(crate) const SINCE_INCLUDE_KEY: &str = "since_include";
 pub(crate) const GIT_KEYS: [&str; 2] = ["base_ref", SINCE_INCLUDE_KEY];
@@ -418,15 +402,11 @@ pub(crate) const MICROBATCH_CONCURRENCY_KEY: &str = "microbatch_concurrency";
 pub(crate) const REFERENCES_SECTION: &str = "references";
 pub(crate) const ENFORCE_EXPLICIT_KEY: &str = "enforce_explicit";
 pub(crate) const MICROBATCH_CONCURRENCY_PURPOSE: &str = "to run microbatches concurrently";
-/// The keys `sqlbuild_project.toml` may set at its top level. `rules`, `format` and `skills` are read by the rules engine, the formatter and `sqb skills`.
-pub(crate) const PROJECT_TOP_LEVEL_KEYS: [&str; 38] = [
-    "name",
+/// The keys `sqlbuild_project.toml` may set at its top level besides the shared project keys. `rules`, `format` and `skills` are read by the rules engine, the formatter and `sqb skills`.
+pub(crate) const PROJECT_EXTRA_KEYS: [&str; 29] = [
     "adapter",
-    "default_target",
     "connection",
     "connections",
-    "targets",
-    sqlbuild_core::constants::SETTINGS_SECTION,
     "defaults",
     "constants",
     "cost",
@@ -438,8 +418,6 @@ pub(crate) const PROJECT_TOP_LEVEL_KEYS: [&str; 38] = [
     "references",
     "scopes",
     "testing",
-    "vars",
-    "janitor",
     "migrations",
     "snapshots",
     "scenario",
@@ -448,19 +426,23 @@ pub(crate) const PROJECT_TOP_LEVEL_KEYS: [&str; 38] = [
     "git",
     "review",
     "dynamic",
-    "control",
     "changes",
     "semantic",
     crate::recall::constants::RECALL_SECTION,
-    POOLS_KEY,
-    ENV_FILE_KEY,
     EXTRA_PATHS_KEY,
     "rules",
     "format",
     "skills",
 ];
-/// The most plans a location may run at once, each in its own interpreter.
-pub const MAX_PLAN_SLOTS: i64 = 32;
+/// The keys `sqlbuild_local.toml` may set at its top level besides the shared local keys.
+pub(crate) const LOCAL_EXTRA_KEYS: [&str; 6] = [
+    "adapter",
+    "connection",
+    "connections",
+    crate::recall::constants::RECALL_SECTION,
+    "dbt",
+    "scenario",
+];
 /// The target key naming the schema SQLBuild keeps its own tables in when `schema = "preserve"`.
 pub(crate) const DEFAULT_SCHEMA_KEY: &str = "default_schema";
 /// The `schema` value that keeps each node's own schema.

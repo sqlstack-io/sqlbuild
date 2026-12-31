@@ -16,6 +16,7 @@ use crate::runs::models::{PlannerResource, PublishedJobs};
 use crate::runs::types::CommandPlanner;
 use crate::runs::types::SnapshotSlots;
 use crate::snapshots::constants::GRAPH_KINDS;
+use crate::snapshots::constants::OWN_RETRY_FIELD;
 use crate::snapshots::main::reads::snapshot_cell::snapshot_cell;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::main::write_sets::writer_nodes::writer_nodes;
@@ -253,6 +254,7 @@ fn planner_resources(nodes: &BTreeMap<String, SnapshotNode>) -> Vec<PlannerResou
                     .pointer("/entry/loader")
                     .and_then(Value::as_str)
                     .map(str::to_owned),
+                own_retry: definition.get(OWN_RETRY_FIELD) == Some(&Value::Bool(true)),
             });
         }
     }
@@ -266,6 +268,7 @@ fn planner_resources(nodes: &BTreeMap<String, SnapshotNode>) -> Vec<PlannerResou
                 tags: Vec::new(),
                 folder: None,
                 loader: None,
+                own_retry: false,
             }),
     );
     resources.extend(
@@ -278,6 +281,7 @@ fn planner_resources(nodes: &BTreeMap<String, SnapshotNode>) -> Vec<PlannerResou
                 tags: Vec::new(),
                 folder: None,
                 loader: None,
+                own_retry: false,
             }),
     );
     resources

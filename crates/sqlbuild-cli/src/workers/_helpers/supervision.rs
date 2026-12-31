@@ -29,6 +29,18 @@ fn dispatch<'a>(
 }
 
 impl SupervisedRunProcess for ClaimedWorker {
+    const DOCKER_IDENTITY: Option<(&'static str, &'static str)> =
+        Some(crate::workers::constants::DOCKER_IDENTITY);
+    async fn container_removal(
+        store: &ControlStore,
+        scope: (Uuid, &str),
+        identity: (Uuid, Uuid),
+    ) -> Result<dagnet_server::sandbox_workers::models::Removal, ControlError> {
+        sqlbuild_orchestration::runs::main::execution::container_removal::container_removal(
+            store, scope, identity,
+        )
+        .await
+    }
     const RUN_PROCESS_NAMES: dagnet_process::ownership::models::RunProcessNames =
         crate::workers::constants::WORKER_NAMES;
     const SNAPSHOT_FILES_DIRECTORY: &'static str =
@@ -56,6 +68,7 @@ impl SupervisedRunProcess for ClaimedWorker {
             stopping: None,
             exit: None,
             launch_failure: None,
+            launch_refusal: None,
             recovered: false,
             forced: false,
             killed: false,

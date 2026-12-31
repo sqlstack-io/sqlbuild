@@ -1,7 +1,7 @@
 //! How `sqb location serve` resolves its warehouse sync settings and plan slots from a flag, the environment and `[control]`.
 
+use dagnet_project::rules::constants::MAX_PLAN_SLOTS;
 use dagnet_store::store::errors::ControlError;
-use sqlbuild_config::project::constants::MAX_PLAN_SLOTS;
 use sqlbuild_config::project::main::sync_interval_seconds::sync_interval_seconds;
 use sqlbuild_config::project::main::sync_retry_seconds::sync_retry_seconds;
 use sqlbuild_config::project::models::ControlConfig;

@@ -3,13 +3,13 @@
 use crate::model_config::_helpers::config::config_templates::TEMPLATE_OPEN_TOKEN;
 use crate::model_config::models::PythonHost;
 use crate::model_config::models::Stop;
+use dagnet_core::templates::main::expand_template_string::expand_template_string;
+use dagnet_core::templates::models::{StringExpansion, TemplateOptions};
 use pyo3::prelude::{Bound, PyAny};
 use pyo3::types::{
     PyDict, PyDictMethods, PyList, PyListMethods, PyString, PyStringMethods, PyTuple,
     PyTupleMethods,
 };
-use sqlbuild_model_config::templates::main::expand_template_string::expand_template_string;
-use sqlbuild_model_config::templates::models::{StringExpansion, TemplateOptions};
 
 /// Expand every template in `value` and the containers inside it.
 pub fn expanded<'py>(

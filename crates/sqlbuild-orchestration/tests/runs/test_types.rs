@@ -811,6 +811,15 @@ pub(crate) struct GroupMemberRetryTestCase {
     pub(crate) expected_messages: &'static [&'static str],
 }
 
+pub(crate) struct SelfRetriedMemberTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether the member's failed asset published its own retry policy.
+    pub(crate) own_retry: bool,
+    /// The member attempts of the job after its first attempt failed both nodes.
+    pub(crate) expected_attempts: &'static [i64],
+}
+
 pub(crate) struct RoundTripGroupTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

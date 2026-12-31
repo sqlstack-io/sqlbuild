@@ -17,7 +17,7 @@ use sqlbuild_config::command_connection::main::cli_named_warehouse::cli_named_wa
 use sqlbuild_config::command_connection::main::unsupported_cli_warehouse::unsupported_cli_warehouse;
 use sqlbuild_config::command_connection::models::AuthoredWarehouse;
 
-use sqlbuild_model_config::templates::main::environment_references::environment_references;
+use dagnet_core::templates::main::environment_references::environment_references;
 use sqlbuild_orchestration::snapshots::models::{EffectiveWarehouse, WarehouseOrigin};
 
 use crate::bindings::_helpers::command_runtime::runtime_errors::expected_resolution_error;

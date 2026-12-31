@@ -1,6 +1,6 @@
 //! Declared jobs and groups, and the settings a selection gives its nodes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value as Json;
 
@@ -94,6 +94,13 @@ pub enum NodeConsumer {
     NodeWarehouses,
     /// The user's own text in each node's statement tags.
     NodeQueryTags,
+}
+
+/// What decides a Python node's jobs beyond its selection: the assets whose own retry policy replaces their jobs', and the nodes each check runs with, whose jobs it takes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PythonNodeJobs {
+    pub own_retry: BTreeSet<ObjectKey>,
+    pub checked: BTreeMap<ObjectKey, Vec<ObjectKey>>,
 }
 
 /// What the jobs a selection names give each of its nodes.

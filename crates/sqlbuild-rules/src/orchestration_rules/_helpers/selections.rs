@@ -1,8 +1,7 @@
 //! The selections a project's jobs and sensors make, gathered from its orchestration inventory.
 
-use sqlbuild_discovery::orchestration_files::models::{
-    FilePosition, NamedModule, OrchestrationInventory,
-};
+use dagnet_project::orchestration_files::models::FilePosition;
+use sqlbuild_discovery::orchestration_files::models::{NamedModule, OrchestrationInventory};
 
 use dagnet_discovery::orchestration_modules::models::{ConditionSource, SourcePosition};
 

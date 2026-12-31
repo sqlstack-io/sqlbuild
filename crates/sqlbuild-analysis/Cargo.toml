@@ -11,6 +11,7 @@ rust-version.workspace = true
 dagnet-discovery.workspace = true
 dagnet-planner.workspace = true
 dagnet-core.workspace = true
+dagnet-project.workspace = true
 memchr.workspace = true
 polyglot-sql.workspace = true
 rayon.workspace = true

@@ -776,6 +776,14 @@ fn check_runtime<'py>(
                 "node_warehouses",
                 native_field(pipeline, "python_node_warehouses")?,
             ),
+            (
+                "job_retries",
+                if context.worker.is_none() {
+                    native_field(pipeline, "python_node_retries")?
+                } else {
+                    PyDict::new(py).into_any()
+                },
+            ),
         ],
     )
 }

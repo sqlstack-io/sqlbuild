@@ -44,6 +44,8 @@ pub(crate) struct FakeDocker {
     pub(crate) running: bool,
     /// Inspects of the worker container answer 503 while set, as an API that can't observe it.
     pub(crate) inspect_down: bool,
+    /// The name the worker's latest create asked for.
+    pub(crate) name: Option<String>,
 }
 
 pub(crate) struct LaunchRetryTestCase {

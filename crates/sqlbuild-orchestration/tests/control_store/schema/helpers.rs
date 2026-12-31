@@ -217,6 +217,8 @@ fn blank_line_statements(sql: &str) -> Vec<&str> {
 pub(crate) const RELEASED_COMPONENTS: [Component<'static>; 2] = [
     Component {
         migrations: &[],
+        // These stores predate the worker session column indexed by core 0043.
+        concurrent_indexes: "",
         ..COMPONENTS[0]
     },
     Component {

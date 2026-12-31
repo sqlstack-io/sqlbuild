@@ -10,6 +10,7 @@ rust-version.workspace = true
 [dependencies]
 dagnet-discovery.workspace = true
 dagnet-core.workspace = true
+dagnet-project.workspace = true
 blake3.workspace = true
 fensu-facts.workspace = true
 fensu-native.workspace = true

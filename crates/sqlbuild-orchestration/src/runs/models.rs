@@ -1323,7 +1323,7 @@ pub struct AdhocCheckRequest {
     pub priority: i64,
 }
 
-/// One SQL resource or Python node selectors resolve over: its `kind:name` key, upstream keys, tags, file folder and a source's loader.
+/// One SQL resource or Python node selectors resolve over: its `kind:name` key, upstream keys, tags, file folder, a source's loader, and whether an asset's own retry policy replaces its jobs' `[retry]`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlannerResource {
     pub key: String,
@@ -1331,6 +1331,7 @@ pub struct PlannerResource {
     pub tags: Vec<String>,
     pub folder: Option<String>,
     pub loader: Option<String>,
+    pub own_retry: bool,
 }
 
 /// A parsed command: its verb, the exact node keys it selects and the flags it sets, by parser destination.
