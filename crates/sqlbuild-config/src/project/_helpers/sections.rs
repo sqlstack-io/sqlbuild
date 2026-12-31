@@ -13,8 +13,9 @@ use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, ALLOW_WAREHOUSE_ROUND_TRIPS_KEY, AUTO_WIDEN_KEY,
     BUILD_FUNCTIONS_KEY, CANCEL_GRACE_KEY, DEFAULT_RUN_ON, DEFAULT_TEST_TIMEOUT,
     DEFAULT_UNIT_TEST_MAX_REAL_MODELS, DELTA_COMPILE_KEY, DISABLED_VALUE,
-    IGNORE_AUDIT_FAILURES_KEY, RECORD_RUN_HOST_KEY, REQUIRE_DESCRIPTIONS_KEY, RUN_ON_CHOICES,
-    RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY, TEST_TIMEOUT_KEY,
+    IGNORE_AUDIT_FAILURES_KEY, ON_SUB_MILLISECOND_CHOICES, ON_SUB_MILLISECOND_KEY,
+    RECORD_RUN_HOST_KEY, REQUIRE_DESCRIPTIONS_KEY, RUN_ON_CHOICES, RUN_TESTS_KEY,
+    SCENARIO_RUN_ON_KEY, SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY, TEST_TIMEOUT_KEY,
     UNIT_TEST_MAX_REAL_MODELS_KEY, WAREHOUSE_COMMENTS_KEY,
 };
 use crate::project::constants::{
@@ -289,6 +290,15 @@ pub(crate) fn load_settings(payload: Option<&ConfigValue>, file: ConfigFile) -> 
                 mapping,
                 AUTO_WIDEN_KEY,
                 false,
+            )?)),
+        ),
+        (
+            ON_SUB_MILLISECOND_KEY,
+            Built::Value(ConfigValue::String(optional_choice(
+                mapping,
+                ON_SUB_MILLISECOND_KEY,
+                &ON_SUB_MILLISECOND_CHOICES,
+                ON_SUB_MILLISECOND_CHOICES[0],
             )?)),
         ),
         (
