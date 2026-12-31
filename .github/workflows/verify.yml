@@ -572,16 +572,15 @@ jobs:
         if: steps.release.outputs.pending != 'true'
         run: cargo metadata --locked --format-version 1 > /dev/null
 
-  # The extension and CLI build once here; the static job and every test shard install these
-  # wheels instead of compiling them again.
+  # The extension and CLI build once here; the static job, every test shard and the timing jobs
+  # install these wheels instead of compiling them again.
   native_build:
     name: Build the extension and CLI wheels
     needs: [changes, lockfile]
     if: needs.changes.outputs.checks == 'true'
     runs-on: ubuntu-24.04
     # A dependency change can miss main's cache and compile every crate, which takes over 30 minutes.
-    # The timing jobs install these wheels instead of building the extension themselves, so such a
-    # miss costs this one job, not each timing job's own timeout.
+    # Only this job pays for such a miss, not each timing job within its own timeout.
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
