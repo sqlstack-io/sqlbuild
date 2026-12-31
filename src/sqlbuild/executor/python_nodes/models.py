@@ -174,6 +174,7 @@ class PythonNodeRuntime:
     result_store: Any | None = None
     persist_node_results: bool = True
     node_warehouses: Mapping[str, str] = field(default_factory=dict)
+    job_retries: Mapping[str, tuple[int, int]] = field(default_factory=dict)
     session_warehouses: SessionWarehouses | None = None
     chain_run_id: str | None = None
     on_start: Callable[[str], None] | None = None

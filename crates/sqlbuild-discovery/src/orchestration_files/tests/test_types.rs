@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
-use crate::orchestration_files::models::{
-    FilePosition, JobGroupDependencies, JobWorkFile, Overlap, Positioned, RetryPolicy, ScheduleFile,
+use crate::orchestration_files::models::JobWorkFile;
+use dagnet_project::orchestration_files::models::{
+    FilePosition, JobGroupDependencies, Overlap, Positioned, RetryPolicy, ScheduleFile,
 };
 
 pub(super) struct JobReadTestCase {
@@ -57,6 +58,6 @@ pub(super) struct GroupDependenciesTestCase {
 pub(super) struct PoolCheckTestCase {
     pub(super) description: &'static str,
     pub(super) files: Vec<(&'static str, &'static str)>,
-    pub(super) limits: sqlbuild_config::project::models::PoolLimits,
+    pub(super) limits: dagnet_project::rules::models::PoolLimits,
     pub(super) expected_failure: Option<(&'static str, &'static str)>,
 }

@@ -4,9 +4,9 @@ use crate::model_config::_helpers::config::template_data::MODEL_CONFIG_LABEL;
 use crate::model_config::_helpers::config::template_data::RUN_ID_KEY;
 use crate::model_config::_helpers::config::template_data::RUN_TARGET_KEY;
 use crate::model_config::main::config::expanded_template_data::expanded_template_data;
+use dagnet_core::templates::models::TemplateOptions;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
-use sqlbuild_model_config::templates::models::TemplateOptions;
 
 /// Model header `values` with `${name}`, `${ENV:...}` and early `run.*` templates resolved.
 pub fn early_model_templates<'py>(

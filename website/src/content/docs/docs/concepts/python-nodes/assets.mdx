@@ -173,7 +173,7 @@ def call_api(ctx):
 | `max_elapsed_seconds` | `None` | Overall time bound for retries |
 | `jitter` | `True` | Randomize delays to avoid synchronized retries |
 
-The default is no retry. Set `retry_on` explicitly rather than relying on the broad default when you can. The original exception is preserved if all attempts fail.
+Without `retry`, an asset runs once, or as its job's [`[retry]`](/docs/concepts/orchestration/jobs) allows when a build names the job. An asset's own policy, even `max_attempts=1`, replaces the job's. Set `retry_on` explicitly rather than relying on the broad default when you can. The original exception is preserved if all attempts fail.
 
 ## Decorator parameters
 

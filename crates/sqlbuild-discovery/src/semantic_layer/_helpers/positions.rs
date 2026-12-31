@@ -4,8 +4,8 @@ use sqlbuild_sqltext::sql_scan::main::non_code_end::non_code_end;
 use sqlbuild_sqltext::sql_scan::models::QuotePolicy;
 
 use crate::_helpers::file_positions::position;
-use crate::orchestration_files::models::FilePosition;
 use crate::semantic_layer::constants::SEMANTIC_KEY;
+use dagnet_project::orchestration_files::models::FilePosition;
 
 /// Whether `byte` may be part of a name.
 fn is_name(byte: u8) -> bool {

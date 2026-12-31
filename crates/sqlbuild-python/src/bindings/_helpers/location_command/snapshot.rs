@@ -17,7 +17,7 @@ use sqlbuild_orchestration::discovered_sets::constants::{
     DISCOVERED_ASSETS_DOCUMENT, DISCOVERED_DOCUMENT,
 };
 use sqlbuild_orchestration::snapshots::constants::{
-    JANITOR_DOCUMENT, SEMANTIC_DOCUMENT, VARIABLES_DOCUMENT,
+    JANITOR_DOCUMENT, OWN_RETRY_FIELD, SEMANTIC_DOCUMENT, VARIABLES_DOCUMENT,
 };
 use sqlbuild_orchestration::snapshots::models::{SnapshotInput, SnapshotNode};
 use sqlbuild_python_base::orchestration_reads::main::environment_hash::environment_hash;
@@ -29,6 +29,7 @@ use sqlbuild_python_front::discovered_sets::main::used_discovered_sets::used_dis
 use sqlbuild_python_front::discovery::main::project::named_node_rows::named_node_rows;
 use sqlbuild_python_front::discovery::main::project::project_facts::project_facts;
 use sqlbuild_python_front::discovery::main::project::validation_error::validation_error;
+use sqlbuild_python_front::discovery::main::python_files::own_retry_assets::own_retry_assets;
 use sqlbuild_python_front::discovery::main::sources::orchestration_declarations::orchestration_declarations;
 use sqlbuild_python_planner::planner_identity::main::direct_model_version_identities::direct_model_version_identities;
 use sqlbuild_python_project::compiled_views::models::NativeProjectView;
@@ -44,7 +45,7 @@ use sqlbuild_python_project::project_snapshot::main::published_upstream::publish
 use sqlbuild_python_project::project_snapshot::main::python_declarations::python_declarations;
 use sqlbuild_python_project::project_snapshot::main::resource_nodes::resource_nodes;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationSnapshot;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 /// Compile catalog nodes and identities in the location, never in the server.
@@ -215,7 +216,12 @@ fn snapshot_nodes(
     let nodes = resource_nodes(py, project, &owner, nodes)?;
     drop(owner);
     let selected = ProjectSelection::new(project.into_pyobject(py)?.as_any(), discovered_inputs)?;
-    Ok((python_nodes(&selected, nodes)?, columns, selected))
+    let own_retry: BTreeSet<(String, String)> = own_retry_assets(discovered_inputs)?;
+    Ok((
+        python_nodes((&selected, &own_retry), nodes)?,
+        columns,
+        selected,
+    ))
 }
 
 /// Each node's direct upstream keys in the compiled project inside `compiled`, a `CompiledProjectPhaseResult`, as a snapshot of it would publish them.
@@ -229,9 +235,9 @@ pub(crate) fn compiled_upstream(
     Ok(published_upstream(&nodes))
 }
 
-/// Python nodes publish their `deps` and tags, and each intermediate loader publishes the source it writes, so the server orders, selects and grants them as the CLI does.
+/// Python nodes publish their `deps` and tags, an asset with its own retry policy says so, and each intermediate loader publishes the source it writes, so the server orders, selects, grants and retries them as the CLI does.
 fn python_nodes(
-    selected: &ProjectSelection,
+    (selected, own_retry): (&ProjectSelection, &BTreeSet<(String, String)>),
     mut nodes: BTreeMap<String, SnapshotNode>,
 ) -> PyResult<BTreeMap<String, SnapshotNode>> {
     let graph = &selected.nodes;
@@ -254,6 +260,9 @@ fn python_nodes(
             published.definition["set_dependencies"] = sets;
         }
         published.definition["tags"] = json!(tags.get(node.name).cloned().unwrap_or_default());
+        if own_retry.contains(&(node.kind.to_owned(), node.name.to_owned())) {
+            published.definition[OWN_RETRY_FIELD] = json!(true);
+        }
         if let Some(source) = selected.intermediate_source(node.kind, node.name) {
             let mut definition = json!({
                 "name": node.name,

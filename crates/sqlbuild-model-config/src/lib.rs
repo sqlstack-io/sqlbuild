@@ -18,7 +18,6 @@ pub mod resource_identities;
 pub mod semantic_layer;
 pub mod sql_tests;
 pub mod sql_values;
-pub mod templates;
 pub mod types;
 
 #[cfg(test)]

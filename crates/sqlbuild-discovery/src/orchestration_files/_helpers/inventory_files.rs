@@ -10,14 +10,13 @@ use crate::orchestration_files::constants::{
     BYTECODE_DIRECTORY, CALENDARS_DIRECTORY, GROUPS_DIRECTORY, HIDDEN_PREFIX, JOBS_DIRECTORY,
     ROLE_DIRECTORIES, SENSORS_DIRECTORY, TOML_FILE_SUFFIX, TOML_JOBS_HELP,
 };
-use crate::orchestration_files::errors::FileError;
-use crate::orchestration_files::models::{
-    FilePosition, NamedModule, OrchestrationFailure, PythonModules,
-};
+use crate::orchestration_files::models::{NamedModule, OrchestrationFailure, PythonModules};
 use dagnet_discovery::tree::main::children::children;
 use dagnet_discovery::tree::main::read_authored_text::read_authored_text;
 use dagnet_discovery::tree::main::rglob::rglob;
 use dagnet_discovery::tree::models::{ProjectTree, TreeEntry};
+use dagnet_project::orchestration_files::errors::FileError;
+use dagnet_project::orchestration_files::models::FilePosition;
 
 /// `D017` at a file and position, with optional help.
 pub(crate) fn failure(path: &str, error: FileError) -> OrchestrationFailure {

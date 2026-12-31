@@ -7,6 +7,8 @@ use sqlbuild_python_base::records::models::GetterEntry;
 
 /// The Python node kind whose functions load sources.
 pub(crate) const LOADER_KIND: &str = "loader";
+/// The node kind of a Python check.
+pub(crate) const CHECK_KIND: &str = "check";
 /// The resource type of a load's graph key.
 pub(crate) const LOAD_RESOURCE: &str = "load";
 /// The resource type of a model sink's graph key, `("sink", "<model>.<sink>")`.

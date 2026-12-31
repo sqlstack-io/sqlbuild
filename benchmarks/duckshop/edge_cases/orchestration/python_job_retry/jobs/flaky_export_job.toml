@@ -1,0 +1,8 @@
+# A job whose `[retry]` a Python asset without its own retry policy, and the check on it, must take.
+name = "flaky_export_job"
+description = "An order export whose first runs fail, and the check on it."
+select = "flaky_export"
+
+[retry]
+attempts = 3
+delay_seconds = 0

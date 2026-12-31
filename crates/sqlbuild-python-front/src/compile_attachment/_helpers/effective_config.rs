@@ -4,7 +4,7 @@ use crate::compile_attachment::main::build_effective_vars::build_effective_vars;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::PyDict;
 
-use sqlbuild_model_config::templates::models::TemplateOptions;
+use dagnet_core::templates::models::TemplateOptions;
 
 use crate::contracts::main::effective_connection_fields::effective_connection_fields;
 use crate::contracts::models::ConnectionRole;

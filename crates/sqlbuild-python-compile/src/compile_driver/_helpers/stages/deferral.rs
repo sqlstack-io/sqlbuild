@@ -5,8 +5,8 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyStringMethods, PyTuple};
 use sqlbuild_python_base::records::main::construct::new_plain_error::new_plain_error;
 
-use sqlbuild_model_config::templates::main::deferred_target_segments::deferred_target_segments;
-use sqlbuild_model_config::templates::models::DeferredSegment;
+use dagnet_core::templates::main::deferred_target_segments::deferred_target_segments;
+use dagnet_core::templates::models::DeferredSegment;
 
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;

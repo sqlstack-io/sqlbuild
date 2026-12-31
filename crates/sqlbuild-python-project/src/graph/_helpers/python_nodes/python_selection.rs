@@ -1,5 +1,6 @@
 //! Python node and unified SQL/Python selector resolution, and the Python node graph indexes.
 
+use crate::graph::constants::CHECK_KIND;
 use crate::graph::main::python_nodes::python_node_names::python_node_names;
 use sqlbuild_python_base::positional_record;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
@@ -237,6 +238,27 @@ impl<'g> PythonAwareSelection<'g> {
     /// The graph with the needed jobs attached.
     pub fn graph(&self) -> &ProjectGraph {
         &self.graph
+    }
+
+    /// Each Python check's key with the keys of the Python nodes it checks, which it runs with.
+    pub fn checked_nodes(&self) -> BTreeMap<ObjectKey, Vec<ObjectKey>> {
+        let kinds: BTreeMap<&str, &str> = self
+            .nodes
+            .nodes
+            .iter()
+            .map(|node| (node.name.as_str(), node.kind.as_str()))
+            .collect();
+        let key = |name: &str| Some((kinds.get(name)?.to_string(), name.to_owned()));
+        let mut checked: BTreeMap<ObjectKey, Vec<ObjectKey>> = BTreeMap::new();
+        for (name, deps) in &self.nodes.upstream {
+            if kinds.get(name.as_str()) == Some(&CHECK_KIND) {
+                checked.insert(
+                    (CHECK_KIND.to_owned(), name.clone()),
+                    deps.iter().filter_map(|dep| key(dep)).collect(),
+                );
+            }
+        }
+        checked
     }
 
     /// The SQL keys and Python node `(kind, name)` keys `select` minus `exclude` resolve to.

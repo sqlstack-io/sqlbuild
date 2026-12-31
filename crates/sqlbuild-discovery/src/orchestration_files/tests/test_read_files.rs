@@ -1,14 +1,15 @@
 use std::collections::BTreeMap;
 
-use crate::orchestration_files::_helpers::read_group_file::read_group_file;
 use crate::orchestration_files::_helpers::read_job_file::read_job_file;
-use crate::orchestration_files::models::{
-    DependencyFailure, DependencySettings, InitialStatus, JanitorFile, JobGroupDependencies,
-    JobWorkFile, Overlap, Positioned, RetryPolicy, ScheduleFile, ScheduleSource, StartBy, WaitFor,
-};
+use crate::orchestration_files::models::{JanitorFile, JobWorkFile};
 use crate::orchestration_files::tests::helpers::{at, group_members, written};
 use crate::orchestration_files::tests::test_types::{
     FileErrorTestCase, GroupDependenciesTestCase, GroupReadTestCase, JobReadTestCase,
+};
+use dagnet_project::orchestration_files::main::read_group_file::read_group_file;
+use dagnet_project::orchestration_files::models::{
+    DependencyFailure, DependencySettings, InitialStatus, JobGroupDependencies, Overlap,
+    Positioned, RetryPolicy, ScheduleFile, ScheduleSource, StartBy, WaitFor,
 };
 
 const JOB_KEYS_HELP: &str = "supported keys: clone, description, exclude, janitor, name, overlap, \

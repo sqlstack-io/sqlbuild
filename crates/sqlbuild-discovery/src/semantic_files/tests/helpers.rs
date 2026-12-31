@@ -2,9 +2,9 @@ use dagnet_discovery::tree::models::ProjectTree;
 
 use crate::models::{DiscoveryFailure, FailureKind};
 
-use crate::orchestration_files::models::FilePosition;
 use crate::semantic_files::main::semantic_files::semantic_files;
 use crate::semantic_files::models::{Declared, SemanticFailure, SemanticFiles};
+use dagnet_project::orchestration_files::models::FilePosition;
 
 fn read_project(
     files: &[(&str, &str)],

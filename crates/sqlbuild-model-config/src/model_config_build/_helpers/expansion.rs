@@ -11,14 +11,14 @@ use crate::errors::ConfigError;
 use crate::model_config_build::constants::{CONTEXT_READ, ENVIRONMENT_READ, TEMPLATE_OPEN_TOKEN};
 use crate::model_config_build::models::ConfigBuildHalt;
 use crate::model_config_build::types::{ConfigBuildHost, HostEntries, HostHalt, HostNode};
-use crate::templates::main::expand_template_string::expand_template_string;
-use crate::templates::main::literal_template_text::literal_template_text;
-use crate::templates::main::template_error_message::template_error_message;
-use crate::templates::models::{
+use crate::types::{AuthoredNode, NodeKind};
+use dagnet_core::templates::main::expand_template_string::expand_template_string;
+use dagnet_core::templates::main::literal_template_text::literal_template_text;
+use dagnet_core::templates::main::template_error_message::template_error_message;
+use dagnet_core::templates::models::{
     ContextValue, Scalar, StringExpansion, TemplateFailure, TemplateOptions,
 };
-use crate::templates::types::{TemplateHost, TextWriter};
-use crate::types::{AuthoredNode, NodeKind};
+use dagnet_core::templates::types::{TemplateHost, TextWriter};
 
 /// What one expansion reads: variables, the caller's environment and context values.
 pub(crate) struct ExpansionSources<'a, B: ConfigBuildHost> {
@@ -153,7 +153,7 @@ impl<B: ConfigBuildHost> TemplateHost for BuildTemplateHost<'_, B> {
         match self.sources.host.render(value, label) {
             Ok(Ok(text)) => Ok(text),
             Ok(Err(message)) => Err(TemplateFailure::Invalid(
-                crate::templates::errors::TemplateError::Message(message),
+                dagnet_core::templates::errors::TemplateError::Message(message),
             )),
             Err(error) => Err(self.hold(error)),
         }

@@ -5,12 +5,20 @@ sidebar:
   label: "runs / logs"
 ---
 
-List a location target's runs on the control server, show one, and read its output:
+List a location target's runs on the control server, show one, and read its output. Inside a
+project whose `[control]` names its `server` and `location`, the commands read the project's
+default target there:
+
+```bash
+sqb runs --status failed
+sqb runs show 0193f3a4-7c1e-7b2a-9d4e-5f6a7b8c9d0e
+sqb logs 0193f3a4-7c1e-7b2a-9d4e-5f6a7b8c9d0e --tail 100
+```
+
+Anywhere else, name them:
 
 ```bash
 sqb runs --server https://control.example.com --location-id $LOCATION --target production --status failed
-sqb runs show 0193f3a4-7c1e-7b2a-9d4e-5f6a7b8c9d0e --server https://control.example.com --location-id $LOCATION --target production
-sqb logs 0193f3a4-7c1e-7b2a-9d4e-5f6a7b8c9d0e --server https://control.example.com --location-id $LOCATION --target production --tail 100
 ```
 
 Both commands read from the control server only. They open no project, warehouse connection,
@@ -19,7 +27,7 @@ Recall store or output store, and work whether Recall is on or off.
 ## Find a run
 
 ```bash
-sqb runs --server https://control.example.com --location-id $LOCATION --target production --job orders_job
+sqb runs --target production --job orders_job
 ```
 
 ```text
@@ -95,9 +103,9 @@ permissions = ["view.runs", "view.evidence"]
 
 | Option | Commands | Purpose |
 | --- | --- | --- |
-| `--server ORIGIN` | both | Required server origin; HTTPS for a `sqb login` session |
-| `--location-id UUID` | both | Required location |
-| `--target TARGET` | both | Required published target |
+| `--server ORIGIN` | both | Server origin; HTTPS for a `sqb login` session. Default: `SQLBUILD_CONTROL_SERVER`, then `[control] server` |
+| `--location-id UUID` | both | Location. Default: `SQLBUILD_CONTROL_LOCATION`, then `[control] location` |
+| `--target TARGET` | both | Published target. Default: the project's `default_target` |
 | `--ca-cert PEM` | both | Trust an additional CA certificate; applies only to a `sqb login` session |
 | `--json` | both | `runs` writes one JSON document; `logs` writes one JSON object per line |
 | `--status STATUS` | `runs` | Only runs with this status, such as `failed` or `running` |

@@ -4,7 +4,6 @@ use sqlbuild_model_config::semantic_layer::models::{MetricKind, SemanticModel};
 
 use crate::_helpers::file_positions::positioned_failure;
 use crate::models::{DiscoveryFailure, FailureKind};
-use crate::orchestration_files::errors::FileError;
 use crate::semantic_files::models::{Declared, FilterEntry, MetricEntry, ViewEntry};
 use crate::semantic_layer::_helpers::dimensions::DimensionNames;
 use crate::semantic_layer::_helpers::expressions::read_names;
@@ -13,6 +12,7 @@ use crate::semantic_layer::_helpers::positions::header_position;
 use crate::semantic_layer::constants::SQL_WORDS;
 use crate::semantic_layer::models::{LayerModel, TimeSpineSetting};
 use crate::semantic_layer::types::Site;
+use dagnet_project::orchestration_files::errors::FileError;
 
 /// `D013` at `site` for `what`'s problem.
 pub(crate) fn failure(

@@ -15747,6 +15747,7 @@ class CompilePipelineResult(NativeRecord):
     node_warehouses: dict[CompiledObjectKey, str]
     node_query_tags: dict[CompiledObjectKey, str]
     python_node_warehouses: dict[str, str]
+    python_node_retries: dict[str, tuple[int, int]]
     compile_seconds: float | None
     planning_seconds: float | None
     def __init__(
@@ -15762,6 +15763,7 @@ class CompilePipelineResult(NativeRecord):
         node_warehouses: dict[CompiledObjectKey, str] = ...,
         node_query_tags: dict[CompiledObjectKey, str] = ...,
         python_node_warehouses: dict[str, str] = ...,
+        python_node_retries: dict[str, tuple[int, int]] = ...,
         compile_seconds: float | None = ...,
         planning_seconds: float | None = ...,
     ) -> None: ...
