@@ -330,11 +330,16 @@ impl NativeModelLoop {
             };
             (row, pending)
         });
-        let mut window: std::collections::VecDeque<_> = rows.by_ref().take(LOOKAHEAD).collect();
+        let mut window = std::collections::VecDeque::new();
+        if matches!(frozen, Ok(Some(_))) {
+            window.extend(rows.by_ref().take(LOOKAHEAD));
+        }
         let mut gaps: GapQueue = GapQueue::new(parsed);
         let attached: PyResult<()> = (|| -> PyResult<()> {
-            while let Some((row, pending)) = window.pop_front() {
-                window.extend(rows.next());
+            while let Some((row, pending)) = window.pop_front().or_else(|| rows.next()) {
+                if !window.is_empty() {
+                    window.extend(rows.next());
+                }
                 let ModelFileTexts {
                     name,
                     relative_path,

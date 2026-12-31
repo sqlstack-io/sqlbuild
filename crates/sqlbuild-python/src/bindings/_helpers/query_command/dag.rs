@@ -1,5 +1,7 @@
 //! `sqb dag`: build the project graph and print its JSON or a one-line summary.
 
+use std::io::{self, Write};
+
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyDict;
@@ -67,19 +69,42 @@ pub(crate) fn run_dag_command<'py>(
             .extract::<String>()?,
         Some(&python_graph),
     )?;
-    let rendered: String = if json_output {
-        format!("{dag_json}\n")
-    } else {
-        let document: serde_json::Value = serde_json::from_str(&dag_json)
-            .map_err(|error| PyValueError::new_err(error.to_string()))?;
-        render_dag_summary((
-            array_length(&document, "nodes")?,
-            array_length(&document, "edges")?,
-            array_length(&document, "checks")?,
-        ))
-    };
-    py.import("sys")?
-        .getattr("stdout")?
-        .call_method1("write", (rendered,))?;
+    let sys = py.import("sys")?;
+    let stdout = sys.getattr("stdout")?;
+    if json_output {
+        // Preserve redirected streams, custom encodings and Windows newline translation.
+        const CHUNK: usize = 64 * 1024;
+        if !cfg!(windows)
+            && stdout.is(&sys.getattr("__stdout__")?)
+            && stdout.getattr("encoding")?.eq("utf-8")?
+        {
+            stdout.call_method0("flush")?;
+            py.detach(|| {
+                let mut out = io::stdout().lock();
+                for chunk in dag_json.as_bytes().chunks(CHUNK) {
+                    out.write_all(chunk)?;
+                }
+                out.write_all(b"\n")?;
+                out.flush()
+            })?;
+        } else {
+            let mut remaining = dag_json.as_str();
+            while !remaining.is_empty() {
+                let (chunk, rest) = remaining.split_at(remaining.floor_char_boundary(CHUNK));
+                stdout.call_method1("write", (chunk,))?;
+                remaining = rest;
+            }
+            stdout.call_method1("write", ("\n",))?;
+        }
+        return Ok(0);
+    }
+    let document: serde_json::Value = serde_json::from_str(&dag_json)
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    let rendered = render_dag_summary((
+        array_length(&document, "nodes")?,
+        array_length(&document, "edges")?,
+        array_length(&document, "checks")?,
+    ));
+    stdout.call_method1("write", (rendered,))?;
     Ok(0)
 }
