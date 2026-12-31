@@ -2654,3 +2654,55 @@ def concurrent_cleanup_round(
     outputs: list[str] = [build.communicate(timeout=120)[0] for build in started]
     assert not any("FileNotFoundError" in output for output in outputs), outputs
     return tuple(build.returncode for build in started)
+
+
+_RELATIVE_FILE_PROJECT_TOML: str = (
+    'name = "file_shop"\nadapter = "duckdb"\ndefault_target = "dev"\n'
+    'extra_paths = ["data/", "exports/"]\n\n'
+    '[connection]\ndatabase = "shop.duckdb"\n\n[targets.dev]\nschema = "mart"\n'
+)
+_RELATIVE_FILE_HOOKS: dict[str, str] = {
+    "sql/hooks/sql/attach_lookup.sql": (
+        "HOOK (description \"Attach the lookup database\");\n\nATTACH 'lookup.duckdb' AS lookup\n"
+    ),
+    "sql/hooks/sql/detach_lookup.sql": (
+        'HOOK (description "Detach the lookup database");\n\nDETACH lookup\n'
+    ),
+    "sql/hooks/sql/export_orders.sql": (
+        'HOOK (description "Export the orders");\n\n'
+        "COPY (SELECT 1 AS order_id) TO 'exports/orders.csv' (HEADER)\n"
+    ),
+}
+_RELATIVE_FILE_MODEL_HEADER: str = (
+    "MODEL (description 'Orders read from a file.', materialized table,\n"
+    '  pre_hooks [sql("attach_lookup")],\n'
+    '  post_hooks [sql("detach_lookup"), sql("export_orders")]);\n\n'
+)
+
+
+def relative_file_project(
+    *, root: Path, model_sql: str, project_toml_tail: str = ""
+) -> tuple[Path, Path]:
+    """A project whose `data/orders.csv` says `project`, beside a folder whose copy differs.
+
+    `project_toml_tail` ends `sqlbuild_project.toml`, with `{project}` naming the project folder.
+    """
+
+    project: Path = root / "file_shop"
+    elsewhere: Path = root / "elsewhere"
+    search_path: str = project_toml_tail.format(project=project.as_posix())
+    write_files(
+        project_dir=project,
+        files={
+            "sqlbuild_project.toml": _RELATIVE_FILE_PROJECT_TOML + search_path,
+            "data/orders.csv": "order_id,origin\n1,project\n",
+            "exports/.keep": "",
+            "sql/models/orders.sql": _RELATIVE_FILE_MODEL_HEADER + model_sql,
+            **_RELATIVE_FILE_HOOKS,
+        },
+    )
+    write_files(
+        project_dir=elsewhere,
+        files={"data/orders.csv": "order_id,origin\n1,elsewhere\n", "exports/.keep": ""},
+    )
+    return project, elsewhere

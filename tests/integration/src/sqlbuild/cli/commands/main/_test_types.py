@@ -2172,3 +2172,47 @@ class SharedProjectBuildsTestCase:
     together: tuple[str, ...]
     rounds: int
     expected_exit_codes: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class RelativeFilePathTestCase:
+    description: str
+    model_sql: str
+    expected_origins: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class UnspliceableFilePathTestCase:
+    description: str
+    model_sql: str
+    expected_refused: str
+
+
+@dataclass(frozen=True)
+class RelativeFileQueryTestCase:
+    description: str
+    sql: str
+    expected_origin: str
+    expected_absent_origin: str
+
+
+@dataclass(frozen=True)
+class SearchedFilePathTestCase:
+    description: str
+    model_sql: str
+    expected_origins: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DbtProfileFilePathTestCase:
+    description: str
+    profile_settings: str
+    model_sql: str
+    expected_origins: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RelativeFileCompileNoteTestCase:
+    description: str
+    model_sql: str
+    expected_note: bool

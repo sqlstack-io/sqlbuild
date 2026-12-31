@@ -1,0 +1,5 @@
+name = "duckdb_unspliceable_file_path"
+adapter = "duckdb"
+
+[connection]
+database = "shop.duckdb"

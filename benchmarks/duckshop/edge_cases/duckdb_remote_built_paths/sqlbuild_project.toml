@@ -1,0 +1,5 @@
+name = "duckdb_remote_built_paths"
+adapter = "duckdb"
+
+[connection]
+database = "shop.duckdb"

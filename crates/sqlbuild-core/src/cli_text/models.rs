@@ -244,6 +244,8 @@ pub struct CompileTextReport {
     pub failed_model_sql: Vec<String>,
     /// Where the compile wrote the manifest it was asked for, relative like `compiled_dir`.
     pub manifest: Option<String>,
+    /// Whether a selected model's compiled SQL names a relative file path, which runs resolve from the project directory.
+    pub relative_file_paths: bool,
     pub lineage: LineageNote,
     /// List every model, not only those with findings.
     pub verbose: bool,

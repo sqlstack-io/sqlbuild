@@ -6,6 +6,7 @@ pub mod audit_command;
 pub mod build_aggregate;
 pub mod build_command;
 pub mod build_progress;
+pub mod char_offsets;
 pub mod check_command;
 pub mod cli_text;
 pub mod clone_text;

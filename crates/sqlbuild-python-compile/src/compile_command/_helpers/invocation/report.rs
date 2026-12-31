@@ -5,6 +5,8 @@ use pyo3::types::{
     PyDict, PyDictMethods, PyList, PySet, PySetMethods, PyString, PyTuple, PyTupleMethods,
 };
 use pyo3::{IntoPyObjectExt, pyfunction};
+use sqlbuild_analysis::file_paths::main::file_path_sites::file_path_sites;
+use sqlbuild_analysis::file_paths::models::FilePathSite;
 use sqlbuild_cache::project_reuse::constants::FAILED_COMPILED_DIRECTORY_NAME;
 use sqlbuild_core::cli_text::main::format_compile_text::format_compile_text as compile_text;
 use sqlbuild_core::cli_text::main::semantic_coverage_notice::semantic_coverage_notice as notice_text;
@@ -13,6 +15,7 @@ use sqlbuild_core::cli_text::models::{
 };
 use sqlbuild_core::full_compile::constants::FULL_COMPILE_REASON_KEY;
 use sqlbuild_host::entries::models::UserCodeHost;
+use sqlbuild_python_base::command_runtime::main::keeps_relative_file_paths::keeps_relative_file_paths;
 use sqlbuild_python_base::python_entry;
 
 use crate::compile_command::_helpers::artifacts::surrogates::SurrogateText;
@@ -447,8 +450,21 @@ fn text_report<'py>(
     let py: Python<'py> = inputs.py();
     let reader: SurrogateText = SurrogateText::default();
     let failed: Bound<'py, PySet> = error_models(inputs)?;
+    let dialect: Option<String> =
+        if keeps_relative_file_paths(&native_field(&inputs.project, "effective_connection")?)? {
+            None
+        } else {
+            native_field(&inputs.project, "sql_analysis_dialect")?.extract()?
+        };
+    let mut relative_file_paths: bool = false;
     let mut models: Vec<ModelLine> = Vec::new();
     for model in inputs.selected_models()? {
+        if !relative_file_paths && let Some(dialect) = dialect.as_deref() {
+            let sql: String = native_field(&model, "query_sql")?.extract()?;
+            relative_file_paths = file_path_sites(dialect, &sql)
+                .iter()
+                .any(|site| matches!(site, FilePathSite::Relative { .. }));
+        }
         let name: Bound<'py, PyAny> = native_field(&model, "name")?;
         models.push(ModelLine {
             failed: failed.contains(&name)?,
@@ -486,6 +502,7 @@ fn text_report<'py>(
         compiled_dir: reader.text(&inputs.compiled_dir()?)?,
         failed_model_sql: inputs.failed_model_sql()?,
         manifest: inputs.manifest_path()?,
+        relative_file_paths,
         lineage,
         verbose,
     };
