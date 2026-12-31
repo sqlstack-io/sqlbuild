@@ -2528,7 +2528,7 @@ export interface components {
          * @description Closed permission vocabulary; unknown actions fail deserialization.
          * @enum {string}
          */
-        Action: "view" | "view.sql" | "view.evidence" | "job.run" | "run.cancel" | "run.rerun" | "run.rewrite_history" | "run.prioritise" | "run.warehouse" | "run.vars" | "run.load" | "run.clone" | "run.janitor" | "trigger.toggle" | "sensor.reset_cursor" | "run.adhoc" | "connection.test" | "location.republish" | "data.preview" | "user.manage" | "role.assign" | "audit.view";
+        Action: "view" | "view.sql" | "view.evidence" | "job.run" | "run.cancel" | "run.rerun" | "run.rewrite_history" | "run.prioritise" | "run.warehouse" | "run.vars" | "run.load" | "run.clone" | "run.janitor" | "trigger.toggle" | "sensor.reset_cursor" | "run.adhoc" | "connection.test" | "location.republish" | "snapshot.publish" | "data.preview" | "user.manage" | "role.assign" | "audit.view";
         /** @description What launching the command would run and whether this person may launch it. */
         AdhocCheck: {
             /** @description Why the command cannot run regardless of permissions, such as a refused flag or an unknown selector. */
