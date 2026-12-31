@@ -2655,12 +2655,13 @@ class RepeatedKeyNewestFirstBuildE2ETestCase:
 
 @dataclass(frozen=True)
 class RepeatedKeyEdgeCaseE2ETestCase:
-    """A DuckShop edge case project, and the rows two of its models keep."""
+    """A DuckShop edge case project and the rows its keyed and unkeyed models keep."""
 
     description: str
     edge_case: str
     expected_status: tuple[tuple[object, ...], ...]
     expected_sequence: tuple[tuple[object, ...], ...]
+    expected_unkeyed_rows: tuple[tuple[object, ...], ...]
 
 
 @dataclass(frozen=True)
