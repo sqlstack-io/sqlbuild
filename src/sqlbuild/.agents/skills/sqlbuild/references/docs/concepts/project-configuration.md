@@ -385,8 +385,7 @@ Global feature toggles under `[settings]`:
 | `default_audit_severity` | `"error"` | `"warn"` or `"error"` |
 | `default_audit_run_scope` | `"delta_and_final"` | `"final"` or `"delta_and_final"` |
 | `unit_test_max_real_models` | `10` | Max unmocked models per SQL unit test |
-| `test_timeout`, `cancel_grace` | `"30s"`, `"5s"` | Per-unit-test timeout or `"disabled"`; how long a cancelled Python node's cancel callbacks may run ([Stopping on cancel](python-nodes/overview.md#stopping-on-cancel)) |
-| `scenario_timeout` | none | Per-scenario timeout or `"disabled"` |
+| `test_timeout`, `scenario_timeout`, `cancel_grace` | `"30s"`, none, `"5s"` | Per-unit-test and per-scenario timeouts or `"disabled"`; how long a cancelled Python node's cancel callbacks may run ([Stopping on cancel](python-nodes/overview.md#stopping-on-cancel)) |
 | `test_run_on`, `scenario_run_on` | `"auto"` | `"auto"` (local DuckDB via SQLBabel when supported), `"local"`, or `"warehouse"` |
 | `delta_compile` | `true` | Incrementally recompile edited model/test SQL ([Compiling after an edit](../cli/compile.md#compiling-after-an-edit)) |
 | `allow_missing_secrets` | `false` | `sqlbuild_local.toml` only; skip missing-secret errors in static commands |
