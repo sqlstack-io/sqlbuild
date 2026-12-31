@@ -3901,3 +3901,13 @@ def sqb(project_dir: Path, *command: str) -> subprocess.CompletedProcess[str]:
     """`sqb --no-color <command>` on `project_dir`."""
 
     return run_sqb(command=("--no-color", *command), project_dir=project_dir)
+
+
+def compiled_sql_files(project_dir: Path) -> dict[str, str]:
+    """Each compiled SQL file under `target/compiled`, by its path there."""
+
+    root: Path = project_dir / "target/compiled"
+    return {
+        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted(root.rglob("*.sql"))
+    }

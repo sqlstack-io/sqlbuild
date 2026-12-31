@@ -3157,3 +3157,32 @@ class LoadLayoutMoveE2ETestCase:
     before: dict[str, str]
     after: dict[str, str]
     expected_counts: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class ProjectConfigFolderE2ETestCase:
+    """A project written as one project file, then with some categories moved into `config/`."""
+
+    description: str
+    split_files: dict[str, str]
+    expected_split_entries: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ProjectConfigFolderEditE2ETestCase:
+    """A split project whose folder file `path` is rewritten between two compiles."""
+
+    description: str
+    path: str
+    edited: str
+    expected_compiled_fragment: str
+
+
+@dataclass(frozen=True)
+class ProjectConfigFolderFailureE2ETestCase:
+    """A split project whose folder files are refused, and the message naming where."""
+
+    description: str
+    project_file: str
+    folder_files: dict[str, str]
+    expected_message: str
