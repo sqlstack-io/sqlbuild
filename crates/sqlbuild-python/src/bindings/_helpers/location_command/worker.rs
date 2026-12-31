@@ -275,7 +275,7 @@ fn run_cancellable<'py>(
     let result = run_command(py, worker, command);
     drop(stop);
     py.detach(|| thread.join())
-        .map_err(|_| PyRuntimeError::new_err("worker cancellation thread failed"))?;
+        .map_err(|_| PyRuntimeError::new_err("run process cancellation thread failed"))?;
     result
 }
 
@@ -336,7 +336,7 @@ pub(super) fn execute_worker<'py>(
         *recall
             .worker
             .lock()
-            .map_err(|_| PyRuntimeError::new_err("worker completion lock is unavailable"))? =
+            .map_err(|_| PyRuntimeError::new_err("run process completion lock is unavailable"))? =
             Some(Arc::clone(&worker));
     }
     let result = with_frozen_selection(|| {

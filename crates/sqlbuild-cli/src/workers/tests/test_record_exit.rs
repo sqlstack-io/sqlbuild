@@ -3,7 +3,7 @@
 use crate::dev_stop::main::stop_switch::stop_switch;
 use crate::workers::tests::helpers::worker_leading;
 use crate::workers::tests::test_types::RecordExitTestCase;
-use dagnet_cli::workers::models::WorkerExit;
+use dagnet_cli::run_processes::models::RunProcessExit;
 
 /// Far above the highest process ID any Unix hands out (Linux caps `pid_max` at 2^22, macOS and the BSDs at 99,999), so signalling these groups can never reach a real process.
 const IMPOSSIBLE_GROUP: u32 = 2_000_000_001;
@@ -14,13 +14,13 @@ fn given_a_registered_worker_group_when_its_exit_is_seen_then_a_forced_stop_no_l
         RecordExitTestCase {
             description: "the worker exited and was reaped",
             group: IMPOSSIBLE_GROUP,
-            seen: Some(WorkerExit::Code(0)),
+            seen: Some(RunProcessExit::Code(0)),
             expected_registered: false,
         },
         RecordExitTestCase {
             description: "a recovered worker reported absent",
             group: IMPOSSIBLE_GROUP + 1,
-            seen: Some(WorkerExit::Absent),
+            seen: Some(RunProcessExit::Absent),
             expected_registered: false,
         },
         RecordExitTestCase {
@@ -47,4 +47,4 @@ fn given_a_registered_worker_group_when_its_exit_is_seen_then_a_forced_stop_no_l
         drop(worker);
     }
 }
-use dagnet_server::launchers::types::SupervisedWorker;
+use dagnet_server::sandbox_workers::types::SupervisedRunProcess;

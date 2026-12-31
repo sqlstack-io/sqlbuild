@@ -1,6 +1,13 @@
 // The static demo's network: answers the server client's requests from a recording of a real
 // server, moved forward in time so the newest recorded moment reads as now. Nothing is sent.
 
+import type { components } from '$control/schema.d.ts';
+import { runTabCountsOf } from '@sqlstack/dagnet-ui/run-wire';
+import { runRowPageOver } from './http-runs';
+import type { RunRowQuery } from './types/operate';
+
+type Wire = components['schemas'];
+
 /** One answered request, as `ui/scripts/record-demo.mjs` writes it. */
 export type RecordedResponse = {
 	method: string;
@@ -111,6 +118,30 @@ export function replayFetch(load: () => Promise<Recording>, now: () => number = 
 			const listed = listing ? (JSON.parse(listing.text) as RunRow[] | { runs: RunRow[] }) : [];
 			const runs = runsAround(Array.isArray(listed) ? listed : (listed.runs ?? []), around);
 			if (runs.some((r) => r.run_id === around)) return answer({ ...listing!, text: JSON.stringify(familyOf(runs)) });
+		}
+		// The runs list's page, filtered, paged and counted as the server does, from the recorded listing:
+		// the target's, or the node's when the filter names one.
+		const paged = /^(.*)\/runs\/page$/.exec(path);
+		if (paged) {
+			const asked = JSON.parse(url.searchParams.get('query') ?? '{}') as RunRowQuery;
+			const nodes = asked.filter?.nodeKeys ?? [];
+			const listingOf = (runsPath: string, queued: boolean) => {
+				const found = responses.find((r) => r.method === 'GET' && r.parsed.pathname === runsPath && r.parsed.searchParams.has('queued') === queued && !r.parsed.searchParams.has('before_run_id'));
+				if (!found) return undefined;
+				// Times are moved first, so the query's `since` and `until`, worked out from the clock, compare with them.
+				const listed = JSON.parse(shiftTimes(found.text, shift)) as Wire['RunRecord'][] | Wire['RunListing'];
+				return Array.isArray(listed) ? { runs: listed, unreadable: [] } : listed;
+			};
+			// The server filters by one node at a time.
+			const listing = nodes.length > 1 ? undefined : listingOf(nodes.length ? `${paged[1]}/nodes/${encodeURIComponent(nodes[0])}/runs` : `${paged[1]}/runs`, false);
+			if (listing) {
+				const page = runRowPageOver([listing], 'demo', asked);
+				const byId = new Map(listing.runs.map((r) => [r.run_id, r]));
+				const runs = page.rows.map((row) => byId.get(row.run.id)!);
+				const children = Object.fromEntries(runs.map((r) => [r.run_id, listing.runs.filter((c) => c.parent_run_id === r.run_id).length]).filter(([, n]) => n));
+				const queue = listingOf(`${paged[1]}/runs`, true)?.runs.length ?? 0;
+				return json(200, { runs, children, counts: { ...runTabCountsOf(listing.runs, 'demo', asked), queue }, next_cursor: page.nextCursor, unreadable: listing.unreadable });
+			}
 		}
 		// The sidebar's counts, as the server counts them from the target's recorded listings.
 		const counted = /^(.*)\/nav-counts$/.exec(path);

@@ -34,7 +34,7 @@ fn given_a_stuck_launcher_when_it_stalls_repeatedly_then_old_epochs_are_fenced_a
     let test_cases = [StalledLoopTestCase {
         description: "three fresh elections before stopping a stuck launcher",
         expected_epochs: [1, 2, 3, 4],
-        expected_step: "polling the worker launcher",
+        expected_step: "polling the sandbox worker",
     }];
     for test_case in test_cases {
         run(async {
@@ -295,13 +295,13 @@ fn given_cycles_timing_out_between_launcher_failures_when_the_streak_lasts_then_
             description: "timeouts alternating with launcher failures once the streak has lasted its limit",
             cycles: &[
                 || {
-                    Err(ControlError::Launcher(
+                    Err(ControlError::SandboxWorker(
                         "the container daemon refused".into(),
                     ))
                 },
                 || Err(read_timed_out()),
                 || {
-                    Err(ControlError::Launcher(
+                    Err(ControlError::SandboxWorker(
                         "the container daemon refused".into(),
                     ))
                 },

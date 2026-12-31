@@ -1,16 +1,18 @@
 //! Bind the host's container identity, job resources and invocation to the launcher.
 use crate::workers::_helpers::invocation::{arguments, environment, excluded};
-use dagnet_server::launchers::models::{DockerLauncher, DockerWorker, LaunchFailure, Launcher};
 use dagnet_server::runs::models::RunKind;
+use dagnet_server::sandbox_workers::models::{
+    DockerRunProcess, DockerSandboxWorker, LaunchFailure, SandboxWorker,
+};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::declarations::main::jobs::job_resources::job_resources;
 use sqlbuild_orchestration::runs::models::RunClaim;
 pub(super) fn prepare(
-    location: &DockerLauncher,
+    location: &DockerSandboxWorker,
     claim: &RunClaim,
-) -> Result<DockerWorker, ControlError> {
-    DockerWorker::prepare(
+) -> Result<DockerRunProcess, ControlError> {
+    DockerRunProcess::prepare(
         location,
         format!(
             "sqlbuild-{}-{}",
@@ -21,8 +23,8 @@ pub(super) fn prepare(
     )
 }
 pub(super) async fn launch(
-    child: &DockerWorker,
-    (store, location): (&ControlStore, &DockerLauncher),
+    child: &DockerRunProcess,
+    (store, location): (&ControlStore, &DockerSandboxWorker),
     (claim, bearer): (&RunClaim, &str),
     control_variable: &str,
 ) -> Result<(), LaunchFailure> {
@@ -35,7 +37,7 @@ pub(super) async fn launch(
     child
         .launch(
             location,
-            arguments(&Launcher::Docker(location).scope(), claim),
+            arguments(&SandboxWorker::Docker(location).scope(), claim),
             (environment(claim, bearer), |name: &str| {
                 excluded(name, control_variable)
             }),

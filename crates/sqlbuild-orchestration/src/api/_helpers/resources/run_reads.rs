@@ -92,7 +92,7 @@ pub(crate) async fn invocations(
 
 #[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/runs/{run_id}/recall/{view}", operation_id = "read_run_recall",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path),
-        ("view" = String, Path), ("invocation" = String, Query, description = "Exact scheduler or worker invocation ID"),
+        ("view" = String, Path), ("invocation" = String, Query, description = "Exact scheduler or run process invocation ID"),
         ("limit" = Option<u32>, Query, description = "Maximum rows; defaults to 100, capped at 1000")),
     responses((status = 200, body = Vec<serde_json::Value>), (status = 400, description = "Unknown Recall view"),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
@@ -211,7 +211,7 @@ pub(crate) async fn recall_delivery_runs(
 
 #[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/recall-deliveries/page", operation_id = "read_recall_delivery_page",
     params(("location_id" = Uuid, Path), ("target" = String, Path),
-        ("invocation" = String, Query, description = "A worker invocation the delivery listing named"),
+        ("invocation" = String, Query, description = "A run process invocation the delivery listing named"),
         ("table" = Option<String>, Query, description = "The table the previous page's `next` named"),
         ("offset" = Option<u64>, Query, description = "The offset the previous page's `next` named")),
     responses((status = 200, body = RecallDeliveryPage), (status = 400, description = "Invalid page position"),

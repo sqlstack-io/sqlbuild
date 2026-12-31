@@ -287,7 +287,7 @@ export class RealServer {
 	private serverToml(port: number, url: string): string {
 		return (
 			`[server]\nhost = "127.0.0.1"\nport = ${port}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${this.personId}"\n${COLLEAGUE} = "${this.colleagueId}"\n\n` +
-			`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${url}"\nmax_workers = ${this.maxWorkers}\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
+			`[[sandbox_workers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${url}"\nslots = ${this.maxWorkers}\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
 		);
 	}
 

@@ -15,7 +15,7 @@ import type { Run as SharedRun, RunNode as SharedRunNode, RunRow as SharedRunRow
 import type { VocabularyEntry } from '@sqlstack/dagnet-ui/selector-suggest';
 import type { PlanCantRun } from '@sqlstack/dagnet-ui/cant-run';
 import type { PlanChanged, PlanSectionCount as SectionCount, PlanWarning, PlanWarningGroup } from '@sqlstack/dagnet-ui/plan';
-import type { RunKind, RunOrigin, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '@sqlstack/dagnet-ui/runs';
+import type { RunKind, RunOrigin, RunTabCounts, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '@sqlstack/dagnet-ui/runs';
 export { RUN_TABS, RUN_KINDS, RUN_ORIGINS, SCHEDULER_FACTS, type RunEdge, type RunTab, type RunKind, type RunOrigin, type NodeCounts, type RunFailurePhase, type RunFailure, type RunNodeError, type UnreadableRun, type RunOutputLine, type RunEventLevel, type RunEventPhase, type MemberRetryScope, type RunVariable, type RunTabCounts, type RunFilter, type RunRowQuery, type Timeline, type TimelineBar, type TimelineTickMarker, type PoolUse, type NodeOutputIndex, type NodeOutputRow, type NodeOutputPage, type NodeOutputLine, type NodeOutputLevel, type GroupRootFailure, type CancelProgress, type LostRunBlocks, type CursorWindow, type SkippedBecauseOf, type SkippedVersion, type StaleRead, type NotWaitedFor, type SchedulerFact } from '@sqlstack/dagnet-ui/runs';
 
 // ---- runs ----
@@ -63,6 +63,8 @@ export type RunRowPage = {
 	unreadable: UnreadableRun[];
 	/** Pass back as `cursor` for the next page; null on the last page. */
 	nextCursor: string | null;
+	/** Active and queued counts for the status tabs, from before the tab filter. */
+	counts: RunTabCounts;
 };
 
 export type BulkRunResult = {
@@ -122,9 +124,9 @@ export const RECALL_EVENT_TYPES = [
 	// A Python node's `ctx.log` line: few, deliberate, kept as events.
 	'node_log',
 	'invocation_started',
-	// A finished step of the worker's command: discovered, compiled, matched, connected, inspected, planned, or a saved discovered set.
+	// A finished step of the run process's command: discovered, compiled, matched, connected, inspected, planned, or a saved discovered set.
 	'invocation_phase',
-	// A step of the worker's command starting, named as it will finish: the Preparing line names it while it runs.
+	// A step of the run process's command starting, named as it will finish: the Preparing line names it while it runs.
 	'invocation_phase_started',
 	'invocation_completed',
 	'invocation_failed',
@@ -437,7 +439,7 @@ export type RunProvenance = {
 	/** The frozen selection the run was authorized for. */
 	selection: string[];
 	exclude: string[];
-	/** Null where the server does not report the command the worker ran. */
+	/** Null where the server does not report the command the run process ran. */
 	command: string | null;
 };
 
@@ -531,11 +533,11 @@ export type AdhocPermission = { action: Capability; allowed: boolean; reason: st
 /** The server's dry run: what launching would run and whether this person may launch it. */
 export type AdhocRunCheck = {
 	verb: LaunchVerb | null;
-	/** The exact nodes the worker would run. */
+	/** The exact nodes the run process would run. */
 	selection: string[];
 	/** Nodes the run would write and reserve; empty for read-only verbs. */
 	writeSet: string[];
-	/** Accepted flags as the worker receives them, by setting name, without the variables. */
+	/** Accepted flags as the run process receives them, by setting name, without the variables. */
 	settings: Record<string, unknown>;
 	/** The variables the command sets, by name. */
 	variables: RunVariable[];

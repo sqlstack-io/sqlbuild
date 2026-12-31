@@ -10,7 +10,7 @@ use crate::worker::models::WorkerClient;
 use dagnet_api::api::errors::ClientError;
 use dagnet_server::runs::models::HeartbeatResponse;
 
-impl dagnet_server::worker::types::Execution for RunExecution {
+impl dagnet_server::run_process::types::Execution for RunExecution {
     fn identity(&self) -> (Uuid, Uuid) {
         (self.claim.request.run_id, self.claim.claim_id)
     }

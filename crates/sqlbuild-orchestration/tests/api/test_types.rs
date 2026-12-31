@@ -1002,6 +1002,23 @@ pub(crate) struct RepublishLoadTestCase {
     pub(crate) expected_idle_samples_at_most: u64,
 }
 
+/// A location's runs page beside a second location's runs: the expected active, queued and queue counts.
+#[derive(Debug)]
+pub(crate) struct RunPageTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
+    pub(crate) expected_counts: (u64, u64, u64),
+}
+
+/// A runs page under child, requester and node filters: the status and counts by filter, the parent run's children and the two-node status.
+pub(crate) struct RunPageFilterTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
+    pub(crate) expected_counts: serde_json::Value,
+    pub(crate) expected_children: Vec<String>,
+    pub(crate) expected_two_node_status: u16,
+}
+
 /// One republish under load: the whole-snapshot copies it made, `/livez`'s slowest answer, and the most samples that saw one session idle in a transaction between the same two statements, with that gap's longest wall time.
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct RepublishLoad {

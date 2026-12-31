@@ -29,7 +29,7 @@ pub(crate) struct StalledLauncher(
     pub(crate) tokio::sync::mpsc::UnboundedSender<dagnet_control::scheduler::models::SchedulerLease>,
 );
 
-impl dagnet_server::scheduler::types::RunLauncher for StalledLauncher {
+impl dagnet_server::scheduler::types::RunSandboxWorker for StalledLauncher {
     async fn poll(
         &mut self,
         _store: &dagnet_store::store::models::ControlStore,
@@ -51,7 +51,7 @@ impl dagnet_server::scheduler::types::RunLauncher for StalledLauncher {
     }
 }
 
-impl dagnet_server::scheduler::types::RunLauncher for IdleLauncher {
+impl dagnet_server::scheduler::types::RunSandboxWorker for IdleLauncher {
     async fn poll(
         &mut self,
         _store: &dagnet_store::store::models::ControlStore,
@@ -83,7 +83,7 @@ pub(crate) struct CycleRecorder<'a> {
     pub(crate) launching: bool,
 }
 
-impl dagnet_server::scheduler::types::RunLauncher for CycleRecorder<'_> {
+impl dagnet_server::scheduler::types::RunSandboxWorker for CycleRecorder<'_> {
     async fn poll(
         &mut self,
         _store: &dagnet_store::store::models::ControlStore,
@@ -121,7 +121,7 @@ pub(crate) struct FencingLauncher<'a> {
     pub(crate) stop: &'a tokio::sync::watch::Sender<bool>,
 }
 
-impl dagnet_server::scheduler::types::RunLauncher for FencingLauncher<'_> {
+impl dagnet_server::scheduler::types::RunSandboxWorker for FencingLauncher<'_> {
     async fn poll(
         &mut self,
         store: &dagnet_store::store::models::ControlStore,
@@ -160,7 +160,7 @@ pub(crate) struct TimingOutLauncher<'a> {
     pub(crate) stop: &'a tokio::sync::watch::Sender<bool>,
 }
 
-impl dagnet_server::scheduler::types::RunLauncher for TimingOutLauncher<'_> {
+impl dagnet_server::scheduler::types::RunSandboxWorker for TimingOutLauncher<'_> {
     async fn poll(
         &mut self,
         store: &dagnet_store::store::models::ControlStore,
@@ -327,7 +327,7 @@ pub(crate) struct RepeatedFenceLauncher<'a> {
     pub(crate) stop: &'a tokio::sync::watch::Sender<bool>,
 }
 
-impl dagnet_server::scheduler::types::RunLauncher for RepeatedFenceLauncher<'_> {
+impl dagnet_server::scheduler::types::RunSandboxWorker for RepeatedFenceLauncher<'_> {
     async fn poll(
         &mut self,
         store: &dagnet_store::store::models::ControlStore,

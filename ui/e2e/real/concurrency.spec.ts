@@ -12,7 +12,7 @@ test.beforeAll(async () => {
 	test.setTimeout(300_000);
 	server = new RealServer({
 		projectToml: '[settings]\nconcurrency = 6\n\n[pools]\nwarehouse_heavy = 3\nsupplier_api = 2\n',
-		launcherToml: '[launchers.local.pool_caps]\nwarehouse_heavy = 1\n'
+		launcherToml: '[sandbox_workers.local.pool_caps]\nwarehouse_heavy = 1\n'
 	});
 	server.write(
 		'orchestration/jobs/heavy_job.toml',

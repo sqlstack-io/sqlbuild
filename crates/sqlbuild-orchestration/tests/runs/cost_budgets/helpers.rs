@@ -185,7 +185,7 @@ async fn claim(store: &ControlStore, started: &Started) -> RunClaim {
 async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
     change_run::<SqlRunHost>(
         store,
-        RunAuthority::Worker {
+        RunAuthority::RunProcess {
             run_id: claim.request.run_id,
             claim_id: claim.claim_id,
         },
@@ -381,7 +381,7 @@ async fn report_batch(
     wide: &RunClaim,
     (from, count): (usize, usize),
 ) -> BatchTurnCost {
-    let authority = RunAuthority::Worker {
+    let authority = RunAuthority::RunProcess {
         run_id: wide.request.run_id,
         claim_id: wide.claim_id,
     };
@@ -413,7 +413,7 @@ async fn report_batch(
 /// While the store's clock stands still, the worker running `wide` reports more node results after the first `from` than one writer turn applies, in one batch; whether the events it stored have strictly later times in the order they were sent.
 async fn stamped_in_order(store: &ControlStore, wide: &RunClaim, from: usize) -> bool {
     let count = RUN_CHANGES_PER_TURN + 5;
-    let authority = RunAuthority::Worker {
+    let authority = RunAuthority::RunProcess {
         run_id: wide.request.run_id,
         claim_id: wide.claim_id,
     };

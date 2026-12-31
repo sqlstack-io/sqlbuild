@@ -139,7 +139,7 @@ impl LoadLauncher {
     }
 }
 
-impl dagnet_server::scheduler::types::RunLauncher for LoadLauncher {
+impl dagnet_server::scheduler::types::RunSandboxWorker for LoadLauncher {
     async fn poll(
         &mut self,
         store: &ControlStore,

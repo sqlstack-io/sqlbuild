@@ -115,6 +115,20 @@ export type FakeHealthPart = { component: 'server' | 'control_database' | 'sched
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+type ListedRun = { run_id: string; parent_run_id: string | null; status: string };
+
+/** As the server's runs page: top-level runs unless the query takes job runs or names a group run, the tab's rows, each listed run's job run count, and the tab counts from before the tab filter. */
+function runPage<R extends ListedRun>(records: R[], query: URLSearchParams) {
+	const asked = JSON.parse(query.get('query') ?? '{}') as { tab?: string; includeChildren?: boolean; parentRunId?: string; limit?: number };
+	const active = (r: R) => ['queued', 'launched', 'running', 'unresponsive'].includes(r.status);
+	const scoped = records.filter((r) => (asked.includeChildren && asked.parentRunId === undefined) || r.parent_run_id === (asked.parentRunId ?? null));
+	const inTab = (r: R) => (asked.tab === 'active' ? active(r) : ['queued', 'failed', 'cancelled'].includes(asked.tab ?? '') ? r.status === asked.tab : true);
+	const runs = scoped.filter(inTab).slice(0, asked.limit ?? 50);
+	const children = Object.fromEntries(runs.map((r) => [r.run_id, records.filter((c) => c.parent_run_id === r.run_id).length]).filter(([, count]) => count));
+	const counts = { active: scoped.filter(active).length, queued: scoped.filter((r) => r.status === 'queued').length, queue: records.filter((r) => r.status === 'queued').length };
+	return { runs, unreadable: [], children, counts, next_cursor: null };
+}
+
 export class FakeControl {
 	readonly targets: Record<TargetName, TargetState>;
 	readonly writes: Write[] = [];
@@ -221,7 +235,7 @@ export class FakeControl {
 		const names = new Map([this.groupRun, ...(this.groupRun?.members ?? [])].flatMap((r) => (r ? [[r.id, r.jobKey] as const] : [])));
 		const counts: Record<string, number> = {};
 		for (const read of this.requested.slice(from)) {
-			const key = [...names].reduce((text, [id, job]) => text.replaceAll(id, `<${job}>`), read.replace(/(\/follow|\/node-changes|\/family)\?.*$/, '$1'));
+			const key = [...names].reduce((text, [id, job]) => text.replaceAll(id, `<${job}>`), read.replace(/(\/follow|\/node-changes|\/family|^runs\/page)\?.*$/, '$1'));
 			counts[key] = (counts[key] ?? 0) + 1;
 		}
 		return counts;
@@ -363,7 +377,7 @@ export class FakeControl {
 		const failed = target.failReads;
 		const listed = target.failedRun ? [this.#failedRun(name)] : [];
 		const answer = rest.startsWith('runs')
-			? rest === 'runs' ? { runs: listed, unreadable: [] } : listed
+			? rest === 'runs' ? { runs: listed, unreadable: [] } : rest === 'runs/page' ? runPage(listed, url.searchParams) : listed
 			: reading
 				? { snooze_seconds: 86_400, acknowledgements: target.acks.map((a) => ({ ...a, acknowledged_by: 'tester', until: new Date(Date.parse(a.acknowledged_at) + 86_400_000).toISOString() })) }
 				: null;
@@ -380,6 +394,7 @@ export class FakeControl {
 		if (!live) return undefined;
 		const all = [live, ...live.members];
 		const record = (run: FakeGroupRun | FakeMemberRun) => this.#liveRunRecord(live, run);
+		if (rest === 'runs/page') return runPage(all.map(record).reverse(), query);
 		if (rest === 'runs') {
 			// As the server: the queued job runs in claim order, each with its place and what it waits on.
 			if (query.get('queued')) return { runs: live.members.filter((m) => m.queued && !m.replaced).map((m, i) => ({ ...record(m), queue: { position: i + 1, waits: m.waits ?? [] } })), unreadable: [] };
@@ -499,7 +514,7 @@ export class FakeControl {
 		return {
 			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: (member && run.generation) || 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
 			job_key: run.jobKey, kind: member ? 'job' : 'job_group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: (member && run.retry?.of) || null,
-			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && (run.replaced || run.cancelled) ? 'cancelled' : queued ? 'queued' : run.failed ? 'failed' : member && run.blockedBy ? 'blocked' : 'running', status_reason: member && run.cancelled?.forced ? 'the cancel was forced, so the worker was killed without waiting for it to stop' : null, cancel_forced: member && !!run.cancelled?.forced,
+			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && (run.replaced || run.cancelled) ? 'cancelled' : queued ? 'queued' : run.failed ? 'failed' : member && run.blockedBy ? 'blocked' : 'running', status_reason: member && run.cancelled?.forced ? 'the cancel was forced, so the run process was killed without waiting for it to stop' : null, cancel_forced: member && !!run.cancelled?.forced,
 			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: run.failed || (member && (run.blockedBy || run.cancelled)) ? at : null, cancel_requested_at: member ? (run.cancelRequestedAt ?? null) : (live.cancelRequestedAt ?? null), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null,
 			version_policy: member ? null : (live.versionPolicy ?? 'newest'), skipped_versions: member ? [] : (live.skippedVersions ?? []), stale_reads: (member && run.staleReads) || [],

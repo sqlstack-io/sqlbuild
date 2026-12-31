@@ -21,8 +21,8 @@ RUN_BACKENDS_SQL: str = (
 RUNNING_BACKEND_STATE: str = "active"
 CANCEL_BACKEND_SQL: str = "SELECT pg_cancel_backend({pid})"
 HIDDEN_BACKENDS_MESSAGE: str = (
-    "this worker can't see what {count} of its sessions are running; grant pg_read_all_stats "
-    "and pg_signal_backend to this worker's role, or run with the same credentials"
+    "this run process can't see what {count} of its sessions are running; grant pg_read_all_stats "
+    "and pg_signal_backend to this run process's role, or run with the same credentials"
 )
 STATE_DDL_SQL: str = (
     "DO $sqlbuild{n}$ BEGIN "

@@ -11,6 +11,7 @@ use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocRunRequest, JobRunRequest, PersonRunRequest, RunListing,
+    RunPage,
 };
 use crate::runs::types::CommandPlanner;
 use crate::warehouse_metadata::main::person_reads::read_person_catalog::read_person_catalog;
@@ -181,6 +182,15 @@ fn _schema_confirm_stopped() {}
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 fn _schema_recent_runs() {}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/page", operation_id = "listPersonRunPage",
+    params(("location_id" = Uuid, Path), ("target" = String, Path),
+        ("query" = Option<String>, Query, description = "JSON object with tab, filter, since, until, includeChildren, parentRunId, cursor and limit (default 50, maximum 1000). Continue with next_cursor.")),
+    responses((status = 200, body = RunPage, description = "Filtered runs newest first, with active and queued counts from the newest window before the tab filter"),
+        (status = 400, description = "Invalid filter or cursor"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+fn _schema_run_page() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/catalog", operation_id = "readPersonCatalog",
     params(("location_id" = Uuid, Path), ("target" = String, Path),

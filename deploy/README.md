@@ -1,13 +1,13 @@
 # Run the reference Docker Compose stack
 
 This Linux reference runs PostgreSQL, the native SQLBuild server/scheduler, and one outbound
-Python code location. Workers use Docker only. The server image contains no Python or project.
+Python code location. Run processes use Docker only. The server image contains no Python or project.
 The location image includes the example orders project and its Python dependencies.
 
 Use Docker Engine with a Unix socket and Docker Compose 2.23.1 or newer, or Podman 5 (see
 [Run on Podman](#run-on-podman)), and `jq`. Docker socket access is host-administrator authority:
 only the server gets that socket and control-store credentials.
-Locations and workers get warehouse access, but no control-store credentials or inbound ports.
+Locations and run processes get warehouse access, but no control-store credentials or inbound ports.
 The default server port binds to loopback, not the public network.
 
 ## Build the images
@@ -56,8 +56,8 @@ docker compose run --rm --no-deps server admin create-location orders
 It prints `Registered location orders (<location_id>)`.
 
 The server reads `/etc/sqlbuild/server.toml`, which `compose.yml` writes from its `server` config.
-Its `[[launchers.docker]]` entry starts workers for the location named `orders`, so create the
-location before the server starts. Edit that config and recreate the server to change launchers,
+Its `[[sandbox_workers.docker]]` entry starts run processes for the location named `orders`, so create the
+location before the server starts. Edit that config and recreate the server to change sandbox workers,
 retention or sign-in; see `sqb server` in the documentation for every setting.
 
 Replace `.env`'s placeholder `SQLBUILD_LOCATION_ID` with that ID. Issue a
@@ -80,7 +80,7 @@ docker compose logs -f server location
 The location watches and compiles its baked project, publishes a successful snapshot, and checks
 its warehouse connection. The example schedule runs every minute. The server resolves the
 running container's actual Docker image ID at publication; no `--image-id` or Docker socket is
-needed in the location. Workers recompile in that pinned image and verify environment and node
+needed in the location. Run processes recompile in that pinned image and verify environment and node
 hashes before writing. The warehouse persists in its named volume, and so does run output: the
 `output` volume is mounted at `/home/sqlbuild/.local/state/sqlbuild/output`, the server's default output
 folder with PostgreSQL in this image, so recreating the server keeps it. `docker compose down
@@ -95,16 +95,16 @@ counts as alive:
 docker compose exec location sqb location health --server http://server:8000 --location-id "$SQLBUILD_LOCATION_ID" --target development
 ```
 
-Workers get the location container's memory, CPU and process limits (`cpus: 2` and
+Run processes get the location container's memory, CPU and process limits (`cpus: 2` and
 `mem_limit: 1g` in `compose.yml`), dropped capabilities and security options. Add a
-`[launchers.docker.run]` table to the `server` config for different worker limits, and give a job
+`[sandbox_workers.docker.run]` table to the `server` config for different run process limits, and give a job
 `resources` to ask for more or less, up to the table's `max_memory`.
 
 For your project, build the `runtime` target as a base, then extend it with `COPY --chown=10001:10001`
 of your project to `/project`, install its locked dependencies, and set `SQLBUILD_GIT_REVISION`.
 Set `SQLBUILD_LOCATION_IMAGE` to that project image. Give location UID 10001 access to its
 warehouse volumes. Never mount control credentials, location-token files, or Docker sockets
-into the location: workers inherit its mounts and filtered warehouse environment.
+into the location: run processes inherit its mounts and filtered warehouse environment.
 
 ## Redeploy without interrupting a run
 
@@ -115,11 +115,11 @@ image and update only the location:
 docker compose up -d --no-deps location
 ```
 
-Active workers keep their existing image, process, mounts, and independent network endpoint.
-They also keep running while the server restarts: a worker holds its run's results and output
-until the server answers again, for up to `SQLBUILD_WORKER_CONTROL_GRACE` (5 minutes by default,
+Active run processes keep their existing image, process, mounts, and independent network endpoint.
+They also keep running while the server restarts: a run process holds its run's results and output
+until the server answers again, for up to `SQLBUILD_RUN_PROCESS_CONTROL_GRACE` (5 minutes by default,
 at most 8), and the restarted server adopts it. A longer outage fails the run; see
-[Worker outages and server restarts](https://sqlbuild.com/docs/concepts/orchestration/server/#worker-outages-and-server-restarts).
+[Run process outages and server restarts](https://sqlbuild.com/docs/concepts/orchestration/server/#run-process-outages-and-server-restarts).
 New publications affect only new runs. A failed compile does not replace the last good snapshot;
 its scheduled jobs still launch from the last good image even while the new location is broken.
 Keep the warehouse mounts, network, working directory, and warehouse environment compatible with
@@ -137,14 +137,14 @@ docker compose -f compose.yml -f deploy/compose.dev.yml up -d
 ```
 
 The location watcher republishes changed source. The overlay keeps `target` and `logs` in
-named volumes owned by the image's runtime user, so location and worker output does not require
+named volumes owned by the image's runtime user, so location and run process output does not require
 changing the host source tree's ownership. Use the same overlay for `down --volumes` when removing
-these development caches and logs. Workers reject source drift against a pinned snapshot; the
+these development caches and logs. Run processes reject source drift against a pinned snapshot; the
 bind mount is not an immutable deployment and does not provide old-source fallback.
 
 ## Run on Podman
 
-The stack runs on Podman 5 through its Docker-compatible API socket. Workers start, report their
+The stack runs on Podman 5 through its Docker-compatible API socket. Run processes start, report their
 exit, share the location's volumes and network, and run the image ID the location published, as
 they do on Docker.
 
@@ -183,18 +183,18 @@ In `.env`, set `DOCKER_SOCKET` to the socket path and `DOCKER_GID` to
 Quadlet runs the server and a location as systemd services, without Compose. These rootful units
 use the socket group set up in [Run on Podman](#run-on-podman) and images you built or pulled.
 
-Name the location container in the server's launcher, in `/etc/sqlbuild/server.toml`:
+Name the location container in the server's sandbox worker, in `/etc/sqlbuild/server.toml`:
 
 ```toml
 [server]
 host = "0.0.0.0"
 port = 8000
 
-[[launchers.docker]]
+[[sandbox_workers.docker]]
 location = "orders"
 target = "development"
 server_url = "http://sqlbuild-server:8000"
-max_workers = 1
+slots = 1
 socket = "/var/run/docker.sock"
 location_container = "orders-location"
 executable = "/usr/local/bin/sqb"
@@ -284,14 +284,14 @@ sudo systemctl start orders-location.service
 sudo podman healthcheck run orders-location
 ```
 
-- `ContainerName=` must equal the launcher's `location_container`: the server finds the location's
-  image, mounts, network and limits through that container, and workers join its network.
+- `ContainerName=` must equal the sandbox worker's `location_container`: the server finds the location's
+  image, mounts, network and limits through that container, and run processes join its network.
 - Write the location ID literally in `Exec=` and `HealthCmd=`. systemd expands `${...}` in those
   lines from the service's environment, not the container's.
 - `Restart=always` restarts either container when it exits. The location only `Wants=` the server,
   so a server restart leaves it running; it checks in again when the server is back.
-- The server resolves launcher locations when it starts. To add a location, create it, add its
-  launcher and container unit, then restart the server: `sudo systemctl restart sqlbuild-server`.
+- The server resolves sandbox worker locations when it starts. To add a location, create it, add its
+  sandbox worker and container unit, then restart the server: `sudo systemctl restart sqlbuild-server`.
 - The `sqlbuild-output` volume keeps run output when the server's container is recreated. Podman
   creates it on first use, owned by the image's user (10001).
 - `SecurityLabelDisable=true` lets the server use the socket on SELinux hosts.
@@ -344,7 +344,7 @@ with `run_id`, `event_id` and `reason` to request cancellation; use
 and `priority` to repeat a terminal run. Retrying an identical request is idempotent, but
 still requires live permission. Reruns keep the original snapshot, image, selection and bounds;
 `from_failure` narrows selection to durable failed/skipped outcomes. Cancellation of active
-work remains a request until its worker confirms shutdown; it never releases ownership early.
+work remains a request until its run process confirms shutdown; it never releases ownership early.
 Viewers can read metadata but cannot run, cancel or rerun jobs; operators and developers can
 control ordinary jobs and toggle triggers. Ad-hoc reruns also require developer or admin access.
 Full-refresh jobs, published cursor bounds, explicit backfill windows and their reruns require
@@ -356,7 +356,7 @@ This is a live server setting, not a persisted assignment; returning it to `none
 ambient access without changing explicit grants. It never permits SQL, evidence, job execution
 or administration. Metadata responses do not contain SQL, sampled rows or captured output.
 These person routes do not accept machine
-credentials; location and worker credentials continue to use the separate machine routes.
+credentials; location and run process credentials continue to use the separate machine routes.
 
 Set `SQLBUILD_PLATFORM_WEBHOOK_URL` in `.env` before creating the server to receive the native
 platform stream. Leave it unset to disable delivery. Receivers must deduplicate by `event_id`
@@ -382,13 +382,13 @@ images. The native server applies additive control-store migrations before its A
 ready. Do not start an older server against a newer schema without a documented compatible
 rollback or restored backup. Scheduler leadership resumes from durable ticks after restart;
 catch-up runs each trigger's latest missed time once, not every missed time.
-The Docker launcher adopts an existing claim-labeled worker rather than starting a duplicate.
+The Docker sandbox worker adopts an existing claim-labeled run process rather than starting a duplicate.
 
 ## Verify the packaged lifecycle locally
 
 `make test-compose` builds matching wheels and images, then tests scheduled Docker execution,
 redeploy during an active run, failed-deploy fallback, scheduler catch-up, credential/mount
-isolation, the development overlay's source reload and worker outputs, and the stopped-location
+isolation, the development overlay's source reload and run process outputs, and the stopped-location
 platform webhook against PostgreSQL. It also backs up the
 populated control store, restores into an empty database, compares every public table's row count
 and content digest before restarting writers, and checks that retained credentials and last-good

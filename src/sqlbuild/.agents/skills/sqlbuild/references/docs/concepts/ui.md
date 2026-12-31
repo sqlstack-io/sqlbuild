@@ -49,4 +49,4 @@ and every SQL statement executed — with one-click **Rerun** for failed or skip
     Offline build previews, ad-hoc commands, reruns, and flag permissions.
     Health verdicts, attention items, warehouse sync, and published SQL.
     Run the Web UI and scheduler locally with sqb dev.
-    Deploy sqb server with auth, roles, and workers.
+    Deploy sqb server with auth, roles, and run processes.

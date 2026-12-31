@@ -89,7 +89,7 @@
 		go: () => view.cancel(),
 		disarm: () => view.disarmCancel()
 	}}
-	details={{ open: view.showDetails, title: 'Command, version, worker, cost and related runs', toggle: () => view.toggleDetails() }}
+	details={{ open: view.showDetails, title: 'Command, version, run process, cost and related runs', toggle: () => view.toggleDetails() }}
 	actionError={view.actionError}
 >
 	{#snippet note()}{#if run}<SkippedVersions {run} children={view.detail?.children ?? []} newestUsed={view.newestStarted} publication={view.publication} why={SKIP_WHY} {to} clock={app} />{/if}{/snippet}

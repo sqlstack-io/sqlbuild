@@ -643,7 +643,7 @@ def wait_for_log_count(
 
 
 def launcher_health(health_url: str) -> dict[str, Any]:
-    """The worker launcher's component in a server's health report."""
+    """The sandbox worker's component in a server's health report."""
     try:
         with urlopen(health_url, timeout=5) as response:
             report: dict[str, Any] = json.load(response)
@@ -652,8 +652,10 @@ def launcher_health(health_url: str) -> dict[str, Any]:
         assert degraded.code == 503
         report = json.load(degraded)
     names: list[str] = [component["component"] for component in report["components"]]
-    assert names.count("launcher") == 1, report
-    return {component["component"]: component for component in report["components"]}["launcher"]
+    assert names.count("sandbox_worker") == 1, report
+    return {component["component"]: component for component in report["components"]}[
+        "sandbox_worker"
+    ]
 
 
 def wait_for_launcher_health(
@@ -1531,14 +1533,14 @@ def scheduled_worker(
                 "location": "orders",
                 "target": "development",
                 "server_url": api.url,
-                "max_workers": 1,
+                "slots": 1,
             }
             | deployment.configuration
             | test_case.launcher_settings
         )
         write_server_config(
             configuration,
-            {"launchers": {deployment.kind: [launcher]}} | (scheduler_settings or {}),
+            {"sandbox_workers": {deployment.kind: [launcher]}} | (scheduler_settings or {}),
         )
         control_store: Path = directory / "control/.sqlbuild/control.sqlite3"
 

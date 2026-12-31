@@ -384,7 +384,7 @@ const LEVEL: Record<RunEvent['type'], RunEventLevel> = {
 	launch_failed: 'error',
 	unresponsive: 'warn',
 	recovered: 'debug',
-	worker_lost: 'error',
+	run_process_lost: 'error',
 	terminated: 'info',
 	member_retrying: 'warn',
 	retrying: 'warn',
@@ -460,7 +460,7 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 		const launched = Date.parse(run.launchedAt);
 		fact('claimed', launched - 300, Object.keys(script.pools).length ? `Reserved slots in pool ${Object.keys(script.pools).join(', ')}` : '');
 		if (waits.length) drafts.push({ producer: 'scheduler', type: 'node_waits', occurredAt: iso(launched - 300), invocationId: null, nodeKey: null, statementId: null, attempt: null, message: '', nodeWaits: waits });
-		fact('launched', launched, PROTO.test(run.id) ? (script.nodes.length ? 'Worker started (local process)' : `Started ${run.childRunCount} member job runs in order`) : script.nodes.length ? `Container started from image ${script.imageId.slice(0, 19)}` : `Started ${run.childRunCount} child runs in order`);
+		fact('launched', launched, PROTO.test(run.id) ? (script.nodes.length ? 'Run process started (local)' : `Started ${run.childRunCount} member job runs in order`) : script.nodes.length ? `Container started from image ${script.imageId.slice(0, 19)}` : `Started ${run.childRunCount} child runs in order`);
 	}
 	// A version the group passed over, logged two minutes in, when it was published.
 	for (const s of run.skippedVersions)
@@ -552,7 +552,7 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 	}
 
 	if (record.script.end === 'worker_lost' && record.script.lastHeartbeatAt != null) fact('unresponsive', record.script.lastHeartbeatAt + 45_000, '');
-	if (record.script.end === 'worker_lost' && run.endedAt) fact('worker_lost', Date.parse(run.endedAt) - 100, `Worker ${workerOf(run)} exited with code ${LOST_EXIT_CODE}`);
+	if (record.script.end === 'worker_lost' && run.endedAt) fact('run_process_lost', Date.parse(run.endedAt) - 100, `Worker ${workerOf(run)} exited with code ${LOST_EXIT_CODE}`);
 	if (run.endedAt) fact('terminated', run.endedAt, `Terminated: ${run.status}${run.statusReason ? ` (${run.statusReason})` : ''}`);
 
 	const events = drafts
@@ -831,15 +831,15 @@ const workerOf = (run: Run) => `3bfa${run.id.replace(/\W/g, '').slice(-4).padSta
 const LOST_EXIT_CODE = 137;
 
 /** Why a run whose worker was lost ended, as the server words it. */
-export const WORKER_LOST_REASON = `the worker exited with code ${LOST_EXIT_CODE} without reporting a result`;
+export const WORKER_LOST_REASON = `the run process exited with code ${LOST_EXIT_CODE} without reporting a result`;
 
 /** Why a run whose worker never started ended, as the server words it when the worker left no exit code. */
-export const NEVER_STARTED_REASON = 'the worker stopped without reporting a result';
+export const NEVER_STARTED_REASON = 'the run process stopped without reporting a result';
 
 /** The server's R013 message for the node a lost worker was building. */
 function workerLostMessage(run: Run, lastHeartbeat: number | null | undefined): string {
 	const heard = lastHeartbeat == null ? 'no heartbeat from it reached the server' : `its last heartbeat reached the server at ${new Date(lastHeartbeat).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
-	return `Worker lost while building this node: worker ${workerOf(run)} exited with code ${LOST_EXIT_CODE} before finishing it; ${heard}`;
+	return `Run process lost while building this node: run process ${workerOf(run)} exited with code ${LOST_EXIT_CODE} before finishing it; ${heard}`;
 }
 
 /** The check an `audit_completed` message of this mock describes, as the server reports it. */

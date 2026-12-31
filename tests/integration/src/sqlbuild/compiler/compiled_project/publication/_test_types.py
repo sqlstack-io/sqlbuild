@@ -173,7 +173,8 @@ class WorkerExecutionTestCase:
     store_edit: Callable[[sqlite3.Connection], None] = lambda _: None
     pools: dict[str, int] = field(default_factory=dict)
     launcher: Literal["native", "uncooperative", "docker"] = "native"
-    # A Docker launcher's [launchers.docker.run] settings and the worker HostConfig they produce.
+    # A Docker sandbox worker's [sandbox_workers.docker.run] settings and the worker HostConfig
+    # they produce.
     launcher_settings: dict[str, Any] = field(default_factory=dict)
     expected_host_config: dict[str, Any] = field(default_factory=dict)
     warehouse_setup: Callable[[Path], None] = lambda _: None
@@ -1627,7 +1628,7 @@ class ControlOutageTestCase:
     expected_status: str
     # How long the control server stays down once every item has finished.
     held_seconds: float = 0
-    # The worker's SQLBUILD_WORKER_CONTROL_GRACE; empty for its default.
+    # The run process's SQLBUILD_RUN_PROCESS_CONTROL_GRACE; empty for its default.
     grace: str = ""
     # A line the server's log must show, such as why the worker stopped.
     expected_log: str = ""
