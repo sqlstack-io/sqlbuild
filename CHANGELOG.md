@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.422.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.421.0...v0.422.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* resolve relative file paths in DuckDB SQL from the project folder ([#2897](https://github.com/sqlstack-io/sqlbuild/issues/2897))
+
+### Features
+
+* renew watched calendar schedules across outages and restarts ([#2899](https://github.com/sqlstack-io/sqlbuild/issues/2899)) ([f187933](https://github.com/sqlstack-io/sqlbuild/commit/f1879335b6a4cb291c615e35848c1c6c446c0124))
+* run loads on SQLLoad 0.125.0 ([#2898](https://github.com/sqlstack-io/sqlbuild/issues/2898)) ([52408d3](https://github.com/sqlstack-io/sqlbuild/commit/52408d39cbae1a8401b8cf1e3b641776a979e608))
+* run loads on SQLLoad 0.125.1 ([#2901](https://github.com/sqlstack-io/sqlbuild/issues/2901)) ([d504b86](https://github.com/sqlstack-io/sqlbuild/commit/d504b86aa4b603bf46d31cfe6664fe7e227d44d6))
+
+
+### Bug Fixes
+
+* find file paths in nested DuckDB calls in linear time ([#2902](https://github.com/sqlstack-io/sqlbuild/issues/2902)) ([de6476d](https://github.com/sqlstack-io/sqlbuild/commit/de6476dc9a97792db7fb2e61b39c3a946eb33b74))
+* resolve relative file paths in DuckDB SQL from the project folder ([#2897](https://github.com/sqlstack-io/sqlbuild/issues/2897)) ([f23c2b2](https://github.com/sqlstack-io/sqlbuild/commit/f23c2b277464f4ab21fe3f0e3e3fb2f6a063bfbd))
+
+
+### Performance Improvements
+
+* reuse SQL macro work and recheck custom Rules on edits ([#2893](https://github.com/sqlstack-io/sqlbuild/issues/2893)) ([545e059](https://github.com/sqlstack-io/sqlbuild/commit/545e05942be661ed9ab37728086ab9c8cfb64e59))
+* reuse SQL parse facts and verified compile artifact stamps ([#2896](https://github.com/sqlstack-io/sqlbuild/issues/2896)) ([7f49a93](https://github.com/sqlstack-io/sqlbuild/commit/7f49a93f3a45e2983d99a1b51cf6eb4b00655f8c))
+
 ## [0.421.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.420.0...v0.421.0) (2026-12-31)
 
 
