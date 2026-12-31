@@ -47,6 +47,13 @@ _TEST_COMMAND: tuple[str, ...] = ("--no-color", "test", "--run-on", "warehouse",
 _BASE_REF_CONFIG: str = _FILES["sqlbuild_project.toml"] + '\n[git]\nbase_ref = "main"\n'
 _INDIRECT: dict[str, str] = build_since_indirect_files()
 _PROJECT_CONFIG: str = "sqlbuild_project.toml"
+_FOLDER_DEFAULTS: str = "config/defaults.toml"
+_SPLIT_DEFAULTS: dict[str, str] = {
+    _PROJECT_CONFIG: _FILES[_PROJECT_CONFIG]
+    .replace('\n[defaults]\nmaterialized = "table"\n', "")
+    .replace('adapter = "duckdb"\n', 'adapter = "duckdb"\nconfig_dir = "config"\n'),
+    _FOLDER_DEFAULTS: '[defaults]\nmaterialized = "table"\n',
+}
 _SCENARIO_COMMAND: tuple[str, ...] = ("--no-color", "scenario", "test", "--since", "main")
 _EXPLAINED_TESTS: tuple[str, ...] = (*_TEST_COMMAND, "--explain")
 _EXPLAINED_SCENARIOS: tuple[str, ...] = (*_SCENARIO_COMMAND, "--explain")
@@ -200,6 +207,14 @@ _PROJECT_DIR: str = "since_orders"
                 "Changed since main: no definition changes",
                 "No tests are affected by the changes since main",
             ),
+        ),
+        SinceSelectionE2ETestCase(
+            description="an edited defaults file in the config folder changes the models it sets",
+            base_files=_SPLIT_DEFAULTS,
+            edits={_FOLDER_DEFAULTS: '[defaults]\nmaterialized = "view"\n'},
+            command=_TEST_COMMAND,
+            expected_exit_code=0,
+            expected_fragments=("Changed since main: 4 models changed", "Selected 3 of 3 tests"),
         ),
         SinceSelectionE2ETestCase(
             description="an edited test file selects that test",
