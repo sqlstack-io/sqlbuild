@@ -211,6 +211,20 @@ def compiled_files(project_dir: Path) -> dict[str, bytes]:
     }
 
 
+def assert_compile_matches_full(project: Path, *, expected_reason: str = "") -> None:
+    """Compare the incremental report and every compiled file before a full build overwrites it."""
+
+    args: tuple[str, ...] = ("compile", "--json")
+    edited: LauncherRun = run(NATIVE_SQB, args=args, cwd=project)
+    assert edited[0] == 0, edited[2]
+    assert (json.loads(edited[1])[_FULL_COMPILE_REASON] or "") == expected_reason, edited[2]
+    assert compile_timings(edited[1])["project_reuse_misses"] == 1
+    files: dict[str, bytes] = compiled_files(project)
+    full: LauncherRun = run(NATIVE_SQB, args=(*args, "--no-cache"), cwd=project)
+    assert full[0] == 0 and files == compiled_files(project)
+    assert without_compile_timings(edited[1]) == without_compile_timings(full[1])
+
+
 def counting_environment(directory: Path, marker: Path) -> Path:
     """Install `sqb` in an environment whose `sqlbuild-python` logs each start; return `sqb`."""
 

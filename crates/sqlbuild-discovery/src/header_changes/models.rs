@@ -9,6 +9,8 @@ use sqlbuild_core::full_compile::models::FullCompile;
 pub enum HeaderChange {
     /// The header's keys and values are unchanged.
     Unchanged,
+    /// The header is unchanged but discovery must resolve new inputs.
+    ReferencesChanged,
     /// These keys changed, every one of which the delta recompiles.
     Patched(BTreeSet<String>),
     /// Why the delta cannot recompile this header change.

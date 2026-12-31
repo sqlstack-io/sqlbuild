@@ -15,19 +15,22 @@ pub fn commit(
     let py: Python<'_> = attempt.py();
     let request: Bound<'_, PyAny> = resolved_request(request)?;
     let Finished {
-        stdout,
+        mut stdout,
         stderr_lines,
         phases,
         image,
         merge,
         ..
     } = finished;
-    let report: &str = stdout.strip_suffix('\n').unwrap_or(&stdout);
+    if !stdout.ends_with('\n') {
+        stdout.push('\n');
+    }
     let output: Bound<'_, PyAny> = Bound::new(
         py,
-        RecordedCompileOutput::recorded(py, &stderr_lines, &format!("{report}\n")),
+        RecordedCompileOutput::recorded(py, &stderr_lines, &stdout),
     )?
     .into_any();
+    drop(stdout);
     for line in &stderr_lines {
         print_to(py, STDERR, line.as_str())?;
     }

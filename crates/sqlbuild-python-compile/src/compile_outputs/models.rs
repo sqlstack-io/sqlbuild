@@ -332,7 +332,7 @@ impl NativeReuseAttempt {
             }
             let attempt = self.attempt.lock().map_err(poisoned)?;
             let result: RecordResult = py
-                .detach(|| record_reuse(&attempt, &compile, &rules))
+                .detach(|| record_reuse(&attempt, compile, &rules))
                 .map_err(|error| pyo3::exceptions::PyOSError::new_err(error.message))?;
             let outcome: &'static str = match result.outcome {
                 RecordOutcome::NotAttempted => "not_attempted",
