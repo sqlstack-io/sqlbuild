@@ -185,7 +185,7 @@ describe("a run's Couldn't run blocks over HTTP", () => {
 	});
 
 	it('shows nothing for other failures', async () => {
-		const { entries } = await blocks([runRecord('worker executor completed and closed its connections')], {
+		const { entries } = await blocks([runRecord('run process executor completed and closed its connections')], {
 			[RUN]: [nodeRecord('asset:notify', { error_code: 'D012', started_at: AT })]
 		});
 		expect(entries).toEqual([]);

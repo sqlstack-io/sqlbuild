@@ -103,6 +103,22 @@ fn given_the_anonymous_run_reads_setting_when_runs_and_logs_are_read_then_each_r
                 )
             };
             let (listed, listing) = read(base.clone()).await;
+            let (paged, page_listing) = read(format!("{base}/page")).await;
+            let ids = |listing: &Value| -> Vec<String> {
+                listing["runs"]
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|run| run["run_id"].as_str().map(str::to_owned))
+                    .collect()
+            };
+            assert_eq!(
+                (paged, ids(&page_listing)),
+                (listed, ids(&listing)),
+                "{}: the runs page answers as the run list does",
+                test_case.description
+            );
             let (family, _) = read(format!("{base}/{run_id}/family")).await;
             let (lines, page) = read(format!("{base}/{run_id}/output/lines?tail=true")).await;
             let (error, _) = read(format!("{base}/{run_id}/nodes/orders/error")).await;
@@ -206,6 +222,10 @@ fn given_anonymous_run_reads_are_on_when_any_documented_route_is_called_without_
             (
                 "GET",
                 "/api/control/locations/{location_id}/targets/{target}/runs",
+            ),
+            (
+                "GET",
+                "/api/control/locations/{location_id}/targets/{target}/runs/page",
             ),
             (
                 "GET",

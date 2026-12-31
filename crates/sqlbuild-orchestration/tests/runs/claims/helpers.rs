@@ -225,7 +225,7 @@ async fn finish_reporting(
     for change in changes {
         change_run::<SqlRunHost>(
             store,
-            RunAuthority::Worker {
+            RunAuthority::RunProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             },
@@ -631,7 +631,7 @@ pub(crate) async fn wait_out_retry_delay(
 pub(crate) async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
     change_run::<SqlRunHost>(
         store,
-        RunAuthority::Worker {
+        RunAuthority::RunProcess {
             run_id: claim.request.run_id,
             claim_id: claim.claim_id,
         },

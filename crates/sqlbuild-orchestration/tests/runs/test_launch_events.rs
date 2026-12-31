@@ -41,14 +41,14 @@ fn given_a_launched_run_when_its_events_are_read_then_the_launch_names_a_contain
             backend: Backend::Sqlite,
             container_id: None,
             build_warehouse: Some("TRANSFORM_WH"),
-            expected_message: "Worker started (local process) on TRANSFORM_WH",
+            expected_message: "Run process started (local) on TRANSFORM_WH",
         },
         LaunchEventTestCase {
             description: "SQLite local process",
             backend: Backend::Sqlite,
             container_id: None,
             build_warehouse: None,
-            expected_message: "Worker started (local process)",
+            expected_message: "Run process started (local)",
         },
         LaunchEventTestCase {
             description: "PostgreSQL container on a published build warehouse",

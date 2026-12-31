@@ -61,7 +61,7 @@ def hold(ctx: AssetContext) -> None:
             description="without its version's file copy the member refuses the changed project",
             keep_copy=False,
             expected_marts_status="failed",
-            expected_reason="worker node content differs from the pinned snapshot: model:totals",
+            expected_reason="run process node content differs from the pinned snapshot: model:totals",
             warehouse_query="SELECT count(*) FROM duckdb_tables() WHERE table_name='totals'",
             expected_rows=[(0,)],
         ),

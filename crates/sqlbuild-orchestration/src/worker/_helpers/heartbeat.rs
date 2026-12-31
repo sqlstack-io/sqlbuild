@@ -9,7 +9,7 @@ use crate::worker::_helpers::session::observe;
 use crate::worker::errors::WorkerError;
 use crate::worker::models::{WorkerClient, WorkerSession};
 use crate::worker::types::LostContact;
-use dagnet_server::worker::main::start_heartbeat::start_heartbeat;
+use dagnet_server::run_process::main::start_heartbeat::start_heartbeat;
 
 pub(crate) async fn start_session(
     client: WorkerClient,

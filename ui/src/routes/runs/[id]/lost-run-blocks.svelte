@@ -38,7 +38,7 @@
 	<div class="banner" role="status" data-testid="lost-run-blocking">
 		<span class="icon"><TriangleAlertIcon size={15} /></span>
 		<div class="text">
-			<strong>This run's worker was lost before it stopped its warehouse statements.</strong>
+			<strong>This run's process was lost before it stopped its warehouse statements.</strong>
 			It still holds {b.nodeKeys.length === 1 ? '1 node' : `${b.nodeKeys.length} nodes`} ({nodes(b.nodeKeys)}) until {formatClock(b.clearsAt, app.now)}; other runs can't write {b.nodeKeys.length === 1 ? 'it' : 'them'} before then.
 		</div>
 		{#if mayConfirm}<Button size="sm" variant="outline" onclick={() => (confirming = b)} data-testid="lost-run-confirm">Confirm stopped</Button>{/if}

@@ -6,8 +6,8 @@ use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::worker::tests::helpers::finished;
 use crate::worker::tests::test_types::OutboxAdmissionTestCase;
 use crate::worker::types::RunOutbox;
+use dagnet_run_process::run_process::errors::OutboxError;
 use dagnet_server::runs::models::NodeOutcome;
-use dagnet_worker::worker::errors::OutboxError;
 
 #[test]
 fn given_an_event_id_already_queued_when_queueing_again_then_one_content_per_id_is_sent() {

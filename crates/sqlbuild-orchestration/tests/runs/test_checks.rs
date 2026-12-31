@@ -106,7 +106,7 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
                 .await
                 .expect("claim")
                 .expect("available");
-            let worker = RunAuthority::Worker {
+            let worker = RunAuthority::RunProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             };

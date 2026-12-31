@@ -7,7 +7,7 @@ const failed = (failure: RunFailure | null) =>
 const banner = (detail: RunDetail, cause: string | null) => bannersFor(detail, 0, cause).find((b) => b.key === 'failed');
 
 describe('the banner of a run that failed as a whole', () => {
-	const failure: RunFailure = { phase: 'worker_start', code: 'PythonNodeDiscoveryError', message: 'worker stopped' };
+	const failure: RunFailure = { phase: 'run_process_start', code: 'PythonNodeDiscoveryError', message: 'worker stopped' };
 
 	it('says where the run stopped and leads with the first error it printed, the server\'s account beside it', () => {
 		const b = banner(failed(failure), "error[D011]: Failed to import Python node file python/nodes/raw_payments/loader.py");

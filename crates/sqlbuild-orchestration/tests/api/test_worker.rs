@@ -412,7 +412,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
             );
             assert!(
                 matches!(&late, Err(WorkerError::Unreported(reason))
-                    if reason.contains("has already ended this run or given it to another worker")),
+                    if reason.contains("has already ended this run or given it to another run process")),
                 "{}: {late:?}",
                 test_case.description
             );
@@ -664,8 +664,9 @@ fn given_an_older_server_when_a_worker_reports_error_text_then_the_refusal_asks_
                 (
                     reported.is_ok(),
                     matches!(reported, Err(WorkerError::OlderServer(_))),
-                    message
-                        .is_some_and(|text| text.contains("upgrade the server before its workers")),
+                    message.is_some_and(
+                        |text| text.contains("upgrade the server before its run processes")
+                    ),
                 ),
                 (
                     !test_case.expected_upgrade_refusal,
@@ -852,8 +853,9 @@ fn given_a_server_older_than_node_results_when_a_worker_reports_them_then_the_re
                 (
                     reported.is_ok(),
                     matches!(reported, Err(WorkerError::OlderServer(_))),
-                    message
-                        .is_some_and(|text| text.contains("upgrade the server before its workers")),
+                    message.is_some_and(
+                        |text| text.contains("upgrade the server before its run processes")
+                    ),
                 ),
                 (
                     !test_case.expected_upgrade_refusal,
@@ -882,7 +884,7 @@ fn given_a_worker_whose_project_differs_from_the_pinned_snapshot_when_it_starts_
             requested: Vec::new(),
             expected_status: RunStatus::Failed,
             expected_reason: Some(
-                "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node set differs from the pinned snapshot: returns is not in it); nothing ran",
+                "Couldn't run: the run process's project differs from the snapshot this run pinned (run process node set differs from the pinned snapshot: returns is not in it); nothing ran",
             ),
         },
         DriftedWorkerTestCase {
@@ -895,7 +897,7 @@ fn given_a_worker_whose_project_differs_from_the_pinned_snapshot_when_it_starts_
             requested: Vec::new(),
             expected_status: RunStatus::Failed,
             expected_reason: Some(
-                "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node set differs from the pinned snapshot: returns is not in it); nothing ran",
+                "Couldn't run: the run process's project differs from the snapshot this run pinned (run process node set differs from the pinned snapshot: returns is not in it); nothing ran",
             ),
         },
         DriftedWorkerTestCase {
@@ -908,7 +910,7 @@ fn given_a_worker_whose_project_differs_from_the_pinned_snapshot_when_it_starts_
             requested: Vec::new(),
             expected_status: RunStatus::Failed,
             expected_reason: Some(
-                "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node content differs from the pinned snapshot: inventory); nothing ran",
+                "Couldn't run: the run process's project differs from the snapshot this run pinned (run process node content differs from the pinned snapshot: inventory); nothing ran",
             ),
         },
         DriftedWorkerTestCase {
@@ -934,7 +936,7 @@ fn given_a_worker_whose_project_differs_from_the_pinned_snapshot_when_it_starts_
             requested: Vec::new(),
             expected_status: RunStatus::Failed,
             expected_reason: Some(
-                "Couldn't run: the worker's project differs from the snapshot this run pinned (worker node set differs from the pinned snapshot: products is missing); nothing ran",
+                "Couldn't run: the run process's project differs from the snapshot this run pinned (run process node set differs from the pinned snapshot: products is missing); nothing ran",
             ),
         },
     ];

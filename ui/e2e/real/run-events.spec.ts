@@ -83,7 +83,7 @@ test('the run log and the mock read runs as the server sends them', async () => 
 			// A group's reason gathers its members' errors, cut short at a length that depends on where the project's folder
 			// is; only what each part is about is kept. A job's reason is kept whole, but for how a lost worker ended (its
 			// exit code, or none), which depends on how fast it is stopped.
-			status_reason: typeof run.status_reason !== 'string' ? null : run.kind === 'job_group' ? run.status_reason.split('; ').map((part) => part.split(':')[0]).filter((part) => /^(\S+ (failed|was blocked|was skipped)|the group was cancelled by \S+)$/.test(part)).join('; ') : run.status_reason.replace(/^the worker (exited with code \d+|stopped) without/, 'the worker <ended> without'),
+			status_reason: typeof run.status_reason !== 'string' ? null : run.kind === 'job_group' ? run.status_reason.split('; ').map((part) => part.split(':')[0]).filter((part) => /^(\S+ (failed|was blocked|was skipped)|the group was cancelled by \S+)$/.test(part)).join('; ') : run.status_reason.replace(/^the run process (exited with code \d+|stopped) without/, 'the run process <ended> without'),
 			cancelled_by: typeof run.cancelled_by === 'string' ? run.cancelled_by.replace(/^principal:.*/, 'principal:<tester>') : null,
 			canceller_name: run.canceller_name ?? null,
 			cancel_reason: run.cancel_reason ?? null,

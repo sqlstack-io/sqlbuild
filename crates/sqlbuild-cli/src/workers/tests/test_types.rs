@@ -1,6 +1,6 @@
 //! Table rows for local worker supervision.
 
-use dagnet_cli::workers::models::WorkerExit;
+use dagnet_cli::run_processes::models::RunProcessExit;
 
 pub(super) struct SupervisorExitTestCase {
     pub(super) description: &'static str,
@@ -22,7 +22,7 @@ pub(super) struct RecordExitTestCase {
     pub(super) description: &'static str,
     /// The group the worker leads: unique per case, since the stop switch is shared by the process, and never a real process ID.
     pub(super) group: u32,
-    pub(super) seen: Option<WorkerExit>,
+    pub(super) seen: Option<RunProcessExit>,
     /// Whether a forced stop still signals the group afterwards.
     pub(super) expected_registered: bool,
 }

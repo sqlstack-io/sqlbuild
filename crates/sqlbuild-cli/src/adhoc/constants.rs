@@ -143,7 +143,7 @@ pub(crate) const REFUSED_DESTS: [(&str, &str, &str); 27] = [
     (
         "select_file",
         "--select-file",
-        "it reads a file on the worker",
+        "it reads a file on the run process",
     ),
     (
         "allow_missing_migration_origin",
@@ -164,13 +164,17 @@ pub(crate) const REFUSED_DESTS: [(&str, &str, &str); 27] = [
     (
         "no_sql_validation",
         "--no-sql-analysis",
-        "workers always verify the published SQL",
+        "run processes always verify the published SQL",
     ),
-    ("no_cache", "--no-cache", "workers manage their own cache"),
+    (
+        "no_cache",
+        "--no-cache",
+        "run processes manage their own cache",
+    ),
     (
         "discover",
         "--discover",
-        "workers run the discovered sets the snapshot saved",
+        "run processes run the discovered sets the snapshot saved",
     ),
     (
         "target",
@@ -180,46 +184,62 @@ pub(crate) const REFUSED_DESTS: [(&str, &str, &str); 27] = [
     (
         "project_dir",
         "--project-dir",
-        "workers run the published project",
+        "run processes run the published project",
     ),
     (
         "dbt_project_dir",
         "--dbt-project-dir",
-        "workers run the published project",
+        "run processes run the published project",
     ),
     (
         "dbt_profiles_dir",
         "--dbt-profiles-dir",
-        "workers run the published project",
+        "run processes run the published project",
     ),
     (
         "dbt_target",
         "--dbt-target",
-        "workers run the published project",
+        "run processes run the published project",
     ),
     (
         "dbt_target_path",
         "--dbt-target-path",
-        "workers run the published project",
+        "run processes run the published project",
     ),
-    ("json", "--json", "workers own the run's output"),
+    ("json", "--json", "run processes own the run's output"),
     (
         "json_output",
         "--json-output",
-        "workers own the run's output",
+        "run processes own the run's output",
     ),
     (
         "event_output",
         "--event-output",
-        "workers own the run's output",
+        "run processes own the run's output",
     ),
-    ("manifest", "--manifest", "workers own the run's output"),
-    ("no_color", "--no-color", "workers own the run's output"),
+    (
+        "manifest",
+        "--manifest",
+        "run processes own the run's output",
+    ),
+    (
+        "no_color",
+        "--no-color",
+        "run processes own the run's output",
+    ),
     ("debug", "--debug", "it prints executed SQL"),
     ("help", "--help", "help is not a run"),
     ("version", "--version", "it is not a run"),
-    ("since", "--since", "it needs the worker's Git checkout"),
-    ("explain", "--explain", "it needs the worker's Git checkout"),
+    (
+        "since",
+        "--since",
+        "it needs the run process's Git checkout",
+    ),
+    (
+        "explain",
+        "--explain",
+        "it needs the run process's Git checkout",
+    ),
     (
         "to_target",
         "--to",

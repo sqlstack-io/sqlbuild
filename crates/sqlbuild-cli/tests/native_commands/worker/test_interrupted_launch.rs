@@ -27,10 +27,10 @@ fn given_a_launch_interrupted_before_its_container_starts_when_the_scheduler_pol
             },
             expected_log: &[
                 "Run <run> claimed",
-                "Worker launch for run <run> starting",
-                "Worker launch for run <run> was interrupted before its container started; launch attempt 2/3",
-                "Worker launch for run <run> starting (launch 2, attempt 1)",
-                "Worker launched for run <run>",
+                "Run process launch for run <run> starting",
+                "Run process launch for run <run> was interrupted before its container started; launch attempt 2/3",
+                "Run process launch for run <run> starting (launch 2, attempt 1)",
+                "Run process launched for run <run>",
             ],
         },
         InterruptedLaunchTestCase {
@@ -47,7 +47,7 @@ fn given_a_launch_interrupted_before_its_container_starts_when_the_scheduler_pol
                 drive: finish_launched_run,
                 expected_outcome: ("success", None, 1, 1, false),
             },
-            expected_log: &["launch attempt 2/3", "Worker launched for run <run>"],
+            expected_log: &["launch attempt 2/3", "Run process launched for run <run>"],
         },
         InterruptedLaunchTestCase {
             description: "a lease that lapses after an interrupted launch, so the scheduler polls without it, launches the run again once the scheduler leads again",
@@ -66,7 +66,7 @@ fn given_a_launch_interrupted_before_its_container_starts_when_the_scheduler_pol
             expected_log: &[
                 "Run <run> claimed",
                 "launch attempt 2/3",
-                "Worker launched for run <run>",
+                "Run process launched for run <run>",
             ],
         },
         InterruptedLaunchTestCase {
@@ -85,10 +85,10 @@ fn given_a_launch_interrupted_before_its_container_starts_when_the_scheduler_pol
             },
             expected_log: &[
                 "Run <run> claimed",
-                "Worker launch for run <run> starting",
+                "Run process launch for run <run> starting",
                 "launch attempt 2/3",
                 "launch attempt 3/3",
-                "Run <run> ended failed (launch_failed): the worker's launch was interrupted 3 times before its container started",
+                "Run <run> ended failed (launch_failed): the run process's launch was interrupted 3 times before its container started",
             ],
         },
     ];

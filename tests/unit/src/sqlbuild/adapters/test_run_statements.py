@@ -140,9 +140,9 @@ _RUN_ID: str = "run-7"
             expected=RunStatementsCancellation(
                 confirmed=False,
                 reason=(
-                    "can't confirm run run-7's Postgres statements stopped: this worker can't "
+                    "can't confirm run run-7's Postgres statements stopped: this run process can't "
                     "see what 1 of its sessions are running; grant pg_read_all_stats and "
-                    "pg_signal_backend to this worker's role, or run with the same credentials"
+                    "pg_signal_backend to this run process's role, or run with the same credentials"
                 ),
             ),
             expected_sent=(("pg_cancel_backend", 0),),
@@ -194,8 +194,8 @@ _RUN_ID: str = "run-7"
                 confirmed=False,
                 reason=(
                     "can't confirm run run-7's SQL Server sessions stopped: without VIEW SERVER "
-                    "STATE this worker sees only its own sessions; grant it, with ALTER ANY "
-                    "CONNECTION to end them, to this worker's login"
+                    "STATE this run process sees only its own sessions; grant it, with ALTER ANY "
+                    "CONNECTION to end them, to this run process's login"
                 ),
             ),
             expected_sent=(("dm_exec_sessions", 0),),
@@ -225,7 +225,7 @@ _RUN_ID: str = "run-7"
                 confirmed=False,
                 reason=(
                     "can't confirm run run-7's ClickHouse queries stopped: they ran as loader, "
-                    "this worker is etl. Run with the same credentials."
+                    "this run process is etl. Run with the same credentials."
                 ),
             ),
             expected_sent=(("system.processes", 0),),
@@ -289,7 +289,7 @@ _RUN_ID: str = "run-7"
                 confirmed=False,
                 reason=(
                     "can't confirm run run-7's Snowflake statements stopped: they ran as an "
-                    "unrecorded user, this worker is ETL. Run with the same credentials."
+                    "unrecorded user, this run process is ETL. Run with the same credentials."
                 ),
             ),
             expected_sent=(("QUERY_HISTORY", 0),),
@@ -303,7 +303,7 @@ _RUN_ID: str = "run-7"
                 confirmed=False,
                 reason=(
                     "can't confirm run run-7's Databricks statements stopped: they ran as "
-                    "loader@example.com, this worker is etl@example.com. Run with the same "
+                    "loader@example.com, this run process is etl@example.com. Run with the same "
                     "credentials."
                 ),
             ),
@@ -365,7 +365,7 @@ def test_given_run_statements_when_adapter_cancels_then_reports_whether_they_sto
                 confirmed=False,
                 reason=(
                     "can't confirm run run-7's BigQuery jobs stopped: they ran as "
-                    "loader@shop.iam, this worker is etl@shop.iam. Listing another principal's "
+                    "loader@shop.iam, this run process is etl@shop.iam. Listing another principal's "
                     "jobs needs bigquery.jobs.listAll and cancelling them needs "
                     "bigquery.jobs.update; grant both to etl@shop.iam, or run with the same "
                     "credentials."
@@ -384,7 +384,7 @@ def test_given_run_statements_when_adapter_cancels_then_reports_whether_they_sto
                 confirmed=False,
                 reason=(
                     "can't confirm run run-7's BigQuery jobs stopped: they ran as "
-                    "loader@shop.iam, this worker is etl@shop.iam. Listing another principal's "
+                    "loader@shop.iam, this run process is etl@shop.iam. Listing another principal's "
                     "jobs needs bigquery.jobs.listAll and cancelling them needs "
                     "bigquery.jobs.update; grant both to etl@shop.iam, or run with the same "
                     "credentials."

@@ -1,5 +1,5 @@
 // What made a run fail, for the summary under its title: failed checks and failed nodes, each with its
-// warehouse error code and a short cause. Never the worker's own end line. Pure.
+// warehouse error code and a short cause. Never the run process's own end line. Pure.
 
 import type { RunEvent, RunNode, RunStatement } from '$lib/api';
 import { nodeLabel } from '$lib/operate/labels';

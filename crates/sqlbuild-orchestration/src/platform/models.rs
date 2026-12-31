@@ -121,7 +121,7 @@ pub enum LocationHealth {
         oldest_missing_at: Option<DateTime<Utc>>,
         /// Invocations the pass copied.
         delivered: u64,
-        /// Of those, invocations whose worker never recorded their header, copied with one from their first heartbeat and marked `history_incomplete`; absent when none.
+        /// Of those, invocations whose run process never recorded their header, copied with one from their first heartbeat and marked `history_incomplete`; absent when none.
         #[serde(
             default,
             skip_serializing_if = "crate::platform::_helpers::location::health_events::is_zero"
@@ -1084,7 +1084,7 @@ pub(crate) struct SinkReportRow {
     pub(crate) target: String,
 }
 
-/// A finished run's claim whose worker log retention deletes, with the run and whether its target copies Recall to a store of its own (1) or not (0).
+/// A finished run's claim whose run process log retention deletes, with the run and whether its target copies Recall to a store of its own (1) or not (0).
 #[derive(Debug, Deserialize)]
 pub(crate) struct ExpiredClaim {
     pub(crate) claim: String,
