@@ -2681,20 +2681,16 @@ _RELATIVE_FILE_MODEL_HEADER: str = (
 
 
 def relative_file_project(
-    *, root: Path, model_sql: str, search_data: bool = False
+    *, root: Path, model_sql: str, project_toml_tail: str = ""
 ) -> tuple[Path, Path]:
     """A project whose `data/orders.csv` says `project`, beside a folder whose copy differs.
 
-    `search_data` sets DuckDB's `file_search_path` to the project's `data/`.
+    `project_toml_tail` ends `sqlbuild_project.toml`, with `{project}` naming the project folder.
     """
 
     project: Path = root / "file_shop"
     elsewhere: Path = root / "elsewhere"
-    search_path: str = (
-        f'\n[connection.settings]\nfile_search_path = "{(project / "data").as_posix()}"\n'
-        if search_data
-        else ""
-    )
+    search_path: str = project_toml_tail.format(project=project.as_posix())
     write_files(
         project_dir=project,
         files={

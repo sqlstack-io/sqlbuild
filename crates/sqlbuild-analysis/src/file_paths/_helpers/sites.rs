@@ -157,7 +157,7 @@ fn file_function(text: &CharText<'_>, token: &Token) -> bool {
     })
 }
 
-/// The sites of a file function call's first argument, the tokens after its opening parenthesis; an expression holding an absolute path or URL, such as `'s3://bucket/' || name` or `format('s3://bucket/{}.csv', name)`, resolves the same anywhere, so it is no site.
+/// The sites of a file function call's first argument, the tokens after its opening parenthesis; an expression whose first string is an absolute path or URL, such as `'s3://bucket/' || name` or `format('s3://bucket/{}.csv', name)`, resolves the same anywhere, so it is no site.
 fn first_argument_sites(text: &CharText<'_>, argument: &[Token]) -> Vec<FilePathSite> {
     match argument {
         [] => Vec::new(),
@@ -183,7 +183,8 @@ fn first_argument_sites(text: &CharText<'_>, argument: &[Token]) -> Vec<FilePath
         }
         _ if argument
             .iter()
-            .any(|token| plain_string(text, token) && string_site(text, token).is_none()) =>
+            .find(|token| plain_string(text, token))
+            .is_some_and(|first| string_site(text, first).is_none()) =>
         {
             Vec::new()
         }

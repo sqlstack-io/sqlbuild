@@ -41,8 +41,8 @@ def test_given_a_build_started_from_another_folder_when_a_model_reads_a_relative
     project_dir: Path = tmp_path / "duckdb_relative_file_paths"
     shutil.copytree(_EDGE_CASES / "duckdb_relative_file_paths", project_dir)
     elsewhere: Path = tmp_path / "elsewhere"
-    (elsewhere / "data").mkdir(parents=True)
-    _ = (elsewhere / "data" / "orders.csv").write_text("order_id,origin\n1,elsewhere\n")
+    (elsewhere / "files").mkdir(parents=True)
+    _ = (elsewhere / "files" / "orders.csv").write_text("order_id,origin\n1,elsewhere\n")
 
     built: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build", "--select", test_case.model),

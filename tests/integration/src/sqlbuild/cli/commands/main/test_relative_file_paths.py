@@ -186,7 +186,9 @@ def test_given_duckdbs_file_search_path_when_building_from_another_folder_then_p
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     project, elsewhere = relative_file_project(
-        root=tmp_path, model_sql=test_case.model_sql, search_data=True
+        root=tmp_path,
+        model_sql=test_case.model_sql,
+        project_toml_tail='\n[connection.settings]\nfile_search_path = "{project}/data"\n',
     )
     monkeypatch.chdir(elsewhere)
 

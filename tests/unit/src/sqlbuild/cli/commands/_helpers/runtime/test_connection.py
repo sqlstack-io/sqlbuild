@@ -789,9 +789,10 @@ def test_given_a_connection_when_resolving_then_it_names_the_relative_file_folde
         adapter_name=test_case.adapter_name,
     )
 
-    assert connection.get(RELATIVE_FILE_ROOT_KEY) == (
-        str(tmp_path) if test_case.expected_root else None
-    )
+    assert (
+        RELATIVE_FILE_ROOT_KEY in connection,
+        connection.get(RELATIVE_FILE_ROOT_KEY, str(tmp_path)),
+    ) == (test_case.expected_root, str(tmp_path))
 
 
 @pytest.mark.parametrize(

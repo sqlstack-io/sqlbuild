@@ -198,12 +198,6 @@ fn given_paths_that_resolve_anywhere_or_strings_that_are_not_paths_when_anchored
             expected_sql: "SELECT * FROM t WHERE name GLOB ('*.csv')",
         },
         AnchorTestCase {
-            description: "URLs built by format and concat",
-            sql: "SELECT * FROM read_parquet(format('s3://bucket/{}.parquet', 'orders')), read_json(concat('https://example.com/', 'o.json'))",
-            root: "/work/shop",
-            expected_sql: "SELECT * FROM read_parquet(format('s3://bucket/{}.parquet', 'orders')), read_json(concat('https://example.com/', 'o.json'))",
-        },
-        AnchorTestCase {
             description: "ATTACH connection strings of other database types",
             sql: "ATTACH 'dbname=shop host=localhost' AS pg (TYPE postgres, READ_ONLY); ATTACH 'host=localhost database=shop' AS m (TYPE 'mysql'); ATTACH 'my_warehouse' AS ice (TYPE iceberg)",
             root: "/work/shop",
@@ -239,26 +233,37 @@ fn given_a_path_built_by_an_expression_when_checked_then_it_is_refused_at_its_ra
             description: "a relative path joined to a column",
             sql: "SELECT * FROM read_csv('data/' || name)",
             expected_refused: Some("'data/' || name"),
+            expected_rewritten: false,
+        },
+        RefusalTestCase {
+            description: "a relative path joined with a slash between its parts",
+            sql: "SELECT * FROM read_csv('data/' || dir || '/' || name)",
+            expected_refused: Some("'data/' || dir || '/' || name"),
+            expected_rewritten: false,
         },
         RefusalTestCase {
             description: "a path read from a variable",
             sql: "SELECT * FROM read_csv(getvariable('p'))",
             expected_refused: Some("getvariable('p')"),
+            expected_rewritten: false,
         },
         RefusalTestCase {
             description: "an escape string",
             sql: "SELECT * FROM read_csv(E'orders.csv')",
             expected_refused: Some("E'orders.csv'"),
+            expected_rewritten: false,
         },
         RefusalTestCase {
             description: "a plain relative path is anchored, not refused",
             sql: "SELECT * FROM read_csv('orders.csv')",
             expected_refused: None,
+            expected_rewritten: true,
         },
         RefusalTestCase {
             description: "URLs and absolute paths built by expressions resolve anywhere",
             sql: "SELECT * FROM read_parquet(format('s3://bucket/{}.parquet', name)), read_json(concat('https://example.com/', name)), read_csv(name || '/srv/data.csv')",
             expected_refused: None,
+            expected_rewritten: false,
         },
     ];
     for test_case in test_cases {
@@ -281,14 +286,12 @@ fn given_a_path_built_by_an_expression_when_checked_then_it_is_refused_at_its_ra
             .into_iter()
             .collect();
         assert_eq!(refused, expected, "{}", test_case.description);
-        if test_case.expected_refused.is_some() {
-            assert_eq!(
-                anchor_file_paths(test_case.sql, ROOT),
-                test_case.sql,
-                "{}: a refused path is not rewritten",
-                test_case.description
-            );
-        }
+        assert_eq!(
+            anchor_file_paths(test_case.sql, ROOT) != test_case.sql,
+            test_case.expected_rewritten,
+            "{}: only a spliceable path is rewritten",
+            test_case.description
+        );
     }
 }
 

@@ -8,11 +8,12 @@ pub(super) struct AnchorTestCase {
     pub(super) expected_sql: &'static str,
 }
 
-/// A file path written so the root can't be put in front of it, and the text P030 points at.
+/// A file path written so the root can't be put in front of it, the text P030 points at, and whether anchoring rewrites the SQL.
 pub(super) struct RefusalTestCase {
     pub(super) description: &'static str,
     pub(super) sql: &'static str,
     pub(super) expected_refused: Option<&'static str>,
+    pub(super) expected_rewritten: bool,
 }
 
 /// SQL in one dialect, and how many file path sites it has there.
