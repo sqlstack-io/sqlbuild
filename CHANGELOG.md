@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.421.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.420.0...v0.421.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* pin DagNet 0.40.5 and read the runs list from one page read ([#2890](https://github.com/sqlstack-io/sqlbuild/issues/2890))
+
+### Features
+
+* pin DagNet 0.40.5 and read the runs list from one page read ([#2890](https://github.com/sqlstack-io/sqlbuild/issues/2890)) ([5d2bda8](https://github.com/sqlstack-io/sqlbuild/commit/5d2bda8d7772783881e98f62586172e9bb2a1ae6))
+
+
+### Performance Improvements
+
+* reuse provider discovery and skip execution identities on SQL edits ([#2888](https://github.com/sqlstack-io/sqlbuild/issues/2888)) ([35dbd53](https://github.com/sqlstack-io/sqlbuild/commit/35dbd5339a60bf3cc67d845e28a8f0e25fe6ac46))
+
 ## [0.420.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.419.2...v0.420.0) (2026-12-30)
 
 
