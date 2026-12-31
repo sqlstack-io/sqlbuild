@@ -144,43 +144,31 @@ def watched_worker_containers(
         '{"State":{{json .State}},"HostConfig":{{json .HostConfig}},"Image":{{json .Image}}}'
     )
 
-    def watch() -> None:
-        while not stop.is_set():
-            listed: subprocess.CompletedProcess[str] = subprocess.run(
-                [
-                    "docker",
-                    "--host",
-                    f"unix://{location.socket}",
-                    "ps",
-                    "--all",
-                    "--format",
-                    "{{.Names}}",
-                    "--filter",
-                    f"name=sqlbuild-{location_id}-",
-                ],
+    def answered(*arguments: str) -> str:
+        try:
+            return subprocess.run(
+                ["docker", "--host", f"unix://{location.socket}", *arguments],
                 capture_output=True,
                 text=True,
                 timeout=20,
-                check=False,
+                check=True,
+            ).stdout
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+            return ""
+
+    def inspected(name: str) -> dict[str, dict[str, Any]]:
+        try:
+            return {name: json.loads(answered("inspect", "--format", shown, name))}
+        except json.JSONDecodeError:
+            return {}
+
+    def watch() -> None:
+        while not stop.is_set():
+            listed: str = answered(
+                "ps", "--all", "--format", "{{.Names}}", "--filter", f"name=sqlbuild-{location_id}-"
             )
-            for name in listed.stdout.split():
-                inspected: subprocess.CompletedProcess[str] = subprocess.run(
-                    [
-                        "docker",
-                        "--host",
-                        f"unix://{location.socket}",
-                        "inspect",
-                        "--format",
-                        shown,
-                        name,
-                    ],
-                    capture_output=True,
-                    text=True,
-                    timeout=20,
-                    check=False,
-                )
-                if inspected.returncode == 0:
-                    seen[name] = json.loads(inspected.stdout)
+            for name in listed.split():
+                seen.update(inspected(name))
             _ = stop.wait(0.02)
 
     watcher: Thread = Thread(target=watch, daemon=True)
@@ -198,6 +186,17 @@ def wait_until_removed(location: DockerLocation, name: str, timeout: float = 30)
     while docker_command(location.socket, "ps", "--all", "--quiet", "--filter", f"name={name}"):
         assert time.monotonic() < deadline, f"{name} was never removed"
         time.sleep(0.2)
+
+
+def wait_until_failed_kept(location: DockerLocation, location_id: str, run_id: str) -> None:
+    """Wait until the failed run's container exited with 1; it stays for the failed retention."""
+    deadline: float = time.monotonic() + 10
+    state: dict[str, object] = worker_container(location, location_id, run_id)
+    while state["Running"]:
+        assert time.monotonic() < deadline, "Terminal worker did not physically exit"
+        time.sleep(0.02)
+        state = worker_container(location, location_id, run_id)
+    assert state["ExitCode"] == 1
 
 
 def worker_container(location: DockerLocation, location_id: str, run_id: str) -> dict[str, object]:

@@ -13,8 +13,7 @@ pub const GIVEN_VARIABLE_PREFIX: &str = "vars.";
 /// The help of two named jobs giving one node different `[retry]` tables, which no flag overrides.
 pub const RETRY_CONFLICT_HELP: &str =
     "make the jobs agree, set [retry] in only one of them, or build with --no-job-settings";
-/// The help of a check whose assets' jobs give it different `[retry]` tables: a check takes its
-/// assets' jobs and has no retry policy of its own.
+/// The help of a check whose assets' jobs give it different `[retry]` tables, as it has no retry policy of its own.
 pub const CHECK_RETRY_CONFLICT_HELP: &str = "a check takes the [retry] of its assets' jobs and can't \
      set its own; put those jobs on one [retry] policy, set [retry] in only one of them, or build \
      with --no-job-settings";

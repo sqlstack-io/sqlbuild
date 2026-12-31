@@ -5,8 +5,9 @@ import signal
 import sqlite3
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from threading import Event
 from typing import Any
@@ -27,6 +28,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.docker
     docker_deployment,
     lost_start_response,
     unreachable_api,
+    wait_until_failed_kept,
     wait_until_removed,
     watched_worker_containers,
     worker_container,
@@ -104,18 +106,13 @@ def test_given_a_scheduled_docker_job_when_published_then_a_pinned_worker_execut
             run: dict[str, Any] = worker_result(worker, test_case)
             assert run["status"] == test_case.expected_status, worker.log.read_text()
             name: str = f"sqlbuild-{worker.api.location_id}-{run['run_id']}"
-            if test_case.expected_status == "success":
-                wait_until_removed(worker.docker, name)
-            else:
-                deadline: float = time.monotonic() + 10
-                state: dict[str, object] = worker_container(
-                    worker.docker, worker.api.location_id, run["run_id"]
-                )
-                while state["Running"]:
-                    assert time.monotonic() < deadline, "Terminal worker did not physically exit"
-                    time.sleep(0.02)
-                    state = worker_container(worker.docker, worker.api.location_id, run["run_id"])
-                assert state["ExitCode"] == 1
+            settled: Callable[[], None] = {
+                "success": partial(wait_until_removed, worker.docker, name),
+                "failed": partial(
+                    wait_until_failed_kept, worker.docker, worker.api.location_id, run["run_id"]
+                ),
+            }[test_case.expected_status]
+            settled()
         assert seen[name]["Image"] == worker.docker.image_id
         host: dict[str, Any] = seen[name]["HostConfig"]
         location: dict[str, Any] = json.loads(

@@ -3129,8 +3129,8 @@ class DuckdbUnspliceableFilePathE2ETestCase:
 @dataclass(frozen=True)
 class StoppedRetryE2ETestCase:
     description: str
-    node: str
+    project: Callable[[str], tuple[dict[str, str], tuple[str, ...], str]]
     limits: str
-    interrupt: bool
+    stop: Callable[[subprocess.Popen[str], Path], None]
     expected_exit_code: int
     expected_output: str

@@ -290,8 +290,7 @@ def _invoke_check(
     retry: tuple[int, int],
     scope: CancelScope,
 ) -> object:
-    """The check's return, rerun after an exception as its job's `[retry]` allows until a cancel or
-    the deadline stops it."""
+    """The check's return, rerun after an exception as `[retry]` allows unless the build stops."""
 
     attempts, delay_seconds = retry
     attempt: int = 1

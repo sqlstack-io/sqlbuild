@@ -13,16 +13,18 @@ pub fn checked_nodes(graph: &PythonSelectionGraph) -> BTreeMap<ObjectKey, Vec<Ob
         .iter()
         .map(|node| (node.name.as_str(), node.kind.as_str()))
         .collect();
-    let key = |name: &str| Some(((*kinds.get(name)?).to_owned(), name.to_owned()));
-    graph
-        .upstream
-        .iter()
-        .filter(|(name, _)| kinds.get(name.as_str()) == Some(&CHECK_KIND))
-        .map(|(name, deps)| {
-            (
-                (CHECK_KIND.to_owned(), name.clone()),
-                deps.iter().filter_map(|dep| key(dep)).collect(),
-            )
-        })
-        .collect()
+    let mut checked: BTreeMap<ObjectKey, Vec<ObjectKey>> = BTreeMap::new();
+    for (name, deps) in &graph.upstream {
+        if kinds.get(name.as_str()) != Some(&CHECK_KIND) {
+            continue;
+        }
+        let mut nodes: Vec<ObjectKey> = Vec::new();
+        for dep in deps {
+            if let Some(kind) = kinds.get(dep.as_str()) {
+                nodes.push(((*kind).to_owned(), dep.clone()));
+            }
+        }
+        checked.insert((CHECK_KIND.to_owned(), name.clone()), nodes);
+    }
+    checked
 }

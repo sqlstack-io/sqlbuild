@@ -999,16 +999,19 @@ async fn create_container(
     let mut docker = docker.lock().expect("container API state");
     docker.name.clone_from(&query.get("name").cloned());
     let status = take(&mut docker.create, 201);
-    if status.is_client_error() && status != StatusCode::CONFLICT {
-        return (status, axum::Json(json!({"message": REFUSED_CREATE}))).into_response();
-    }
     let kept = status == StatusCode::CONFLICT;
+    let refused = status.is_client_error() && !kept;
     docker.created = docker
         .created
         .take()
         .filter(|_| kept)
-        .or_else(|| serde_json::from_slice(&body).ok());
-    (status, axum::Json(json!({"Id": CONTAINER_ID}))).into_response()
+        .or_else(|| serde_json::from_slice(&body).ok())
+        .filter(|_| !refused);
+    let answer = [
+        json!({"Id": CONTAINER_ID}),
+        json!({"message": REFUSED_CREATE}),
+    ];
+    (status, axum::Json(answer[usize::from(refused)].clone())).into_response()
 }
 
 /// The worker's container once it ran and stopped, as cleanup lists finished containers; Docker may list an exit later than its wait answers, so callers allow for a late removal.

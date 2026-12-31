@@ -96,3 +96,10 @@ pub(super) struct NodeConsumerTestCase {
     pub(super) expected_consumed_other_settings: Vec<&'static str>,
     pub(super) expected_shared_consumers: usize,
 }
+
+pub(super) struct RetryConflictHelpTestCase {
+    pub(super) description: &'static str,
+    /// The Python node's kind, such as `check`.
+    pub(super) kind: &'static str,
+    pub(super) expected_help: &'static str,
+}

@@ -56,7 +56,7 @@ impl ClaimedWorker {
         if let Some(refusal) = &self.launch_refusal {
             return (
                 RunReasonCode::LaunchFailed,
-                format!("the container API refused to launch the run process: {refusal}"),
+                format!("the run process could not be launched: {refusal}"),
             );
         }
         if self.child.is_none() {

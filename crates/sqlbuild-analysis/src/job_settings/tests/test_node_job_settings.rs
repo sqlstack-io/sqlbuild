@@ -10,7 +10,7 @@ use crate::job_settings::tests::helpers::{
 };
 use crate::job_settings::tests::test_types::{
     JobSelectorFailureTestCase, NodeJobConflictTestCase, NodeJobSettingsTestCase,
-    PythonNodeValuesTestCase,
+    PythonNodeValuesTestCase, RetryConflictHelpTestCase,
 };
 
 #[test]
@@ -475,9 +475,24 @@ fn given_jobs_naming_nodes_differently_when_resolving_then_every_conflict_is_rep
 #[test]
 fn given_jobs_giving_a_python_node_different_retries_when_resolving_then_a_check_is_told_its_assets_jobs_must_agree()
  {
-    let help = |kind: &str| -> Vec<String> {
-        let key = (kind.to_owned(), "daily_report".to_owned());
-        node_values(
+    let test_cases = [
+        RetryConflictHelpTestCase {
+            description: "a check takes its assets' jobs, so it is told to put them on one policy",
+            kind: "check",
+            expected_help: "a check takes the [retry] of its assets' jobs and can't set its own; put \
+                            those jobs on one [retry] policy, set [retry] in only one of them, or \
+                            build with --no-job-settings",
+        },
+        RetryConflictHelpTestCase {
+            description: "an asset is told to make its jobs agree",
+            kind: "asset",
+            expected_help: "make the jobs agree, set [retry] in only one of them, or build with \
+                            --no-job-settings",
+        },
+    ];
+    for test_case in test_cases {
+        let key = (test_case.kind.to_owned(), "daily_report".to_owned());
+        let helps: Vec<String> = node_values(
             &key,
             &strings(&["retried_job", "retried_fast_job"]),
             &declared(),
@@ -486,22 +501,12 @@ fn given_jobs_giving_a_python_node_different_retries_when_resolving_then_a_check
         .expect_err("the two [retry] tables conflict")
         .into_iter()
         .map(|conflict| conflict.help)
-        .collect()
-    };
-    assert_eq!(
-        (help("check"), help("asset")),
-        (
-            vec![
-                "a check takes the [retry] of its assets' jobs and can't set its own; put those \
-                 jobs on one [retry] policy, set [retry] in only one of them, or build with \
-                 --no-job-settings"
-                    .to_owned()
-            ],
-            vec![
-                "make the jobs agree, set [retry] in only one of them, or build with \
-                 --no-job-settings"
-                    .to_owned()
-            ],
-        )
-    );
+        .collect();
+        assert_eq!(
+            helps,
+            vec![test_case.expected_help.to_owned()],
+            "{}",
+            test_case.description
+        );
+    }
 }

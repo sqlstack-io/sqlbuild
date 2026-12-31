@@ -12,8 +12,8 @@ use crate::adhoc::tests::helpers::{
     nightly_pin, resource, split_group, weekly_pin,
 };
 use crate::adhoc::tests::test_types::{
-    FunctionPinTestCase, GroupAuditRerunTestCase, GroupMemberCommandTestCase, JobPinTestCase,
-    NamedJobsTestCase,
+    CheckJobsTestCase, FunctionPinTestCase, GroupAuditRerunTestCase, GroupMemberCommandTestCase,
+    JobPinTestCase, NamedJobsTestCase,
 };
 
 #[test]
@@ -324,25 +324,31 @@ fn given_jobs_giving_a_checks_assets_different_values_when_planned_then_the_chec
         );
     }
     let publication = adhoc_planner().prepare(resources.to_vec(), jobs);
-    let command: Vec<String> = [
-        "build",
-        "--select",
-        "job:orders_export",
-        "job:refunds_export",
-    ]
-    .map(str::to_owned)
-    .to_vec();
-    let planned = publication
-        .plan(&command, &PastRuns::new())
-        .map(|plan| json!(plan.jobs));
-    assert_eq!(
-        planned.map_err(|refusal| refusal.split(',').next().unwrap_or_default().to_owned()),
-        Err(
-            "S027: check:files_match is selected through jobs orders_export and refunds_export"
-                .to_owned()
+    let test_cases = [CheckJobsTestCase {
+        description: "a check takes the jobs of the assets it checks, so a server build refuses it as a local build does",
+        expected_jobs: Err(
+            "S027: check:files_match is selected through jobs orders_export and refunds_export",
         ),
-        "a check takes the jobs of the assets it checks, so a server build refuses it as a local build does"
-    );
+    }];
+    for test_case in test_cases {
+        let command: Vec<String> = [
+            "build",
+            "--select",
+            "job:orders_export",
+            "job:refunds_export",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let planned: Result<Value, String> = publication
+            .plan(&command, &PastRuns::new())
+            .map(|plan| json!(plan.jobs));
+        assert_eq!(
+            planned.map_err(|refusal| refusal.split(',').next().unwrap_or_default().to_owned()),
+            test_case.expected_jobs.map_err(str::to_owned),
+            "{}",
+            test_case.description
+        );
+    }
 }
 
 #[test]

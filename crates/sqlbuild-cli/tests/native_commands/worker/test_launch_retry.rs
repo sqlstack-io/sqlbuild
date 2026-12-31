@@ -7,7 +7,7 @@ use crate::worker::helpers::{
     launched_run, leave_launch, leave_ran_container, see_failed_container_kept,
     see_failed_container_removed,
 };
-use crate::worker::test_types::LaunchRetryTestCase;
+use crate::worker::test_types::{InterruptedLaunchTestCase, LaunchRetryTestCase};
 
 #[cfg(unix)]
 #[test]
@@ -195,38 +195,51 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
 #[test]
 fn given_a_container_api_that_refuses_a_create_when_a_run_launches_then_the_run_fails_with_its_answer()
  {
-    let test_case = LaunchRetryTestCase {
+    let test_cases = [InterruptedLaunchTestCase {
         description: "a create refused with a 4xx fails the run at once, naming the API's answer",
-        inspect: &[],
-        create: &[400],
-        start: &[],
-        prompt_starts: 9,
-        prompt_inspects: UNHELD,
-        retry: "",
-        arrange: arrange_nothing,
-        drive: leave_launch,
-        expected_outcome: ("failed", Some("launch_failed"), 0, 0, false),
-    };
-    let ((status, reason_code, retries, starts, left_running), log) = launched_run(&test_case);
-    assert_eq!(
-        (
-            status.as_str(),
-            reason_code.as_deref(),
-            retries,
-            starts,
-            left_running
-        ),
-        test_case.expected_outcome,
-        "{log}"
-    );
-    let ended = log
-        .lines()
-        .find(|line| line.contains("Run <run> ended failed (launch_failed)"))
-        .unwrap_or_else(|| panic!("the run's ending was never logged:\n{log}"));
-    assert!(
-        ended.contains("the container API refused to launch the run process")
-            && ended.contains("400 Bad Request")
-            && ended.contains("invalid reference format: repository name must be lowercase"),
-        "{ended}"
-    );
+        launch: LaunchRetryTestCase {
+            description: "a refused create",
+            inspect: &[],
+            create: &[400],
+            start: &[],
+            prompt_starts: 9,
+            prompt_inspects: UNHELD,
+            retry: "",
+            arrange: arrange_nothing,
+            drive: leave_launch,
+            expected_outcome: ("failed", Some("launch_failed"), 0, 0, false),
+        },
+        expected_log: &[
+            "Run <run> ended failed (launch_failed): the run process could not be launched: ",
+            "400 Bad Request",
+            "invalid reference format: repository name must be lowercase",
+        ],
+    }];
+    for test_case in test_cases {
+        let ((status, reason_code, retries, starts, left_running), log) =
+            launched_run(&test_case.launch);
+        assert_eq!(
+            (
+                status.as_str(),
+                reason_code.as_deref(),
+                retries,
+                starts,
+                left_running
+            ),
+            test_case.launch.expected_outcome,
+            "{}:\n{log}",
+            test_case.description
+        );
+        let missing: Vec<&str> = test_case
+            .expected_log
+            .iter()
+            .copied()
+            .filter(|line| !log.contains(line))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "{}: the log lacks {missing:?}:\n{log}",
+            test_case.description
+        );
+    }
 }
