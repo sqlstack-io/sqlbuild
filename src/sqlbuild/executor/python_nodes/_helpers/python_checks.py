@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import logging
-import time
 from collections.abc import Mapping
+from threading import Event
 from typing import Any
 
+from dagnet.engine.main.stops_build import stops_build
 from dagnet.provider.main.runtime import ProviderContainer, _empty_provider_container
 from dagnet.python_nodes.types import PythonCheckSeverity
+from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
+from dagnet.runtime.execution_limits.main.enforce_execution_deadline import (
+    enforce_execution_deadline,
+)
+from dagnet.runtime.execution_limits.main.running_step_scope import running_step_scope
 from dagnet.runtime.observability.classes.operation_lifecycle import publish_retry_scheduled
 
 from sqlbuild._native import (
@@ -37,6 +43,7 @@ from sqlbuild.executor.python_nodes._helpers.results import (
     loader_python_result,
     normalize_python_check_return,
 )
+from sqlbuild.executor.python_nodes._helpers.step_cancel import cancel_scope
 from sqlbuild.executor.python_nodes.models import (
     CheckContext,
     PythonCheckCallbacks,
@@ -176,6 +183,7 @@ def _execute_one_python_check(
                 callbacks.on_check_start(check_function.name)
             node: DiscoveredPythonNode = python_graph.nodes_by_name[check_function.name]
             warnings: list[str] = []
+            recorder: StatementRecorder = StatementRecorder()
             context: CheckContext = CheckContext(
                 adapter=adapter,
                 connection_config=runtime.connection_config,
@@ -186,7 +194,7 @@ def _execute_one_python_check(
                 is_reload=runtime.is_reload,
                 logger=callbacks.logger
                 or logging.getLogger(f"sqlbuild.check.{check_function.name}"),
-                statement_recorder=StatementRecorder(),
+                statement_recorder=recorder,
                 run_state=run_state,
                 result_store=result_store,
                 target_config=runtime.target_config,
@@ -214,6 +222,12 @@ def _execute_one_python_check(
                         context=context,
                         providers=providers,
                         retry=runtime.job_retries.get(f"check:{check_function.name}", (1, 0)),
+                        scope=cancel_scope(
+                            name=check_function.name,
+                            declared=None,
+                            runtime=runtime,
+                            recorder=recorder,
+                        ),
                     )
                     check_result: PythonCheckResult = normalize_python_check_return(
                         returned=returned,
@@ -274,8 +288,10 @@ def _invoke_check(
     context: CheckContext,
     providers: ProviderContainer | None,
     retry: tuple[int, int],
+    scope: CancelScope,
 ) -> object:
-    """The check's return, rerun after an exception as its job's `[retry]` allows."""
+    """The check's return, rerun after an exception as its job's `[retry]` allows until a cancel or
+    the deadline stops it."""
 
     attempts, delay_seconds = retry
     attempt: int = 1
@@ -285,7 +301,7 @@ def _invoke_check(
                 function=check_function.function, context=context, providers=providers
             )
         except Exception as error:
-            if attempt >= attempts:
+            if attempt >= attempts or stops_build(error):
                 raise
             publish_retry_scheduled(
                 failed_attempt_number=attempt,
@@ -293,8 +309,13 @@ def _invoke_check(
                 delay_ms=delay_seconds * 1000,
                 error=error,
             )
-            time.sleep(delay_seconds)
-            attempt += 1
+        wake: Event = Event()
+        with running_step_scope(scope=scope), scope.on_cancel(wake.set):
+            wake.wait(delay_seconds)
+        if scope.cancelled:
+            raise KeyboardInterrupt
+        enforce_execution_deadline()
+        attempt += 1
 
 
 def _persist_check_result(

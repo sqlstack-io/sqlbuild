@@ -3124,3 +3124,13 @@ class DuckdbUnspliceableFilePathE2ETestCase:
     description: str
     expected_code: str
     expected_model: str
+
+
+@dataclass(frozen=True)
+class StoppedRetryE2ETestCase:
+    description: str
+    node: str
+    limits: str
+    interrupt: bool
+    expected_exit_code: int
+    expected_output: str
