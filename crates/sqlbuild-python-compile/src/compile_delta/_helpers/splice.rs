@@ -1,12 +1,16 @@
 //! Splice a delta compile's JSON report into the stored report it patches.
 
 use crate::compile_delta::models::SpliceScope;
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use serde_json::Value;
 
 /// One JSON value's byte span in its document.
 type Span = (usize, usize);
+
+/// A changed section or item. Unchanged bytes stay in the original report until the final copy.
+type Edit<'a> = (Span, Cow<'a, str>);
 
 /// Bytes per word `string_stop` checks at once.
 const WORD: usize = 8;
@@ -202,32 +206,30 @@ pub(crate) fn spliced_report(
     if keys(&base_members) != keys(&delta_members) {
         return Err("the reports have different sections".to_owned());
     }
-    let (mut resources, mut counts) = if let (Some(left), Some(right)) = (
+    let (mut edits, mut counts) = if let (Some(left), Some(right)) = (
         member(&base_members, "resources"),
         member(&delta_members, "resources"),
     ) {
-        let (items, counts) = spliced_resources((base, *left), (delta, *right), scope)
-            .map_err(|kind| format!("the {kind} do not line up"))?;
-        (Some(items), counts)
+        spliced_resources((base, *left), (delta, *right), scope)
+            .map_err(|kind| format!("the {kind} do not line up"))?
     } else {
-        (None, HashMap::new())
+        (Vec::new(), HashMap::new())
     };
     if let Some(layers) = scope.layers {
         counts.insert("execution_layers", layers);
     }
-    let mut output: String = String::with_capacity(base.len() + delta.len());
-    let mut cursor: usize = 0;
     for ((key, base_span), (_, delta_span)) in base_members.iter().zip(&delta_members) {
-        let replacement: String = match key.as_str() {
+        let replacement: Cow<'_, str> = match key.as_str() {
             "has_errors"
             | "diagnostics"
             | "semantic_checks_partial"
             | "compile_timings"
             | "full_compile_reason"
-            | "artifacts" => text(delta, delta_span).to_owned(),
+            | "artifacts" => Cow::Borrowed(text(delta, delta_span)),
             "summary" => spliced_summary((base, *base_span), (delta, *delta_span), &counts)
-                .ok_or("the summaries do not line up")?,
-            "resources" => resources.take().ok_or("missing resources")?,
+                .ok_or("the summaries do not line up")?
+                .into(),
+            "resources" => continue,
             _ => {
                 if text(base, base_span) != text(delta, delta_span) {
                     return Err(format!("the reports' {key} differ"));
@@ -235,9 +237,15 @@ pub(crate) fn spliced_report(
                 continue;
             }
         };
-        output.push_str(&base[cursor..base_span.0]);
+        edits.push((*base_span, replacement));
+    }
+    edits.sort_unstable_by_key(|(span, _)| span.0);
+    let mut output = String::with_capacity(base.len() + delta.len());
+    let mut cursor = 0;
+    for ((start, end), replacement) in edits {
+        output.push_str(&base[cursor..start]);
         output.push_str(&replacement);
-        cursor = base_span.1;
+        cursor = end;
     }
     output.push_str(&base[cursor..]);
     Ok(output)
@@ -271,20 +279,19 @@ fn spliced_summary(
     Some(output)
 }
 
-fn spliced_resources(
+fn spliced_resources<'a>(
     (base, base_span): (&str, Span),
-    (delta, delta_span): (&str, Span),
+    (delta, delta_span): (&'a str, Span),
     scope: &SpliceScope<'_>,
-) -> Result<(String, HashMap<&'static str, usize>), String> {
+) -> Result<(Vec<Edit<'a>>, HashMap<&'static str, usize>), String> {
+    let mut edits: Vec<Edit<'a>> = Vec::new();
     let mut counts: HashMap<&'static str, usize> = HashMap::new();
     let resources: String = "resources".to_owned();
     let base_members: Vec<(String, Span)> = members(base, base_span).ok_or(resources.clone())?;
     let delta_members: Vec<(String, Span)> = members(delta, delta_span).ok_or(resources)?;
-    let mut output: String = String::new();
-    let mut cursor: usize = base_span.0;
     for (key, span) in &base_members {
         let delta_list: &Span = member(&delta_members, key).ok_or(key.clone())?;
-        let replacement: Option<Option<String>> = match (key.as_str(), scope.sources) {
+        let items = match (key.as_str(), scope.sources) {
             ("models" | "audits", _) if scope.order.is_some() => {
                 let audits = key == AUDITS;
                 let (items, count) =
@@ -296,7 +303,7 @@ fn spliced_resources(
                     counts.insert("models", count);
                     counts.insert("selected_models", count);
                 }
-                Some(Some(items))
+                Some(vec![(*span, Cow::Owned(items))])
             }
             ("sources", Some(sources)) => {
                 spliced_items((base, *span), (delta, *delta_list), |document, item| {
@@ -326,18 +333,13 @@ fn spliced_resources(
                 if base[span.0..span.1] != delta[delta_list.0..delta_list.1] {
                     return Err(key.clone());
                 }
-                Some(None)
+                continue;
             }
-        };
-        let replacement: Option<String> = replacement.ok_or(key.clone())?;
-        if let Some(replacement) = replacement {
-            output.push_str(&base[cursor..span.0]);
-            output.push_str(&replacement);
-            cursor = span.1;
         }
+        .ok_or_else(|| key.clone())?;
+        edits.extend(items);
     }
-    output.push_str(&base[cursor..base_span.1]);
-    Ok((output, counts))
+    Ok((edits, counts))
 }
 
 /// Preserve full-compile order: models by file, their audits in declaration order, then other audits.
@@ -389,11 +391,12 @@ fn ordered_items<'a>(
 }
 
 /// The base list with owned items replaced by the delta's items of the same owner.
-fn spliced_items(
+fn spliced_items<'a>(
     (base, base_span): (&str, Span),
-    (delta, delta_span): (&str, Span),
+    (delta, delta_span): (&'a str, Span),
     owned: impl Fn(&str, Span) -> Option<String>,
-) -> Option<Option<String>> {
+) -> Option<Vec<Edit<'a>>> {
+    let mut edits: Vec<Edit<'a>> = Vec::new();
     let base_items: Vec<Span> = elements(base, base_span)?;
     let delta_items: Vec<Span> = elements(delta, delta_span)?;
     let mut fresh: HashMap<String, std::collections::VecDeque<Span>> = HashMap::new();
@@ -406,9 +409,6 @@ fn spliced_items(
             }
         }
     }
-    let mut output: String = String::new();
-    let mut cursor: usize = base_span.0;
-    let mut replaced: bool = false;
     for item in &base_items {
         let Some(owner) = owned(base, *item) else {
             if !unmatched_delta.is_empty() {
@@ -417,10 +417,7 @@ fn spliced_items(
             continue;
         };
         let replacement: Span = fresh.get_mut(&owner)?.pop_front()?;
-        output.push_str(&base[cursor..item.0]);
-        output.push_str(&delta[replacement.0..replacement.1]);
-        cursor = item.1;
-        replaced = true;
+        edits.push((*item, Cow::Borrowed(text(delta, &replacement))));
     }
     if fresh.values().any(|items| !items.is_empty()) {
         return None;
@@ -428,9 +425,5 @@ fn spliced_items(
     if !unmatched_delta.is_empty() {
         return None;
     }
-    if !replaced {
-        return Some(None);
-    }
-    output.push_str(&base[cursor..base_span.1]);
-    Some(Some(output))
+    Some(edits)
 }

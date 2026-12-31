@@ -846,7 +846,7 @@ pub(crate) fn rounds<'py>(
     } = base;
     let (image, mut injection): (ProjectImage, DeltaInjection) =
         lent_injection(image, project_dir.clone(), &store_path);
-    if !rerun.removed.is_empty() || !rerun.added.is_empty() {
+    if rerun.audits_changed {
         let compiled = std::path::absolute(project_dir.join(TARGET_DIRECTORY_NAME))?
             .join(crate::compile_command::constants::COMPILED_DIRECTORY_NAME);
         let audits = compiled
@@ -908,7 +908,8 @@ pub(crate) fn rounds<'py>(
         {
             return stopped(STORED_PROBLEMS_ELSEWHERE);
         }
-        rerun.sources = if rerun.new_inputs || reads_all_sources(&injection) {
+        rerun.sources = if rerun.new_inputs || rerun.audits_changed || reads_all_sources(&injection)
+        {
             None
         } else {
             sources_read(&image, &rerun)
@@ -1045,7 +1046,17 @@ fn reshaped_dependents(
         if previous.relative_path != model.relative_path {
             return Err(REFERENCES_CHANGED.into());
         }
-        changed |= previous.upstream != model.upstream;
+        if previous.upstream != model.upstream {
+            let current: BTreeSet<_> = model.upstream.iter().collect();
+            if previous
+                .upstream
+                .iter()
+                .any(|edge| edge.0 == SOURCE_KIND && !current.contains(edge))
+            {
+                return Err(REFERENCES_CHANGED.into());
+            }
+            changed = true;
+        }
     }
     let layers = if changed {
         if stored_relations.cyclic {
