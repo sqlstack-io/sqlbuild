@@ -11,6 +11,7 @@ from functools import partial
 from pathlib import Path
 from threading import Event
 from typing import Any
+from uuid import UUID, uuid4, uuid5
 
 import pytest
 
@@ -132,6 +133,75 @@ def test_given_a_scheduled_docker_job_when_published_then_a_pinned_worker_execut
             location["CapDrop"],
             location["SecurityOpt"],
         )
+
+
+@REQUIRES_DOCKER
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WorkerExecutionTestCase(
+            "a failed container goes once its retention passes, and so does one an older version left",
+            "WITH source(value) AS (VALUES ('invalid')) SELECT CAST(value AS BIGINT) AS amount FROM source",
+            "",
+            "failed",
+            [],
+            launcher="docker",
+            launcher_settings={"failed_container_retention": "20s"},
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_finished_worker_containers_when_the_server_sweeps_then_only_its_settled_ones_go(
+    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+        assert worker.docker is not None
+        socket: Path = worker.docker.socket
+        run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log)
+        assert run["status"] == test_case.expected_status, worker.log.read_text()
+        location: str = worker.api.location_id
+        name: str = f"sqlbuild-{location}-{run['run_id']}"
+        wait_until_failed_kept(worker.docker, location, run["run_id"])
+        claim: str = str(uuid5(UUID(run["run_id"]), "run_claimed"))
+        assert (
+            docker_command(
+                socket,
+                "inspect",
+                "--format",
+                '{{index .Config.Labels "io.sqlbuild.claim-id"}}',
+                name,
+            )
+            == claim
+        )
+        wait_until_removed(worker.docker, name, timeout=120)
+        # An older version labelled its containers with the claim alone. Another location's
+        # container of the same run stays, and so does this one while it still runs.
+        older: tuple[str, ...] = ("--label", f"io.sqlbuild.claim-id={claim}")
+        elsewhere: str = f"sqlbuild-{uuid4()}-{run['run_id']}"
+        try:
+            for container, seconds in ((elsewhere, "0"), (name, "300")):
+                _ = docker_command(
+                    socket,
+                    "run",
+                    "--detach",
+                    "--name",
+                    container,
+                    *older,
+                    "--volumes-from",
+                    worker.docker.container,
+                    "--entrypoint",
+                    "/usr/bin/sleep",
+                    worker.docker.image_id,
+                    seconds,
+                )
+            # The server sweeps an idle location at least every 30 seconds.
+            time.sleep(40)
+            assert worker_container(worker.docker, location, run["run_id"])["Running"]
+            _ = docker_command(socket, "stop", "--time", "0", name)
+            wait_until_removed(worker.docker, name, timeout=120)
+            assert docker_command(socket, "ps", "--all", "--quiet", "--filter", f"name={elsewhere}")
+        finally:
+            _ = docker_command(socket, "rm", "--force", elsewhere)
 
 
 @REQUIRES_DOCKER
