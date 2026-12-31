@@ -331,6 +331,15 @@ pub struct ExpressionShapeRequest {
     pub expressions: Vec<String>,
 }
 
+/// Where the session is within its waves.
+#[derive(Debug)]
+pub(crate) enum Phase {
+    Analyze,
+    Complete(usize),
+    Finish(usize),
+    Done,
+}
+
 /// How many analysed models a session took from its cache, analysed itself, and stored.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AnalysisCacheStats {
@@ -406,13 +415,14 @@ pub struct AnalysisSession {
     /// Whether models `ref` each other in a cycle, so Python's completion pass is skipped.
     pub(crate) cyclic: bool,
     pub(crate) waves: Vec<Vec<usize>>,
-    pub(crate) finished: bool,
+    pub(crate) next_wave: usize,
     pub(crate) available_types: ShapeTable,
     pub(crate) available_nullability: ShapeTable,
     pub(crate) complete_shapes: ShapeTable,
     pub(crate) outcomes: Vec<Option<ModelOutcome>>,
     /// Cache hits whose cleaned SQL is still unnormalized.
     pub(crate) pending_cleaned: Vec<bool>,
+    pub(crate) phase: Phase,
     pub(crate) publications: Shapes,
     pub(crate) failures: Vec<String>,
     pub(crate) cache: Option<AnalysisCache>,

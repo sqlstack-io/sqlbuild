@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crate::compile_command::_helpers::artifacts::failed_output::marked_in_place;
+use crate::compile_command::_helpers::artifacts::input_tree::input_files;
 use crate::compile_command::_helpers::artifacts::target_writer::PlannedStaticSqlTests;
 use crate::compile_command::_helpers::artifacts::target_writer::native_model_output_path;
 use crate::compile_command::_helpers::artifacts::target_writer::plan_tests;
@@ -18,6 +19,7 @@ use crate::compile_command::_helpers::artifacts::target_writer::write_static_tar
 use crate::compile_command::models::CompileArtifactWrites;
 use crate::compile_command::models::Prepared;
 use crate::compile_outputs::main::staged_artifact_files::staged_artifact_files;
+use crate::compile_outputs::models::BackgroundArtifactWriter;
 use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -25,6 +27,7 @@ use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::compile_driver::constants::BACKGROUND_SQL_TEST_PLANS;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_project::compiled_views::models::NativeInputsView;
 
 const MIN_PREPARED_ARTIFACT_MODELS: usize = 128;
 const MAX_PREPARED_ARTIFACT_MODELS: usize = 5000;
@@ -45,6 +48,7 @@ pub(crate) struct PreparedCompileArtifacts {
     /// Where the compile notes the artifacts this task writes or keeps.
     artifact_writes: Option<Py<CompileArtifactWrites>>,
     staging_dir: Option<Py<PyAny>>,
+    input_writer: Option<BackgroundArtifactWriter>,
     owner_lock: Option<Py<PyAny>>,
     created_target_dir: Option<Py<PyAny>>,
     executor: Option<Py<PyAny>>,
@@ -202,12 +206,10 @@ impl PreparedCompileArtifacts {
     }
 
     /// Stage artifacts beside `target_dir` so publication can move them instead of copying.
-    fn start_staging<'py>(
+    fn prepare_directory<'py>(
         slf: &Bound<'py, Self>,
-        project: &Bound<'py, PyAny>,
-        adapter: &Bound<'py, PyAny>,
         target_dir: &Bound<'py, PyAny>,
-    ) -> PyResult<bool> {
+    ) -> PyResult<Option<Bound<'py, PyAny>>> {
         let py: Python<'py> = slf.py();
         let hex: String = imported(py, "uuid", "uuid4")?
             .call0()?
@@ -232,10 +234,63 @@ impl PreparedCompileArtifacts {
         })();
         if let Err(error) = prepared {
             if is_os_error(py, &error) {
-                return Ok(false);
+                return Ok(None);
             }
             return Err(error);
         }
+        slf.borrow_mut().staging_dir = Some(staging_dir.clone().unbind());
+        Ok(Some(staging_dir))
+    }
+
+    pub(crate) fn stage_inputs<'py>(
+        slf: &Bound<'py, Self>,
+        directory: &Bound<'py, PyAny>,
+        inputs: &Bound<'py, PyAny>,
+    ) -> PyResult<()> {
+        let py = slf.py();
+        let Ok(view) = inputs.cast_exact::<NativeInputsView>() else {
+            return Ok(());
+        };
+        if !slf.borrow().enabled || slf.borrow().owner_lock.is_some() {
+            return Ok(());
+        }
+        let project = view.get().native_project(py);
+        let project = project.borrow(py);
+        if project.inputs().len() < MIN_PREPARED_ARTIFACT_MODELS {
+            return Ok(());
+        }
+        let target = directory.div("target")?;
+        if target
+            .extract::<PathBuf>()?
+            .join(COMPILED_DIR)
+            .try_exists()
+            .unwrap_or(true)
+        {
+            return Ok(());
+        }
+        let Some(staging) = Self::prepare_directory(slf, &target)? else {
+            return Ok(());
+        };
+        if let Some(files) =
+            input_files(&project, &staging.extract::<PathBuf>()?.join(COMPILED_DIR))
+            && let Some(writer) = BackgroundArtifactWriter::start()
+        {
+            writer.send(files, false);
+            slf.borrow_mut().input_writer = Some(writer);
+        }
+        Ok(())
+    }
+
+    fn start_staging<'py>(
+        slf: &Bound<'py, Self>,
+        project: &Bound<'py, PyAny>,
+        adapter: &Bound<'py, PyAny>,
+        target_dir: &Bound<'py, PyAny>,
+    ) -> PyResult<bool> {
+        let py = slf.py();
+        let Some(staging_dir) = Self::prepare_directory(slf, target_dir)? else {
+            return Ok(false);
+        };
         let executor: Bound<'py, PyAny> = single_thread_executor(py, ARTIFACT_THREADS)?;
         let (project, adapter, staged) = (
             project.clone().unbind(),
@@ -253,6 +308,7 @@ impl PreparedCompileArtifacts {
                 (adapter.bind(py), project.bind(py)),
                 &py.None().into_bound(py),
                 Prepared {
+                    input_tree: None,
                     planned_tests: None,
                     recorder: recorder.as_ref(),
                     failed_headers: None,
@@ -271,7 +327,6 @@ impl PreparedCompileArtifacts {
             PyCFunction::new_closure(py, None, None, prepare)?,
         )?;
         let mut state: PyRefMut<'py, Self> = slf.borrow_mut();
-        state.staging_dir = Some(staging_dir.unbind());
         state.executor = Some(executor.unbind());
         state.future = Some(future.unbind());
         Ok(true)
@@ -355,6 +410,7 @@ impl PreparedCompileArtifacts {
             enabled,
             artifact_writes,
             staging_dir: None,
+            input_writer: None,
             owner_lock: None,
             created_target_dir: None,
             executor: None,
@@ -386,6 +442,10 @@ impl PreparedCompileArtifacts {
     #[pyo3(signature = (*_exception))]
     fn __exit__(slf: &Bound<'_, Self>, _exception: &Bound<'_, PyTuple>) -> PyResult<()> {
         let py: Python<'_> = slf.py();
+        let writer = slf.borrow_mut().input_writer.take();
+        if let Some(writer) = writer {
+            writer.stop(py);
+        }
         let (executor, staging_dir, owner_lock, created) = {
             let state: PyRef<'_, Self> = slf.borrow();
             (
@@ -499,6 +559,7 @@ impl PreparedCompileArtifacts {
             &arguments.value("target_dir")?,
         );
         if arguments.flag("stage_artifacts")?
+            && slf.borrow().owner_lock.is_none()
             && Self::stages_artifacts(slf, project)?
             && Self::start_staging(slf, project, adapter, target_dir)?
         {
@@ -506,6 +567,12 @@ impl PreparedCompileArtifacts {
         }
         if native_field(project, "sql_tests")?.is_truthy()? {
             Self::start_test_planning(slf, project, adapter, target_dir)?;
+        } else if slf.borrow().input_writer.is_some() {
+            slf.borrow_mut().planning_inputs = Some((
+                project.clone().unbind(),
+                adapter.clone().unbind(),
+                target_dir.clone().unbind(),
+            ));
         }
         Ok(())
     }
@@ -519,15 +586,46 @@ impl PreparedCompileArtifacts {
         failed_headers: Option<HashMap<String, String>>,
     ) -> PyResult<Option<Bound<'py, PyAny>>> {
         let py: Python<'py> = slf.py();
-        if let Some((result, [project, adapter, _])) = Self::planning(slf)? {
+        let planning = Self::planning(slf)?;
+        let writer = slf.borrow_mut().input_writer.take();
+        let inputs = slf
+            .borrow()
+            .planning_inputs
+            .as_ref()
+            .map(|(project, adapter, _)| (project.clone_ref(py), adapter.clone_ref(py)));
+        if let Some((project, adapter)) = inputs {
+            let staging = slf
+                .borrow()
+                .staging_dir
+                .as_ref()
+                .map(|dir| dir.clone_ref(py));
+            let tree = if let Some(writer) = writer
+                && writer.finish(py).is_ok()
+                && failed_headers.is_none()
+                && let Some(dir) = staging
+                && owns_staging_directory(dir.bind(py))?
+            {
+                Some(dir.extract::<PathBuf>(py)?.join(COMPILED_DIR))
+            } else {
+                None
+            };
             let recorder: Option<Py<CompileArtifactWrites>> = Self::recorder(slf);
             let prepared: Prepared<'_, 'py> = Prepared {
-                planned_tests: Some(&result),
+                input_tree: tree.as_deref(),
+                planned_tests: planning.as_ref().map(|(result, _)| result),
                 recorder: recorder.as_ref(),
                 failed_headers: failed_headers.as_ref(),
             };
-            return write_static_target(target_dir, (&adapter, &project), manifest, prepared)
-                .map(Some);
+            return write_static_target(
+                target_dir,
+                (adapter.bind(py), project.bind(py)),
+                manifest,
+                prepared,
+            )
+            .map(Some);
+        }
+        if let Some(writer) = writer {
+            writer.stop(py);
         }
         let (future, staging_dir) = {
             let state: PyRef<'py, Self> = slf.borrow();
@@ -582,6 +680,7 @@ impl PreparedCompileArtifacts {
         if let Some((result, [project, adapter, target_dir])) = Self::planning(slf)? {
             let recorder: Option<Py<CompileArtifactWrites>> = Self::recorder(slf);
             let prepared: Prepared<'_, 'py> = Prepared {
+                input_tree: None,
                 planned_tests: Some(&result),
                 recorder: recorder.as_ref(),
                 failed_headers: None,

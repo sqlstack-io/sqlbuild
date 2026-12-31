@@ -192,6 +192,7 @@ pub(crate) fn write_artifacts<'py>(
                 ),
                 manifest,
                 Prepared {
+                    input_tree: None,
                     planned_tests: None,
                     recorder,
                     failed_headers,

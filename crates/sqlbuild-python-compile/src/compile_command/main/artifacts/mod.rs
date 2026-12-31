@@ -7,6 +7,7 @@ pub mod planning_error_diagnostic;
 pub mod register_prepared_artifacts;
 pub mod register_target_writer;
 pub mod remove_failed_compile;
+pub mod stage_inputs;
 pub mod stamps_where_moved;
 pub mod undo_failed_write;
 pub mod write_compile_target;

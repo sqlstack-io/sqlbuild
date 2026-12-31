@@ -379,6 +379,7 @@ pub struct CompileFacts<'py> {
 /// SQL tests planned ahead of the write phase, and where the compile notes its artifact writes.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Prepared<'a, 'py> {
+    pub input_tree: Option<&'a std::path::Path>,
     /// `planned_tests()` hands over the background plan, when one was started.
     pub planned_tests: Option<&'a Bound<'py, PyAny>>,
     pub recorder: ArtifactRecorder<'a>,

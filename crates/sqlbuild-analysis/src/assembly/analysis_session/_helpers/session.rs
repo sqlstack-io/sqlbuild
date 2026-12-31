@@ -45,7 +45,7 @@ use crate::assembly::analysis_session::constants::{
 use crate::assembly::analysis_session::main::resolved_cleaned_sql::resolved_cleaned_sql;
 use crate::assembly::analysis_session::models::{
     AnalysisSession, ColumnFact, ContractProof, DeferredCleaning, FinishedSession, LineageFacts,
-    LineageRow, ModelAnalysis, ModelOutcome, ModelRequest, PivotOutcome, PivotTables,
+    LineageRow, ModelAnalysis, ModelOutcome, ModelRequest, Phase, PivotOutcome, PivotTables,
     RelationTables, SessionFunctions, SessionModelFacts, SessionOutcome, SessionRequest,
     SessionSchema, SessionStep,
 };
@@ -54,10 +54,8 @@ use crate::semantic_validation::main::normalize_native::normalize_native_sql;
 use crate::semantic_validation::models::DiagnosticRow;
 use crate::semantic_validation::models::ProjectCatalog;
 use crate::sql_macros::main::check_sql_macro_arguments::check_sql_macro_arguments;
-use crate::sql_macros::models::{SqlMacroCheck, SqlMacroFinding};
+use crate::sql_macros::models::SqlMacroFinding;
 use crate::sql_macros::types::ArgumentCheckInput;
-
-type WaveCheck = (usize, String, Shapes, Vec<SqlMacroCheck>);
 
 /// What an internal native failure of the session names.
 const SESSION_CONTEXT: &str = "native model analysis";
@@ -100,7 +98,8 @@ impl AnalysisSession {
             },
             dependency_ordered,
             cyclic,
-            finished: false,
+            next_wave: 0,
+            phase: Phase::Analyze,
             publications: Vec::new(),
             failures: Vec::new(),
             cache: None,
@@ -111,50 +110,33 @@ impl AnalysisSession {
 
     /// Analyse every wave; any internal native failure fails the whole analysis.
     pub(crate) fn run(&mut self) -> Result<SessionStep, String> {
-        if self.finished || self.waves.is_empty() {
-            self.finished = true;
-            return Ok(self.step());
-        }
-        let pool = self.catalog.native.analysis_pool()?;
-        let workers = pool.as_ref();
-        let dialect = self.request.dialect.clone();
-        let dialect = dialect.as_str();
-        let mut findings: Vec<Vec<(usize, Vec<SqlMacroFinding>)>> =
-            vec![Vec::new(); self.waves.len()];
-        pool.in_place_scope_fifo(|scope| -> Result<(), String> {
-            for (wave, results) in findings.iter_mut().enumerate() {
-                let models = self.waves[wave].clone();
-                self.analyze_wave(&models)?;
-                // Argument checks consume this wave's input schemas, but never change
-                // published shapes. Release dependants while those checks finish.
-                let inputs = self.wave_checks(&models)?;
-                if !inputs.is_empty() {
-                    scope.spawn_fifo(move |_| {
-                        let batch: Vec<ArgumentCheckInput<'_>> = inputs
-                            .iter()
-                            .map(|(_, sql, schema, checks)| {
-                                (sql.as_str(), schema.as_slice(), checks.as_slice())
-                            })
-                            .collect();
-                        let rows = check_sql_macro_arguments(dialect, &batch, workers);
-                        *results = inputs.into_iter().map(|input| input.0).zip(rows).collect();
-                    });
+        loop {
+            match std::mem::replace(&mut self.phase, Phase::Done) {
+                Phase::Done => return Ok(self.step()),
+                Phase::Analyze => {
+                    let Some(models) = self.waves.get(self.next_wave).cloned() else {
+                        return Ok(self.step());
+                    };
+                    let wave: usize = self.next_wave;
+                    self.next_wave += 1;
+                    self.analyze_wave(&models)?;
+                    self.phase = Phase::Complete(wave);
                 }
-                self.complete_wave(wave)?;
-                self.finish_wave(wave)?;
+                Phase::Complete(wave) => {
+                    self.complete_wave(wave)?;
+                    self.phase = Phase::Finish(wave);
+                }
+                Phase::Finish(wave) => {
+                    self.finish_wave(wave)?;
+                    self.phase = Phase::Analyze;
+                }
             }
-            Ok(())
-        })?;
-        for (model, found) in findings.into_iter().flatten() {
-            self.outcome_mut(model)?.sql_macro_findings = found;
         }
-        self.finished = true;
-        Ok(self.step())
     }
 
     /// Every model's outcome and the binding catalog changes Python records.
     pub(crate) fn finish(self) -> Result<(SessionOutcome, FinishedSession), String> {
-        if !self.finished {
+        if !matches!(self.phase, Phase::Done) {
             return Err("the session has not finished".to_owned());
         }
         let dynamic_contracts: Vec<PivotOutcome> = self.dynamic_contracts()?;
@@ -342,7 +324,7 @@ impl AnalysisSession {
                 fused_binding_validated: true,
             });
         }
-        Ok(())
+        self.check_sql_macros(models)
     }
 
     /// Each model of the wave the cache did not answer, analysed by its dialect's native module.
@@ -379,7 +361,7 @@ impl AnalysisSession {
             self.failures.extend(failure);
             self.outcomes[models[*position]] = Some(outcome);
         }
-        Ok(())
+        self.check_sql_macros(models)
     }
 
     /// The route of the session's dialect: a native module, or Polyglot.
@@ -387,8 +369,8 @@ impl AnalysisSession {
         analysis_route(Some(&self.request.dialect))
     }
 
-    /// Immutable inputs for SQL macro argument checks, including cache hits.
-    fn wave_checks(&mut self, models: &[usize]) -> Result<Vec<WaveCheck>, String> {
+    /// Each model's SQL macro call arguments checked against its analysed types, cache hits too.
+    fn check_sql_macros(&mut self, models: &[usize]) -> Result<(), String> {
         let checked: Vec<usize> = models
             .iter()
             .copied()
@@ -398,7 +380,7 @@ impl AnalysisSession {
             })
             .collect();
         self.ensure_cleaned(&checked)?;
-        let mut inputs = Vec::with_capacity(checked.len());
+        let mut inputs: Vec<(usize, String, Shapes)> = Vec::with_capacity(checked.len());
         for model in checked {
             let Some(outcome) = self.outcomes[model].as_ref() else {
                 continue;
@@ -407,10 +389,27 @@ impl AnalysisSession {
                 continue;
             };
             let schema: Shapes = self.binding_schema(&self.request.models[model]);
-            let checks = std::mem::take(&mut self.request.models[model].sql_macro_checks);
-            inputs.push((model, cleaned.into_owned(), schema, checks));
+            inputs.push((model, cleaned.into_owned(), schema));
         }
-        Ok(inputs)
+        let batch: Vec<ArgumentCheckInput<'_>> = inputs
+            .iter()
+            .map(|(model, cleaned, schema)| {
+                (
+                    cleaned.as_str(),
+                    schema.as_slice(),
+                    self.request.models[*model].sql_macro_checks.as_slice(),
+                )
+            })
+            .collect();
+        let pool: Arc<ThreadPool> = self.catalog.native.analysis_pool()?;
+        let findings: Vec<Vec<SqlMacroFinding>> =
+            check_sql_macro_arguments(&self.request.dialect, &batch, &pool);
+        for ((model, _, _), found) in inputs.iter().zip(findings) {
+            if let Some(outcome) = self.outcomes[*model].as_mut() {
+                outcome.sql_macro_findings = found;
+            }
+        }
+        Ok(())
     }
 
     /// Python's legacy analysis of a model the engine handed back, or why Python must answer.

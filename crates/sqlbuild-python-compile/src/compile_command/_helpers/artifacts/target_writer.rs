@@ -732,8 +732,12 @@ pub(crate) fn write_static_target<'py>(
         )?;
         managed.push(path);
     }
-    batch.flush_in_background(py)?;
+    let tree = prepared.input_tree.filter(|_| !remove_stale_files);
+    if tree.is_none() {
+        batch.flush_in_background(py)?;
+    }
     let queued: PyResult<WrittenTests<'py>> = (|| {
+        let models = batch.files.len();
         for function in native_field(project, "functions")?.try_iter()? {
             let function: Bound<'py, PyAny> = function?;
             if native_field(&function, "destination")?
@@ -750,7 +754,12 @@ pub(crate) fn write_static_target<'py>(
             batch.queue_sql(&path, &sql)?;
             managed.push(path);
         }
-        batch.flush_in_background(py)?;
+        let functions = if tree.is_some() {
+            batch.files.split_off(models)
+        } else {
+            batch.flush_in_background(py)?;
+            Vec::new()
+        };
         for audit in native_field(project, "audits")?.try_iter()? {
             let audit: Bound<'py, PyAny> = audit?;
             let path: Bound<'py, PyAny> =
@@ -760,6 +769,13 @@ pub(crate) fn write_static_target<'py>(
                 &native_field(&audit, "sql_body")?.extract::<String>()?,
             )?;
             managed.push(path);
+        }
+        if let Some(root) = tree {
+            let files = &batch.files;
+            if py.detach(|| super::input_tree::adopt(root, &compiled_dir, files).unwrap_or(false)) {
+                batch.files.clear();
+            }
+            batch.files.extend(functions);
         }
         batch.flush_in_background(py)?;
         write_static_tests(target_dir, (adapter, project), prepared, &mut batch)

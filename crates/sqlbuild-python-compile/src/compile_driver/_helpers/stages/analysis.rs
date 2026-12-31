@@ -415,6 +415,10 @@ impl<'py> Driver<'_, 'py> {
                     rich_column_lineage: options.lineage_mode.eq(RICH_LINEAGE)?,
                     cli_vars: options.cli_vars.clone().unbind(),
                     analysis_selection: analysis_selection.unbind(),
+                    prepared_target: Some((
+                        options.prepared_artifacts.clone().unbind(),
+                        options.project_dir.clone().unbind(),
+                    )),
                     ..CompiledProjectRequest::of(discovered, adapter)?
                 },
                 &py.None().into_bound(py),

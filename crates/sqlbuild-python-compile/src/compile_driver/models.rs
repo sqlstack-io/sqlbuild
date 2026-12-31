@@ -381,6 +381,7 @@ pub struct CompiledProjectRequest {
     pub external_sql_reference_resolver: Py<PyAny>,
     pub resolved_connection: Py<PyAny>,
     pub analysis_selection: Py<PyAny>,
+    pub prepared_target: Option<(Py<PyAny>, Py<PyAny>)>,
     /// Rules the project's SQL is authored in where they differ from the adapter's, as in replay.
     pub source_lexical_syntax: Option<LexicalSyntax>,
     /// Whether held `ctx.columns` reads infer their models' columns even with SQL validation off.
@@ -402,6 +403,7 @@ impl CompiledProjectRequest {
             external_sql_reference_resolver: py.None(),
             resolved_connection: py.None(),
             analysis_selection: py.None(),
+            prepared_target: None,
             source_lexical_syntax: None,
             infer_unvalidated_columns: false,
         })

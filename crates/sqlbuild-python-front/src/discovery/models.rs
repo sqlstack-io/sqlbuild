@@ -112,6 +112,14 @@ impl NativeModelFile {
         self.paths.texts(py).cloned()
     }
 
+    /// The already decoded path, without asking a Python path object for its text.
+    pub fn native_posix_path(&self) -> Option<&str> {
+        self.paths
+            .texts
+            .as_ref()
+            .map(|texts| texts.posix_path.as_str())
+    }
+
     /// `relative_path.as_posix()`.
     pub fn posix_path(&self, py: Python<'_>) -> PyResult<String> {
         Ok(self.paths.texts(py)?.posix_path.clone())

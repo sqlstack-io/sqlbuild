@@ -113,6 +113,7 @@ impl CompiledProjectRequest {
                 .unbind(),
             resolved_connection: arguments.value("resolved_connection")?.unbind(),
             analysis_selection: arguments.value("analysis_selection")?.unbind(),
+            prepared_target: None,
             source_lexical_syntax: optional_record_syntax(
                 &arguments.value("source_lexical_syntax")?,
             )?,
@@ -166,6 +167,13 @@ fn python_compiled_project<'py>(
     let compile_inputs: Bound<'py, PyAny> = record_compile_timing("attachment_ms", || {
         frontier_compile_inputs(py, request, no_cache)
     })?;
+    if let Some((prepared, directory)) = &request.prepared_target {
+        crate::compile_command::main::artifacts::stage_inputs::stage_inputs(
+            prepared.bind(py),
+            directory.bind(py),
+            &compile_inputs,
+        )?;
+    }
     if !selection.is_none() {
         let on_inputs_ready: Bound<'py, PyAny> = native_field(selection, "on_inputs_ready")?;
         if !on_inputs_ready.is_none() {
