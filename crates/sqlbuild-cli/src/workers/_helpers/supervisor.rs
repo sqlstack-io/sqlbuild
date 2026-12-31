@@ -169,6 +169,7 @@ impl ClaimedWorker {
                         }
                         LaunchFailure::Failed(error) => {
                             worker.record_exit(Some(RunProcessExit::Absent));
+                            worker.launch_refusal = Some(error.to_string());
                             worker.launch_failure = Some("docker_launch_failed");
                             worker.publish_launch_failure(store, lease).await?;
                             return Err(error);

@@ -53,6 +53,12 @@ impl ClaimedWorker {
         if self.relaunch.is_some() {
             return (RunReasonCode::SandboxWorkerUnavailable, "the server stopped while the run waited for the container API to launch its run process".into());
         }
+        if let Some(refusal) = &self.launch_refusal {
+            return (
+                RunReasonCode::LaunchFailed,
+                format!("the container API refused to launch the run process: {refusal}"),
+            );
+        }
         if self.child.is_none() {
             return (
                 RunReasonCode::LaunchFailed,
