@@ -13,6 +13,7 @@ import pytest
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     CheckoutPublishTestCase,
     FolderCalendarRenewalTestCase,
+    RecoveryUploadTestCase,
     SnapshotApi,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
@@ -428,3 +429,124 @@ def test_given_a_folder_published_calendar_when_its_target_takes_uploads_then_th
                 }
             assert test_case.expected_outcome in outcomes, log.read_text()
             assert current_snapshot(api, test_case.target)["record"]["snapshot_id"] == snapshot
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RecoveryUploadTestCase(
+            "an upload committed while its answer is held past the live checkout's retry",
+            "development",
+            45,
+            3,
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_restarted_location_retrying_its_checkout_when_an_upload_commits_meanwhile_then_it_serves_the_upload(
+    test_case: RecoveryUploadTestCase, tmp_path: Path
+) -> None:
+    binary: Path = Path(sys.executable).with_name("sqb")
+    installation: tuple[Path, Path] = binary, tmp_path
+    project: Path = tmp_path / "checkout"
+    folder: Path = tmp_path / "folder"
+    store: Path = tmp_path / "objects"
+    log: Path = tmp_path / "location.log"
+    target: str = test_case.target
+    config: Path = tmp_path / "server.toml"
+    config.write_text(f'[targets.{target}]\nartifact_store = "{store.as_uri()}"\n')
+    project_file: str = (
+        f'name = "orders"\nadapter = "duckdb"\ndefault_target = "{target}"\n'
+        f'[connection]\ndatabase = "orders.db"\n[targets.{target}]\nschema = "main"\n'
+    )
+    write_files(
+        project_dir=project,
+        files={
+            "sqlbuild_project.toml": project_file,
+            "pyproject.toml": '[project]\nname = "orders"\nversion = "1.0"\nrequires-python = ">=3.12"\n',
+            "sql/models/orders.sql": "MODEL (description 'Orders.');\nSELECT 1 AS order_id\n",
+        },
+    )
+    _ = subprocess.run(["uv", "lock", "--offline"], cwd=project, check=True, timeout=30)
+    write_files(project_dir=folder, files={"sqlbuild_project.toml": project_file})
+    location: str = successful(administer(installation, ["create-location", "orders"]))[
+        "location_id"
+    ]
+    token: str = successful(
+        administer(
+            installation, ["issue-location-token", location, "--expires-at", "2099-01-01T00:00:00Z"]
+        )
+    )["bearer"]
+    scope: list[str] = ["--location-id", location, "--target", target]
+    key: str = successful(
+        administer(
+            installation,
+            ["create-service-account", "orders-upload", "--role", "publisher", *scope],
+        )
+    )["key"]
+    location_env: dict[str, str] = environment(
+        {"SQLBUILD_LOCATION_TOKEN": token, "HOME": str(tmp_path)}
+    )
+    with serve(
+        installation,
+        authentication_arguments=(
+            "--config",
+            str(config),
+            "--password-origin",
+            "https://control.example.com",
+        ),
+    ) as url:
+        api: SnapshotApi = SnapshotApi(url=url, location_id=location, bearer=token)
+        relay: ControlRelay = ControlRelay(url)
+        serving: list[str] = [
+            *[str(binary), "--project-dir", str(folder), "location", "serve"],
+            *["--server", relay.url, *scope],
+        ]
+
+        def publish(model: str) -> subprocess.CompletedProcess[str]:
+            (project / "sql/models/orders.sql").write_text(model)
+            return subprocess.run(
+                [str(binary), "publish", "--location-id", location],
+                cwd=project,
+                env=environment({"SQLBUILD_API_KEY": key, "SQLBUILD_CONTROL_SERVER": url}),
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+
+        with location_process(serving, log, tmp_path / "stdout", env=location_env) as process:
+            first: subprocess.CompletedProcess[str] = publish(
+                "MODEL (description 'Orders.');\nSELECT 1 AS order_id\n"
+            )
+            assert first.returncode == 0, first.stderr + log.read_text()
+            _ = wait_for_generation(api, target, 1, process, log)
+        # The restarted location can't prepare the live checkout until its bundle comes back.
+        shutil.rmtree(tmp_path / ".sqlbuild/locations" / location)
+        aside: Path = tmp_path / "aside"
+        aside.mkdir()
+        bundles: dict[Path, Path] = {
+            bundle: aside / bundle.name for bundle in store.rglob("*.tar.zst")
+        }
+        for bundle, held in bundles.items():
+            bundle.rename(held)
+        with location_process(serving, log, tmp_path / "stdout", env=location_env) as restarted:
+            wait_for_log(restarted, log, "Retrying in 30 seconds or on the next upload")
+            retrying: float = time.monotonic()
+            relay.stall("*/compiled")
+            second: subprocess.CompletedProcess[str] = publish(
+                "MODEL (description 'Orders.');\nSELECT 2 AS order_id\n"
+            )
+            assert second.returncode == 0, second.stderr + log.read_text()
+            for bundle, held in bundles.items():
+                held.rename(bundle)
+            time.sleep(max(0, retrying + test_case.held_seconds - time.monotonic()))
+            relay.resume()
+            third: subprocess.CompletedProcess[str] = publish(
+                "MODEL (description 'Orders.');\nSELECT 3 AS order_id\n"
+            )
+            assert third.returncode == 0, third.stderr + log.read_text()
+            assert (
+                current_snapshot(api, target)["record"]["generation"]
+                == test_case.expected_generation
+            ), log.read_text()

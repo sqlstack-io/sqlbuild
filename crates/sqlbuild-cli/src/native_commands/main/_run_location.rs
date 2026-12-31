@@ -46,12 +46,13 @@ pub(super) async fn run_location(
         result = shutdown_signal() => return result,
         active = retried(|| client.active_checkout(&options.target)) => active?,
     };
-    let (serving, polling) = (&options, &client);
+    let publishing = std::cell::Cell::new(false);
+    let (serving, polling, publishing) = (&options, &client, &publishing);
     let waiting = |generation: i64| async move {
         tokio::select! {
             result = shutdown_signal() => Err(result),
             result = location_heartbeats(|| report_location_health(serving, bearer, session_id, sqlbuild_orchestration::platform::models::LocationHealth::Heartbeat {})) => Err(result),
-            next = next_upload(serving, script, polling, generation) => Ok(next),
+            next = next_upload(serving, script, polling, (generation, publishing)) => Ok(next),
         }
     };
     let mut active = match active {
@@ -76,26 +77,29 @@ pub(super) async fn run_location(
                                     redact_error_text(&error.to_string())
                                 ),
                             )]));
-                            let prepared = async {
-                                loop {
+                            let upload = waiting(record.generation + 1);
+                            tokio::pin!(upload);
+                            loop {
+                                let prepared = async {
                                     tokio::time::sleep(
                                         crate::native_commands::constants::CHECKOUT_PREPARE_RETRY,
                                     )
                                     .await;
-                                    if let Ok((pinned, _)) =
-                                        compile(&options, script, &checkout, record.generation)
-                                            .await
-                                    {
-                                        return pinned;
+                                    compile(&options, script, &checkout, record.generation).await
+                                };
+                                tokio::select! {
+                                    waited = &mut upload => break match waited {
+                                        Ok(next) => next?,
+                                        Err(result) => return result,
+                                    },
+                                    prepared = prepared => {
+                                        if let Ok((pinned, _)) = prepared
+                                            && !publishing.get()
+                                        {
+                                            break pinned;
+                                        }
                                     }
                                 }
-                            };
-                            tokio::select! {
-                                pinned = prepared => pinned,
-                                waited = waiting(record.generation + 1) => match waited {
-                                    Ok(next) => next?,
-                                    Err(result) => return result,
-                                },
                             }
                         }
                     }
@@ -123,7 +127,7 @@ pub(super) async fn run_location(
             .ok_or_else(|| ControlError::Invalid("No next generation available".into()))?;
         active = tokio::select! {
             result = serve_generation(active, script, bearer, (client.clone(), session_id)) => return result,
-            next = next_upload(&options, script, &client, generation) => next?,
+            next = next_upload(&options, script, &client, (generation, publishing)) => next?,
         };
     }
 }

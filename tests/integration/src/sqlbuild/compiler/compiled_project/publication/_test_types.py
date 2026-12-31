@@ -1512,6 +1512,17 @@ class FolderCalendarRenewalTestCase:
 
 
 @dataclass(frozen=True)
+class RecoveryUploadTestCase:
+    description: str
+    target: str
+    # How long the server holds its answers after committing the upload, past the location's
+    # 30-second retry of the checkout it couldn't prepare.
+    held_seconds: float
+    # The generation the next upload gets once the location serves the held one.
+    expected_generation: int
+
+
+@dataclass(frozen=True)
 class KeyedRepublishTestCase:
     description: str
     role: str

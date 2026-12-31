@@ -1059,6 +1059,10 @@ class ControlRelay:
         # Every request's path, and the statuses to answer a path's next requests with.
         self.paths: Counter[str] = Counter()
         self.answers: defaultdict[str, list[int]] = defaultdict(list)
+        # Path patterns from whose first matching request on the relay holds every answer.
+        self.stalls: list[str] = []
+        self._answers_flow: threading.Event = threading.Event()
+        self._answers_flow.set()
         self.calendar_edits: list[Path] = []
         # When the test last took the relay down.
         self.down_since: datetime = datetime.now(UTC)
@@ -1081,6 +1085,17 @@ class ControlRelay:
         """Answer the next request for `path` with `status` instead of relaying it."""
         with self._lock:
             self.answers[path].append(status)
+
+    def stall(self, pattern: str) -> None:
+        """From the first request whose path matches `pattern`, relay requests but hold every answer
+        until `resume`, as a server that committed a request and then stopped answering."""
+        with self._lock:
+            self.stalls.append(pattern)
+
+    def resume(self) -> None:
+        with self._lock:
+            self.stalls.clear()
+        self._answers_flow.set()
 
     def down(self) -> None:
         with self._lock:
@@ -1142,6 +1157,9 @@ class ControlRelay:
             for request in _REQUEST_PATH.finditer(data):
                 path: str = request.group(1).decode()
                 self.paths[path] += 1
+                for pattern in self.stalls:
+                    for _ in fnmatch.filter([path], pattern):
+                        self._answers_flow.clear()
                 statuses += self.answers[path][:1]
                 del self.answers[path][:1]
         return b"".join(
@@ -1163,6 +1181,7 @@ class ControlRelay:
                         )
                     self.calendar_edits.clear()
                 pending = pending[-10:]
+                self._answers_flow.wait()
                 target.sendall(data)
         except OSError:
             pass

@@ -195,11 +195,12 @@ async fn complete(
     }
 }
 
+/// Promotes the next upload as `generation`, setting `publishing` until the server rejects it.
 pub(crate) async fn next_upload(
     options: &LocationServe,
     script: &Path,
     client: &LocationWorkClient,
-    generation: i64,
+    (generation, publishing): (i64, &std::cell::Cell<bool>),
 ) -> Result<LocationServe, ControlError> {
     let target = &options.target;
     let mut clock = tokio::time::interval(std::time::Duration::from_secs(1));
@@ -219,6 +220,7 @@ pub(crate) async fn next_upload(
             Err(_) => continue,
         };
         let id = checkout.snapshot_id;
+        publishing.set(true);
         drop(write_output(&[(
             Stream::Stderr,
             &format!("Compiling uploaded checkout {id} for {target}...\n"),
@@ -245,5 +247,6 @@ pub(crate) async fn next_upload(
             )]));
             return Ok(pinned);
         }
+        publishing.set(false);
     }
 }
