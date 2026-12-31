@@ -2204,6 +2204,14 @@ class SearchedFilePathTestCase:
 
 
 @dataclass(frozen=True)
+class DbtProfileFilePathTestCase:
+    description: str
+    profile_settings: str
+    model_sql: str
+    expected_origins: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class RelativeFileCompileNoteTestCase:
     description: str
     model_sql: str

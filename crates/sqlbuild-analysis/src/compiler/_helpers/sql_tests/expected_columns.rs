@@ -14,6 +14,7 @@ use crate::compiler::_helpers::sql_tests::extraction::{
 };
 use crate::compiler::models::SqlTestCte;
 use crate::sql_tree::main::parseable_sql::parseable_sql;
+use sqlbuild_core::char_offsets::main::char_byte_offsets::char_byte_offsets;
 
 /// Prefix of the planner error for an expected CTE whose output columns can't be read.
 pub(crate) const UNREADABLE_COLUMNS_ERROR_PREFIX: &str = "sql_test_expected_columns:";
@@ -186,9 +187,10 @@ struct AuthoredSource<'a> {
 
 impl<'a> AuthoredSource<'a> {
     fn new(sql: &'a str) -> Self {
-        let mut char_offsets: Vec<usize> = sql.char_indices().map(|(offset, _)| offset).collect();
-        char_offsets.push(sql.len());
-        Self { sql, char_offsets }
+        Self {
+            sql,
+            char_offsets: char_byte_offsets(sql),
+        }
     }
 
     /// Return the identifier exactly as written, including its quoting.

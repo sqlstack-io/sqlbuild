@@ -8,6 +8,7 @@ import duckdb
 import pytest
 
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
+    DbtProfileFilePathTestCase,
     RelativeFileCompileNoteTestCase,
     RelativeFilePathTestCase,
     RelativeFileQueryTestCase,
@@ -204,3 +205,54 @@ def test_given_duckdbs_file_search_path_when_building_from_another_folder_then_p
     compiled: str = "".join(capsys.readouterr())
     assert compile_exit == 0, compiled
     assert "File paths: relative paths" not in compiled, compiled
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DbtProfileFilePathTestCase(
+            description="a profile setting file_search_path keeps the paths for DuckDB to search",
+            profile_settings="      settings:\n        file_search_path: '{project}/data'\n",
+            model_sql="SELECT origin FROM read_csv('orders.csv')\n",
+            expected_origins=("project",),
+        ),
+        DbtProfileFilePathTestCase(
+            description="a profile without file_search_path resolves them from the project",
+            profile_settings="",
+            model_sql="SELECT origin FROM read_csv('data/orders.csv')\n",
+            expected_origins=("project",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_dbt_profile_connection_when_building_from_another_folder_then_its_merged_settings_decide(
+    test_case: DbtProfileFilePathTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    project, elsewhere = relative_file_project(root=tmp_path, model_sql=test_case.model_sql)
+    profiles: Path = tmp_path / "profiles"
+    project_toml: Path = project / "sqlbuild_project.toml"
+    project_toml.write_text(
+        project_toml.read_text(encoding="utf-8").replace(
+            "[connection]\n",
+            '[connection]\nsource = "dbt_profile"\nprofile = "shop"\ntarget = "dev"\n'
+            f'profiles_dir = "{profiles.as_posix()}"\n',
+        ),
+        encoding="utf-8",
+    )
+    profiles.mkdir()
+    (profiles / "profiles.yml").write_text(
+        "shop:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n"
+        "      path: shop.duckdb\n" + test_case.profile_settings.format(project=project.as_posix()),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(elsewhere)
+
+    exit_code, output = run_build(project_dir=project, flags=(), capsys=capsys)
+
+    assert exit_code == 0, output
+    with duckdb.connect(str(project / "shop.duckdb"), read_only=True) as connection:
+        origins: list[tuple[str]] = connection.execute("SELECT origin FROM mart.orders").fetchall()
+    assert tuple(row[0] for row in origins) == test_case.expected_origins

@@ -4,6 +4,7 @@ use sqlbabel_syntax::tokens::models::{Token, TokenType};
 
 use crate::file_paths::constants::{FILE_ATTACH_TYPES, FILE_PATH_FUNCTIONS};
 use crate::file_paths::models::FilePathSite;
+use sqlbuild_core::char_offsets::main::char_byte_offsets::char_byte_offsets;
 
 /// Tokens that open a query inside parentheses, so a `FROM` there scans a relation.
 const QUERY_STARTS: &[TokenType] = &[
@@ -22,9 +23,10 @@ pub(crate) struct CharText<'a> {
 
 impl<'a> CharText<'a> {
     pub(crate) fn new(sql: &'a str) -> Self {
-        let mut offsets: Vec<usize> = sql.char_indices().map(|(at, _)| at).collect();
-        offsets.push(sql.len());
-        Self { sql, offsets }
+        Self {
+            sql,
+            offsets: char_byte_offsets(sql),
+        }
     }
 
     /// The byte offset of character `at`, or the end when past it.
