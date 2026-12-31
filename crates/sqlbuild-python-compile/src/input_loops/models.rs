@@ -330,7 +330,7 @@ impl NativeModelLoop {
             };
             (row, pending)
         });
-        let mut window = std::collections::VecDeque::new();
+        let mut window: std::collections::VecDeque<_> = std::collections::VecDeque::new();
         if matches!(frozen, Ok(Some(_))) {
             window.extend(rows.by_ref().take(LOOKAHEAD));
         }

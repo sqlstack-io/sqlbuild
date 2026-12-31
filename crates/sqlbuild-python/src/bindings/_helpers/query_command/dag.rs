@@ -1,11 +1,10 @@
 //! `sqb dag`: build the project graph and print its JSON or a one-line summary.
 
-use std::io::{self, Write};
-
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyDict;
 use sqlbuild_core::query_command::main::render_dag_summary::render_dag_summary;
+use sqlbuild_python_base::build_progress::main::terminal::write::write;
 use sqlbuild_python_base::python_entry;
 
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
@@ -69,33 +68,16 @@ pub(crate) fn run_dag_command<'py>(
             .extract::<String>()?,
         Some(&python_graph),
     )?;
-    let sys = py.import("sys")?;
-    let stdout = sys.getattr("stdout")?;
+    let stdout = py.import("sys")?.getattr("stdout")?;
     if json_output {
-        // Preserve redirected streams, custom encodings and Windows newline translation.
         const CHUNK: usize = 64 * 1024;
-        if !cfg!(windows)
-            && stdout.is(&sys.getattr("__stdout__")?)
-            && stdout.getattr("encoding")?.eq("utf-8")?
-        {
-            stdout.call_method0("flush")?;
-            py.detach(|| {
-                let mut out = io::stdout().lock();
-                for chunk in dag_json.as_bytes().chunks(CHUNK) {
-                    out.write_all(chunk)?;
-                }
-                out.write_all(b"\n")?;
-                out.flush()
-            })?;
-        } else {
-            let mut remaining = dag_json.as_str();
-            while !remaining.is_empty() {
-                let (chunk, rest) = remaining.split_at(remaining.floor_char_boundary(CHUNK));
-                stdout.call_method1("write", (chunk,))?;
-                remaining = rest;
-            }
-            stdout.call_method1("write", ("\n",))?;
+        let mut remaining = dag_json.as_str();
+        while !remaining.is_empty() {
+            let (chunk, rest) = remaining.split_at(remaining.floor_char_boundary(CHUNK));
+            write(&stdout, chunk)?;
+            remaining = rest;
         }
+        write(&stdout, "\n")?;
         return Ok(0);
     }
     let document: serde_json::Value = serde_json::from_str(&dag_json)
@@ -105,6 +87,6 @@ pub(crate) fn run_dag_command<'py>(
         array_length(&document, "edges")?,
         array_length(&document, "checks")?,
     ));
-    stdout.call_method1("write", (rendered,))?;
+    write(&stdout, &rendered)?;
     Ok(0)
 }
