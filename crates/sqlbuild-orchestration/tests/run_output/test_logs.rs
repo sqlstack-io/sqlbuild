@@ -42,7 +42,7 @@ fn given_a_worker_reporting_ctx_log_lines_when_the_output_index_is_read_then_the
             };
             let store = &fixture.store;
             let (location, claim) = claimed_run(store).await;
-            let worker = RunAuthority::Worker {
+            let worker = RunAuthority::RunProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             };

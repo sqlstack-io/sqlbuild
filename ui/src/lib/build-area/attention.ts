@@ -22,7 +22,7 @@ export type AttentionView = SharedAttentionView & {
 	build?: { label: string; extra: string | null; tooltip: string | null; href: string; variant: 'stale' | 'stale-outline' };
 };
 
-/** A heartbeat gap shorter than this reads as a pause, not an outage: the run carries on when its worker reports again. */
+/** A heartbeat gap shorter than this reads as a pause, not an outage: the run carries on when its run process reports again. */
 export const UNRESPONSIVE_OUTAGE_MS = 5 * 60_000;
 
 const minutes = (seconds: number | null) => (seconds === null ? '—' : seconds % 3600 === 0 ? `${seconds / 3600}h` : `${Math.round(seconds / 60)}m`);
@@ -82,8 +82,8 @@ export function attentionView(item: AttentionItem, now: number, changedBuild: Ch
 				tone: outage ? 'warning' : 'info',
 				title: outage ? `${name} is unresponsive` : `${name} missed a heartbeat`,
 				detail: item.lastHeartbeatAt
-					? `Its worker last reported ${formatAgo(item.lastHeartbeatAt, now)}.`
-					: (item.run.statusReason ?? 'Its worker hasn’t reported since the run started.'),
+					? `Its run process last reported ${formatAgo(item.lastHeartbeatAt, now)}.`
+					: (item.run.statusReason ?? 'Its run process hasn’t reported since the run started.'),
 				since: formatAgo(item.lastHeartbeatAt ?? item.run.startedAt, now),
 				href: `/runs/${item.run.id}`,
 				action: 'View run',

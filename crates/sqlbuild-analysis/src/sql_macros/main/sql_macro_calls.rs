@@ -11,4 +11,5 @@ pub fn sql_macro_calls(
         return Ok(Vec::new());
     }
     crate::sql_macros::_helpers::rendering::expansion::sql_macro_calls(text, syntax)
+        .map(|(calls, _)| calls)
 }

@@ -15,8 +15,9 @@ use sqlbuild_discovery::models::LineColumnSpan;
 use crate::rules::_helpers::custom::custom_host_columns::PayloadColumn;
 use crate::rules::_helpers::custom::custom_hosts::pickled;
 use crate::rules::_helpers::fact::fact_replay::ModelEntry;
+use crate::rules::_helpers::fact::fact_replay::custom_models;
 use crate::rules::_helpers::fact::fact_replay::project_attribute;
-use crate::rules::_helpers::fact::fact_replay::project_models;
+use crate::rules::_helpers::fact::fact_replay::stored_sql;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_project::compiled_views::main::compiled_models::enum_columns::enum_columns;
 use sqlbuild_python_project::compiled_views::main::project::compiled_audit_record::compiled_audit_record;
@@ -66,6 +67,7 @@ struct PayloadWriter<W: Write> {
 /// Write `project`'s facts and `config` to `out`: magic, parts, JSON header, header offset.
 pub(crate) fn write_payload<W: Write>(
     out: W,
+    root: &std::path::Path,
     project: &Bound<'_, PyAny>,
     config: &Bound<'_, PyAny>,
 ) -> PyResult<W> {
@@ -73,8 +75,8 @@ pub(crate) fn write_payload<W: Write>(
     let mut writer: PayloadWriter<W> = PayloadWriter { out, offset: 0 };
     writer.write(CUSTOM_HOST_PAYLOAD_MAGIC)?;
     let mut models: Vec<Value> = Vec::new();
-    for entry in project_models(project)? {
-        models.push(writer.model(py, &entry)?);
+    for entry in custom_models(project)? {
+        models.push(writer.model(py, &entry, root)?);
     }
     let mut sections: Map<String, Value> = Map::new();
     for (name, conversion) in SECTIONS {
@@ -173,7 +175,12 @@ impl<W: Write> PayloadWriter<W> {
         self.pickle(value)
     }
 
-    fn model(&mut self, py: Python<'_>, entry: &ModelEntry<'_>) -> PyResult<Value> {
+    fn model(
+        &mut self,
+        py: Python<'_>,
+        entry: &ModelEntry<'_>,
+        root: &std::path::Path,
+    ) -> PyResult<Value> {
         let mut model: Map<String, Value> = Map::new();
         model.insert("name".to_owned(), Value::String(entry.name.clone()));
         model.insert("path".to_owned(), self.path(&entry.path)?);
@@ -190,6 +197,19 @@ impl<W: Write> PayloadWriter<W> {
         model.insert("config".to_owned(), Value::Object(config));
         let facts: Map<String, Value> = match entry.model.cast::<NativeCompiledModel>() {
             Ok(view) => self.native_model(py, view.get())?,
+            Err(_) if entry.model.is_none() => {
+                let (authored, query, place) = stored_sql(root, &entry.posix)?;
+                let mut facts = Map::new();
+                for (key, value) in [("authored", authored), ("query", query), ("place", place)] {
+                    facts.insert(key.to_owned(), self.part(TEXT_TAG, value.as_bytes())?);
+                }
+
+                for key in ["inferred", "declared", "enums", "constants"] {
+                    facts.insert(key.to_owned(), Value::Null);
+                }
+                facts.insert("enum_types".to_owned(), Value::Array(Vec::new()));
+                facts
+            }
             Err(_) => self.record_model(&entry.model)?,
         };
         model.extend(facts);
@@ -348,6 +368,6 @@ pub(crate) fn custom_host_payload<'py>(
     project: &Bound<'py, PyAny>,
     config: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let bytes: Vec<u8> = write_payload(Vec::new(), project, config)?;
+    let bytes: Vec<u8> = write_payload(Vec::new(), std::path::Path::new("."), project, config)?;
     Ok(PyBytes::new(project.py(), &bytes))
 }

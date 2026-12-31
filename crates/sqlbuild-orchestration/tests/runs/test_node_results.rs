@@ -201,7 +201,7 @@ fn given_a_run_reporting_what_each_node_did_when_its_nodes_are_listed_then_rows_
             ] {
                 change_run::<SqlRunHost>(
                     store,
-                    RunAuthority::Worker {
+                    RunAuthority::RunProcess {
                         run_id: claim.request.run_id,
                         claim_id: claim.claim_id,
                     },
@@ -335,7 +335,7 @@ fn given_nodes_failed_for_missing_secrets_when_listed_then_only_those_unstarted_
                 .expect("a worker's report body");
                 change_run::<SqlRunHost>(
                     store,
-                    RunAuthority::Worker {
+                    RunAuthority::RunProcess {
                         run_id: claim.request.run_id,
                         claim_id: claim.claim_id,
                     },
@@ -521,7 +521,7 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
                 .await
                 .expect("claim")
                 .expect("claimable");
-            let worker = RunAuthority::Worker {
+            let worker = RunAuthority::RunProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             };

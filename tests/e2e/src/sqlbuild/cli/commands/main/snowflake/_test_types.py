@@ -271,3 +271,11 @@ class NativeArrayLoadE2ETestCase:
     expected_fragment: str
     rows_sql: str
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class FloatArrayLoadE2ETestCase:
+    """A loader's float list loaded into a managed source column declared array(float)."""
+
+    description: str
+    expected_rows: tuple[tuple[object, ...], ...]

@@ -54,7 +54,7 @@ pub(crate) async fn run_control(
     };
     let pool: ControlPool = ControlPool::for_server(
         config.server.database_connections,
-        config.launchers.max_workers(),
+        config.sandbox_workers.slots(),
     );
     let store = match standby {
         Some(_) => open_store_waiting(namespace, &config.server, (&facts.health, pool)).await?,
@@ -63,7 +63,7 @@ pub(crate) async fn run_control(
     let run_output = control_output(namespace, &config, (&store, &mut facts))?;
     let (workers, handoff) = open_control_workers(
         (&store, namespace),
-        (&config.server, config.launchers),
+        (&config.server, config.sandbox_workers),
         (facts.scheduler, snapshot_files_days),
     )
     .await?;
@@ -124,7 +124,7 @@ fn start_scheduler(
 ) {
     drop(write_output(&[(Stream::Stderr, "Starting scheduler...\n")]));
     if workers.uses_container_api() {
-        health.track_launcher();
+        health.track_sandbox_worker();
     }
     tasks.spawn(async move {
         run_scheduler::<ProjectScheduler>(

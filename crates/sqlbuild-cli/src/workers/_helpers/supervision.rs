@@ -1,25 +1,25 @@
 use crate::workers::models::ClaimedWorker;
-use dagnet_cli::workers::models::WorkerExit;
+use dagnet_cli::run_processes::models::RunProcessExit;
 use dagnet_control::scheduler::models::SchedulerLease;
-use dagnet_server::launchers::models::StoppingWorker;
-use dagnet_server::launchers::types::SupervisedWorker;
-use dagnet_server::worker::models::RunObservation;
+use dagnet_server::run_process::models::RunObservation;
+use dagnet_server::sandbox_workers::models::StoppingRunProcess;
+use dagnet_server::sandbox_workers::types::SupervisedRunProcess;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::models::SqlRunHost;
 
 use sqlbuild_orchestration::runs::models::RunChangeRequest;
 
-use dagnet_server::launchers::models::{LaunchResult, Launcher, LauncherScope};
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunDispatch;
+use dagnet_server::sandbox_workers::models::{LaunchResult, SandboxWorker, SandboxWorkerScope};
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
 /// Group advancement and claims must see the same eligible location targets.
 fn dispatch<'a>(
-    scope: LauncherScope<'a>,
+    scope: SandboxWorkerScope<'a>,
     eligible: &'a BTreeSet<(Uuid, String)>,
 ) -> RunDispatch<'a> {
     RunDispatch {
@@ -28,14 +28,14 @@ fn dispatch<'a>(
     }
 }
 
-impl SupervisedWorker for ClaimedWorker {
-    const WORKER_NAMES: dagnet_process::ownership::models::WorkerNames =
+impl SupervisedRunProcess for ClaimedWorker {
+    const RUN_PROCESS_NAMES: dagnet_process::ownership::models::RunProcessNames =
         crate::workers::constants::WORKER_NAMES;
     const SNAPSHOT_FILES_DIRECTORY: &'static str =
         crate::snapshot_files::constants::SNAPSHOT_FILES_DIRECTORY;
     async fn advance(
         (store, lease): (&ControlStore, &SchedulerLease),
-        scope: LauncherScope<'_>,
+        scope: SandboxWorkerScope<'_>,
         eligible: &BTreeSet<(Uuid, String)>,
     ) -> Result<(), ControlError> {
         advance_groups::<SqlRunHost>(store, lease, (scope.pool_caps, dispatch(scope, eligible)))
@@ -44,7 +44,7 @@ impl SupervisedWorker for ClaimedWorker {
     }
     async fn next(
         (store, lease): (&ControlStore, &SchedulerLease),
-        scope: LauncherScope<'_>,
+        scope: SandboxWorkerScope<'_>,
         eligible: &BTreeSet<(Uuid, String)>,
     ) -> Result<Option<Self::Claim>, ControlError> {
         claim_next_run::<SqlRunHost>(store, lease, scope.pool_caps, dispatch(scope, eligible)).await
@@ -67,7 +67,7 @@ impl SupervisedWorker for ClaimedWorker {
     async fn launch(
         &mut self,
         session: (&ControlStore, &SchedulerLease),
-        location: (Launcher<'_>, &str),
+        location: (SandboxWorker<'_>, &str),
     ) -> Result<LaunchResult, ControlError> {
         self.start(session, location).await
     }
@@ -76,14 +76,14 @@ impl SupervisedWorker for ClaimedWorker {
         &self.claim
     }
     fn prepare(
-        location: &dagnet_server::launchers::models::DockerLauncher,
+        location: &dagnet_server::sandbox_workers::models::DockerSandboxWorker,
         claim: &Self::Claim,
-    ) -> Result<dagnet_server::launchers::models::DockerWorker, ControlError> {
+    ) -> Result<dagnet_server::sandbox_workers::models::DockerRunProcess, ControlError> {
         crate::workers::_helpers::docker::prepare(location, claim)
     }
     fn recovered(
         claim: Self::Claim,
-        child: Option<dagnet_server::launchers::models::WorkerChild>,
+        child: Option<dagnet_server::sandbox_workers::models::RunProcessChild>,
     ) -> Self {
         let mut worker = Self::pending(claim);
         worker.recovered = true;
@@ -92,8 +92,8 @@ impl SupervisedWorker for ClaimedWorker {
         worker
     }
     type Event = RunChangeRequest;
-    fn worker(&mut self) -> StoppingWorker<'_> {
-        StoppingWorker {
+    fn run_process(&mut self) -> StoppingRunProcess<'_> {
+        StoppingRunProcess {
             run_id: self.claim.request.run_id,
             child: &mut self.child,
             stopping: &mut self.stopping,
@@ -105,7 +105,7 @@ impl SupervisedWorker for ClaimedWorker {
         }
     }
     /// Record the worker's exit once it is seen; its process group may be reused from then on, so a forced stop, even one that retries shutdown while the store is away, must no longer signal it.
-    fn record_exit(&mut self, exit: Option<WorkerExit>) {
+    fn record_exit(&mut self, exit: Option<RunProcessExit>) {
         self.exit = self.exit.or(exit);
         if self.exit.is_some()
             && let Some(group) = self.group.take()
@@ -118,14 +118,17 @@ impl SupervisedWorker for ClaimedWorker {
         &self,
         session: (&ControlStore, Option<&SchedulerLease>),
         state: &RunObservation,
-        signal: dagnet_server::worker::models::WorkerSignal,
+        signal: dagnet_server::run_process::models::RunProcessSignal,
     ) {
         super::supervisor::record_signal(session, (&self.claim, state), signal).await
     }
     async fn relaunch(
         &mut self,
         session: (&ControlStore, &SchedulerLease),
-        locations: (&dagnet_server::launchers::models::Launchers, &str),
+        locations: (
+            &dagnet_server::sandbox_workers::models::SandboxWorkers,
+            &str,
+        ),
         state: &RunObservation,
     ) -> Result<bool, ControlError> {
         self.retry_container(session, locations, state).await

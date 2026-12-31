@@ -31,7 +31,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.cancel
             expected_end=[
                 (
                     "cancelled",
-                    "the cancel was forced, so the worker was killed without waiting for it to stop",
+                    "the cancel was forced, so the run process was killed without waiting for it to stop",
                 )
             ],
             expected_stop={"grace_seconds": 60, "killed_after_terminate": True},

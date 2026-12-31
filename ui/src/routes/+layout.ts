@@ -41,7 +41,7 @@ const PAGE_READS: [RegExp, Read][] = [
 		/^\/runs$/,
 		(c, s, _, search) => {
 			const params = readParams(search);
-			return [c.listRunRows(s, { ...toQuery(params, Date.now()), cursor: null, limit: 50 }), c.runTabCounts(s, toQuery(params, Date.now(), 'all')), c.listQueue(s)];
+			return [c.listRunRows(s, { ...toQuery(params, Date.now()), cursor: null, limit: 50 }), c.listQueue(s)];
 		}
 	],
 	[/^\/runs\/([^/]+)$/, (c, s, m) => [c.getRunDetail(s, part(m)), c.getRunFamily(s, part(m))]],

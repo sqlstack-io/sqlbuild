@@ -70,8 +70,16 @@ const ITEM_CONTINUING_WORDS: [&str; 14] = [
     "INTERVAL", "ON",
 ];
 
+/// The previous clause search in a single caller's token stream.
+#[derive(Default)]
+pub(crate) struct ClauseCursor {
+    previous: Option<usize>,
+    clause: Option<(usize, &'static str)>,
+}
+
 /// A caller's tokens and where one call stands among them.
 pub(crate) struct CallSite<'a> {
+    pub(crate) clause: Option<(usize, &'static str)>,
     pub(crate) sql: &'a str,
     pub(crate) tokens: &'a [Token],
     /// Index of the last token before the call, if any.
@@ -82,27 +90,38 @@ pub(crate) struct CallSite<'a> {
     pub(crate) after_replaced: Option<usize>,
 }
 
-impl<'a> CallSite<'a> {
+impl ClauseCursor {
     /// The call spanning bytes `start..end` of `sql`, replacing it up to `replaced_end`.
-    pub(crate) fn new(
+    pub(crate) fn site<'a>(
+        &mut self,
         sql: &'a str,
         tokens: &'a [Token],
-        (start, end): (usize, usize),
-        replaced_end: usize,
-    ) -> Self {
-        let previous: Option<usize> = tokens.iter().rposition(|token| token.end <= start);
-        let next: Option<usize> = tokens.iter().position(|token| token.start >= end);
-        let after_replaced: Option<usize> =
-            tokens.iter().position(|token| token.start >= replaced_end);
-        Self {
+        (start, end, replaced_end): (usize, usize, usize),
+    ) -> CallSite<'a> {
+        let previous = tokens
+            .partition_point(|token| token.end <= start)
+            .checked_sub(1);
+        let following = |offset| {
+            let index = tokens.partition_point(|token| token.start < offset);
+            (index < tokens.len()).then_some(index)
+        };
+        let next = following(end);
+        let after_replaced = following(replaced_end);
+        let mut site = CallSite {
+            clause: None,
             sql,
             tokens,
             previous,
             next,
             after_replaced,
-        }
+        };
+        site.clause = site.preceding_clause(self);
+        self.previous = previous;
+        self.clause = site.clause;
+        site
     }
-
+}
+impl<'a> CallSite<'a> {
     /// Whether the expansion replaces the comma right after the call.
     fn absorbs_comma(&self) -> bool {
         self.next != self.after_replaced
@@ -202,10 +221,13 @@ impl<'a> CallSite<'a> {
     }
 
     /// The clause keyword the call stands in and its token index, read backwards.
-    pub(crate) fn clause(&self) -> Option<(usize, String)> {
+    fn preceding_clause(&self, cursor: &ClauseCursor) -> Option<(usize, &'static str)> {
         let mut depth: usize = 0;
         let previous: usize = self.previous?;
         for index in (0..=previous).rev() {
+            if depth == 0 && cursor.previous == Some(index) {
+                return cursor.clause;
+            }
             let token: &Token = &self.tokens[index];
             match (token.kind, token.text(self.sql)) {
                 (TokenKind::Punct, ")" | "]" | "}") => depth += 1,
@@ -216,9 +238,11 @@ impl<'a> CallSite<'a> {
                     depth -= 1;
                 }
                 (TokenKind::Word, word) if depth == 0 => {
-                    let upper: String = word.to_ascii_uppercase();
-                    if CLAUSE_KEYWORDS.contains(&upper.as_str()) {
-                        return Some((index, upper));
+                    if let Some(keyword) = CLAUSE_KEYWORDS
+                        .iter()
+                        .find(|key| word.eq_ignore_ascii_case(key))
+                    {
+                        return Some((index, *keyword));
                     }
                 }
                 _ => {}
@@ -232,7 +256,7 @@ impl<'a> CallSite<'a> {
         let previous: Option<String> = self
             .previous_token()
             .map(|token| token.text(self.sql).to_ascii_uppercase());
-        match (self.clause(), previous.as_deref()) {
+        match (self.clause, previous.as_deref()) {
             (Some((_, clause)), Some("WITH" | "RECURSIVE" | "," | ")"))
                 if clause == WITH_KEYWORD =>
             {
@@ -538,10 +562,12 @@ impl QueryParts {
         };
         let mut queries: Vec<bool> = Vec::new();
         let mut nested_at_call: Option<bool> = None;
+        let start = scanned.partition_point(|token| token.start < range.0);
         let inside = scanned
             .iter()
             .enumerate()
-            .filter(|(_, token)| range.0 <= token.start && token.end <= range.1);
+            .skip(start)
+            .take_while(|(_, token)| token.end <= range.1);
         for (index, token) in inside {
             if nested_at_call.is_none() && token.start >= offset {
                 nested_at_call = Some(queries.iter().any(|query| *query));

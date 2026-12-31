@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use dagnet_core::text::models::LineIndex;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use sqlbuild_analysis::compiled_project::main::text_position::text_position;
@@ -70,6 +71,7 @@ struct PyHost<'r, 'a, 'py> {
     facts: RefCell<SqlMacroFacts<'py>>,
     /// The byte of the authored file where its query starts, once per pass rather than per call.
     query_byte: usize,
+    lines: Option<LineIndex<'a>>,
     /// Each macro this pass parsed, by name, path and source, so repeated calls parse it once.
     definitions: RefCell<HashMap<String, Arc<SqlMacroDefinition>>>,
     adapter: String,
@@ -90,9 +92,15 @@ pub(crate) fn expanded_sql_macro_calls<'py>(
     let syntax: Option<&LexicalSyntax> = request.sql_macros.and_then(|source| source.syntax);
     let calls: Vec<SqlMacroCall> =
         sql_macro_calls(sql, syntax).map_err(|error| macro_error(request, &error))?;
+    let mut byte = 0;
+    let mut character = 0;
     let by_char: HashMap<usize, &SqlMacroCall> = calls
         .iter()
-        .map(|call| (sql[..call.start].chars().count(), call))
+        .map(|call| {
+            character += sql[byte..call.start].chars().count();
+            byte = call.start;
+            (character, call)
+        })
         .collect();
     let source: SqlMacroSource<'_, 'py> = request.sql_macros.unwrap_or(SqlMacroSource {
         loaded_macros: None,
@@ -105,6 +113,7 @@ pub(crate) fn expanded_sql_macro_calls<'py>(
         source,
         facts: RefCell::new(SqlMacroFacts::default()),
         query_byte: source.origin.map_or(0, query_start),
+        lines: source.origin.map(|origin| LineIndex::new(origin.contents)),
         definitions: RefCell::new(HashMap::new()),
         adapter: request.rendering.adapter_name(request.context.py()),
         analysis_dialect: request.rendering.analysis_dialect(request.context.py())?,
@@ -162,7 +171,13 @@ fn authored_location(
     sql: &str,
     span: (usize, usize),
 ) -> SqlMacroLocation {
-    authored_span((origin, query_byte), sql, span).0
+    authored_span(
+        (origin, query_byte),
+        sql,
+        span,
+        &LineIndex::new(origin.contents),
+    )
+    .0
 }
 
 /// Where the call at bytes `start..end` of `sql` starts and ends in the authored file `origin`.
@@ -170,6 +185,7 @@ fn authored_span(
     (origin, query_byte): (SqlCallOrigin<'_>, usize),
     sql: &str,
     (start, end): (usize, usize),
+    lines: &LineIndex<'_>,
 ) -> (SqlMacroLocation, (usize, usize)) {
     let snippet: &str = &sql[start..end];
     let authored: usize = if sql == origin.query {
@@ -181,28 +197,23 @@ fn authored_span(
             .nth(ordinal)
             .map_or(query_byte, |(found, _)| query_byte + found)
     };
-    let (line, column) = byte_position(origin.contents, authored);
+    let position = |offset: usize| {
+        let mut byte = offset.min(origin.contents.len());
+        while !origin.contents.is_char_boundary(byte) {
+            byte -= 1;
+        }
+        lines
+            .position_at_byte(byte)
+            .map_or((1, 1), |point| (point.line, point.column))
+    };
+    let (line, column) = position(authored);
     (
         SqlMacroLocation {
             path: origin.relative_path.to_owned(),
             line,
             column,
         },
-        byte_position(origin.contents, authored + snippet.len()),
-    )
-}
-
-/// The one-based line and character column of byte `offset` of `text`.
-fn byte_position(text: &str, offset: usize) -> (usize, usize) {
-    let mut offset: usize = offset.min(text.len());
-    while !text.is_char_boundary(offset) {
-        offset -= 1;
-    }
-    let before: &str = &text[..offset];
-    let line_start: usize = before.rfind('\n').map_or(0, |newline| newline + 1);
-    (
-        before.matches('\n').count() + 1,
-        before[line_start..].chars().count() + 1,
+        position(authored + snippet.len()),
     )
 }
 
@@ -621,10 +632,11 @@ impl<'py> SqlMacroHost for PyHost<'_, '_, 'py> {
     }
 
     fn record_check(&self, check: SqlMacroCheck, call: (usize, usize)) {
-        let Some(origin) = self.source.origin else {
+        let (Some(origin), Some(lines)) = (self.source.origin, &self.lines) else {
             return;
         };
-        let (location, end) = authored_span((origin, self.query_byte), self.request.sql, call);
+        let (location, end) =
+            authored_span((origin, self.query_byte), self.request.sql, call, lines);
         self.facts.borrow_mut().checks.push(SqlMacroCheck {
             call: Some((location, end)),
             ..check

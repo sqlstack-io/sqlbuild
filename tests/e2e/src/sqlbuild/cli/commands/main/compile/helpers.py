@@ -62,6 +62,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     DialectSyntaxCompileE2ETestCase,
     FreshProcessCompileCachePerformanceGuardTestCase,
     IncrementalEditStep,
+    MacroScalingTestCase,
     SemanticCorpusCase,
     SetOperationModel,
     StaleStoreArrangement,
@@ -289,6 +290,73 @@ class DbtShapedCompileBenchmarkResult(NamedTuple):
     cold_seconds: float
     warm_median_seconds: float
     warm_samples_seconds: tuple[float, ...]
+
+
+def wide_macro_files(sections: int) -> dict[str, str]:
+    header: str = 'MODEL (description "Orders", database orders, schema reports);\n'
+    adapter: str = "duckdb"
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": (
+            f'name="orders"\nadapter="{adapter}"\n[scopes]\nenforce_placement=false\n[rules]\nselect=[]\n'
+        ),
+    }
+    files["sql/macros/sql/net.sql"] = (
+        'MACRO (description "Order total", '
+        "arguments (gross NUMBER, discount NUMBER), returns NUMBER);\n"
+        "GREATEST(COALESCE(@gross, 0) - COALESCE(@discount, 0), 0)\n"
+    )
+    for model in range(40):
+        columns: str = ",\n".join(
+            f"@sql.net({index}, {model}) AS net_{index}" for index in range(sections)
+        )
+        files[f"sql/models/orders_{model}.sql"] = header + f"SELECT {columns}\n"
+    return files
+
+
+def nested_macro_files(sections: int) -> dict[str, str]:
+    header: str = 'MODEL (description "Orders", database orders, schema reports);\n'
+    adapter: str = "snowflake"
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": (
+            f'name="orders"\nadapter="{adapter}"\n[scopes]\nenforce_placement=false\n[rules]\nselect=[]\n'
+        ),
+    }
+    files["sql/macros/sql/net.sql"] = (
+        'MACRO (description "Order total", arguments (amount NUMBER), returns NUMBER);\n'
+        "GREATEST(COALESCE(@amount, 0), 0)\n"
+    )
+    files["sql/models/orders.sql"] = header + "SELECT 42 AS amount\n"
+    definitions: str = ",\n".join(
+        f"part_{index} AS (SELECT @sql.net(amount + {index}) AS total FROM inputs)"
+        for index in range(sections)
+    )
+    for model in range(12):
+        files[f"sql/models/totals_{model}.sql"] = (
+            header
+            + f'WITH inputs AS (SELECT amount + {model} AS amount FROM __ref("orders")),\n'
+            + definitions
+            + f"\nSELECT * FROM part_{sections - 1}\n"
+        )
+    return files
+
+
+def macro_compile_ms(tmp_path: Path, sections: int, case: MacroScalingTestCase) -> int:
+    """Measure the graph for wide selects and analysis CPU for independent CTEs."""
+    project: Path = prepare_inline_project(
+        tmp_path=tmp_path, project_name=f"calls_{sections}", repo_files=case.files(sections)
+    )
+    result: _TimedSqbRun = _run_timed_sqb(
+        project_dir=project,
+        label=f"macro-{sections}",
+        sqb_args=("compile", "--json", "--no-cache"),
+        expected_max_wall_seconds=15.0,
+    )
+    assert isinstance(result.payload, dict)
+    payload: dict[str, object] = cast(dict[str, object], result.payload)
+    assert result.elapsed_seconds < 15.0
+    assert cast(dict[str, int], payload["summary"])["models"] == case.models
+    assert not payload["diagnostics"]
+    return cast(dict[str, int], payload["compile_timings"])[case.metric]
 
 
 def run_advanced_compile_benchmark(

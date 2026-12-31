@@ -26,7 +26,7 @@ use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
 use dagnet_server::scheduler::main::run_scheduler::run_scheduler;
 use dagnet_server::scheduler::models::SchedulerState;
-use dagnet_server::scheduler::types::RunLauncher;
+use dagnet_server::scheduler::types::RunSandboxWorker;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::control_store::main::open_store::open_store;
@@ -45,7 +45,7 @@ use crate::worker::test_types::{
     FakeDocker, LaunchHarness, LaunchRetryTestCase, LeaseCapture, WorkerControl,
 };
 
-impl RunLauncher for LeaseCapture {
+impl RunSandboxWorker for LeaseCapture {
     async fn poll(
         &mut self,
         _store: &ControlStore,
@@ -362,7 +362,7 @@ pub(crate) fn start_recovery_scheduler(
     let unanswered = directory.path().join("docker.sock");
     let (socket, extra) = docker.unwrap_or((&unanswered, ""));
     let launcher = format!(
-        "[[launchers.docker]]\nlocation = {}\ntarget = \"development\"\nserver_url = {}\nmax_workers = 1\nsocket = {}\nlocation_container = \"orders-location\"\nexecutable = \"sqb\"\n{extra}",
+        "[[sandbox_workers.docker]]\nlocation = {}\ntarget = \"development\"\nserver_url = {}\nslots = 1\nsocket = {}\nlocation_container = \"orders-location\"\nexecutable = \"sqb\"\n{extra}",
         serde_json::json!(location),
         serde_json::json!(url),
         serde_json::json!(socket),

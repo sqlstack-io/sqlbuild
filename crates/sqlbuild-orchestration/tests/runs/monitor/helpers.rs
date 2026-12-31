@@ -63,7 +63,7 @@ pub(crate) async fn start_run(
     assert_eq!(claim.request.run_id, input.run_id);
     change_run::<SqlRunHost>(
         store,
-        RunAuthority::Worker {
+        RunAuthority::RunProcess {
             run_id: input.run_id,
             claim_id: claim.claim_id,
         },

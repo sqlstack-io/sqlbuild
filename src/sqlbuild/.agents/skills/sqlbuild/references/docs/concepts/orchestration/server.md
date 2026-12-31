@@ -2,20 +2,20 @@
 
 # Server operations
 
-> Configure the SQLBuild control server: the control database, worker limits, pools, health, webhooks, retention, run output, backup, and upgrades.
+> Configure the SQLBuild control server: the control database, run process limits, pools, health, webhooks, retention, run output, backup, and upgrades.
 
 Online: https://sqlbuild.com/docs/concepts/orchestration/server/
 
 ## Contents
 
 - Configure the server
-- Worker limits, pools, and resilience
+- Run process limits, pools, and resilience
 - Health and platform events
 - Retention and run output
 - Backup and upgrade
 
 The control server (`sqb server --config server.toml`) serves the Web UI, API, and scheduler
-without loading project Python. Code locations publish compiled snapshots to it and workers run
+without loading project Python. Code locations publish compiled snapshots to it and run processes run
 builds on its behalf. See [`sqb server`](../../cli/server.md) for CLI flags and `sqb admin` commands,
 and [Server access](server-access.md) for sign-in, service accounts, and
 project roles.
@@ -45,11 +45,11 @@ run_log_days = 7
 origin = "https://control.example.com"
 trusted_peers = ["10.0.0.5"]
 
-[[launchers.docker]]
+[[sandbox_workers.docker]]
 location = "orders"
 target = "development"
 server_url = "http://server:8000"
-max_workers = 2
+slots = 2
 socket = "/var/run/docker.sock"
 location_container = "orders-location"
 executable = "/usr/local/bin/sqb"
@@ -57,28 +57,28 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `allow_http_login` (`false`), `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `max_cancel_grace` (`"10m"`, at least `"1m"`), `slow_request_ms` (`1000`), `server_request_threshold_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per sandbox worker slot), `password_origin`, `allow_http_login` (`false`), `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `max_cancel_grace` (`"10m"`, at least `"1m"`), `slow_request_ms` (`1000`), `server_request_threshold_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
 | `[server.anonymous_republish_locations]` | A location ID per key, `true` or `false`, overriding `allow_anonymous_republish`; see [Republish without credentials](../../cli/location.md#republish-without-credentials) |
 | `[server.anonymous_run_reads]` | `enabled` (`false`), `permissions` (`"view.runs"`, optionally `"view.evidence"`); see [Read runs without credentials](../../cli/runs.md#read-runs-without-credentials) |
 | `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days`, `server_request_days` |
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
 | `[trusted_proxy]` | `origin`, optional `trusted_peers` (`127.0.0.1`, `::1`), `allowed_hosts`, `username_header` (`X-SQB-User`), `display_name_header`, `email_header`, `unknown_users` (`provision_viewer`), `proxy_logout_url`, `identities` |
-| `[[launchers.docker]]` | `location`, `target`, `server_url`, `max_workers`, `socket`, `location_container`, `executable`, optional `run`, `pool_caps`, `launch_retry` |
-| `[[launchers.local]]` | `location`, `target`, `server_url`, `max_workers`, absolute `project_dir` and `executable`, optional `pool_caps` |
+| `[[sandbox_workers.docker]]` | `location`, `target`, `server_url`, `slots`, `socket`, `location_container`, `executable`, optional `run`, `pool_caps`, `launch_retry` |
+| `[[sandbox_workers.local]]` | `location`, `target`, `server_url`, `slots`, absolute `project_dir` and `executable`, optional `pool_caps` |
 
 `database_connections` sets the size of the server's PostgreSQL connection pool. The default grows
-with the launchers' `max_workers` and is lowered to fit the database's `max_connections` less its
+with the sandbox workers' `slots` and is lowered to fit the database's `max_connections` less its
 reserved connections. A value you set that doesn't fit stops start-up with an error naming both.
 
-Create each launcher's location with `sqb admin create-location <name>` before starting the server.
-Workers load their target's [env file](../project-configuration.md#env-file) at start-up;
-variables already in the launcher environment win.
+Create each sandbox worker's location with `sqb admin create-location <name>` before starting the server.
+Run processes load their target's [env file](../project-configuration.md#env-file) at start-up;
+variables already in the sandbox worker environment win.
 
 ### Serve over HTTPS
 
 `sqb server` serves plain HTTP. Terminate TLS at a reverse proxy in front of it and pass the
-`https://` URL to code locations, workers, `sqb login`, and service-account clients. Connections to
+`https://` URL to code locations, run processes, `sqb login`, and service-account clients. Connections to
 non-loopback `http://` URLs print a warning because bearer tokens and API keys travel unencrypted.
 
 `sqb login` refuses an `http://` URL unless the server sets `allow_http_login = true` and the
@@ -135,25 +135,25 @@ Details:
   mount. Logins rejected until the new file arrives fail as during any control database outage.
 - A server that reads its URL from `SQLBUILD_CONTROL_DATABASE_URL` reads it only at start-up, so
   restart it after rotating the password.
-- Workers inherit neither variable. `sqb admin` and `sqb server migrate` read the file too.
+- Run processes inherit neither variable. `sqb admin` and `sqb server migrate` read the file too.
 
-## Worker limits, pools, and resilience
+## Run process limits, pools, and resilience
 
-### Limit worker containers
+### Limit run process containers
 
-Docker workers inherit their location container's limits unless overridden by `[launchers.docker.run]`
-or a job's `[resources]` (`resources` > launcher `run` > location container, capped by
+Docker run processes inherit their location container's limits unless overridden by `[sandbox_workers.docker.run]`
+or a job's `[resources]` (`resources` > sandbox worker `run` > location container, capped by
 `max_memory`):
 
 ```toml
-[launchers.docker.run]
+[sandbox_workers.docker.run]
 memory = "1g"
 cpus = 1
 pids = 512
 max_memory = "4g"
 ```
 
-| Key | Launcher `run` | Job `resources` | Value |
+| Key | Sandbox worker `run` | Job `resources` | Value |
 | --- | --- | --- | --- |
 | `memory` | Yes | Yes | Bytes or size string (`"512m"`, `"2g"`) |
 | `cpus` | Yes | Yes | Positive number (`0.5`, `2`) |
@@ -161,25 +161,25 @@ max_memory = "4g"
 | `cgroup_parent` | Yes | No | Parent cgroup |
 | `max_memory` | Yes | No | Ceiling for any job's `resources.memory` |
 
-Local launchers ignore `[resources]`.
+Local sandbox workers ignore `[resources]`.
 
 ### Cap pools
 
 Lower a project [pool](../concurrency.md#jobs-sharing-something-else-pools) limit for one
-launcher in `server.toml` (caps only lower limits; a job requesting more than the cap runs alone in
+sandbox worker in `server.toml` (caps only lower limits; a job requesting more than the cap runs alone in
 that pool):
 
 ```toml
-[launchers.local.pool_caps]
+[sandbox_workers.local.pool_caps]
 warehouse_heavy = 1
 ```
 
-### Retry worker launches
+### Retry run process launches
 
-When the Docker or Podman API doesn't answer while a run's worker starts (a refused or reset
+When the Docker or Podman API doesn't answer while a run process starts (a refused or reset
 connection, a timeout, or a `5xx`), the run keeps its place and launches again after a back-off,
 recording each wait on the run. A cancel ends a waiting run at once. Once the attempts run out, the
-run fails with reason `launcher_unavailable`. Set these keys under `[launchers.docker.launch_retry]`;
+run fails with reason `sandbox_worker_unavailable`. Set these keys under `[sandbox_workers.docker.launch_retry]`;
 the defaults rarely need changing, and each `_seconds` value is at most `86400`:
 
 | Key | Default | Meaning |
@@ -191,27 +191,27 @@ the defaults rarely need changing, and each `_seconds` value is at most `86400`:
 | `max_elapsed_seconds` | `180` | No attempt starts later than this after the first failure |
 | `jitter` | `true` | Wait a random time up to each delay |
 
-### Worker outages and server restarts
+### Run process outages and server restarts
 
-- **Server unreachable:** workers keep running and buffer results for
-  `SQLBUILD_WORKER_CONTROL_GRACE` (default `5m`, range `1s`–`8m`). Docker workers survive server
-  restarts and are adopted when the server returns. If the grace period expires, the worker cancels
-  running statements, fails the run, and leaves its logs on the worker host.
+- **Server unreachable:** run processes keep running and buffer results for
+  `SQLBUILD_RUN_PROCESS_CONTROL_GRACE` (default `5m`, range `1s`–`8m`). Docker run processes survive server
+  restarts and are adopted when the server returns. If the grace period expires, the run process cancels
+  running statements, fails the run, and leaves its logs on its host.
 - **Interrupted launch:** if the server stops or loses the scheduler lease after it claims a Docker
-  run but before the worker's container starts, the run keeps its place and launches again with a
+  run but before the run process's container starts, the run keeps its place and launches again with a
   new run token, which locks out the earlier one. After three interrupted launches the run fails
   with reason `launch_failed`. A container that has started is never started again.
-- **Lost worker:** if a worker stops before finishing (or is silent for 10 minutes), the server
+- **Lost run process:** if a run process stops before finishing (or is silent for 10 minutes), the server
   marks in-flight nodes `failed` (`R013`) and unreached nodes `not_run`, releasing write claims only
-  after the worker exits. A cancelled worker killed for not stopping in time ends the same way, with
+  after the run process exits. A cancelled run process killed for not stopping in time ends the same way, with
   its in-flight nodes `cancelled`; Python nodes still running cancel callbacks fail with `R016`.
-- **Taking over a lost run's nodes:** its warehouse statements may outlive the worker, so the next
+- **Taking over a lost run's nodes:** its warehouse statements may outlive the run process, so the next
   run to write one of those nodes first cancels the lost run's statements, found by their run tag
   and warehouse user. Runs that take over no such node never look. When the warehouse can't confirm
   they stopped, the node is blocked; see [Clear a lost run's block](#clear-a-lost-runs-block).
-- **Stopping the server:** `SIGINT`, `SIGTERM`, or `SIGHUP` stops scheduling, asks local workers to
+- **Stopping the server:** `SIGINT`, `SIGTERM`, or `SIGHUP` stops scheduling, asks local run processes to
   cancel in-flight statements cleanly, records outcomes, and releases claims. A second signal forces
-  immediate exit. A stopping worker gets 60 seconds, or its Python nodes' [cancel grace](../python-nodes/overview.md#stopping-on-cancel) up to `max_cancel_grace`, before the server kills it.
+  immediate exit. A stopping run process gets 60 seconds, or its Python nodes' [cancel grace](../python-nodes/overview.md#stopping-on-cancel) up to `max_cancel_grace`, before the server kills it.
 
 ### Clear a lost run's block
 
@@ -249,7 +249,7 @@ short ID and a reason. A statement still running when you confirm can overwrite 
 | `/api/health` | None | `200` when all components are healthy, `503` if degraded/unavailable (use for monitoring) |
 | `/api/health/details` | `user.manage` | Control database location, detailed causes, failed request IDs, the route or background work holding the writer lock for over 5 s, and `writer_summary`: this server's writes over the last minute |
 
-`/api/health` tracks the server, control database, scheduler, Docker launcher, locations (degraded
+`/api/health` tracks the server, control database, scheduler, Docker sandbox worker, locations (degraded
 after 90s silent), and event webhooks. The scheduler fails when it loses its lease three times in a
 row in the same step, naming the step, and recovers once it completes another cycle; the cycle that
 only finds the lease gone doesn't count. A step that runs with under 10 s of lease left logs
@@ -329,7 +329,7 @@ retries every 5s and marks webhook forwarding degraded). Set
 | `calendar_horizon_low` | Running calendar has ≤1 day of dates left | `trigger_id`, `refresh_at`, `horizon_end` |
 | `location_broken` | No instance reported for >90s | `location_id`, `target`, `last_seen_at` |
 | `location_failing` | Load, change plan, discovery, or connection check failed | `location_id`, `target`, `state`, `failed_at`, `error`, `serving_generation` |
-| `launch_failed` | Starting a worker failed | `run_id`, `claim_id`, `code` |
+| `launch_failed` | Starting a run process failed | `run_id`, `claim_id`, `code` |
 | `run_failed` | Job, group, or ad-hoc run ended `failed` | See [Fields of `run_failed`](#fields-of-run_failed) |
 | `trigger_skipped` | Scheduler skipped an unreadable trigger or failed sensor | `trigger_id`, `snapshot_id`, `reason` |
 | `sensor_rechecked` | Sensor state unreadable; rechecked from scratch | `trigger_id`, `snapshot_id`, `evaluation_id` |
@@ -384,7 +384,7 @@ a control database should use identical values):
 | Finished run logs (count per location/target) | `run_log_count` | `--run-log-retention-count` | `200` (ignored when Recall is enabled on the target) |
 | Synced builds and audit results per node | `state_history_versions` | `--state-history-retention-versions` | `5` (SQLite), `20` (PostgreSQL) |
 | Finished run output | `run_output_days` | — | `run_log_days` |
-| Local launcher snapshot file copies | `snapshot_files_days` | `--snapshot-files-retention-days` | `7` |
+| Local sandbox worker snapshot file copies | `snapshot_files_days` | `--snapshot-files-retention-days` | `7` |
 | Recorded API requests (`server_requests`) | `server_request_days` | — | `30` |
 | Covered/skipped schedule ticks | — | — | `30` days (fixed) |
 
@@ -427,7 +427,7 @@ stale `-wal` / `-shm` files alongside a restored SQLite file.
 
 ### Upgrade
 
-Always upgrade the server before its code locations and workers, and back up the control database
+Always upgrade the server before its code locations and run processes, and back up the control database
 first (older releases cannot open a migrated schema):
 
 1. Pause schedules and sensors, and let active runs finish or cancel them.
@@ -438,7 +438,7 @@ first (older releases cannot open a migrated schema):
 5. Upgrade and restart every code location so each republishes on the new release.
 6. Resume schedules and sensors.
 
-Running a worker or location newer than the server fails with an upgrade prompt, and a newer
-location stops its warehouse history sync with `upgrade the server before its locations`. A worker
+Running a run process or location newer than the server fails with an upgrade prompt, and a newer
+location stops its warehouse history sync with `upgrade the server before its locations`. A run process
 older than the server refuses job and group runs, and other runs that use newer request fields, until
 its location is upgraded, so upgrade every code location straight after the server.

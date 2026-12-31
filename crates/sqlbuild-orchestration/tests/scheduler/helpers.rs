@@ -303,7 +303,7 @@ pub(crate) async fn report_changes(
     for change in changes {
         let reported = change_run::<SqlRunHost>(
             store,
-            RunAuthority::Worker {
+            RunAuthority::RunProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             },

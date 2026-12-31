@@ -138,6 +138,8 @@ pub struct ImageCapture {
     pub test_chains: Vec<CapturedTest>,
     /// Each project model's `(path, name, materialized)`, when custom rules ran.
     pub model_subjects: Option<Vec<(String, String, Option<String>)>>,
+    /// Compiled query text and source position by model path, only for custom rules.
+    pub rule_queries: BTreeMap<String, (String, String)>,
     /// Each compiled model's `(name, relative path, upstream (kind, name) pairs)`.
     pub models: Vec<CapturedModel>,
     /// Each report diagnostic as its JSON item text, with what it names.
@@ -227,6 +229,8 @@ pub struct DeltaInjection {
     pub fact_digests: BTreeMap<Vec<String>, String>,
     /// Each project model's `(path, name, materialized)`, the custom-rule subjects.
     pub model_subjects: Option<Vec<(String, String, Option<String>)>>,
+    /// Compiled query text and source position by model path, only for custom rules.
+    pub rule_queries: BTreeMap<String, (String, String)>,
     /// The files that changed since the stored compile, as project-relative POSIX paths.
     pub changed_paths: BTreeSet<String>,
     /// Where loaded YAML documents are kept for later delta compiles.

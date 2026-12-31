@@ -1434,8 +1434,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-api"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "axum",
  "chrono",
@@ -1455,8 +1455,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-auth"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "argon2 0.5.3",
  "chrono",
@@ -1474,8 +1474,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-cli"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "blake3",
  "chrono",
@@ -1493,8 +1493,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-commands"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "chrono",
  "dagnet-api",
@@ -1517,8 +1517,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-control"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1534,8 +1534,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-core"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "getrandom 0.4.3",
  "regex",
@@ -1546,16 +1546,16 @@ dependencies = [
 
 [[package]]
 name = "dagnet-cursor"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "dagnet-core",
 ]
 
 [[package]]
 name = "dagnet-discovery"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "dagnet-core",
  "junction",
@@ -1570,13 +1570,13 @@ dependencies = [
 
 [[package]]
 name = "dagnet-engine"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 
 [[package]]
 name = "dagnet-history"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "dagnet-core",
  "dagnet-cursor",
@@ -1586,8 +1586,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-planner"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "dagnet-core",
  "dagnet-discovery",
@@ -1596,8 +1596,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-process"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "command-fds",
  "libc",
@@ -1608,8 +1608,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-project"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "dotenvy",
  "serde_json",
@@ -1617,22 +1617,33 @@ dependencies = [
 
 [[package]]
 name = "dagnet-python"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "dagnet-core",
  "pyo3",
 ]
 
 [[package]]
+name = "dagnet-run-process"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
+dependencies = [
+ "dagnet-api",
+ "reqwest 0.13.5",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
 name = "dagnet-selector-syntax"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 
 [[package]]
 name = "dagnet-server"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "axum",
  "chrono",
@@ -1645,8 +1656,8 @@ dependencies = [
  "dagnet-engine",
  "dagnet-planner",
  "dagnet-process",
+ "dagnet-run-process",
  "dagnet-store",
- "dagnet-worker",
  "futures-util",
  "object_store",
  "openidconnect",
@@ -1670,8 +1681,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-store"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "chrono",
  "dagnet-core",
@@ -1688,17 +1699,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "dagnet-worker"
-version = "0.38.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=fe82fc3dc97f672fc77271a2da5dcf97bae93d79#fe82fc3dc97f672fc77271a2da5dcf97bae93d79"
-dependencies = [
- "dagnet-api",
- "reqwest 0.13.5",
- "thiserror 2.0.21",
  "uuid",
 ]
 
@@ -6982,7 +6982,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.420.0"
+version = "0.421.0"
 dependencies = [
  "axum",
  "chrono",
@@ -7112,9 +7112,9 @@ dependencies = [
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-engine",
+ "dagnet-run-process",
  "dagnet-server",
  "dagnet-store",
- "dagnet-worker",
  "futures-util",
  "getrandom 0.4.3",
  "object_store",
@@ -7168,7 +7168,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.420.0"
+version = "0.421.0"
 dependencies = [
  "chrono",
  "dagnet-api",
@@ -7635,9 +7635,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload"
-version = "0.124.0"
+version = "0.125.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84bde7c00423a3221e5d534b84e8f58a1594e9fc4812e81a9c56d55c043605c5"
+checksum = "ddda42c617f6e22d6e3566b73e17e111dc9bc9953c9170057d2a3d5df53ddcb8"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7709,9 +7709,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-auth"
-version = "0.124.0"
+version = "0.125.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c065ed164d80cb67fbed694a8bc95a3d15e2b9cddf4ec96d93d102d6ba43ac39"
+checksum = "1edb83c65a86d475978898c1badba9049870f770c593e1a3455f17ecb2d6240a"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -7739,9 +7739,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-python-host"
-version = "0.124.0"
+version = "0.125.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0ad724e3f62811fc8a7bffe5d938bc48c3c7f190253d839ed0969a653d10ca2"
+checksum = "71c302f8d21ea9b18187b76be65cc74ee9f6a6f7d02dd122e0a8bbd1559d1906"
 dependencies = [
  "arrow-array",
  "arrow-data",

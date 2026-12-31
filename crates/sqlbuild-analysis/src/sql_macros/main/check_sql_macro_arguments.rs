@@ -18,7 +18,7 @@ pub fn check_sql_macro_arguments(
         models
             .par_iter()
             .map(|(sql, schema, checks)| {
-                let plan: ProbePlan = probe_plan(sql, checks);
+                let plan: ProbePlan = probe_plan(sql, checks, dialect);
                 let columns: Vec<ProbeColumns> = model_probes(dialect, &plan.probes, schema);
                 model_findings(&plan, checks, &columns, dialect)
             })

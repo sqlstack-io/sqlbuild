@@ -177,7 +177,7 @@ Output tab—read subprocess pipes and print them rather than inheriting stdout 
 
 ### Stopping on cancel
 
-When a run is cancelled, times out, or its worker loses the server, SQLBuild cancels the node's
+When a run is cancelled, times out, or its run process loses the server, SQLBuild cancels the node's
 warehouse statements but can't stop work the node started elsewhere, such as a subprocess or a
 remote job. Register a callback for that work with `ctx.on_cancel`:
 
@@ -201,11 +201,11 @@ The node's callbacks may run for its cancel grace: `cancel_grace` on `@asset`, e
 `cancelled`. If a callback raised or was still running when the grace ran out, it ends with `R016`
 and says that external work may still be running, so check that work yourself.
 
-On a server, the worker waits for its nodes' grace before stopping, up to
-[`[server] max_cancel_grace`](../orchestration/server.md#worker-outages-and-server-restarts),
+On a server, the run process waits for its nodes' grace before stopping, up to
+[`[server] max_cancel_grace`](../orchestration/server.md#run-process-outages-and-server-restarts),
 and the run page shows the nodes stopping.
-A worker that loses the server cuts the grace short so it ends before the server gives up on the
-worker, but never below 5 seconds. If the server loses the worker while callbacks run, those nodes
+A run process that loses the server cuts the grace short so it ends before the server gives up on the
+run process, but never below 5 seconds. If the server loses the run process while callbacks run, those nodes
 fail with `R016`.
 
 ## Returns, skips, and result persistence

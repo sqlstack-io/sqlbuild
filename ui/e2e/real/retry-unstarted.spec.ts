@@ -60,7 +60,7 @@ test('a job that built nothing retries on its own from its row or its panel, and
 	let members = await server.members(groupRunId);
 	const load = latest(members, 'load_job')!;
 	const stage = latest(members, 'stage_job')!;
-	expect([load.status, load.failure?.phase], server.tail()).toEqual(['failed', 'worker_start']);
+	expect([load.status, load.failure?.phase], server.tail()).toEqual(['failed', 'run_process_start']);
 	expect([stage.status, (await server.nodes(stage.run_id)).every((n) => n.status === 'not_run')], 'stage_job ran none of its nodes').toEqual(['failed', true]);
 
 	// Both rows offer the retry; the third menu is hold_job's, which is still running and offers to stop it first.
