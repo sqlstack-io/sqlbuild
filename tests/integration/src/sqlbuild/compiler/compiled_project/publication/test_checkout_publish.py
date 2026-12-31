@@ -109,13 +109,15 @@ def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_
         },
     )
     with control_database(test_case.backend) as database_url:
-        store: dict[str, str] = (
+        control_store: dict[str, str] = (
             {"SQLBUILD_CONTROL_DATABASE_URL": database_url} if database_url else {}
         )
         database: str = database_url or f"sqlite://{tmp_path}/.sqlbuild/control.sqlite3"
 
         def admin(*arguments: str) -> dict[str, Any]:
-            return successful(administer(installation, list(arguments), extra_environment=store))
+            return successful(
+                administer(installation, list(arguments), extra_environment=control_store)
+            )
 
         _ = admin("create-user", "orders-admin")
         location: str = admin("create-location", "orders")["location_id"]
@@ -131,7 +133,7 @@ def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_
         )
         with serve(
             installation,
-            extra_environment=store,
+            extra_environment=control_store,
             authentication_arguments=(
                 "--config",
                 str(config),
@@ -247,7 +249,7 @@ def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_
                 )
                 assert direct.returncode != 0 and "sqb publish" in direct.stderr, direct.stderr
                 assert current_snapshot(api, target)["record"] == current, log.read_text()
-        with serve(installation, extra_environment=store) as url:
+        with serve(installation, extra_environment=control_store) as url:
             refused: subprocess.CompletedProcess[str] = publish()
             assert refused.returncode != 0 and f"[targets.{target}]" in refused.stderr, (
                 refused.stderr
