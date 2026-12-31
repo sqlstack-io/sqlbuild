@@ -777,12 +777,7 @@ def substitute_cursor_sentinels(
     cursor_type: CursorType | str | None,
     cursor_format: str | None = None,
 ) -> str:
-    """Substitute runtime cursor sentinels with concrete bounds.
-
-    Planning renders each sentinel as the adapter's cursor literal, so the whole literal is
-    rendered again from the concrete bound; Snowflake, for one, then compares a DATE column with
-    a timestamp rather than with text that it reads as a date.
-    """
+    """Render each planned sentinel literal again through the adapter from its concrete bound."""
 
     if sentinel_from_token(token=MICROBATCH_START_SENTINEL) is None:
         raise ExecutorInputError("invalid start cursor marker")

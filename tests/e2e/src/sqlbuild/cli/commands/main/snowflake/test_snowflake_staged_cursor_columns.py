@@ -41,6 +41,14 @@ GRAINS: tuple[str, ...] = ("second", "minute", "hour")
             expected_first_ids=(1, 2),
             expected_later_ids=(1, 2, 3),
         ),
+        SnowflakeCursorColumnE2ETestCase(
+            description="a VARCHAR cursor of space-separated timestamps keeps the oldest row",
+            column_type="VARCHAR",
+            rows=("(1, '2024-02-10 00:00:00')", "(2, '2024-02-20 12:00:00.500')"),
+            later_row="(3, '2024-02-22 00:00:00')",
+            expected_first_ids=(1, 2),
+            expected_later_ids=(1, 2, 3),
+        ),
     ],
     ids=lambda case: case.description,
 )
