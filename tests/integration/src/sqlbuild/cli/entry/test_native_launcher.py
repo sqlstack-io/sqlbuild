@@ -138,6 +138,48 @@ def test_given_column_audit_when_renamed_then_only_the_current_check_remains(
     "test_case",
     [
         EditedProjectTestCase(
+            description="rename an audited column while a different model still fails Rules",
+            args=("compile", "--json"),
+            old_text="package_id",
+            new_text="parcel_id",
+            expected_misses=1,
+            expected_fragment="SQLCLEAN001",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_failed_compile_when_an_audit_changes_then_only_its_failed_copy_changes(
+    test_case: EditedProjectTestCase, tmp_path: Path
+) -> None:
+    project: Path = shutil.copytree(
+        "benchmarks/duckshop/edge_cases/model_set_edits", tmp_path / "project"
+    )
+    models: Path = project / "sql/models"
+    assert run(NATIVE_SQB, args=test_case.args, cwd=project)[0] == 0
+    _ = shutil.copyfile(project / "variants/failing_totals.sql", models / "totals.sql")
+    assert run(NATIVE_SQB, args=test_case.args, cwd=project)[0] == 1
+    failed: Path = project / "target/compiled-failed/sql"
+    failing_sql: bytes = (failed / "models/totals.sql").read_bytes()
+    assert test_case.expected_fragment.encode() in failing_sql
+    model: Path = models / "packages.sql"
+    _ = model.write_text(
+        model.read_text(encoding="utf-8").replace(test_case.old_text, test_case.new_text),
+        encoding="utf-8",
+    )
+    edited: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+    assert edited[0] == 1 and json.loads(edited[1])["full_compile_reason"] is None
+    assert compile_timings(edited[1])["project_reuse_misses"] == test_case.expected_misses
+    assert (failed / "models/totals.sql").read_bytes() == failing_sql
+    audits: Path = Path("audits/generic/packages")
+    assert not (failed / audits / "not_null__package_id.sql").exists()
+    assert (failed / audits / "not_null__parcel_id.sql").is_file()
+    assert (project / "target/compiled/sql" / audits / "not_null__package_id.sql").is_file()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        EditedProjectTestCase(
             description="remove the last reader of an implicit load source",
             args=("compile", "--json"),
             old_text='UNION ALL SELECT id FROM __source("shop__orders")',

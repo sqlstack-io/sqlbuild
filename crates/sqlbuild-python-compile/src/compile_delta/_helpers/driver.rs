@@ -26,6 +26,7 @@ use std::path::PathBuf;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyStringMethods;
 use sqlbuild_analysis::assembly::analysis_session::models::RelationTables;
+use sqlbuild_cache::project_reuse::constants::FAILED_COMPILED_DIRECTORY_NAME;
 use sqlbuild_cache::project_reuse::main::read_delta_base::read_delta_base;
 use sqlbuild_cache::project_reuse::main::read_delta_output::read_delta_output;
 use sqlbuild_cache::project_reuse::models::{DeltaBase, DeltaCandidate, ProjectFileChanges};
@@ -857,27 +858,31 @@ pub(crate) fn rounds<'py>(
             .values()
             .map(|path| compiled.join(path))
             .collect();
+        let failed = compiled.with_file_name(FAILED_COMPILED_DIRECTORY_NAME);
+        let mut retained = Vec::with_capacity(stored.inputs.target_files.len());
         stored.inputs.target_files.retain(|stamp| {
             let path = std::path::Path::new(&stamp.relative_path);
+            let path = match path.strip_prefix(&failed) {
+                Ok(relative) => compiled.join(relative),
+                Err(_) => path.to_path_buf(),
+            };
             let owner = path
                 .parent()
                 .and_then(|dir| match dir.strip_prefix(&audits) {
                     Ok(relative) => relative.to_str(),
                     Err(_) => None,
                 });
-            !obsolete.contains(path)
-                && !owner.is_some_and(|name| {
+            if obsolete.contains(&path)
+                || owner.is_some_and(|name| {
                     rerun.removed.contains_key(name) || rerun.models.contains(name)
                 })
+            {
+                return false;
+            }
+            retained.push(path);
+            true
         });
-        injection.retained_outputs = Some(
-            stored
-                .inputs
-                .target_files
-                .iter()
-                .map(|stamp| PathBuf::from(&stamp.relative_path))
-                .collect(),
-        );
+        injection.retained_outputs = Some(retained);
     }
     if !image.provider_paths.is_empty() && !image.diagnostics.iter().any(outside_resources) {
         let stamps: HashMap<_, _> = stored

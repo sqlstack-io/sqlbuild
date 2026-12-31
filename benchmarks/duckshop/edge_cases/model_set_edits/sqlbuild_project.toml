@@ -1,5 +1,6 @@
 name = "orders"
 adapter = "duckdb"
+extra_paths = ["variants/"]
 
 [rules]
 select = ["SQLCLEAN001"]
