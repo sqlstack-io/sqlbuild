@@ -7544,6 +7544,7 @@ dependencies = [
  "sqlbuild-analysis",
  "sqlbuild-attachments",
  "sqlbuild-cache",
+ "sqlbuild-config",
  "sqlbuild-core",
  "sqlbuild-discovery",
  "sqlbuild-scopes",

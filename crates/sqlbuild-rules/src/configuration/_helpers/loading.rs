@@ -1,3 +1,4 @@
+use crate::configuration::_helpers::toml_value::toml_value;
 use crate::configuration::errors::RulesConfigLoadError;
 use crate::constants::{
     ALLOWED_PATHS_KEY, ALLOWED_QUALIFIERS_OPTION, MIN_CUSTOM_RULE_TEST_CASES_KEY,
@@ -7,6 +8,8 @@ use crate::constants::{
 use crate::models::RulesConfig;
 use crate::python_rules::constants::{APPROVED_LOADER_BOUNDARIES_OPTION, COMPILE_TIME_PURITY_CODE};
 use fensu_policy::policy::types::RuleCodeGrammar;
+use sqlbuild_config::project_files::main::project_document::project_document;
+use sqlbuild_config::project_files::models::CombinedProject;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_sqltext::header_strings::main::fold_prose::fold_prose;
 use std::path::Path;
@@ -14,31 +17,54 @@ use std::path::Path;
 pub(crate) fn load(project_dir: &Path) -> Result<RulesConfig, RulesConfigLoadError> {
     let invalid = RulesConfigLoadError::Invalid;
     let path = project_dir.join(PROJECT_CONFIG_FILENAME);
-    let source = std::fs::read_to_string(&path).map_err(|error| {
+    let project = project_document(project_dir).map_err(|message| {
         invalid(format!(
-            "could not load rules config from {}: {error}",
+            "could not load rules config from {}: {message}",
             path.display()
         ))
     })?;
-    let root: toml::Table = toml::from_str(&source).map_err(|error| {
-        invalid(format!(
-            "could not load rules config from {}: {error}",
-            path.display()
-        ))
-    })?;
-    let mut config = match root.get("rules") {
+    let at_origin =
+        |(key, message): (Vec<String>, String)| invalid(located(&project, &key, message));
+    let mut config = match project.document.get("rules") {
         None => RulesConfig::default(),
-        Some(value) => {
-            validate_raw(value).map_err(invalid)?;
+        Some(rules) => {
+            let value = toml_value(rules).map_err(|message| {
+                invalid(format!(
+                    "could not load rules config from {}: {message}",
+                    path.display()
+                ))
+            })?;
+            validate_raw(&value).map_err(at_origin)?;
             value
-                .clone()
                 .try_into::<RulesConfig>()
                 .map_err(|error| invalid(format!("invalid rules config: {error}")))?
         }
     };
-    validate(&config).map_err(invalid)?;
+    validate(&config).map_err(|message| at_origin((message_key(&message), message)))?;
     fold_reasons(&mut config);
     Ok(config)
+}
+
+/// `message`, led by the file and line that wrote the deepest written prefix of `key`.
+fn located(project: &CombinedProject, key: &[String], message: String) -> String {
+    let path: Vec<&str> = key.iter().map(String::as_str).collect();
+    match project.origin_of(&path) {
+        Some(origin) => format!("{}: {message}", origin.label()),
+        None => message,
+    }
+}
+
+/// The `rules.<key>` setting a validation message starts by naming, as a key path.
+fn message_key(message: &str) -> Vec<String> {
+    message
+        .split_whitespace()
+        .next()
+        .and_then(|first| first.strip_prefix("rules."))
+        .map(|rest| {
+            let setting = rest.split('.').next().unwrap_or_default();
+            vec!["rules".to_owned(), setting.to_owned()]
+        })
+        .unwrap_or_default()
 }
 
 /// Every exception and ignore reason as folded prose, as header descriptions are stored.
@@ -76,10 +102,11 @@ fn fold_reasons(config: &mut RulesConfig) {
     }
 }
 
-fn validate_raw(value: &toml::Value) -> Result<(), String> {
+/// Refuse unknown keys and incomplete list entries, each with the key path it names.
+fn validate_raw(value: &toml::Value) -> Result<(), (Vec<String>, String)> {
     let table = value
         .as_table()
-        .ok_or_else(|| "rules must be a table".to_owned())?;
+        .ok_or_else(|| (vec!["rules".to_owned()], "rules must be a table".to_owned()))?;
     let known = [
         "select",
         "ignore",
@@ -104,7 +131,11 @@ fn validate_raw(value: &toml::Value) -> Result<(), String> {
         .collect();
     unknown.sort();
     if !unknown.is_empty() {
-        return Err(format!("unknown rules config keys: {}", unknown.join(", ")));
+        let key = vec!["rules".to_owned(), unknown[0].clone()];
+        return Err((
+            key,
+            format!("unknown rules config keys: {}", unknown.join(", ")),
+        ));
     }
     for (key, fields) in [
         ("rule_exceptions", ["rule", "path", "reason"].as_slice()),
@@ -122,13 +153,17 @@ fn validate_raw(value: &toml::Value) -> Result<(), String> {
         let Some(entries) = table.get(key).and_then(toml::Value::as_array) else {
             continue;
         };
-        for entry in entries {
+        for (index, entry) in entries.iter().enumerate() {
             let Some(entry_table) = entry.as_table() else {
                 continue;
             };
             for field in fields {
                 if !entry_table.contains_key(*field) {
-                    return Err(format!("rules.{key}.{field} must be a non-empty value"));
+                    let path = vec!["rules".to_owned(), key.to_owned(), index.to_string()];
+                    return Err((
+                        path,
+                        format!("rules.{key}.{field} must be a non-empty value"),
+                    ));
                 }
             }
         }
