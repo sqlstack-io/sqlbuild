@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Mapping
 from typing import Any
 
 from dagnet.provider.main.runtime import ProviderContainer, _empty_provider_container
 from dagnet.python_nodes.types import PythonCheckSeverity
+from dagnet.runtime.observability.classes.operation_lifecycle import publish_retry_scheduled
 
 from sqlbuild._native import (
     BuildVerdicts,
@@ -207,10 +209,11 @@ def _execute_one_python_check(
                 with OperationLifecycle(
                     operation_kind="quality", operation_name="python_check"
                 ) as operation:
-                    returned: object = invoke_with_providers(
-                        function=check_function.function,
+                    returned: object = _invoke_check(
+                        check_function=check_function,
                         context=context,
                         providers=providers,
+                        retry=runtime.job_retries.get(f"check:{check_function.name}", (1, 0)),
                     )
                     check_result: PythonCheckResult = normalize_python_check_return(
                         returned=returned,
@@ -263,6 +266,35 @@ def _execute_one_python_check(
     if callbacks.on_check_complete is not None:
         callbacks.on_check_complete(result)
     return result
+
+
+def _invoke_check(
+    *,
+    check_function: DiscoveredCheckFunction,
+    context: CheckContext,
+    providers: ProviderContainer | None,
+    retry: tuple[int, int],
+) -> object:
+    """The check's return, rerun after an exception as its job's `[retry]` allows."""
+
+    attempts, delay_seconds = retry
+    attempt: int = 1
+    while True:
+        try:
+            return invoke_with_providers(
+                function=check_function.function, context=context, providers=providers
+            )
+        except Exception as error:
+            if attempt >= attempts:
+                raise
+            publish_retry_scheduled(
+                failed_attempt_number=attempt,
+                next_attempt_number=attempt + 1,
+                delay_ms=delay_seconds * 1000,
+                error=error,
+            )
+            time.sleep(delay_seconds)
+            attempt += 1
 
 
 def _persist_check_result(

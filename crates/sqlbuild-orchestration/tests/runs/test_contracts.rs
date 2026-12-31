@@ -120,6 +120,8 @@ mod test_run_page_reruns;
 mod test_run_warehouses;
 #[path = "test_selection.rs"]
 mod test_selection;
+#[path = "test_self_retried_members.rs"]
+mod test_self_retried_members;
 #[path = "test_start_message.rs"]
 mod test_start_message;
 #[path = "test_stored_requests.rs"]

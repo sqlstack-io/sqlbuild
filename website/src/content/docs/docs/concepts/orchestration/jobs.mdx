@@ -211,6 +211,9 @@ A job's own `select` and `exclude` don't make its runs partial.
 
 With `[retry]`, a failed node of one of the job's runs on a server, and the nodes it skipped, are
 retried after `delay_seconds` until they succeed or reach `attempts` total runs (counted per node).
+An asset with its own [retry policy](/docs/concepts/python-nodes/assets#retries) has already used
+its retries when it fails, so neither it nor the nodes it skipped are retried, and a job group's
+member holding it gets no automatic retry.
 A retry can start while unrelated nodes of the same run are still building once its own upstreams
 are done; nodes failing while a retry is queued join it. Cancelling a run cancels its queued
 retries, and manually rerunning a node removes it from a queued retry. A job group's member retries
@@ -225,12 +228,19 @@ after `delay_seconds` until it succeeds or reaches `attempts` runs, and the node
 for it. Each failed attempt prints a `Retry` line with its error. A node that failed after writing
 its table, such as in a post-hook, isn't rerun, nor is an incremental append that failed while
 writing. Loads, microbatch models and the audits `sqb plan` lists under `Audit gates` aren't rerun
-either. Python nodes keep their own
-[retry policy](/docs/concepts/python-nodes/assets#retries), and `--no-job-settings` turns the job's
-`[retry]` off.
+either. `--no-job-settings` turns the job's `[retry]` off.
 
-Two jobs named in one build that give a SQL node different `[retry]` tables still fail it with `S027`.
-Set `[retry]` in only one of them, or pass `--no-job-settings`.
+| Python node | Takes the job's `[retry]` |
+|-------------|---------------------------|
+| Asset without `retry` | Yes, rerun after any exception |
+| Asset with its own [retry policy](/docs/concepts/python-nodes/assets#retries) | No; its policy decides, even a single attempt |
+| Check | Yes when it raises; a check that returns a failure isn't rerun |
+| Loader | No |
+
+Two jobs named in one build that give a node different `[retry]` tables fail it with `S027`, unless
+it is an asset with its own retry policy. A check takes the jobs of the asset it checks, so it fails
+with `S027` even when that asset has its own policy. Set `[retry]` in only one of them, or pass
+`--no-job-settings`.
 
 ## Rename models in jobs
 

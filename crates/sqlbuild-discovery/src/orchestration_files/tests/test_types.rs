@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
-use crate::orchestration_files::models::{
-    FilePosition, JobGroupDependencies, JobWorkFile, Overlap, Positioned, RetryPolicy, ScheduleFile,
+use crate::orchestration_files::models::JobWorkFile;
+use dagnet_project::orchestration_files::models::{
+    FilePosition, JobGroupDependencies, Overlap, Positioned, RetryPolicy, ScheduleFile,
 };
 
 pub(super) struct JobReadTestCase {

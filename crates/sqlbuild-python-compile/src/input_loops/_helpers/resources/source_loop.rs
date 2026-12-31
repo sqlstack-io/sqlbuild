@@ -1,12 +1,12 @@
 //! `build_source_inputs`: every discovered source attached natively into the compiled project.
 
+use dagnet_core::templates::main::environment_references::environment_references;
+use dagnet_core::templates::models::TemplateOptions;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple, PyTupleMethods};
 use sqlbuild_analysis::assembly::project::models::{SyntaxCheck, SyntaxMode};
 use sqlbuild_attachments::cursor_intrinsics::main::intrinsic_free::intrinsic_free;
 use sqlbuild_attachments::cursor_intrinsics::models::IntrinsicCheck;
-use dagnet_core::templates::main::environment_references::environment_references;
-use dagnet_core::templates::models::TemplateOptions;
 
 use crate::input_loops::_helpers::model::model_loop::LoopContext;
 use crate::input_loops::_helpers::model::model_loop::compile_error;

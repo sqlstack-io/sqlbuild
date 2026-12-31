@@ -2,19 +2,20 @@
 
 use std::collections::BTreeMap;
 
+use crate::assembly::project::types::ObjectKey;
 use crate::graph::models::ProjectGraph;
 use crate::job_settings::_helpers::node_values::node_values;
 use crate::job_settings::_helpers::selection::node_jobs;
 use crate::job_settings::errors::{JobSettingConflict, NodeJobSettingsError};
 use crate::job_settings::main::setting_scope::setting_scope;
-use crate::job_settings::models::{DeclaredRun, NodeJobSettings, SettingScope};
+use crate::job_settings::models::{DeclaredRun, NodeJobSettings, PythonNodeJobs, SettingScope};
 use crate::job_settings::types::TokenNodes;
 
-/// Each node's named jobs, the settings they give it, and their limits; every conflicting node is reported at once.
+/// Each node's named jobs, the settings they give it, and their limits; a check runs with the nodes it checks and takes their jobs. Every conflicting node is reported at once.
 pub(crate) fn node_job_settings(
     graph: &ProjectGraph,
     selection: (&[String], &[String]),
-    declared: &BTreeMap<String, DeclaredRun>,
+    (declared, python): (&BTreeMap<String, DeclaredRun>, &PythonNodeJobs),
     token_nodes: TokenNodes<'_>,
 ) -> Result<NodeJobSettings, NodeJobSettingsError> {
     let mut result = NodeJobSettings {
@@ -22,9 +23,27 @@ pub(crate) fn node_job_settings(
             .map_err(NodeJobSettingsError::Selector)?,
         ..NodeJobSettings::default()
     };
+    let mut check_jobs: Vec<(ObjectKey, Vec<String>)> = Vec::new();
+    for (check, checked) in &python.checked {
+        let mut jobs: Vec<String> = Vec::new();
+        for job in checked
+            .iter()
+            .filter_map(|key| result.node_jobs.get(key))
+            .flatten()
+        {
+            if !jobs.contains(job) {
+                jobs.push(job.clone());
+            }
+        }
+        if !jobs.is_empty() && !result.node_jobs.contains_key(check) {
+            check_jobs.push((check.clone(), jobs));
+        }
+    }
+    result.node_jobs.extend(check_jobs);
     let mut conflicts: Vec<JobSettingConflict> = Vec::new();
     for (key, jobs) in &result.node_jobs {
-        let (values, retry) = match node_values(key, jobs, declared) {
+        let (values, retry) = match node_values(key, jobs, declared, python.own_retry.contains(key))
+        {
             Ok(taken) => taken,
             Err(found) => {
                 conflicts.extend(found);

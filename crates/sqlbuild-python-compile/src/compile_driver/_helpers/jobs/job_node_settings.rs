@@ -15,10 +15,10 @@ use sqlbuild_analysis::job_settings::main::conflict_help::conflict_help;
 use sqlbuild_analysis::job_settings::main::consumed_setting::consumed_setting;
 use sqlbuild_analysis::job_settings::main::resolve_job_settings::resolve_job_settings;
 use sqlbuild_analysis::job_settings::main::setting_scope::setting_scope;
-use sqlbuild_analysis::job_settings::models::SettingScope;
 use sqlbuild_analysis::job_settings::models::{
     DeclaredRun, NodeConsumer, NodeJobSettings, ResolvedJobSettings,
 };
+use sqlbuild_analysis::job_settings::models::{PythonNodeJobs, SettingScope};
 use sqlbuild_core::cli_text::models::WarehousePlacement;
 use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
 
@@ -35,6 +35,7 @@ use sqlbuild_python_front::contracts::main::expanded_named_warehouse::expanded_n
 use sqlbuild_python_front::contracts::main::job_target_warehouse::job_target_warehouse;
 use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
+use sqlbuild_python_front::discovery::main::python_files::own_retry_assets::own_retry_assets;
 use sqlbuild_python_project::compiled_project::constants::{
     JOB_CONCURRENCY_KEY, JOB_FULL_REFRESH_KEY, JOB_IGNORED_AUDIT_FAILURES_KEY, JOB_WAREHOUSES_KEY,
 };
@@ -214,11 +215,19 @@ pub(crate) fn planned_job_settings(
         PythonAwareSelection::new((&compiled, native), &python_node_graph(discovered)?, &all)?;
     let token_nodes =
         |token: &str, exclude: &[String]| selection.resolve_keys(&[token.to_owned()], exclude);
+    let python = PythonNodeJobs {
+        own_retry: own_retry_assets(discovered)?,
+        checked: selection.checked_nodes(),
+    };
     let resolved = compiler_guard(|| {
         Ok(resolve_job_settings(
             declared,
             (&select, &given),
-            Some((selection.graph(), (&select, &exclude), &token_nodes)),
+            Some((
+                selection.graph(),
+                (&select, &exclude),
+                (&token_nodes, &python),
+            )),
         ))
     })?;
     match resolved {
@@ -343,14 +352,23 @@ impl PlannedJobSettings {
         Ok((limits, node_jobs))
     }
 
-    /// Each SQL node's `(attempts, delay_seconds)` from the named job's `[retry]` it is selected through.
-    pub(crate) fn node_retries<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+    /// Each SQL node's `(attempts, delay_seconds)` from the named job's `[retry]` it is selected through, and each Python node's by its `kind:name`.
+    pub(crate) fn node_retries<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<(Bound<'py, PyDict>, Bound<'py, PyDict>)> {
         let retries: Bound<'py, PyDict> = PyDict::new(py);
+        let python: Bound<'py, PyDict> = PyDict::new(py);
         let cache = KeyCache::new(py)?;
         for (key, retry) in &self.settings.retries {
-            retries.set_item(cache.key(key)?, (retry.attempts, retry.delay_seconds))?;
+            let policy = (retry.attempts, retry.delay_seconds);
+            if is_python(key) {
+                python.set_item(format!("{}:{}", key.0, key.1), policy)?;
+            } else {
+                retries.set_item(cache.key(key)?, policy)?;
+            }
         }
-        Ok(retries)
+        Ok((retries, python))
     }
 
     /// The `query_tag` a node's named jobs give it, when they give one.

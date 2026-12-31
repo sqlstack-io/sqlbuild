@@ -296,7 +296,8 @@ def _execute_ready_node_in_cost_scope(
                 node=node,
                 context=context,
                 providers=providers,
-                retry_policy=node.retry,
+                retry_policy=node.retry
+                or _job_retry_policy(runtime.job_retries.get(f"{node_kind.value}:{node.name}")),
                 sleep=sleep,
                 monotonic=monotonic,
             ),
@@ -371,6 +372,21 @@ def _result_record(
         metadata=result.metadata,
         error_message=result.error_message or result.skip_reason,
         materialized=result.materialized,
+    )
+
+
+def _job_retry_policy(retry: tuple[int, int] | None) -> RetryPolicy | None:
+    """A job's `[retry]` as a policy: each rerun `delay_seconds` after the last."""
+
+    if retry is None:
+        return None
+    attempts, delay_seconds = retry
+    return RetryPolicy(
+        max_attempts=attempts,
+        initial_delay_seconds=delay_seconds,
+        backoff_multiplier=1,
+        max_delay_seconds=None,
+        jitter=False,
     )
 
 

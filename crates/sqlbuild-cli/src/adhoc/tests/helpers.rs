@@ -21,6 +21,7 @@ pub(super) fn resource(
         tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
         folder: folder.map(str::to_owned),
         loader: None,
+        own_retry: false,
     }
 }
 

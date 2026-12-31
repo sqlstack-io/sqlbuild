@@ -105,7 +105,7 @@ A check that depends on a single node is displayed grouped under that node. Mult
 | `description` | Docs (defaults to docstring) |
 | `meta` | Freeform JSON metadata |
 
-Checks do not support `columns`, `column_lineage`, or `retry`.
+Checks do not support `columns`, `column_lineage`, or `retry`. A check that raises is rerun as its job's [`[retry]`](/docs/concepts/orchestration/jobs) allows when a build names the job; a check that returns a failure is final.
 
 ## Running checks
 

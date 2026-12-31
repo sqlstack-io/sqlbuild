@@ -1,8 +1,8 @@
 //! Positions in authored declaration files, and the discovery failure that points at one.
 
 use crate::models::{DiscoveryFailure, FailureKind};
-use crate::orchestration_files::errors::FileError;
-use crate::orchestration_files::models::FilePosition;
+use dagnet_project::orchestration_files::errors::FileError;
+use dagnet_project::orchestration_files::models::FilePosition;
 
 /// The 1-based line and character column of byte `offset` in `text`.
 pub(crate) fn position(text: &str, offset: usize) -> FilePosition {
