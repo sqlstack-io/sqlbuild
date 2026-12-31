@@ -209,8 +209,15 @@ pub(crate) async fn next_upload(
         let checkout = match client.pending_checkout(target).await {
             Ok(Some(checkout)) => checkout,
             Ok(None) => continue,
-            Err(error) if error.retryable() => continue,
-            Err(error) => return Err(ControlError::Invalid(error.to_string())),
+            Err(error)
+                if error
+                    .status()
+                    .is_some_and(|status| matches!(status.as_u16(), 401 | 403)) =>
+            {
+                return Err(ControlError::Invalid(error.to_string()));
+            }
+            // Any other failure leaves the served generation running; the next poll asks again.
+            Err(_) => continue,
         };
         let id = checkout.snapshot_id;
         drop(write_output(&[(

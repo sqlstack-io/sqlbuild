@@ -4,10 +4,12 @@ use crate::native_commands::_helpers::location::{
 };
 use crate::native_commands::main::_serve_generation::serve_generation;
 use crate::native_commands::models::LocationServe;
+use dagnet_api::api::errors::ClientError;
 use dagnet_commands::argv::models::Stream;
 use dagnet_commands::location::main::location_heartbeats::location_heartbeats;
 use dagnet_commands::roles::main::shutdown_signal::shutdown_signal;
 use dagnet_commands::terminal::main::write_output::write_output;
+use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::platform::main::work::connect_location_work::connect_location_work;
 use std::path::Path;
@@ -23,10 +25,10 @@ pub(super) async fn run_location(
     let client = connect_location_work((&options.server_url, bearer), options.location_id)
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let uploads = !options.dev_events
-        && client
-            .uploads(&options.target)
-            .await
-            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        && tokio::select! {
+            result = shutdown_signal() => return result,
+            uploads = retried(|| client.uploads(&options.target)) => uploads?,
+        };
     let mode = if uploads {
         "uploaded checkouts (artifact_store configured)"
     } else {
@@ -40,11 +42,19 @@ pub(super) async fn run_location(
         return serve_generation(options, script, bearer, (client, session_id)).await;
     }
     use crate::native_commands::_helpers::location::checkout::{compile, next_upload, pin};
-    let mut active = match client
-        .active_checkout(&options.target)
-        .await
-        .map_err(|error| ControlError::Invalid(error.to_string()))?
-    {
+    let active = tokio::select! {
+        result = shutdown_signal() => return result,
+        active = retried(|| client.active_checkout(&options.target)) => active?,
+    };
+    let (serving, polling) = (&options, &client);
+    let waiting = |generation: i64| async move {
+        tokio::select! {
+            result = shutdown_signal() => Err(result),
+            result = location_heartbeats(|| report_location_health(serving, bearer, session_id, sqlbuild_orchestration::platform::models::LocationHealth::Heartbeat {})) => Err(result),
+            next = next_upload(serving, script, polling, generation) => Ok(next),
+        }
+    };
+    let mut active = match active {
         Some((record, source, locations)) => {
             let checkout =
                 source.map(
@@ -55,23 +65,39 @@ pub(super) async fn run_location(
                 );
             match checkout {
                 Some(checkout) => {
-                    compile(&options, script, &checkout, record.generation)
-                        .await?
-                        .0
+                    match compile(&options, script, &checkout, record.generation).await {
+                        Ok((pinned, _)) => pinned,
+                        // The live checkout no longer compiles here, so only a new upload can be served.
+                        Err(error) => {
+                            drop(write_output(&[(
+                                Stream::Stderr,
+                                &format!(
+                                    "Checkout {} can't be served: {}. Waiting for the next upload.\n",
+                                    record.snapshot_id,
+                                    redact_error_text(&error.to_string())
+                                ),
+                            )]));
+                            match waiting(record.generation + 1).await {
+                                Ok(next) => next?,
+                                Err(result) => return result,
+                            }
+                        }
+                    }
                 }
                 None => {
                     let mut pinned = pin(&options, script, record.generation, None).await?;
                     if let Some(active) = pinned.checkout.as_mut() {
                         active.locations = locations;
+                        // A snapshot published from the folder renews its calendars here until the first upload replaces it.
+                        active.calendar_snapshot = Some(record.snapshot_id);
                     }
                     pinned
                 }
             }
         }
-        None => tokio::select! {
-            result = shutdown_signal() => return result,
-            result = location_heartbeats(|| report_location_health(&options, bearer, session_id, sqlbuild_orchestration::platform::models::LocationHealth::Heartbeat {})) => return result,
-            first = next_upload(&options, script, &client, 1) => first?,
+        None => match waiting(1).await {
+            Ok(first) => first?,
+            Err(result) => return result,
         },
     };
     loop {
@@ -84,5 +110,30 @@ pub(super) async fn run_location(
             result = serve_generation(active, script, bearer, (client.clone(), session_id)) => return result,
             next = next_upload(&options, script, &client, generation) => next?,
         };
+    }
+}
+
+/// `read`'s answer, asked again each second while the server is unreachable or answers with a failure a retry can fix.
+async fn retried<T, F: Future<Output = Result<T, ClientError>>>(
+    read: impl Fn() -> F,
+) -> Result<T, ControlError> {
+    let mut reported = false;
+    loop {
+        match read().await {
+            Ok(answer) => return Ok(answer),
+            Err(error) if error.retryable() => {
+                if !std::mem::replace(&mut reported, true) {
+                    drop(write_output(&[(
+                        Stream::Stderr,
+                        &format!(
+                            "Waiting for the control server: {}\n",
+                            redact_error_text(&error.to_string())
+                        ),
+                    )]));
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+            Err(error) => return Err(ControlError::Invalid(error.to_string())),
+        }
     }
 }

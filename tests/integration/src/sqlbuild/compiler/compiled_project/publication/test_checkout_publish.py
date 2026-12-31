@@ -1,5 +1,6 @@
 """Only a successfully compiled upload may replace an upload target's current snapshot."""
 
+import shutil
 import subprocess
 import sys
 import time
@@ -14,12 +15,14 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     SnapshotApi,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    ControlRelay,
     control_database,
     control_query,
     current_snapshot,
     location_process,
     queue_job_run,
     wait_for_generation,
+    wait_for_log,
     wait_for_run,
     write_server_config,
 )
@@ -67,7 +70,7 @@ CALENDAR_SCHEDULE: str = 'schedule = { calendar = "delivery_calendar", timezone 
     ],
     ids=lambda case: case.description,
 )
-def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_it(
+def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_it(  # noqa: PLR0915
     test_case: CheckoutPublishTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     binary: Path = Path(sys.executable).with_name("sqb")
@@ -179,8 +182,12 @@ def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_
                     }
                 },
             )
+            # The location starts while the server is unreachable, and waits for it.
+            relay: ControlRelay = ControlRelay(url)
+            relay.down()
+            relayed: list[str] = [*location_args, "serve", "--server", relay.url, *scope]
             with (
-                location_process(serving, log, tmp_path / "stdout", env=location_env) as process,
+                location_process(relayed, log, tmp_path / "stdout", env=location_env) as process,
                 location_process(
                     [
                         str(binary),
@@ -204,6 +211,8 @@ def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_
                     with duckdb.connect(str(folder / "orders.db"), read_only=True) as warehouse:
                         assert warehouse.execute("SELECT order_id FROM orders").fetchall() == [(1,)]
 
+                wait_for_log(process, log, "Waiting for the control server")
+                relay.up()
                 first: subprocess.CompletedProcess[str] = publish()
                 assert first.returncode == 0, first.stderr + log.read_text()
                 uploaded: str = wait_for_generation(api, target, 1, process, log)["record"][
@@ -249,6 +258,18 @@ def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_
                 )
                 assert direct.returncode != 0 and "sqb publish" in direct.stderr, direct.stderr
                 assert current_snapshot(api, target)["record"] == current, log.read_text()
+            # The live checkout can no longer be prepared, so the restarted location waits for an upload.
+            shutil.rmtree(tmp_path / ".sqlbuild/locations" / location)
+            for bundle in store.rglob("*.tar.zst"):
+                bundle.unlink()
+            with location_process(serving, log, tmp_path / "stdout", env=location_env) as restarted:
+                wait_for_log(restarted, log, "Waiting for the next upload")
+                (project / "sql/models/orders.sql").write_text(
+                    "MODEL (description 'Fixed orders.');\nSELECT 1 AS order_id\n"
+                )
+                fixed: subprocess.CompletedProcess[str] = publish()
+                assert fixed.returncode == 0, fixed.stderr + log.read_text()
+                _ = wait_for_generation(api, target, 3, restarted, log)
         with serve(installation, extra_environment=control_store) as url:
             refused: subprocess.CompletedProcess[str] = publish()
             assert refused.returncode != 0 and f"[targets.{target}]" in refused.stderr, (
