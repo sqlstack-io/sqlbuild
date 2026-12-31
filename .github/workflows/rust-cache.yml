@@ -35,8 +35,6 @@ jobs:
     permissions:
       actions: write
       contents: read
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv
@@ -53,8 +51,12 @@ jobs:
           lookup-only: true
           save-if: false
       - name: Drop main's closest cache if it outgrew its ceiling
+        # A GitHub API failure only skips the check; the job still builds on the closest cache.
+        continue-on-error: true
         if: steps.lookup.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         run: bash .github/scripts/rust_cache_budget.sh v0-rust-verify-linux- 1200000000
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Restore the closest cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
@@ -74,8 +76,6 @@ jobs:
     permissions:
       actions: write
       contents: read
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv
@@ -92,8 +92,12 @@ jobs:
           lookup-only: true
           save-if: false
       - name: Drop main's closest cache if it outgrew its ceiling
+        # A GitHub API failure only skips the check; the job still builds on the closest cache.
+        continue-on-error: true
         if: steps.lookup.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         run: bash .github/scripts/rust_cache_budget.sh v0-rust-verify-checks- 1200000000
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Restore the closest cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
@@ -116,8 +120,6 @@ jobs:
     permissions:
       actions: write
       contents: read
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - name: Install the workspace's minimum Rust version
@@ -138,8 +140,12 @@ jobs:
           lookup-only: true
           save-if: false
       - name: Drop main's closest cache if it outgrew its ceiling
+        # A GitHub API failure only skips the check; the job still builds on the closest cache.
+        continue-on-error: true
         if: steps.lookup.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         run: bash .github/scripts/rust_cache_budget.sh v0-rust-verify-minimum-rust- 720000000
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Restore the closest cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
@@ -156,8 +162,6 @@ jobs:
     permissions:
       actions: write
       contents: read
-    env:
-      GH_TOKEN: ${{ github.token }}
     defaults:
       run:
         shell: bash
@@ -177,8 +181,12 @@ jobs:
           lookup-only: true
           save-if: false
       - name: Drop main's closest cache if it outgrew its ceiling
+        # A GitHub API failure only skips the check; the job still builds on the closest cache.
+        continue-on-error: true
         if: steps.lookup.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         run: bash .github/scripts/rust_cache_budget.sh v0-rust-verify-windows-dev- 2000000000
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Restore the closest cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
@@ -260,8 +268,6 @@ jobs:
     permissions:
       actions: write
       contents: read
-    env:
-      GH_TOKEN: ${{ github.token }}
     strategy:
       fail-fast: false
       matrix:
@@ -284,8 +290,12 @@ jobs:
           lookup-only: true
           save-if: false
       - name: Drop main's closest cache if it outgrew its ceiling
+        # A GitHub API failure only skips the check; the job still builds on the closest cache.
+        continue-on-error: true
         if: steps.lookup.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         run: bash .github/scripts/rust_cache_budget.sh v0-rust-verify-recovery-v2-${{ matrix.name }}- 1150000000
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Restore the closest cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
