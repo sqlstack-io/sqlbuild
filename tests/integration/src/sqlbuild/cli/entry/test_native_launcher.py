@@ -1,3 +1,4 @@
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -175,7 +176,7 @@ def test_given_edited_model_when_compiling_through_sqb_then_python_recompiles_th
     ],
     ids=lambda case: case.description,
 )
-def test_given_python_nodes_when_only_sql_changes_then_sqb_skips_identity_work(
+def test_given_python_nodes_when_compiling_then_sqb_skips_execution_identities(
     test_case: EditedProjectTestCase, tmp_path: Path
 ) -> None:
     project: Path = shutil.copytree(
@@ -198,8 +199,7 @@ def test_given_python_nodes_when_only_sql_changes_then_sqb_skips_identity_work(
             "identities.python_identity = observed\n"
         )
     cold: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
-    assert cold[0] == 0 and marker.exists() and imported.exists()
-    marker.unlink()
+    assert cold[0] == 0 and not marker.exists() and imported.exists()
     imported.unlink()
     model: Path = project / "sql/models/orders.sql"
     _ = model.write_text(
@@ -213,7 +213,7 @@ def test_given_python_nodes_when_only_sql_changes_then_sqb_skips_identity_work(
     assert compile_timings(edited[1])["project_reuse_misses"] == test_case.expected_misses
     assert test_case.expected_fragment in edited[1].decode()
     full: LauncherRun = run(NATIVE_SQB, args=(*test_case.args, "--no-cache"), cwd=project)
-    assert full[0] == 0 and marker.exists() and imported.exists()
+    assert full[0] == 0 and not marker.exists() and imported.exists()
     assert without_compile_timings(edited[1]) == without_compile_timings(full[1])
     imported.unlink()
     _ = provider.write_text(
@@ -227,6 +227,46 @@ def test_given_python_nodes_when_only_sql_changes_then_sqb_skips_identity_work(
     changed: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
     assert changed[0] != 0 and imported.exists()
     assert b"recall_writer" in changed[1]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [HandoffTestCase(description="changed export", args=("build",), expected_exit_code=0)],
+    ids=lambda case: case.description,
+)
+def test_given_edited_asset_when_compiled_then_plan_and_build_track_its_new_version(
+    test_case: HandoffTestCase, tmp_path: Path
+) -> None:
+    project: Path = shutil.copytree(
+        "benchmarks/duckshop/edge_cases/python_identity_reach", tmp_path / "project"
+    )
+    first: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+    assert first[0] == test_case.expected_exit_code, first
+    asset: Path = project / "python/nodes/exports/orders_export/asset.py"
+    exported: Path = tmp_path / "export.txt"
+    _ = asset.write_text(
+        asset.read_text(encoding="utf-8").replace(
+            "    return ctx.result(",
+            "    from pathlib import Path\n"
+            f"    Path({str(exported)!r}).write_text(export_format())\n"
+            "    return ctx.result(",
+        ),
+        encoding="utf-8",
+    )
+    compiled: LauncherRun = run(NATIVE_SQB, args=("compile", "--json"), cwd=project)
+    assert compiled[0] == 0, compiled
+    plan: LauncherRun = run(NATIVE_SQB, args=("plan", "--json"), cwd=project)
+    assert plan[0] == 0, plan
+    assert json.loads(plan[1])["python_nodes"][0]["identity_status"] == "changed"
+    assert not exported.exists()
+
+    rebuilt: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+
+    assert rebuilt[0] == test_case.expected_exit_code, rebuilt
+    assert exported.read_text() == "parquet"
+    after: LauncherRun = run(NATIVE_SQB, args=("plan", "--json"), cwd=project)
+    assert after[0] == 0, after
+    assert json.loads(after[1])["python_nodes"][0]["identity_status"] == "unchanged"
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the logging handoff is a POSIX shell script")

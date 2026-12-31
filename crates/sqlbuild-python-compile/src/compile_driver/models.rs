@@ -350,6 +350,8 @@ pub struct DiscoveryRequest {
     pub sql_analysis_enabled_override: Option<bool>,
     pub extract_output_column_locations: bool,
     pub secret_policy: SecretPolicy,
+    /// Execution fingerprints are unnecessary for the private compile report.
+    pub include_node_identities: bool,
 }
 
 impl DiscoveryRequest {
@@ -360,6 +362,7 @@ impl DiscoveryRequest {
             sql_analysis_enabled_override: None,
             extract_output_column_locations: true,
             secret_policy: SecretPolicy::Require,
+            include_node_identities: true,
         })
     }
 }

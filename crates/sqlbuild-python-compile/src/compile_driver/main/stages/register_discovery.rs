@@ -18,6 +18,7 @@ fn discover_project_inputs_keywords<'py>(
     arguments: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let request: DiscoveryRequest = DiscoveryRequest {
+        include_node_identities: true,
         project_dir: arguments.value("project_dir")?.extract()?,
         sql_analysis_enabled_override: {
             let value: Bound<'py, PyAny> = arguments.value("sql_analysis_enabled_override")?;

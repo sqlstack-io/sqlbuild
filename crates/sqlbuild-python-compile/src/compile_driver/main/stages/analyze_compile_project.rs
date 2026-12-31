@@ -30,6 +30,7 @@ pub fn analyze_compile_project<'py>(
         )?,
         status: py.None().into_bound(py),
         prepared_artifacts: py.None().into_bound(py),
+        include_node_identities: true,
         verbose: false,
     })
 }
