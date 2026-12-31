@@ -3,10 +3,14 @@
 use crate::analysis_session::models::ModelAnalyses;
 use crate::analysis_session::models::ModelAnalysisRequest;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{IntoPyDict, PyDict, PyDictMethods, PyFrozenSet, PyString};
+use rayon::prelude::{IntoParallelIterator, ParallelIterator};
 use sqlbuild_analysis::assembly::analysis_session::types::Shapes;
+use sqlbuild_analysis::sql_macros::main::typed_analysis_sql::typed_analysis_sql;
+use sqlbuild_analysis::sql_macros::models::TypedCall;
 use sqlbuild_host::entries::models::ExecutorHost;
 
 use sqlbuild_python_project::analysis::models::BindingCatalog;
@@ -284,6 +288,37 @@ fn record_metrics((hits, misses, bypasses): (usize, usize, usize)) -> PyResult<(
     Ok(())
 }
 
+/// Parse typed macro markers on the compile pool, preserving the order of the input batch.
+fn marked_queries(
+    py: Python<'_>,
+    inputs: &[Bound<'_, PyAny>],
+    dialect: &str,
+) -> PyResult<Vec<Option<String>>> {
+    let mut jobs: Vec<(usize, Arc<str>, Vec<TypedCall>)> = Vec::new();
+    for (index, input) in inputs.iter().enumerate() {
+        if let Ok(native) = input.cast::<NativeModelInput>() {
+            native.get().read(py, |record, _| {
+                if !record.typed_calls.is_empty() {
+                    jobs.push((index, record.query_sql.clone(), record.typed_calls.clone()));
+                }
+                Ok(())
+            })?;
+        }
+    }
+    let mut marked = vec![None; inputs.len()];
+    if !jobs.is_empty() {
+        let queries: Vec<_> = py.detach(|| {
+            jobs.into_par_iter()
+                .map(|(index, sql, calls)| (index, typed_analysis_sql(&sql, &calls, dialect).0))
+                .collect()
+        });
+        for (index, sql) in queries {
+            marked[index] = Some(sql);
+        }
+    }
+    Ok(marked)
+}
+
 /// Each model's native request row, in analysis order.
 fn model_rows<'py>(
     py: Python<'py>,
@@ -293,56 +328,64 @@ fn model_rows<'py>(
     let enforced: Bound<'py, PyAny> = enum_member(py, RecordId::ContractPolicy, "ENFORCED")?;
     let snapshot: Bound<'py, PyAny> = enum_member(py, RecordId::MaterializationType, "SNAPSHOT")?;
     let mut rows: Vec<ModelRow> = Vec::with_capacity(model_inputs.len());
-    for model_input in model_inputs {
-        let values: Bound<'py, PyAny> = native_field(model_input, "config")?.getattr("values")?;
-        let get = |key: &str| mapping_get(&values, key);
-        let query_sql: String = analysis_cursor_sql(
-            py,
-            &input_analysis_sql(model_input, dialect)?,
-            &get("cursor_type")?,
-            !get("cursor_format")?.is_none(),
-        )?;
-        let mut placeholders: Vec<(String, String)> = Vec::new();
-        let raw: Bound<'py, PyAny> = get("placeholders")?;
-        if raw.is_instance_of::<PyDict>() {
-            for item in mapping_items(&raw)?.try_iter()? {
-                let (key, value): (Bound<'py, PyAny>, Bound<'py, PyAny>) = item?.extract()?;
-                placeholders.push((key.str()?.extract()?, value.str()?.extract()?));
+    for batch in model_inputs.chunks(256) {
+        for (model_input, marked) in batch.iter().zip(marked_queries(py, batch, dialect)?) {
+            let values: Bound<'py, PyAny> =
+                native_field(model_input, "config")?.getattr("values")?;
+            let get = |key: &str| mapping_get(&values, key);
+            let sql = match marked {
+                Some(sql) => sql,
+                None => input_analysis_sql(model_input, dialect)?,
+            };
+            let query_sql: String = analysis_cursor_sql(
+                py,
+                &sql,
+                &get("cursor_type")?,
+                !get("cursor_format")?.is_none(),
+            )?;
+            let mut placeholders: Vec<(String, String)> = Vec::new();
+            let raw: Bound<'py, PyAny> = get("placeholders")?;
+            if raw.is_instance_of::<PyDict>() {
+                for item in mapping_items(&raw)?.try_iter()? {
+                    let (key, value): (Bound<'py, PyAny>, Bound<'py, PyAny>) = item?.extract()?;
+                    placeholders.push((key.str()?.extract()?, value.str()?.extract()?));
+                }
             }
+            let references: Vec<(String, String)> = analysed_references(model_input)?;
+            let schema: Option<AttachedSchema> = attached_schema(model_input)?;
+            let recovers: bool = get("contract")?.eq(&enforced)?
+                || schema
+                    .as_ref()
+                    .is_some_and(|schema| schema.type_enforcement);
+            let snapshot_columns: Option<(String, String)> =
+                if get("materialized")?.eq(&snapshot)? {
+                    Some((
+                        or_default(&get("valid_from_column")?, VALID_FROM_DEFAULT)?,
+                        or_default(&get("valid_to_column")?, VALID_TO_DEFAULT)?,
+                    ))
+                } else {
+                    None
+                };
+            let families = match &schema {
+                Some(schema) => schema
+                    .dynamic_columns
+                    .iter()
+                    .cloned()
+                    .map(FamilyRow::from)
+                    .collect(),
+                None => Vec::new(),
+            };
+            rows.push(ModelRow {
+                name: input_model_name(model_input)?,
+                query_sql,
+                placeholders,
+                reference_rows: references,
+                recover_cte_facts: recovers,
+                snapshot_columns,
+                dynamic_families: families,
+                sql_macro_checks: input_sql_macro_checks(model_input)?,
+            });
         }
-        let references: Vec<(String, String)> = analysed_references(model_input)?;
-        let schema: Option<AttachedSchema> = attached_schema(model_input)?;
-        let recovers: bool = get("contract")?.eq(&enforced)?
-            || schema
-                .as_ref()
-                .is_some_and(|schema| schema.type_enforcement);
-        let snapshot_columns: Option<(String, String)> = if get("materialized")?.eq(&snapshot)? {
-            Some((
-                or_default(&get("valid_from_column")?, VALID_FROM_DEFAULT)?,
-                or_default(&get("valid_to_column")?, VALID_TO_DEFAULT)?,
-            ))
-        } else {
-            None
-        };
-        let families = match &schema {
-            Some(schema) => schema
-                .dynamic_columns
-                .iter()
-                .cloned()
-                .map(FamilyRow::from)
-                .collect(),
-            None => Vec::new(),
-        };
-        rows.push(ModelRow {
-            name: input_model_name(model_input)?,
-            query_sql,
-            placeholders,
-            reference_rows: references,
-            recover_cte_facts: recovers,
-            snapshot_columns,
-            dynamic_families: families,
-            sql_macro_checks: input_sql_macro_checks(model_input)?,
-        });
     }
     Ok(rows)
 }
