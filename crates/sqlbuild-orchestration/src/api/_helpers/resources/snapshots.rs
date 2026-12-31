@@ -113,6 +113,39 @@ pub(crate) async fn metadata(
 
 use dagnet_server::platform::models::SnapshotRecord;
 
+/// Only the two clock-dependent documents are needed to recognize an unchanged restart.
+pub(crate) async fn calendar_publication(
+    State(store): State<ControlStore>,
+    Extension(identity): Extension<TokenIdentity>,
+    Path((location, target)): Path<(Uuid, String)>,
+) -> Result<Json<Option<crate::snapshots::types::CalendarPublication>>, ApiError> {
+    use dagnet_server::snapshots::main::{
+        read_current_record::read_current_record, read_snapshot_documents::read_snapshot_documents,
+    };
+    use dagnet_store::store::{
+        main::{begin::begin, commit::commit},
+        models::TransactionMode,
+    };
+    require_location(&identity, location)?;
+    let (tx, record) = read_current_record(
+        begin(&store, TransactionMode::Read).await?,
+        (location, &target),
+    )
+    .await?;
+    let Some(record) = record else {
+        commit(tx).await?;
+        return Ok(Json(None));
+    };
+    let (tx, docs) = read_snapshot_documents(
+        tx,
+        record.snapshot_id,
+        Some(&["calendar_renewals", "triggers"]),
+    )
+    .await?;
+    commit(tx).await?;
+    Ok(Json(Some((record, docs))))
+}
+
 pub(crate) async fn calendar_poll(
     State(store): State<ControlStore>,
     Extension(identity): Extension<TokenIdentity>,

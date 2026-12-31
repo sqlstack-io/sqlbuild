@@ -297,6 +297,7 @@ impl Drop for HeldRuntimes<'_> {
 /// What one compile published, for the watcher and any republish it owes.
 #[derive(Debug)]
 pub(crate) struct LoadedGeneration {
+    pub(crate) generation: i64,
     pub(crate) renew_calendars: bool,
     pub(crate) state_locations:
         Vec<sqlbuild_orchestration::warehouse_metadata::models::WarehouseStateLocation>,

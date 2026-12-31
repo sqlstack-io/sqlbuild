@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use sqlbuild_analysis::graph::models::ProjectGraph;
 
 use crate::graph::models::ProjectSelection;
-use crate::project_snapshot::constants::{CALENDAR_CONSUMER, SENSOR_CONSUMER};
+use crate::project_snapshot::constants::{CALENDAR_CONSUMER, CALENDAR_EXTENSIONS, SENSOR_CONSUMER};
 use sqlbuild_host::entries::models::UserCodeHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -28,6 +28,34 @@ use sqlbuild_python_front::discovery::main::python_files::discover_provider_clas
 use sqlbuild_python_front::discovery::main::python_files::provider_by_name::provider_by_name;
 use sqlbuild_python_front::discovery::main::python_files::provider_usages::provider_usages;
 use sqlbuild_python_front::discovery::models::SecretPolicy;
+
+/// Include project helpers and providers imported by the callback, not just its declaration.
+pub(crate) fn calendar_sources(root: &std::path::Path) -> PyResult<String> {
+    use sha2::{Digest, Sha256};
+    use sqlbuild_cache::project_snapshot::main::{
+        project_snapshot_rules::project_snapshot_rules,
+        snapshot_project_files::snapshot_project_files, text_path::text_path,
+    };
+    let mut hash = Sha256::new();
+    let mut stamps = snapshot_project_files(root, &project_snapshot_rules(Vec::new()));
+    stamps.sort_unstable_by(|left, right| left.relative_path.cmp(&right.relative_path));
+    for stamp in stamps {
+        let path = text_path(&stamp.relative_path);
+        if path
+            .extension()
+            .and_then(std::ffi::OsStr::to_str)
+            .is_some_and(|ext| CALENDAR_EXTENSIONS.contains(&ext))
+            && root.join(&path).is_file()
+        {
+            let bytes = std::fs::read(root.join(path))?;
+            hash.update(stamp.relative_path.len().to_le_bytes());
+            hash.update(stamp.relative_path.as_bytes());
+            hash.update(bytes.len().to_le_bytes());
+            hash.update(bytes);
+        }
+    }
+    Ok(format!("{:x}", hash.finalize()))
+}
 
 pub(crate) fn calendar_session<'py>(
     py: Python<'py>,

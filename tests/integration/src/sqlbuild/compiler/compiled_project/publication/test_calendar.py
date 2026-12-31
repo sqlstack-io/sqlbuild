@@ -15,7 +15,6 @@ import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
     PUBLISHABLE_FILES,
-    duckshop_orchestration,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     CalendarRefreshTestCase,
@@ -23,7 +22,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     WorkerExecutionTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
-    control_database,
+    calendar_location,
     control_query,
     current_snapshot,
     location_health_reports,
@@ -32,7 +31,6 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     snapshot_api,
     wait_for_generation,
     wait_for_run,
-    write_server_config,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 
@@ -137,112 +135,16 @@ def test_given_a_served_calendar_when_a_provider_recovers_after_exhaustion_then_
     project: Path = tmp_path / "project"
     data: Path = tmp_path / "fulfillment.json"
     evaluations: Path = tmp_path / "evaluations.jsonl"
-    data.write_text(json.dumps({"offsets": [3, 3]}))
-    monkeypatch.setenv("SQLBUILD_FULFILLMENT_DATA", str(data))
-    monkeypatch.setenv("SQLBUILD_CALENDAR_EVALUATIONS", str(evaluations))
-    write_files(
-        project_dir=project,
-        files=PUBLISHABLE_FILES
-        | {
-            "sqlbuild_project.toml": PUBLISHABLE_FILES["sqlbuild_project.toml"]
-            + '\n[connections.local]\ndatabase = "warehouse.duckdb"\n'
-            + '\n[targets.development]\nschema = "main"\n'
-            + '\n[targets.production]\nschema = "main"\n',
-            **{
-                path: text.replace("America/New_York", test_case.expected_timezone).replace(
-                    'select = "orders"', 'select = "+orders"'
-                )
-                for path, text in duckshop_orchestration("calendar_orders").items()
-            },
-            "orchestration/jobs/production_reporting_job.toml": (
-                'name = "production_reporting_job"\n'
-                'description = "Other target."\n'
-                'select = "orders"\n'
-                'targets = ["production"]\n'
-                'schedule = { calendar = "excluded_calendar", timezone = "UTC" }\n'
-            ),
-            "orchestration/calendars/excluded_calendar.py": (
-                "from sqlbuild.orchestration import calendar\n"
-                "@calendar(name='excluded_calendar', description='Other target.', horizon='8s')\n"
-                "def excluded_calendar(window):\n    raise ValueError('excluded calendar must not evaluate')\n"
-            ),
-            **duckshop_orchestration("platform_orders"),
-            "python/providers/fulfillment.py": (
-                "import json, os\nfrom pathlib import Path\nfrom datetime import timedelta, timezone\n"
-                "from sqlbuild.providers import Provider\n"
-                "class Fulfillment(Provider):\n"
-                '    """Upcoming synthetic fulfillment times."""\n'
-                "    def setup(self, ctx):\n        self.record({'phase': 'setup'})\n"
-                "    def teardown(self):\n        self.record({'phase': 'teardown'})\n"
-                "    def record(self, value):\n"
-                "        with Path(os.environ['SQLBUILD_CALENDAR_EVALUATIONS']).open('a') as out:\n"
-                "            out.write(json.dumps(value | {'pid': os.getpid()}) + '\\n')\n"
-                "    def calendar(self, window):\n"
-                "        self.record({'phase': 'evaluate', 'start': window.start.isoformat(), 'end': window.end.isoformat(), 'zone': window.start.tzinfo.key})\n"
-                "        data = json.loads(Path(os.environ['SQLBUILD_FULFILLMENT_DATA']).read_text())\n"
-                "        if data.get('fail'):\n            raise ValueError('synthetic calendar unavailable')\n"
-                "        start = window.start.astimezone(timezone.utc)\n"
-                "        return [start + timedelta(seconds=offset) for offset in data['offsets']]\n"
-            ),
-        },
-    )
-    with (
-        control_database(test_case.backend) as url,
-        snapshot_api(tmp_path / "control", database_url=url) as api,
+    log: Path = tmp_path / "location.log"
+    publications: Path = tmp_path / "publications.jsonl"
+    with calendar_location(test_case, tmp_path, monkeypatch) as (
+        api,
+        database,
+        arguments,
+        scheduler,
     ):
-        monkeypatch.setenv("SQLBUILD_LOCATION_TOKEN", api.bearer)
-        monkeypatch.setenv("SQLBUILD_CONTROL_DATABASE_URL", "unsupported://must-not-open")
-        database: str = url or f"sqlite://{tmp_path}/control/.sqlbuild/control.sqlite3"
-        monkeypatch.setenv("SQLBUILD_SCHEDULER_TEST_STORE", database)
-        config: Path = tmp_path / "scheduler.toml"
-        write_server_config(
-            config,
-            {
-                "sandbox_workers": {
-                    "local": [
-                        {
-                            "location": "orders",
-                            "target": "development",
-                            "server_url": api.url,
-                            "slots": 1,
-                            "project_dir": str(project),
-                            "executable": str(Path(sys.executable).with_name("sqb")),
-                        }
-                    ]
-                }
-            },
-        )
-        log: Path = tmp_path / "location.log"
-        publications: Path = tmp_path / "publications.jsonl"
-        arguments: list[str] = [
-            str(Path(sys.executable).with_name("sqb")),
-            "--project-dir",
-            str(project),
-            "location",
-            "serve",
-            "--server",
-            api.url,
-            "--location-id",
-            api.location_id,
-            "--target",
-            "development",
-        ]
         scheduler_log: Path = tmp_path / "scheduler.log"
-        with (
-            location_process(arguments, log, publications) as process,
-            location_process(
-                [
-                    arguments[0],
-                    "scheduler",
-                    "--database-env",
-                    "SQLBUILD_SCHEDULER_TEST_STORE",
-                    "--config",
-                    str(config),
-                ],
-                scheduler_log,
-                tmp_path / "scheduler.stdout",
-            ) as scheduler,
-        ):
+        with location_process(arguments, log, publications) as process:
             first: dict[str, Any] = wait_for_generation(api, "development", 1, process, log)
             assert first["documents"]["triggers"].keys() == {
                 "order_reporting_job",

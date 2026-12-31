@@ -1,6 +1,7 @@
 //! Each calendar request's trigger, with each (calendar, timezone) pair evaluated once.
 
 use crate::native_host::_helpers::orchestration_triggers::calendar_session;
+use crate::native_host::_helpers::orchestration_triggers::calendar_sources;
 use crate::native_host::_helpers::orchestration_triggers::calendar_times;
 use crate::native_host::models::CalendarRequest;
 use chrono::{DateTime, Timelike, Utc};
@@ -11,7 +12,6 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use sqlbuild_orchestration::declarations::models::Definitions;
 use sqlbuild_python_base::boundary::main::within::within;
-use sqlbuild_python_base::orchestration_reads::main::orchestration_code_hash::orchestration_code_hash;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -26,7 +26,7 @@ pub fn compile_calendars(
         return Ok(definitions);
     }
     let (session, by_name) = calendar_session(py, project_dir)?;
-    let sources = py.detach(|| orchestration_code_hash(project_dir))?;
+    let sources = py.detach(|| calendar_sources(project_dir))?;
     let now = Utc::now();
     let start = now
         .with_nanosecond(now.timestamp_subsec_micros() * 1_000)

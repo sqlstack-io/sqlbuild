@@ -1,6 +1,8 @@
 //! Renew only the published calendar in the location's isolated interpreter.
 
-use crate::native_host::_helpers::orchestration_triggers::{calendar_session, calendar_times};
+use crate::native_host::_helpers::orchestration_triggers::{
+    calendar_session, calendar_sources, calendar_times,
+};
 use crate::project_snapshot::main::python_declarations::python_declarations;
 use dagnet_control::scheduler::models::Schedule;
 use dagnet_server::calendars::models::{CalendarAnswer, CalendarRequest};
@@ -8,7 +10,6 @@ use pyo3::{IntoPyObject, PyResult, Python};
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::orchestration_reads::main::{
     environment_hash::environment_hash, imported_declarations::imported_declarations,
-    orchestration_code_hash::orchestration_code_hash,
 };
 use sqlbuild_python_front::discovery::main::sources::orchestration_declarations::orchestration_declarations;
 use std::path::Path;
@@ -25,7 +26,7 @@ pub fn evaluate_calendar(
     else {
         return Ok(CalendarAnswer::Unsupported);
     };
-    if py.detach(|| orchestration_code_hash(project_dir))? != sources
+    if py.detach(|| calendar_sources(project_dir))? != sources
         || environment_hash(py, project_dir, version)? != request.environment_hash
     {
         return Ok(CalendarAnswer::SourceUnavailable);
@@ -48,6 +49,9 @@ pub fn evaluate_calendar(
     let Schedule::Calendar { times, refresh_at } = schedule else {
         return Ok(CalendarAnswer::Unsupported);
     };
+    if py.detach(|| calendar_sources(project_dir))? != sources {
+        return Ok(CalendarAnswer::SourceUnavailable);
+    }
     Ok(CalendarAnswer::Completed {
         times: times.into_iter().collect(),
         evaluated_through,

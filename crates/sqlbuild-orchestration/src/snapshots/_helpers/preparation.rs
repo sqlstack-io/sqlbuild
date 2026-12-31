@@ -11,7 +11,10 @@ use crate::snapshots::models::SnapshotInput;
 use dagnet_core::snapshot::models::{PreparedNode, PreparedSnapshot};
 use dagnet_store::store::errors::ControlError;
 
-pub(crate) fn prepare_snapshot(input: &SnapshotInput) -> Result<PreparedSnapshot, ControlError> {
+pub(crate) fn prepare_snapshot<'a>(
+    input: &SnapshotInput,
+    documents: impl IntoIterator<Item = (&'a String, &'a serde_json::Value)>,
+) -> Result<PreparedSnapshot, ControlError> {
     if input.target.trim().is_empty()
         || input.environment_hash.is_empty()
         || input.generation <= 0
@@ -32,7 +35,7 @@ pub(crate) fn prepare_snapshot(input: &SnapshotInput) -> Result<PreparedSnapshot
         .iter()
         .map(|(key, node)| (key.clone(), node.hash.clone()))
         .collect();
-    let documents = prepare_documents(input)?;
+    let documents = prepare_documents(documents)?;
     let document_hashes: BTreeMap<_, _> = documents
         .iter()
         .map(|(kind, (hash, _))| (kind, hash))
@@ -50,11 +53,11 @@ pub(crate) fn prepare_snapshot(input: &SnapshotInput) -> Result<PreparedSnapshot
 }
 
 /// Each input document serialized and compressed by kind.
-fn prepare_documents(
-    input: &SnapshotInput,
+fn prepare_documents<'a>(
+    values: impl IntoIterator<Item = (&'a String, &'a serde_json::Value)>,
 ) -> Result<BTreeMap<String, (String, Vec<u8>)>, ControlError> {
     let mut documents: BTreeMap<String, (String, Vec<u8>)> = BTreeMap::new();
-    for (kind, value) in &input.documents {
+    for (kind, value) in values {
         if !SNAPSHOT_DOCUMENT_KINDS.contains(&kind.as_str()) {
             return Err(ControlError::Invalid(format!(
                 "unknown snapshot document {kind}"

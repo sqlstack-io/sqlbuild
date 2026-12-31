@@ -491,7 +491,7 @@ pub(crate) async fn compile_generation(
     };
     let output: String = if dev_events {
         dev_event_line(&DevEvent::Published {
-            generation,
+            generation: record.generation,
             snapshot_id: record.snapshot_id.to_string(),
         })
     } else {
@@ -507,6 +507,7 @@ pub(crate) async fn compile_generation(
         )));
     }
     Ok(Some(Ok(LoadedGeneration {
+        generation: record.generation,
         renew_calendars,
         state_locations: locations,
         secrets: (missing_secrets, secrets_needed_by),
@@ -1715,6 +1716,7 @@ pub(crate) async fn finish_compile(
         return Ok(None);
     }
     let LoadedGeneration {
+        generation: _,
         renew_calendars,
         snapshot_id,
         state_locations: locations,
@@ -1827,7 +1829,10 @@ pub(crate) async fn compile_next_generation(
             )]));
         }
     }
-    Ok(load.map(|load| (Ok((load, generation)), metadata, compiled_inputs)))
+    Ok(load.map(|load| {
+        let generation = load.as_ref().map_or(generation, |loaded| loaded.generation);
+        (Ok((load, generation)), metadata, compiled_inputs)
+    }))
 }
 
 /// A plan document that left no diffs out, such as a failure report.

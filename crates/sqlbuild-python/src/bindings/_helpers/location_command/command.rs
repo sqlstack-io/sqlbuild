@@ -282,7 +282,7 @@ fn same_schema(
 
 pub(super) fn publish_location<'py>(
     py: Python<'py>,
-    (arguments, announce): (&KeywordArguments<'py>, bool),
+    (arguments, serving_startup): (&KeywordArguments<'py>, Option<bool>),
 ) -> PyResult<Result<PublishedLocation<'py>, LocationRuleFailure>> {
     if arguments
         .value("action")?
@@ -383,14 +383,16 @@ pub(super) fn publish_location<'py>(
         ),
     )?;
     steps(py, &[(DevPhase::Publish, DevStepState::Started)], None)?;
-    if announce {
+    if serving_startup.is_some() {
         announce_publishing(input.generation)?;
     }
     let sending = std::time::Instant::now();
+    let server = arguments.value("server_url")?.extract::<String>()?;
     let record = snapshot.publication(
             py,
-            &arguments.value("server_url")?.extract::<String>()?,
+            &server,
             &bearer,
+            serving_startup == Some(true) && renew_calendars && input.generation > 1,
         )?.map_err(|error| {
             let message = if let dagnet_api::api::errors::ClientError::Transport(transport) = &error {
                 let cause = if transport.is_timeout() { " (the server did not answer in time)" } else { "" };
@@ -403,7 +405,12 @@ pub(super) fn publish_location<'py>(
     status(
         py,
         &format!(
-            "Location snapshot published in {:.1} s.",
+            "Location snapshot {} in {:.1} s.",
+            if record.generation == input.generation {
+                "published"
+            } else {
+                "resumed"
+            },
             sending.elapsed().as_secs_f64()
         ),
     )?;
@@ -500,7 +507,7 @@ pub(crate) fn run_location<'py>(
             },
         )?;
         let (PublishedGeneration { record, .. }, _, database_files) =
-            with_set_retries(|| publish_location(py, (&arguments, false)))?.map_err(|failure| {
+            with_set_retries(|| publish_location(py, (&arguments, None)))?.map_err(|failure| {
                 PyValueError::new_err(format!(
                     "Compile failed: {} rule findings",
                     failure.finding_count

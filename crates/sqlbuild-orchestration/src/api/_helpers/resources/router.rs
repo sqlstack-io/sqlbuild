@@ -19,6 +19,10 @@ pub(crate) fn router(
 ) -> Router<ControlStore> {
     let routes = Router::new()
         .route(
+            "/api/locations/{location_id}/targets/{target}/calendars/publication",
+            get(snapshots::calendar_publication),
+        )
+        .route(
             "/api/locations/{location_id}/targets/{target}/calendars/poll",
             post(snapshots::calendar_poll),
         )
