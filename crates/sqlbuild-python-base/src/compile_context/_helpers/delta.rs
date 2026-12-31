@@ -151,10 +151,48 @@ pub(crate) fn injected_fact_digest(key: &[String]) -> Option<String> {
 
 /// Give a delta's analysis session the whole project's relation facts and analysis order.
 pub(crate) fn inject_relations(mut request: SessionRequest) -> pyo3::PyResult<SessionRequest> {
-    let Some(injection) = injection() else {
+    let current = injection();
+    capture(|capture| {
+        let mut order = current
+            .as_ref()
+            .map(|delta| delta.order.clone())
+            .unwrap_or_default();
+        for model in &request.models {
+            order.declared.remove(&model.name);
+        }
+        for (name, columns) in &request.complete_schemas {
+            if columns.is_empty() {
+                order.declared.remove(name);
+            } else {
+                order.declared.insert(name.clone());
+            }
+        }
+        for model in &request.models {
+            if model
+                .required_names
+                .iter()
+                .any(|name| !order.declared.contains(name))
+            {
+                order.dependent.insert(model.name.clone());
+            } else {
+                order.dependent.remove(&model.name);
+            }
+        }
+        capture.order = order;
+    });
+    let Some(injection) = current else {
         return Ok(request);
     };
     let relations: &RelationTables = &injection.relations;
+    if !relations.cyclic
+        && locked(&CAPTURE).as_ref().is_some_and(|capture| {
+            capture.order.dependent.is_empty() == relations.dependency_ordered
+        })
+    {
+        return Err(delta_unsupported(
+            sqlbuild_core::full_compile::constants::ANALYSIS_ORDER_CHANGED,
+        ));
+    }
     request.forced_order = Some((relations.dependency_ordered, relations.cyclic));
     request.retain_relations = true;
     let analysed: BTreeSet<&str> = request
