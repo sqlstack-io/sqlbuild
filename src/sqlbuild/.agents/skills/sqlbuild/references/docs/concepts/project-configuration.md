@@ -346,7 +346,7 @@ Per-directory model defaults accepting any `MODEL()` field (keys match paths bel
 supporting `*` for one segment and `**` for any depth):
 
 ```toml
-[path_defaults."sql/models/staging"]
+[path_defaults.staging]
 materialized = "view"
 tags = ["staging"]
 
