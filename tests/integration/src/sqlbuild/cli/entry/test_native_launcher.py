@@ -83,6 +83,91 @@ def test_given_indirect_model_reads_when_renamed_then_compile_reports_the_error(
     "test_case",
     [
         EditedProjectTestCase(
+            description="rename an audited column and introduce a null",
+            args=("compile", "--json"),
+            old_text="package_id",
+            new_text="parcel_id",
+            expected_misses=1,
+            expected_fragment="not_null (parcel_id) found 1 row",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_column_audit_when_renamed_then_only_the_current_check_remains(
+    test_case: EditedProjectTestCase, tmp_path: Path
+) -> None:
+    project: Path = shutil.copytree(
+        "benchmarks/duckshop/edge_cases/model_set_edits", tmp_path / "project"
+    )
+    with (project / "sqlbuild_project.toml").open("a", encoding="utf-8") as config:
+        _ = config.write('\n[connection]\ndatabase = "orders.duckdb"\n')
+    build: tuple[str, ...] = ("build", "--select", "packages")
+    initial: LauncherRun = run(NATIVE_SQB, args=build, cwd=project)
+    assert initial[0] == 0, initial[2]
+    assert run(NATIVE_SQB, args=test_case.args, cwd=project)[0] == 0
+    audits: Path = project / "target/compiled/sql/audits/generic"
+    old: Path = audits / "packages/not_null__package_id.sql"
+    source: Path = audits / "raw_shipments/not_null__id.sql"
+    stamps: tuple[int, int] = (old.stat().st_mtime_ns, source.stat().st_mtime_ns)
+    unrelated: Path = project / "sql/models/returns.sql"
+    _ = unrelated.write_text(
+        unrelated.read_text(encoding="utf-8").replace("2 AS", "3 AS"), encoding="utf-8"
+    )
+    control: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+    assert control[0] == 0 and json.loads(control[1])["full_compile_reason"] is None
+    reused: tuple[int, int] = (old.stat().st_mtime_ns, source.stat().st_mtime_ns)
+    model: Path = project / "sql/models/packages.sql"
+    _ = model.write_text(
+        model.read_text(encoding="utf-8")
+        .replace(test_case.old_text, test_case.new_text)
+        .replace("SELECT 7", "SELECT CAST(NULL AS INTEGER)"),
+        encoding="utf-8",
+    )
+    edited: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+    assert edited[0] == 0 and json.loads(edited[1])["full_compile_reason"] is None
+    assert compile_timings(edited[1])["project_reuse_misses"] == test_case.expected_misses
+    assert not old.exists() and source.exists()
+    assert reused == stamps
+    current: Path = audits / "packages/not_null__parcel_id.sql"
+    assert "parcel_id IS NULL" in current.read_text(encoding="utf-8")
+    checked: LauncherRun = run(NATIVE_SQB, args=build, cwd=project)
+    assert checked[0] == 1 and test_case.expected_fragment.encode() in checked[1] + checked[2]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        EditedProjectTestCase(
+            description="remove the last reader of an implicit load source",
+            args=("compile", "--json"),
+            old_text='UNION ALL SELECT id FROM __source("shop__orders")',
+            new_text="",
+            expected_misses=1,
+            expected_fragment="references_changed",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_implicit_source_when_last_read_is_removed_then_reports_match_full(
+    test_case: EditedProjectTestCase, tmp_path: Path
+) -> None:
+    project: Path = shutil.copytree(
+        "benchmarks/duckshop/edge_cases/implicit_source_edits", tmp_path / "project"
+    )
+    initial: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+    assert initial[0] == 0 and json.loads(initial[1])["summary"]["sources"] == 1
+    model: Path = project / "sql/models/totals.sql"
+    _ = model.write_text(
+        model.read_text(encoding="utf-8").replace(test_case.old_text, test_case.new_text),
+        encoding="utf-8",
+    )
+    assert_compile_matches_full(project, expected_reason=test_case.expected_fragment)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        EditedProjectTestCase(
             description="change the input without changing analysis order",
             args=("compile", "--json"),
             old_text='FROM __ref("orders")',

@@ -1,0 +1,10 @@
+load:
+  name: shop
+  kind: files
+  connection: landing
+  path: orders/
+  format: csv
+  write_strategy: merge
+  unique_key: [id]
+  order: path
+  table_name: shop__orders
