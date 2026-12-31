@@ -3,7 +3,7 @@ it stops itself before the server would give its run to anyone else."""
 
 import json
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
@@ -15,21 +15,24 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     ControlOutageTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    DISCOVERY_NODES,
     ControlRelay,
     bearer_headers,
     calendar_location,
     control_database,
     control_query,
-    current_snapshot,
     held_items_execution,
     location_process,
     outage_during_the_build,
     relayed_control,
+    restart_calendar,
     scheduled_worker,
     wait_for_generation,
     wait_for_log,
     wait_for_run,
 )
+from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
+from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 # The most batch requests a run of a few hundred nodes makes beyond one per node start made while
 # the server answers, which waits for the server, and one per 200 other changes; it also covers
@@ -48,37 +51,44 @@ _BATCH_OVERHEAD: int = 10
 def test_given_an_exhausted_calendar_when_the_location_restarts_then_the_missed_tick_runs_once(
     test_case: CalendarRefreshTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    log: Path = tmp_path / "location.log"
-    with calendar_location(test_case, tmp_path, monkeypatch) as (
-        api,
-        database,
-        arguments,
-        scheduler,
-    ):
-        with location_process(arguments, log, tmp_path / "first") as process:
-            first: dict[str, Any] = wait_for_generation(api, "development", 1, process, log)
-        renewal: dict[str, Any] = first["documents"]["calendar_renewals"]["order_reporting_job"]
-        assert test_case.expected_timezone in renewal["callback"]
-        missed: datetime = datetime.fromisoformat(renewal["evaluated_through"]) + timedelta(
-            seconds=3
+    with restart_calendar(test_case, tmp_path, monkeypatch) as (_, _, first):
+        assert (
+            test_case.expected_timezone
+            in first["documents"]["calendar_renewals"]["order_reporting_job"]["callback"]
         )
-        time.sleep(max(0, (missed - datetime.now(UTC)).total_seconds() + 2))
-        with location_process(arguments, log, tmp_path / "resumed") as resumed:
-            deadline: float = time.monotonic() + 30
-            ticks: list[datetime] = []
-            while missed not in ticks:
-                rows: list[tuple[Any, ...]] = control_query(
-                    database, "SELECT scheduled_for FROM sqb_ticks ORDER BY scheduled_for"
-                )
-                ticks = [datetime.fromisoformat(str(row[0])) for row in rows]
-                assert current_snapshot(api, "development")["record"] == first["record"]
-                assert (
-                    resumed.poll() is None
-                    and scheduler.poll() is None
-                    and time.monotonic() < deadline
-                ), (ticks, log.read_text())
-                time.sleep(0.2)
-            assert ticks.count(missed) == 1
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CalendarRefreshTestCase("SQLite", "America/New_York", "sqlite"),
+        CalendarRefreshTestCase("PostgreSQL", "UTC", "postgres"),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_exhausted_calendar_when_discovery_runs_again_then_only_changed_items_republish(
+    test_case: CalendarRefreshTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    items: Path = tmp_path / "items.txt"
+    items.write_text("pick")
+    write_files(
+        project_dir=tmp_path / "project",
+        files=node_module_files(
+            "python/nodes/plan/nodes.py", DISCOVERY_NODES.format(items=str(items))
+        ),
+    )
+    with restart_calendar(test_case, tmp_path, monkeypatch) as (api, arguments, first):
+        assert "asset:fulfil[pick]" in first["nodes"]
+        assert (
+            test_case.expected_timezone
+            in first["documents"]["calendar_renewals"]["order_reporting_job"]["callback"]
+        )
+        items.write_text("pack")
+        log: Path = tmp_path / "changed.log"
+        with location_process(arguments, log, tmp_path / "changed") as process:
+            changed: dict[str, Any] = wait_for_generation(api, "development", 2, process, log)
+            assert "asset:fulfil[pack]" in changed["nodes"]
+            assert "asset:fulfil[pick]" not in changed["nodes"]
 
 
 @pytest.mark.parametrize(

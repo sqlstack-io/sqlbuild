@@ -5438,3 +5438,61 @@ def calendar_location(
             tmp_path / "scheduler.stdout",
         ) as scheduler:
             yield api, database, arguments, scheduler
+
+
+DISCOVERY_NODES: str = '''\
+from pathlib import Path
+
+from sqlbuild.assets import AssetContext, asset
+from sqlbuild.discovery import Discovered, Item, discover
+
+ITEMS = Path({items!r})
+
+
+@discover(check_every="60s")
+def fulfilment_plan() -> Discovered:
+    """Steps of the fulfilment plan."""
+    return Discovered(items=[Item(id=step) for step in ITEMS.read_text().split()])
+
+
+@asset(for_each=fulfilment_plan)
+def fulfil(ctx: AssetContext) -> None:
+    """Run one step."""
+'''
+
+
+@contextmanager
+def restart_calendar(
+    test_case: CalendarRefreshTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[SnapshotApi, list[str], dict[str, Any]]]:
+    log: Path = tmp_path / "location.log"
+    with calendar_location(test_case, tmp_path, monkeypatch) as (
+        api,
+        database,
+        arguments,
+        scheduler,
+    ):
+        with location_process(arguments, log, tmp_path / "first") as process:
+            first: dict[str, Any] = wait_for_generation(api, "development", 1, process, log)
+        renewal: dict[str, Any] = first["documents"]["calendar_renewals"]["order_reporting_job"]
+        missed: datetime = datetime.fromisoformat(renewal["evaluated_through"]) + timedelta(
+            seconds=3
+        )
+        time.sleep(max(0, (missed - datetime.now(UTC)).total_seconds() + 2))
+        with location_process(arguments, log, tmp_path / "resumed") as resumed:
+            deadline: float = time.monotonic() + 30
+            ticks: list[datetime] = []
+            while missed not in ticks:
+                rows: list[tuple[Any, ...]] = control_query(
+                    database, "SELECT scheduled_for FROM sqb_ticks ORDER BY scheduled_for"
+                )
+                ticks = [datetime.fromisoformat(str(row[0])) for row in rows]
+                assert current_snapshot(api, "development")["record"] == first["record"]
+                assert (
+                    resumed.poll() is None
+                    and scheduler.poll() is None
+                    and time.monotonic() < deadline
+                ), (ticks, log.read_text())
+                time.sleep(0.2)
+            assert ticks.count(missed) == 1
+        yield api, arguments, first

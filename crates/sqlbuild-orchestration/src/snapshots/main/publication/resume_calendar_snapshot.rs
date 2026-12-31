@@ -1,4 +1,5 @@
 //! Keep the scheduler's checkpoint on a serving restart, never on an explicit publication.
+use crate::discovered_sets::constants::{DISCOVERED_DOCUMENT, DISCOVERY_CLOCKS};
 use crate::releases::main::client_release::client_release;
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
 use crate::snapshots::models::SnapshotInput;
@@ -23,11 +24,18 @@ pub async fn resume_calendar_snapshot(
         "calendars",
         "publication",
     ])?;
-    let Some((record, prior)) =
+    let Some(publication) =
         client_response::<Option<CalendarPublication>>(connection.client.get(url)).await?
     else {
         return Ok(None);
     };
+    matching_generation(input, publication)
+}
+
+fn matching_generation(
+    input: &SnapshotInput,
+    (record, prior): CalendarPublication,
+) -> Result<Option<SnapshotRecord>, ClientError> {
     if record.generation.checked_add(1) != Some(input.generation)
         || !prior.contains_key("calendar_renewals")
     {
@@ -48,12 +56,29 @@ pub async fn resume_calendar_snapshot(
             triggers[name][key] = prior["triggers"][name][key].clone();
         }
     }
+    let mut discovered = input.documents.get(DISCOVERED_DOCUMENT).cloned();
+    if let Some(sets) = discovered
+        .as_mut()
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        let Some(previous) = prior.get(DISCOVERED_DOCUMENT) else {
+            return Ok(None);
+        };
+        for (name, set) in sets {
+            for field in DISCOVERY_CLOCKS {
+                if let Some(clock) = set.get_mut(field) {
+                    *clock = previous[name][field].clone();
+                }
+            }
+        }
+    }
     let documents = input.documents.iter().map(|(key, value)| {
         (
             key,
             match key.as_str() {
                 "calendar_renewals" => &renewals,
                 "triggers" => &triggers,
+                DISCOVERED_DOCUMENT => discovered.as_ref().unwrap_or(value),
                 _ => value,
             },
         )

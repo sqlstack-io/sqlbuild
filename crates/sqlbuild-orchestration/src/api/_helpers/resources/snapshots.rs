@@ -113,7 +113,7 @@ pub(crate) async fn metadata(
 
 use dagnet_server::platform::models::SnapshotRecord;
 
-/// Only the two clock-dependent documents are needed to recognize an unchanged restart.
+/// Return the calendar documents and discovery clocks needed to recognize an unchanged restart.
 pub(crate) async fn calendar_publication(
     State(store): State<ControlStore>,
     Extension(identity): Extension<TokenIdentity>,
@@ -136,13 +136,25 @@ pub(crate) async fn calendar_publication(
         commit(tx).await?;
         return Ok(Json(None));
     };
-    let (tx, docs) = read_snapshot_documents(
+    use crate::discovered_sets::constants::{DISCOVERED_DOCUMENT, DISCOVERY_CLOCKS};
+    let (tx, mut docs) = read_snapshot_documents(
         tx,
         record.snapshot_id,
-        Some(&["calendar_renewals", "triggers"]),
+        Some(&["calendar_renewals", "triggers", DISCOVERED_DOCUMENT]),
     )
     .await?;
     commit(tx).await?;
+    if let Some(sets) = docs
+        .get_mut(DISCOVERED_DOCUMENT)
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        for set in sets
+            .values_mut()
+            .filter_map(serde_json::Value::as_object_mut)
+        {
+            set.retain(|key, _| DISCOVERY_CLOCKS.contains(&key.as_str()));
+        }
+    }
     Ok(Json(Some((record, docs))))
 }
 
