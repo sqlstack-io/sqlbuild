@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.423.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.422.0...v0.423.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* use DagNet 0.42.1 and its shared project rules ([#2905](https://github.com/sqlstack-io/sqlbuild/issues/2905))
+
+### Bug Fixes
+
+* use DagNet 0.42.1 and its shared project rules ([#2905](https://github.com/sqlstack-io/sqlbuild/issues/2905)) ([489d2df](https://github.com/sqlstack-io/sqlbuild/commit/489d2dfd57a898187f555b8fb8838275a4bb8e76))
+
+
+### Performance Improvements
+
+* reuse compile results across SQL model set changes ([#2906](https://github.com/sqlstack-io/sqlbuild/issues/2906)) ([9ae4ff6](https://github.com/sqlstack-io/sqlbuild/commit/9ae4ff68f7e34b619f7811f52a2a414740f115ce))
+
 ## [0.422.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.421.0...v0.422.0) (2026-12-31)
 
 
