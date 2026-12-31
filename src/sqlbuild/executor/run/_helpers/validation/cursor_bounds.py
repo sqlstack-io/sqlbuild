@@ -770,21 +770,40 @@ def resolve_effective_timestamp_grain(
 
 
 def substitute_cursor_sentinels(
-    *, sql: str, bounds: CursorBounds, cursor_format: str | None = None
+    *,
+    sql: str,
+    bounds: CursorBounds,
+    adapter: BaseAdapter,
+    cursor_type: CursorType | str | None,
+    cursor_format: str | None = None,
 ) -> str:
-    """Substitute runtime cursor sentinels with concrete bounds."""
+    """Substitute runtime cursor sentinels with concrete bounds.
+
+    Planning renders each sentinel as the adapter's cursor literal, so the whole literal is
+    rendered again from the concrete bound; Snowflake, for one, then compares a DATE column with
+    a timestamp rather than with text that it reads as a date.
+    """
 
     if sentinel_from_token(token=MICROBATCH_START_SENTINEL) is None:
         raise ExecutorInputError("invalid start cursor marker")
-    result: str = replace_cursor_markers(
-        sql=sql,
-        start_sql=cursor_text(
-            value=sentinel_to_token(sentinel=bounds.start), cursor_format=cursor_format
-        ),
-        end_sql=cursor_text(
-            value=sentinel_to_token(sentinel=bounds.end), cursor_format=cursor_format
-        ),
+    start_text: str = cursor_text(
+        value=sentinel_to_token(sentinel=bounds.start), cursor_format=cursor_format
     )
+    end_text: str = cursor_text(
+        value=sentinel_to_token(sentinel=bounds.end), cursor_format=cursor_format
+    )
+    if cursor_format is None:
+        sentinel: str
+        text: str
+        for sentinel, text in (
+            (MICROBATCH_START_SENTINEL, start_text),
+            (MICROBATCH_END_SENTINEL, end_text),
+        ):
+            sql = sql.replace(
+                adapter.render_cursor_bound_literal(value=sentinel, cursor_type=cursor_type),
+                adapter.render_cursor_bound_literal(value=text, cursor_type=cursor_type),
+            )
+    result: str = replace_cursor_markers(sql=sql, start_sql=start_text, end_sql=end_text)
     _, has_intrinsics = resolve_cursor_intrinsics(sql=result)
     if has_intrinsics or MICROBATCH_START_SENTINEL in result or MICROBATCH_END_SENTINEL in result:
         raise ExecutorInputError("executable model SQL contains unresolved cursor markers")
