@@ -1,0 +1,11 @@
+load:
+  name: shop
+  kind: files
+  connection: landing
+  path: orders/
+  format: parquet
+  write_strategy: append
+  table_name: shop__orders
+sources:
+  - name: shop__orders
+    description: Orders
