@@ -31,3 +31,11 @@ pub(super) struct AnchorWorkTestCase {
     pub(super) expected_anchored_paths: usize,
     pub(super) expected_at_most: Duration,
 }
+
+/// One statement shape grown to `depth` nested calls, and how much longer four times the depth may take.
+pub(super) struct AnchorScalingTestCase {
+    pub(super) description: &'static str,
+    pub(super) function: &'static str,
+    pub(super) depth: usize,
+    pub(super) expected_at_most_ratio: f64,
+}
