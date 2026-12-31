@@ -1,6 +1,6 @@
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
-use crate::compiler::_helpers::sql_tests::planning::{SqlTestPatterns, parsed_analysis_template};
+use crate::compiler::_helpers::sql_tests::planning::{SqlTestPatterns, analysis_template};
 use crate::compiler::_helpers::sql_tests::rendering::sql_test_parser;
 use crate::compiler::tests::relation_markers_helpers::{
     owned_marker_calls, relation_marker_oracle_mismatches, relation_markers_and_json_oracle,
@@ -190,11 +190,23 @@ fn given_marked_model_sql_when_reading_the_planning_template_then_every_parser_s
     .expect("the SQL-test patterns compile");
     for test_case in test_cases {
         let parser = sql_test_parser(Some(test_case.dialect)).expect(test_case.description);
-        let template = parsed_analysis_template(test_case.sql, (parser, &patterns))
+        let cache = Default::default();
+        let template = analysis_template(test_case.sql, (parser, &patterns), &cache)
             .expect(test_case.description);
         assert_eq!(
             Some(template.marker_calls.to_vec()),
             owned_marker_calls(test_case.expected_calls),
+            "{}",
+            test_case.description
+        );
+        let renamed = test_case.sql.replace("orders", "claims");
+        let rebound =
+            analysis_template(&renamed, (parser, &patterns), &cache).expect(test_case.description);
+        let mut expected = template.marker_calls.to_vec();
+        expected[0].1 = "claims".to_owned();
+        assert_eq!(
+            rebound.marker_calls.as_ref(),
+            expected,
             "{}",
             test_case.description
         );

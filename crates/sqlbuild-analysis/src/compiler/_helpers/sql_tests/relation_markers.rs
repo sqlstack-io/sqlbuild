@@ -7,80 +7,81 @@ use crate::compiler::constants::DBT_REF_FUNCTION;
 use crate::relation_markers::constants::MARKER_NAME_PREFIX;
 use crate::relation_markers::types::MarkerCall;
 
-/// Marker calls in node order, the relations `named` by `markers_as_names` read back as their calls.
-pub(crate) fn named_marker_calls(expression: &Expression, named: &[MarkerCall]) -> Vec<MarkerCall> {
-    expression.dfs().fold(Vec::new(), |calls, node| {
-        node_marker_calls(calls, node, named)
-    })
+/// Only marker positions are shared; each caller supplies its own reference names.
+#[derive(Clone)]
+pub(crate) enum RelationMarker {
+    Index(usize),
+    Function(MarkerCall),
+}
+
+pub(crate) fn relation_markers(expression: &Expression) -> Vec<RelationMarker> {
+    expression.dfs().fold(Vec::new(), node_marker_calls)
+}
+
+pub(crate) fn bind_markers(markers: &[RelationMarker], named: &[MarkerCall]) -> Vec<MarkerCall> {
+    markers
+        .iter()
+        .filter_map(|marker| match marker {
+            RelationMarker::Index(index) => named.get(*index).cloned(),
+            RelationMarker::Function(call) => Some(call.clone()),
+        })
+        .collect()
 }
 
 /// FROM then JOIN marker calls of one node, plus the serialized `on` that traversal skips.
-fn node_marker_calls(
-    mut calls: Vec<MarkerCall>,
-    node: &Expression,
-    named: &[MarkerCall],
-) -> Vec<MarkerCall> {
+fn node_marker_calls(mut calls: Vec<RelationMarker>, node: &Expression) -> Vec<RelationMarker> {
     match node {
         Expression::Select(select) => calls.extend(
             select
                 .from
                 .iter()
-                .flat_map(|from| from_markers(from, named))
-                .chain(join_markers(&select.joins, named)),
+                .flat_map(from_markers)
+                .chain(join_markers(&select.joins)),
         ),
-        Expression::From(from) => calls.extend(from_markers(from, named)),
-        Expression::Delete(delete) => calls.extend(join_markers(&delete.joins, named)),
+        Expression::From(from) => calls.extend(from_markers(from)),
+        Expression::Delete(delete) => calls.extend(join_markers(&delete.joins)),
         Expression::JoinedTable(table) => {
             calls.extend(
-                marker(&table.left, named)
+                marker(&table.left)
                     .into_iter()
-                    .chain(join_markers(&table.joins, named)),
+                    .chain(join_markers(&table.joins)),
             );
         }
         Expression::Update(update) => calls.extend(
             update
                 .from_clause
                 .iter()
-                .flat_map(|from| from_markers(from, named))
-                .chain(join_markers(&update.from_joins, named)),
+                .flat_map(from_markers)
+                .chain(join_markers(&update.from_joins)),
         ),
         Expression::DataDeletionProperty(property) => {
-            return property
-                .on
-                .dfs()
-                .fold(calls, |calls, node| node_marker_calls(calls, node, named));
+            return property.on.dfs().fold(calls, node_marker_calls);
         }
         _ => {}
     }
     calls
 }
 
-fn from_markers<'a>(
-    from: &'a From,
-    named: &'a [MarkerCall],
-) -> impl Iterator<Item = MarkerCall> + 'a {
-    from.expressions
-        .iter()
-        .filter_map(|expression| marker(expression, named))
+fn from_markers(from: &From) -> impl Iterator<Item = RelationMarker> {
+    from.expressions.iter().filter_map(marker)
 }
 
-fn join_markers<'a>(
-    joins: &'a [Join],
-    named: &'a [MarkerCall],
-) -> impl Iterator<Item = MarkerCall> + 'a {
-    joins.iter().filter_map(|join| marker(&join.this, named))
+fn join_markers(joins: &[Join]) -> impl Iterator<Item = RelationMarker> {
+    joins.iter().filter_map(|join| marker(&join.this))
 }
 
-fn marker(expression: &Expression, named: &[MarkerCall]) -> Option<MarkerCall> {
+fn marker(expression: &Expression) -> Option<RelationMarker> {
     match expression {
-        Expression::Alias(alias) => marker(&alias.this, named),
-        Expression::Function(function) => function_marker(&function.name, &function.args),
+        Expression::Alias(alias) => marker(&alias.this),
+        Expression::Function(function) => {
+            function_marker(&function.name, &function.args).map(RelationMarker::Function)
+        }
         Expression::Table(table) if table.schema.is_none() => table
             .name
             .name
             .strip_prefix(MARKER_NAME_PREFIX)
             .and_then(|index| match index.parse::<usize>() {
-                Ok(index) => named.get(index).cloned(),
+                Ok(index) => Some(RelationMarker::Index(index)),
                 Err(_) => None,
             }),
         _ => None,

@@ -1,12 +1,38 @@
 //! The route a dialect's analysis takes, and what stops a native parser reading SQL whole.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+
 use sqlbabel_semantics::lineage::models::{Nullability, SchemaColumn};
 use sqlbabel_semantics::lineage::types::LineageSchema;
 
-use crate::analysis_route::types::NativeDialect;
+use crate::analysis_route::types::{FactsByText, NativeDialect};
 use crate::assembly::analysis_session::models::{ColumnFact, LineageRow};
 use crate::compiled_project::models::TextPosition;
 use crate::semantic_validation::models::DiagnosticRow;
+
+/// Compact facts parsed once per text and dialect in this batch, outside the map lock.
+#[derive(Debug, Default)]
+pub struct ParseFacts<T> {
+    entries: Mutex<HashMap<&'static str, FactsByText<T>>>,
+}
+
+impl<T: Clone> ParseFacts<T> {
+    pub(crate) fn read(&self, dialect: &'static str, sql: &str, parse: impl FnOnce() -> T) -> T {
+        let entry = {
+            let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+            let texts = entries.entry(dialect).or_default();
+            if let Some(entry) = texts.get(sql) {
+                Arc::clone(entry)
+            } else {
+                let entry = Arc::new(OnceLock::new());
+                texts.insert(sql.to_owned(), Arc::clone(&entry));
+                entry
+            }
+        };
+        entry.get_or_init(parse).clone()
+    }
+}
 
 /// The engine that analyses a dialect's SQL.
 #[derive(Clone, Copy)]
