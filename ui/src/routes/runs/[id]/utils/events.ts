@@ -63,7 +63,7 @@ function phaseDetails(p: RunEventPhase): [string, string][] {
 
 const plural = (n: number, one: string, many: string) => `${groupedCount(n)} ${n === 1 ? one : many}`;
 
-/** A row's one-line summary; `loadMs` is how long the worker took to become ready, for its ready event. */
+/** A row's one-line summary; `loadMs` is how long the run process took to become ready, for its ready event. */
 export function eventSummary(e: RunEvent, loadMs?: number): string {
 	switch (e.type) {
 		case 'requested':
@@ -82,11 +82,11 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 		case 'node_waits_cleared':
 			return releasedText(e.nodeWaits ?? []);
 		case 'launched':
-			return e.message || 'Worker started';
+			return e.message || 'Run process started';
 		case 'launch_failed':
-			return e.message || 'Couldn’t start the worker';
-		case 'worker_lost':
-			return 'Worker lost · failed';
+			return e.message || 'Couldn’t start the run process';
+		case 'run_process_lost':
+			return 'Run process lost · failed';
 		case 'unresponsive':
 			return 'Stopped sending heartbeats';
 		case 'recovered':
@@ -98,8 +98,8 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 			// The server's event says only that the run ended; how is the run's status.
 			return 'Finished';
 		case 'invocation_started':
-			// The worker has loaded and its command starts: how long that took since the worker started.
-			return loadMs === undefined ? 'Worker ready' : `Worker ready · ${phaseSeconds(loadMs)}`;
+			// The run process has loaded and its command starts: how long that took since the run process started.
+			return loadMs === undefined ? 'Run process ready' : `Run process ready · ${phaseSeconds(loadMs)}`;
 		case 'invocation_phase':
 			return e.phase ? phaseSummary(e.phase) : 'Prepared';
 		// Its step is named on the Preparing line while it runs, not in the log.
@@ -177,8 +177,8 @@ export type LogEntry = LogLine<RunNode> & {
 	checks?: CheckResult[];
 };
 
-/** The run-level facts that say the run lost its worker, the cause behind its failed nodes. */
-const RUN_LOSSES: ReadonlySet<RunEvent['type']> = new Set(['worker_lost']);
+/** The run-level facts that say the run lost its run process, the cause behind its failed nodes. */
+const RUN_LOSSES: ReadonlySet<RunEvent['type']> = new Set(['run_process_lost']);
 
 const TAG_TONE = { ok: 'var(--sb-success)', err: 'var(--sb-error)', warn: 'var(--sb-warning)', run: 'var(--sb-running)', quiet: 'var(--sb-text-faint)' };
 /** What a run-level event marks in the run's life, in one word. */
@@ -193,7 +193,7 @@ const RUN_KINDS: Partial<Record<RunEvent['type'], string>> = {
 	invocation_completed: 'finished',
 	invocation_failed: 'failed',
 	terminated: 'finished',
-	worker_lost: 'failed',
+	run_process_lost: 'failed',
 	unresponsive: 'silent',
 	recovered: 'recovered',
 	cancel_requested: 'cancelling',
@@ -225,7 +225,7 @@ function repeats(tag: LogEntry['tag'], text: string, nodeKey: string | null): bo
 	return !!tag && !nodeKey && new RegExp(`\\b${tag.text}\\b`, 'i').test(text);
 }
 
-/** How long each run's worker took to become ready, by its ready event: from the worker's start to its command's. */
+/** How long each run process took to become ready, by its ready event: from the run process's start to its command's. */
 function loadTimes(events: readonly RunEvent[]): Map<string, number> {
 	const launched = new Map<string, number>();
 	const loads = new Map<string, number>();
@@ -291,12 +291,12 @@ function entryOf(e: RunEvent, loadMs?: number, failure?: RunFailure | null): Log
  * `outcomes`, one line per node, and a failed audit's own query left to the audit's line.
  */
 export function logEntries(events: readonly RunEvent[], output: readonly (RunOutputLine & { runId: string })[], outcomes?: NodeOutcomes): LogEntry[] {
-	if (outcomes) {
+	if (outcomes || output.length) {
 		const runs = new Map<string, RunLog>();
 		const of = (runId: string) => runs.get(runId) ?? runs.set(runId, { id: runId, events: [], logs: [], output: [] }).get(runId)!;
 		for (const e of events) (of(e.runId).events as RunEvent[]).push(e);
 		for (const l of output) (of(l.runId).output as OutputLine[]).push(l);
-		return inTimeOrder(logParts([...runs.values()], outcomes, new Map()));
+		return inTimeOrder(logParts([...runs.values()], outcomes ?? { nodes: [], skipCause: () => null }, new Map()));
 	}
 	const nodeOf = (e: RunEvent) => `${e.runId}|${e.nodeKey}`;
 	const loads = loadTimes(events);
@@ -312,27 +312,7 @@ export function logEntries(events: readonly RunEvent[], output: readonly (RunOut
 		return [{ ...entry, text }];
 	});
 
-	const failing = new Set(fromEvents.filter((e) => e.level === 'error').map((e) => e.runId));
-	const lastStderr = new Map<string, number>();
-	output.forEach((l, i) => l.stream === 'stderr' && failing.has(l.runId) && lastStderr.set(l.runId, i));
-	const fromOutput = output.map(
-		(l, i): LogEntry => ({
-			id: `out-${l.runId}-${i}`,
-			runId: l.runId,
-			at: l.at,
-			nodeKey: null,
-			level: l.error ? 'error' : 'info',
-			category: 'output',
-			text: l.text,
-			title: l.stream,
-			tone: l.error ? 'var(--sb-error)' : l.stream === 'stderr' ? 'var(--sb-warning)' : 'var(--sb-text-faint)',
-			stream: l.stream,
-			statementId: null,
-			pinned: l.error || lastStderr.get(l.runId) === i
-		})
-	);
-	// A stable sort keeps each source's own order for equal times.
-	return [...fromEvents, ...fromOutput].sort((a, b) => a.at.localeCompare(b.at));
+	return fromEvents.sort((a, b) => a.at.localeCompare(b.at));
 }
 
 // ---- one line per node outcome ----

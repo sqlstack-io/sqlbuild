@@ -18,6 +18,7 @@ use crate::render::_helpers::calls::macro_arguments::parsed_arguments;
 use crate::render::_helpers::expansion::macro_expansion::{ExpansionClasses, raised};
 use crate::render::_helpers::expansion::macro_expansion_facts::ResourceRef;
 use crate::render::models::NativeMacroExpansion;
+use sqlbuild_core::char_offsets::main::char_byte_offsets::char_byte_offsets;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 const CONTEXT_PARAMETER: &str = "ctx";
@@ -36,9 +37,10 @@ pub(crate) struct CallText<'a> {
 
 impl<'a> CallText<'a> {
     pub(crate) fn new(text: &'a str) -> Self {
-        let mut bytes: Vec<usize> = text.char_indices().map(|(offset, _)| offset).collect();
-        bytes.push(text.len());
-        Self { text, bytes }
+        Self {
+            text,
+            bytes: char_byte_offsets(text),
+        }
     }
 
     /// The code points `start..end`.

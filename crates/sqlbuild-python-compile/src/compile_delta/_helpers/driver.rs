@@ -30,6 +30,8 @@ use sqlbuild_cache::project_reuse::main::read_delta_base::read_delta_base;
 use sqlbuild_cache::project_reuse::main::read_delta_output::read_delta_output;
 use sqlbuild_cache::project_reuse::models::{DeltaBase, DeltaCandidate, ProjectFileChanges};
 use sqlbuild_cache::project_reuse::types::ImageSections;
+use sqlbuild_cache::project_snapshot::main::stamp_unchanged::stamp_unchanged;
+use sqlbuild_core::constants::PROVIDERS_PATH;
 
 use crate::compile_command::main::invocation::reuse_debug::reuse_debug;
 use crate::compile_command::models::RecordedCompileOutput;
@@ -42,7 +44,6 @@ use crate::compile_delta::models::SpliceScope;
 use crate::compile_driver::main::stages::unrecorded_compile::unrecorded_compile;
 use crate::compile_driver::types::PhasesOutcome;
 use crate::compile_outputs::models::NativeReuseAttempt;
-use crate::rules::main::custom::stored_custom_rule_refusal::stored_custom_rule_refusal;
 use sqlbuild_discovery::header_changes::constants::AUDIT_KEYS;
 use sqlbuild_discovery::header_changes::constants::COLUMN_KEYS;
 use sqlbuild_discovery::header_changes::main::custom_rule_reads::custom_rule_reads;
@@ -190,17 +191,27 @@ pub(crate) struct Rerun {
 }
 
 impl Rerun {
-    /// The rerun set grown by every SQL test it touches and every model those tests run.
-    fn with_tests(mut self, image: &ProjectImage, changed_tests: &BTreeSet<String>) -> Self {
+    /// Include affected test chains and restore local declarations for unkeyed tests lint expands.
+    fn with_tests(
+        mut self,
+        image: &ProjectImage,
+        changed_tests: &BTreeSet<String>,
+        injection: &DeltaInjection,
+    ) -> Self {
         self.test_paths = changed_tests.clone();
-        let test_files: BTreeSet<&str> = image
+        let test_files: HashMap<&str, bool> = image
             .tests
             .iter()
-            .map(|test| test.relative_path.as_str())
+            .map(|test| (test.relative_path.as_str(), test.scoped))
             .collect();
+        for (path, key) in injection.lint_file_keys.iter().flatten() {
+            if key.is_none() && test_files.get(path.as_str()) == Some(&true) {
+                self.test_paths.insert(path.clone());
+            }
+        }
         for diagnostic in &image.diagnostics {
             for path in &diagnostic.paths {
-                if test_files.contains(path.as_str()) {
+                if test_files.contains_key(path.as_str()) {
                     self.test_paths.insert(path.clone());
                 }
             }
@@ -308,6 +319,7 @@ fn lent_injection(
             .into_iter()
             .collect(),
         model_subjects: image.model_subjects.take(),
+        rule_queries: std::mem::take(&mut image.rule_queries),
         text_models: image.text_models.clone().unwrap_or_default(),
         model_shapes: std::mem::take(&mut image.model_shapes),
         coverage: image.coverage.take(),
@@ -330,6 +342,7 @@ fn returned(mut image: ProjectImage, injection: DeltaInjection) -> ProjectImage 
     image.relations = injection.relations.into();
     image.fact_digests = injection.fact_digests.into_iter().collect();
     image.model_subjects = injection.model_subjects;
+    image.rule_queries = injection.rule_queries;
     image.model_shapes = injection.model_shapes;
     image.coverage = injection.coverage;
     image.lint_model_keys = injection.lint_model_keys;
@@ -576,17 +589,6 @@ pub(crate) fn prepared(
         Ok(found) => found,
         Err(reason) => return Ok(Err(reason)),
     };
-    let all_sources: bool = gate
-        .fact_digests
-        .iter()
-        .any(|(key, _)| lists_all_sources(key));
-    if let Some(reason) = stored_custom_rule_refusal(
-        &project_dir,
-        (&rerun.model_paths, &rerun.changed),
-        all_sources,
-    ) {
-        return Ok(Err(reason.into()));
-    }
     let limit: usize = MAX_RERUN_MODELS.max(gate.models.len() * MAX_RERUN_PERCENT / 100);
     if rerun.models.len() > limit {
         return Ok(Err(TOO_MANY_MODELS.into()));
@@ -657,11 +659,28 @@ pub(crate) fn rounds<'py>(
     } = base;
     let (image, mut injection): (ProjectImage, DeltaInjection) =
         lent_injection(image, project_dir.clone(), &store_path);
+    if !image.provider_paths.is_empty() && !image.diagnostics.iter().any(outside_resources) {
+        let stamps: HashMap<_, _> = stored
+            .inputs
+            .project_files
+            .iter()
+            .map(|file| &file.stamp)
+            .filter(|stamp| stamp.relative_path.starts_with(PROVIDERS_PATH))
+            .map(|stamp| (&stamp.relative_path, stamp))
+            .collect();
+        if image.provider_paths.iter().all(|(_, path)| {
+            stamps.get(path).is_some_and(|stamp| {
+                stamp.link.is_none() && stamp_unchanged(&project_dir.join(path), stamp)
+            })
+        }) {
+            injection.provider_paths.clone_from(&image.provider_paths);
+        }
+    }
     for _ in 0..MAX_ROUNDS {
         if rerun.models.len() > limit {
             return stopped(TOO_MANY_MODELS);
         }
-        rerun = rerun.with_tests(&image, &changed_tests);
+        rerun = rerun.with_tests(&image, &changed_tests, &injection);
         if image
             .diagnostics
             .iter()
@@ -1053,7 +1072,7 @@ fn unowned<'a>(rerun: &Rerun, diagnostics: &'a [CapturedDiagnostic]) -> Vec<&'a 
 
 pub(crate) fn finished<'py>(
     ran: Round<'py>,
-    base: Base,
+    mut base: Base,
     rerun: &Rerun,
     (py, changed_files): (Python<'py>, usize),
 ) -> PyResult<DeltaOutcome<'py>> {
@@ -1106,7 +1125,7 @@ pub(crate) fn finished<'py>(
     let merge: RecordMerge = RecordMerge {
         kept: stamps_where_moved(
             &std::path::absolute(base.project_dir.join(TARGET_DIRECTORY_NAME))?,
-            base.stored.inputs.target_files.clone(),
+            std::mem::take(&mut base.stored.inputs.target_files),
         ),
         environment_names: base.image.environment_names.clone(),
         module_paths: base
@@ -1184,6 +1203,10 @@ fn patched_image(base: ProjectImage, rerun: &Rerun, capture: ImageCapture) -> Pr
         }
     }
     image.usages.extend(capture.usages);
+    image
+        .rule_queries
+        .retain(|path, _| !rerun.model_paths.contains(path));
+    image.rule_queries.extend(capture.rule_queries);
     let mut fresh_tests: HashMap<String, CapturedTest> = capture
         .test_chains
         .into_iter()
@@ -1218,6 +1241,9 @@ fn patched_image(base: ProjectImage, rerun: &Rerun, capture: ImageCapture) -> Pr
         image.relations.legacy_models = legacy.into_iter().collect();
     }
     let mut digests: BTreeMap<Vec<String>, String> = image.fact_digests.into_iter().collect();
+
+    let names = rerun.names();
+    digests.retain(|key, _| !key.iter().skip(1).any(|part| names.contains(part)));
     digests.extend(capture.fact_digests);
     image.fact_digests = digests.into_iter().collect();
     image.diagnostics = capture.diagnostics;

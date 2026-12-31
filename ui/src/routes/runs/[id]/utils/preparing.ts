@@ -19,5 +19,5 @@ const STEP_NAMES: Record<string, StepNames> = {
 	started_execution: ['start', 'started', 'starting']
 };
 
-/** `preparation` is one run's, null before its worker launched; `preparations` is that of each run whose worker launched, by run ID. */
+/** `preparation` is one run's, null before its run process launched; `preparations` is that of each run whose run process launched, by run ID. */
 export const { preparation, preparations } = preparing({ stepNames: STEP_NAMES, phaseSummary });

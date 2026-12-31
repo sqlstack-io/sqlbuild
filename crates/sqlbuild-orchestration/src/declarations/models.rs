@@ -149,11 +149,12 @@ pub struct JanitorOptions {
     pub keep_in_use: Option<bool>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct Definitions {
     pub jobs: BTreeMap<String, JobDefinition>,
     pub groups: BTreeMap<String, JobGroupDefinition>,
     pub triggers: BTreeMap<String, TriggerDefinition>,
+    pub calendar_renewals: BTreeMap<String, dagnet_server::calendars::models::CalendarRenewal>,
     pub sensors: BTreeMap<String, SensorDefinition>,
     pub roles: Option<serde_json::Value>,
 }

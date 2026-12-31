@@ -67,11 +67,22 @@ options (`write_strategy`, `cursor_column`, `unique_key`, etc.). Models read man
 ## Column types and naming
 
 Declared source column types are cast during loading and validated at compile time against the
-type SQLLoad creates for the active adapter. Undeclared columns are inferred from Python values
+type SQLLoad creates for the active adapter. A logical array such as `array(float)` is created as
+the adapter's own array type (`ARRAY` on Snowflake, `DOUBLE[]` on DuckDB, `ARRAY<FLOAT64>` on
+BigQuery), and models read the column as that type. On Snowflake each `array(float)` element is a
+`DOUBLE`, as in a list Snowflake loads in place, so `TYPEOF(scores[0])` is `DOUBLE` even for `1.0`,
+and `-0.0` keeps its sign. Undeclared columns are inferred from Python values
 (`bool` -> `BOOLEAN`, `int` -> `BIGINT`, `float` -> `DOUBLE`, `Decimal` -> `DECIMAL`, `str` ->
 `VARCHAR`, `bytes` -> `BLOB`, `date` -> `DATE`, `datetime` -> `TIMESTAMP` / `TIMESTAMP WITH TIME ZONE`,
 `dict`/`list` -> `JSON`; other types load as text). SQLLoad also adds `_sqlload_load_id` and
 `_sqlload_loaded_at`.
+
+NaN and infinities load as themselves in a `float` column or an `array(float)` list. In a column
+declared as a decimal or an integer, or inside a nested value that loads as `JSON`, they fail the
+load and name the column; on Snowflake, `VARIANT`, `ARRAY` and `OBJECT` keep them. Declare a list
+column `array(float)` to keep them, or pass `on_nonfinite="null"` on `@loader` to load them as
+`NULL`; Arrow float columns and `array(float)` lists keep them either way. See SQLLoad's
+[NaN and infinities](https://sqlload.io/docs/sources/python/#nan-and-infinities).
 
 By default, SQLLoad normalizes table and column names to `snake_case` (`OrderID` -> `order_id`).
 Pass `naming="source"` on `@loader` to preserve exact source casing (intermediate loaders default

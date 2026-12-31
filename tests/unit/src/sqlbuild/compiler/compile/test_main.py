@@ -1240,7 +1240,7 @@ valid_order_id = "1"
 MODEL (
   schema "${model_schema}",
   alias "orders_${ENV:ENV_NAME}",
-  description "Orders for ${ENV:ENV_NAME}",
+  description "Orders for ${tag_name}",
   tags ["orders", "${tag_name}"],
   columns (
     order_id (
@@ -1259,7 +1259,7 @@ select 1 as order_id
             cli_vars=None,
             run_id=None,
             expected_model_schema_names=("orders",),
-            expected_model_schema_descriptions=("Orders for dev",),
+            expected_model_schema_descriptions=("Orders for finance",),
             expected_model_column_metadata=(
                 (
                     (

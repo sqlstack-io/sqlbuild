@@ -186,7 +186,7 @@ fn given_model_sql_when_probing_the_native_parser_then_its_gap_is_located_after_
                 .collect(),
         };
         assert_eq!(
-            native_gap(&PivotlessDialect, &check),
+            native_gap(&PivotlessDialect, &check, &Default::default()),
             Ok(test_case.expected_gap),
             "{}",
             test_case.description
@@ -224,7 +224,7 @@ fn given_multibyte_snowflake_text_when_probing_then_the_gap_column_counts_charac
             placeholders: Vec::new(),
         };
         assert_eq!(
-            native_gap(&SnowflakeDialect, &check),
+            native_gap(&SnowflakeDialect, &check, &Default::default()),
             Ok(test_case.expected_gap),
             "{}",
             test_case.description
@@ -422,7 +422,7 @@ fn given_tsql_model_sql_when_probing_its_parser_then_only_sql_it_reads_whole_has
                 .collect(),
         };
         assert_eq!(
-            native_gap(&TsqlDialect, &check),
+            native_gap(&TsqlDialect, &check, &Default::default()),
             Ok(test_case.expected_gap),
             "{}",
             test_case.description

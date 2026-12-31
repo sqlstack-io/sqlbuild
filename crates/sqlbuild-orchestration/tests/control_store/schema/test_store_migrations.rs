@@ -79,6 +79,21 @@ const SQLITE_CHECKSUMS: &[(&str, i64, &str)] = &[
         "7d8f63a63171ad88576f23a6a25b8ecea996bef7b8fa14b9a1b63cd67a5a1d88",
     ),
     (
+        "core",
+        40,
+        "c596acef394638e0005887a38e245929dd44103be6a657a426cea84ad5b921d2",
+    ),
+    (
+        "core",
+        41,
+        "a41800452f001f87ad533dda43db4ccda7406c13c7ca9d02c74fb82e62bd5064",
+    ),
+    (
+        "core",
+        42,
+        "74bc97410d055b641e2ccd2e88362463fac1c399bc45bbf3520d0d3d5ead311d",
+    ),
+    (
         "publications",
         36,
         "bd6bac2be2782622bf5dc804c7882adba318b2fb6da0e2c87f37bed7af26fc77",
@@ -102,6 +117,11 @@ const SQLITE_CHECKSUMS: &[(&str, i64, &str)] = &[
         "sqlbuild",
         36,
         "62b5c6bad15feddbd53d34070fb2c9141c6a0b93a9c782730a35aa797ef4dfcc",
+    ),
+    (
+        "sqlbuild",
+        37,
+        "a429838a27450c919b67fa711970b4b4350360f01a355adeaa645c4d21e91693",
     ),
 ];
 
@@ -138,6 +158,21 @@ const POSTGRES_CHECKSUMS: &[(&str, i64, &str)] = &[
         "7d8f63a63171ad88576f23a6a25b8ecea996bef7b8fa14b9a1b63cd67a5a1d88",
     ),
     (
+        "core",
+        40,
+        "c596acef394638e0005887a38e245929dd44103be6a657a426cea84ad5b921d2",
+    ),
+    (
+        "core",
+        41,
+        "a41800452f001f87ad533dda43db4ccda7406c13c7ca9d02c74fb82e62bd5064",
+    ),
+    (
+        "core",
+        42,
+        "74bc97410d055b641e2ccd2e88362463fac1c399bc45bbf3520d0d3d5ead311d",
+    ),
+    (
         "publications",
         36,
         "bd6bac2be2782622bf5dc804c7882adba318b2fb6da0e2c87f37bed7af26fc77",
@@ -161,6 +196,11 @@ const POSTGRES_CHECKSUMS: &[(&str, i64, &str)] = &[
         "sqlbuild",
         36,
         "42885051a38a93c402e6b0e085ace6a937b2d5e93ebbfc10ccb13610b63c7768",
+    ),
+    (
+        "sqlbuild",
+        37,
+        "63d66feedeaf03c91137e2079a54468f01f5f8a67c84b4e6af421e5c5a2552e3",
     ),
 ];
 /// A version 1 store mid-run: a child run holding a concurrency slot, a jobs document and an audit result.

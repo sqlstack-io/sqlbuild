@@ -7,11 +7,13 @@ use sqlbuild_recall::store::models::InsertOutcome;
 use sqlbuild_recall::store::types::{RecallStore, RecallStoreOpener};
 
 use crate::control_store::tests::store_test_types::Backend;
+use crate::runs::models::RunChange;
 use crate::warehouse_metadata::models::{
     MetadataBatch, WarehouseHistoryKind, WarehouseSyncResponse,
 };
 use chrono::{DateTime, Utc};
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::{NodeOutcome, RunOutcome};
 use dagnet_server::runs::types::EndedRange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
@@ -119,6 +121,24 @@ pub(crate) struct RecallDeliveryTestCase {
     pub(crate) expected_payload_fields: (i64, &'static str),
     /// The execution event's `duration_ms` and `row_count` as the target reads them.
     pub(crate) expected_promoted: (f64, i64),
+}
+
+/// A run whose worker stored `worker_events` of one invocation, each a type and how many, reported `worker_reports`, then the scheduler recorded `scheduler_changes` for its claim and the worker finished with each of `worker_finishes`; the run is then stored with each of `stored_statuses`. And that invocation as the target reads it once copied twice.
+pub(crate) struct ReportedEndingTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) worker_events: &'static [(&'static str, usize)],
+    /// Events of the worker's that reach the server only after the first copy, each a type, how many and their payload; a second copy takes them, as a copy that has not settled does.
+    pub(crate) late_events: &'static [(&'static str, usize, &'static str)],
+    pub(crate) worker_reports: fn() -> Vec<RunChange>,
+    pub(crate) scheduler_changes: fn(Uuid) -> Vec<RunChange>,
+    pub(crate) worker_finishes: &'static [(NodeOutcome, RunOutcome)],
+    pub(crate) stored_statuses: &'static [&'static str],
+    /// The invocation's ending events in the target, each with its producer.
+    pub(crate) expected_endings: Vec<(&'static str, &'static str)>,
+    pub(crate) expected_status: &'static str,
+    /// Whether the invocation's duration is `none`, measured `from start`, or `from claim`.
+    pub(crate) expected_duration: &'static str,
 }
 
 /// A run in the first location waits for a node a run in location `holder_location` holds, and that location's copy of the waiting run's Recall.
@@ -982,6 +1002,23 @@ pub(crate) struct RepublishLoadTestCase {
     pub(crate) expected_idle_samples_at_most: u64,
 }
 
+/// A location's runs page beside a second location's runs: the expected active, queued and queue counts.
+#[derive(Debug)]
+pub(crate) struct RunPageTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
+    pub(crate) expected_counts: (u64, u64, u64),
+}
+
+/// A runs page under child, requester and node filters: the status and counts by filter, the parent run's children and the two-node status.
+pub(crate) struct RunPageFilterTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
+    pub(crate) expected_counts: serde_json::Value,
+    pub(crate) expected_children: Vec<String>,
+    pub(crate) expected_two_node_status: u16,
+}
+
 /// One republish under load: the whole-snapshot copies it made, `/livez`'s slowest answer, and the most samples that saw one session idle in a transaction between the same two statements, with that gap's longest wall time.
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct RepublishLoad {
@@ -1330,4 +1367,63 @@ impl RecallStore for RecordingSink {
         self.0.lock().expect("sink rows").extend_from_slice(rows);
         Ok(InsertOutcome::default())
     }
+}
+
+/// One backend's page read measurement at one size of history.
+pub(crate) struct PageReadsTestCase {
+    pub(crate) description: &'static str,
+    /// The `SQLBUILD_TEST_LOAD_GATE` value that runs this size.
+    pub(crate) gate: &'static str,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
+    pub(crate) dialect:
+        &'static crate::control_store::tests::aged_store::test_types::AgedStoreDialect,
+    /// Recall events in the store's history.
+    pub(crate) events: i64,
+    pub(crate) history: crate::control_store::tests::aged_store::test_types::AgedTargetHistory,
+    /// Reads that don't answer, as `<page>: <status> <path>: <reason>`.
+    pub(crate) expected_failed: &'static [&'static str],
+    /// Pages not replayed, as `<page> (<visit>)`, as they name something the aged target has none of.
+    pub(crate) expected_unresolved: &'static [&'static str],
+}
+
+/// What the replayed page reads name: the target, one of its history runs, models, jobs and the group.
+pub(crate) struct AgedTarget {
+    pub(crate) location: Uuid,
+    pub(crate) run: Uuid,
+    pub(crate) snapshot: Uuid,
+    pub(crate) node_keys: Vec<String>,
+    /// The first job's daily schedule.
+    pub(crate) trigger: Uuid,
+}
+
+/// What one visit to one page cost: its reads as the server recorded them, and as the visitor received them.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct PageCost {
+    pub(crate) page: String,
+    /// `first`, `refresh` or a tab's label.
+    pub(crate) visit: String,
+    /// Open tabs visiting at once.
+    pub(crate) tabs: usize,
+    /// Whether a group run was writing its progress meanwhile.
+    pub(crate) during_run: bool,
+    /// Requests across every tab, and those that didn't answer 200.
+    pub(crate) requests: usize,
+    pub(crate) failed: Vec<String>,
+    pub(crate) statements: i64,
+    pub(crate) store_ms: i64,
+    /// Rows PostgreSQL read for the visit, from its table statistics, including the server recording the visit's requests and about one round of its health probe; `None` where they weren't taken.
+    pub(crate) rows_read: Option<i64>,
+    /// Response bytes as sent, gzip where the server compresses.
+    pub(crate) bytes: usize,
+    /// From the first request to the last answer, the slowest tab's.
+    pub(crate) wall_ms: u128,
+    /// The slowest single read and its time.
+    pub(crate) slowest: (String, u128),
+}
+
+/// One backend's sidebar counts, as a viewer reads them.
+pub(crate) struct NavCountsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_counts: serde_json::Value,
 }

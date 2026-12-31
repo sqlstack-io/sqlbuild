@@ -36,7 +36,7 @@ describe('run log', () => {
 		expect(entries.map((e) => [e.level, e.text, isError(e)])).toEqual([
 			['warn', 'Stopped sending heartbeats', false],
 			['debug', 'Heartbeats resumed', false],
-			['error', 'Worker lost · failed', true],
+			['error', 'Run process lost · failed', true],
 			['error', 'Finished', false]
 		]);
 	});
@@ -102,12 +102,12 @@ describe('run log', () => {
 	it('says when the worker became ready and how long it took, with the command behind the row', () => {
 		const entries = logEntries(
 			[
-				event('launch', '2026-11-23T10:00:00Z', { type: 'launched', nodeKey: null, message: 'Worker started (local process)' }),
+				event('launch', '2026-11-23T10:00:00Z', { type: 'launched', nodeKey: null, message: 'Run process started (local)' }),
 				event('ready', '2026-11-23T10:00:04Z', { type: 'invocation_started', nodeKey: null, message: 'sqb build · target uat · 93 selected · SQLBuild 0.259.0' })
 			],
 			[]
 		);
-		expect(entries.map((e) => e.text)).toEqual(['Worker started (local process)', 'Worker ready · 4.0 s']);
+		expect(entries.map((e) => e.text)).toEqual(['Run process started (local)', 'Run process ready · 4.0 s']);
 		expect(entries[1].details).toEqual([['Command', 'sqb build · target uat · 93 selected · SQLBuild 0.259.0']]);
 	});
 
@@ -129,7 +129,7 @@ describe('run log', () => {
 			['Left the queue', 'starting', false],
 			['Waiting for dim_customers (run 9d21), orders (a run elsewhere)', 'waiting', true],
 			['Run 9d21 released dim_customers, fct_orders; A run elsewhere released orders', 'waiting', false],
-			['Worker ready', 'ready', true],
+			['Run process ready', 'ready', true],
 			['sqb finished with failures · 1.0 s', 'failed', false],
 			['Finished', 'finished', true]
 		]);
@@ -179,17 +179,6 @@ describe('run log', () => {
 		]);
 	});
 
-	it("pins a failing run's last stderr block and every recorded error, and no other output", () => {
-		const out = (runId: string, stream: 'stdout' | 'stderr', at: string, error = false) => ({ runId, invocationId: 'i', stream, at, text: `${runId} ${stream}`, error });
-		const entries = logEntries(
-			[event('fail', '2026-11-09T08:00:04Z', { type: 'resource_attempt_failed', level: 'error', message: 'X: no' }), event('ok', '2026-11-09T08:00:04Z', { runId: 'orders', type: 'resource_attempt_completed' })],
-			[out('staging', 'stderr', '2026-11-09T08:00:01Z'), out('staging', 'stderr', '2026-11-09T08:00:05Z'), out('staging', 'stdout', '2026-11-09T08:00:06Z'), out('orders', 'stderr', '2026-11-09T08:00:07Z'), out('orders', 'stderr', '2026-11-09T08:00:08Z', true)]
-		);
-		expect(entries.filter((e) => e.pinned).map((e) => [e.id, e.level])).toEqual([
-			['out-staging-1', 'info'],
-			['out-orders-4', 'error']
-		]);
-	});
 });
 
 describe('a live log', () => {
@@ -215,6 +204,19 @@ describe('a live log', () => {
 		...extra
 	});
 	const lineOf = (entries: ReturnType<typeof logEntries>, key: string) => entries.find((e) => e.nodeKey === key && e.category === 'nodes');
+
+	it("pins a failing run's last stderr block and every recorded error, and no other output", () => {
+		const out = (runId: string, stream: 'stdout' | 'stderr', at: string, error = false) => ({ runId, invocationId: 'i', stream, at, text: `${runId} ${stream}`, error });
+		const entries = logEntries(
+			[event('fail', '2026-11-09T08:00:04Z', { type: 'resource_attempt_failed', level: 'error', message: 'X: no' }), event('ok', '2026-11-09T08:00:04Z', { runId: 'orders', type: 'resource_attempt_completed' })],
+			[out('staging', 'stderr', '2026-11-09T08:00:01Z'), out('staging', 'stderr', '2026-11-09T08:00:05Z'), out('staging', 'stdout', '2026-11-09T08:00:06Z'), out('orders', 'stderr', '2026-11-09T08:00:07Z'), out('orders', 'stderr', '2026-11-09T08:00:08Z', true)],
+			{ nodes: [node('model:raw', { status: 'failed' }), node('model:raw', { runId: 'orders' })], skipCause: () => null }
+		);
+		expect(entries.filter((e) => e.pinned).map((e) => [e.id, e.level])).toEqual([
+			['out-staging-1', 'info'],
+			['out-orders-1', 'error']
+		]);
+	});
 
 	it("builds a large run's log with no number formatter per node", () => {
 		// `toLocaleString` with a locale builds a formatter on every call: on a 3,570-node group run, the run
@@ -301,7 +303,7 @@ describe('a live log', () => {
 			false
 		]);
 		// Words without advice may be the worker's own end line, so the code stays, as on the run's banner.
-		expect(line(read({ phase: 'worker_start', code: 'ExecutorInputError', message: 'worker stopped', help: null })).text).toBe('sqb finished with failures · ExecutorInputError: X000');
+		expect(line(read({ phase: 'run_process_start', code: 'ExecutorInputError', message: 'worker stopped', help: null })).text).toBe('sqb finished with failures · ExecutorInputError: X000');
 	});
 
 	it('orders lines of equal times as the nodes and runs now stand, not as they were first read', () => {

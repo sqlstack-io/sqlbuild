@@ -1,8 +1,10 @@
 //! Compile inputs' canonical index with all usage and placement facts.
 
-use crate::scopes::_helpers::checks::scope_validation::COMPILE_USAGE_GROUPS;
 use crate::scopes::_helpers::checks::scope_validation::scope_placement_validated_index;
 use crate::scopes::_helpers::checks::scope_validation::usage_records;
+use crate::scopes::_helpers::checks::scope_validation::{
+    COMPILE_USAGE_GROUPS, TEST_INPUTS, record_scoped_test, scoped_identities,
+};
 use crate::scopes::_helpers::relationships::compile_usages::model_schema_scope_usages;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyTuple;
@@ -43,9 +45,20 @@ pub fn scope_index_with_compile_usages<'py>(
         usages.extend(macro_usages);
         usages.extend(declaration_usages);
     }
+    let index = native_field(inputs, "scope_index")?;
+    let scoped = if digests {
+        Some(scoped_identities(&index)?)
+    } else {
+        None
+    };
     for group in COMPILE_USAGE_GROUPS {
         for item in native_field(inputs, group)?.try_iter()? {
-            usages.extend(usage_records(&native_field(&item?, "declaration_usages")?)?);
+            let item = item?;
+            let records = usage_records(&native_field(&item, "declaration_usages")?)?;
+            if let (TEST_INPUTS, Some(scoped)) = (group, &scoped) {
+                record_scoped_test(&item, &records, scoped)?;
+            }
+            usages.extend(records);
         }
     }
     let enforce_placement: bool = native_field(
@@ -53,10 +66,12 @@ pub fn scope_index_with_compile_usages<'py>(
         "enforce_placement",
     )?
     .extract()?;
-    Ok(scope_placement_validated_index(
-        &native_field(inputs, "scope_index")?,
-        enforce_placement,
-        Some(PyTuple::new(py, usages)?),
-    )?
-    .into_bound(py))
+    Ok(
+        scope_placement_validated_index(
+            &index,
+            enforce_placement,
+            Some(PyTuple::new(py, usages)?),
+        )?
+        .into_bound(py),
+    )
 }

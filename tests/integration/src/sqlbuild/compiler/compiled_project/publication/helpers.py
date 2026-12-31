@@ -94,6 +94,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     BlockedGroup,
     BlockedProducerLoadTestCase,
+    CalendarRefreshTestCase,
     CancelGroup,
     CancelRetryTestCase,
     ClaimedWorker,
@@ -643,7 +644,7 @@ def wait_for_log_count(
 
 
 def launcher_health(health_url: str) -> dict[str, Any]:
-    """The worker launcher's component in a server's health report."""
+    """The sandbox worker's component in a server's health report."""
     try:
         with urlopen(health_url, timeout=5) as response:
             report: dict[str, Any] = json.load(response)
@@ -652,8 +653,10 @@ def launcher_health(health_url: str) -> dict[str, Any]:
         assert degraded.code == 503
         report = json.load(degraded)
     names: list[str] = [component["component"] for component in report["components"]]
-    assert names.count("launcher") == 1, report
-    return {component["component"]: component for component in report["components"]}["launcher"]
+    assert names.count("sandbox_worker") == 1, report
+    return {component["component"]: component for component in report["components"]}[
+        "sandbox_worker"
+    ]
 
 
 def wait_for_launcher_health(
@@ -1049,6 +1052,7 @@ class ControlRelay:
         address: list[str] = upstream.removeprefix("http://").split(":")
         self.upstream: tuple[str, int] = (address[0], int(address[1]))
         self.requests: Counter[str] = Counter()
+        self.calendar_edits: list[Path] = []
         # When the test last took the relay down.
         self.down_since: datetime = datetime.now(UTC)
         self._lock: threading.Lock = threading.Lock()
@@ -1118,8 +1122,17 @@ class ControlRelay:
 
     def _pump(self, source: socket.socket, target: socket.socket) -> None:
         """Relay the server's answers."""
+        pending: bytes = b""
         try:
             while data := source.recv(65536):
+                pending += data
+                for _ in re.finditer(b'"callback":', pending):
+                    for provider in self.calendar_edits:
+                        provider.write_text(
+                            provider.read_text().replace("seconds=offset", "seconds=offset+1")
+                        )
+                    self.calendar_edits.clear()
+                pending = pending[-10:]
                 target.sendall(data)
         except OSError:
             pass
@@ -1531,14 +1544,14 @@ def scheduled_worker(
                 "location": "orders",
                 "target": "development",
                 "server_url": api.url,
-                "max_workers": 1,
+                "slots": 1,
             }
             | deployment.configuration
             | test_case.launcher_settings
         )
         write_server_config(
             configuration,
-            {"launchers": {deployment.kind: [launcher]}} | (scheduler_settings or {}),
+            {"sandbox_workers": {deployment.kind: [launcher]}} | (scheduler_settings or {}),
         )
         control_store: Path = directory / "control/.sqlbuild/control.sqlite3"
 
@@ -5192,3 +5205,294 @@ def semantic_shop_files(orders_sql: str) -> dict[str, str]:
     }
     header: str = files["sql/models/orders.sql"].rsplit(");", 1)[0]
     return files | {"sql/models/orders.sql": f"{header});\n\n{orders_sql}\n"}
+
+
+# The last model's hook tells the test the run is about to end; its query then runs for seconds
+# without needing the control store, so a writer held from then on is held as the run ends.
+_LAST_PARCELS_MODEL: str = (
+    "MODEL (\n  description 'The last parcels of the run.',\n  materialized table,\n"
+    "  pre_hooks [inline_sql(\"COPY (SELECT 1 AS started) TO '{marker}'\")],\n);\n\n"
+    "WITH packed AS ({parcels}),\n"
+    "  latest AS (SELECT max(parcel) AS parcel FROM packed)\n"
+    "SELECT count(*) AS parcels\n"
+    "FROM range(100000) AS a CROSS JOIN range(8000) AS b CROSS JOIN latest\n"
+    "WHERE (a.range + b.range + latest.parcel) % 7 = 3\n"
+)
+_PARCEL_MODEL: str = "MODEL (description 'One parcel.', materialized view);\n\nSELECT 1 AS parcel\n"
+
+
+def ending_at_risk_project(
+    project_toml: str, marker: Path
+) -> tuple[dict[str, str], dict[str, str]]:
+    """The files and job of a run whose worker still has hundreds of events queued as it ends:
+    40 parcels packed by a last model that writes `marker` just before its slow query."""
+    parcels: str = " UNION ALL ".join(
+        f'SELECT parcel FROM __ref("parcel_{index}")' for index in range(40)
+    )
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": project_toml,
+        "sql/models/last_parcels.sql": _LAST_PARCELS_MODEL.format(marker=marker, parcels=parcels),
+        **{f"sql/models/parcel_{index}.sql": _PARCEL_MODEL for index in range(40)},
+    }
+    job: dict[str, str] = {
+        "orchestration/jobs/annual_orders_job.toml": (
+            'name = "annual_orders_job"\ndescription = "Pack the parcels."\n'
+            'select = "parcel_* last_parcels"\n[settings]\nconcurrency = 8\n'
+        )
+    }
+    return files, job
+
+
+def hold_writer_as_run_ends(worker: ScheduledWorker, marker: Path) -> None:
+    """Hold the control store's writer from inside the run's last query until the worker gives up
+    on Recall, as a slow retention delete holds it, so the worker's last events and its ending
+    never reach the server."""
+    deadline: float = time.monotonic() + 60
+    while not marker.exists():
+        assert time.monotonic() < deadline, worker.log.read_text()
+        time.sleep(0.02)
+    time.sleep(1)
+    with closing(sqlite3.connect(worker.control_store, timeout=30, isolation_level=None)) as held:
+        _ = held.execute("BEGIN IMMEDIATE")
+        while "Recall history for this run is incomplete" not in worker.log.read_text():
+            assert time.monotonic() < deadline, worker.log.read_text()
+            time.sleep(0.05)
+        _ = held.execute("ROLLBACK")
+
+
+def store_late_endings(control_store: Path, invocations: set[str]) -> None:
+    """Store each invocation's own completed ending after its last event, as a worker's ending
+    that reaches the server only after its location copied the run."""
+    with closing(sqlite3.connect(control_store, timeout=30)) as control:
+        control.row_factory = sqlite3.Row
+        for invocation in invocations:
+            started: sqlite3.Row = control.execute(
+                "SELECT * FROM recall_events WHERE invocation_id = ? "
+                "AND event_type = 'invocation_started'",
+                (invocation,),
+            ).fetchone()
+            last: int = control.execute(
+                "SELECT MAX(invocation_sequence) FROM recall_events WHERE invocation_id = ?",
+                (invocation,),
+            ).fetchone()[0]
+            row: dict[str, Any] = dict(zip(started.keys(), started, strict=True)) | {
+                "event_id": f"late-{invocation}",
+                "event_type": "invocation_completed",
+                "invocation_sequence": last + 1,
+            }
+            _ = row.pop("storage_id")
+            _ = control.execute(
+                f"INSERT INTO recall_events ({', '.join(row)}) "
+                f"VALUES ({', '.join('?' for _ in row)})",
+                tuple(row.values()),
+            )
+        control.commit()
+
+
+def store_conflicting_endings(store: Path, invocations: set[str]) -> None:
+    """Store in a target store, beside each invocation's reported ending, a cancelled ending of
+    the worker's own, after its other events and an hour later, as a worker ending copied after
+    the server reported one."""
+    with closing(sqlite3.connect(store, timeout=30)) as target:
+        target.row_factory = sqlite3.Row
+        for invocation in invocations:
+            reported: sqlite3.Row = target.execute(
+                "SELECT * FROM recall_events WHERE invocation_id = ? AND producer = 'scheduler' "
+                "AND event_type IN ('invocation_completed', 'invocation_failed')",
+                (invocation,),
+            ).fetchone()
+            last: int = target.execute(
+                "SELECT MAX(invocation_sequence) FROM recall_events WHERE invocation_id = ? "
+                "AND producer <> 'scheduler'",
+                (invocation,),
+            ).fetchone()[0]
+            row: dict[str, Any] = dict(zip(reported.keys(), reported, strict=True)) | {
+                "event_id": f"conflicting-{invocation}",
+                "event_type": "invocation_failed",
+                "producer": "sqlbuild",
+                "invocation_sequence": last + 1,
+                "occurred_at": (datetime.now(UTC) + timedelta(hours=1)).strftime(
+                    "%Y-%m-%dT%H:%M:%S.%fZ"
+                ),
+                "payload": json.dumps({"signal_number": 15}),
+            }
+            _ = target.execute(
+                f"INSERT INTO recall_events ({', '.join(row)}) "
+                f"VALUES ({', '.join('?' for _ in row)})",
+                tuple(row.values()),
+            )
+        target.commit()
+
+
+@contextmanager
+def calendar_location(
+    test_case: CalendarRefreshTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[SnapshotApi, str, list[str], subprocess.Popen[bytes]]]:
+    project: Path = tmp_path / "project"
+    data: Path = tmp_path / "fulfillment.json"
+    evaluations: Path = tmp_path / "evaluations.jsonl"
+    data.write_text(json.dumps({"offsets": [3, 3]}))
+    monkeypatch.setenv("SQLBUILD_FULFILLMENT_DATA", str(data))
+    monkeypatch.setenv("SQLBUILD_CALENDAR_EVALUATIONS", str(evaluations))
+    write_files(
+        project_dir=project,
+        files=PUBLISHABLE_FILES
+        | {
+            "sqlbuild_project.toml": PUBLISHABLE_FILES["sqlbuild_project.toml"]
+            + '\n[connections.local]\ndatabase = "warehouse.duckdb"\n'
+            + '\n[targets.development]\nschema = "main"\n'
+            + '\n[targets.production]\nschema = "main"\n',
+            **{
+                path: text.replace("America/New_York", test_case.expected_timezone).replace(
+                    'select = "orders"', 'select = "+orders"'
+                )
+                for path, text in duckshop_orchestration("calendar_orders").items()
+            },
+            "orchestration/jobs/production_reporting_job.toml": (
+                'name = "production_reporting_job"\n'
+                'description = "Other target."\n'
+                'select = "orders"\n'
+                'targets = ["production"]\n'
+                'schedule = { calendar = "excluded_calendar", timezone = "UTC" }\n'
+            ),
+            "orchestration/calendars/excluded_calendar.py": (
+                "from sqlbuild.orchestration import calendar\n"
+                "@calendar(name='excluded_calendar', description='Other target.', horizon='8s')\n"
+                "def excluded_calendar(window):\n"
+                "    raise ValueError('excluded calendar must not evaluate')\n"
+            ),
+            **duckshop_orchestration("platform_orders"),
+            "python/providers/fulfillment.py": (
+                "import json, os\nfrom pathlib import Path\n"
+                "from datetime import timedelta, timezone\n"
+                "from sqlbuild.providers import Provider\n"
+                "class Fulfillment(Provider):\n"
+                '    """Upcoming synthetic fulfillment times."""\n'
+                "    def setup(self, ctx):\n        self.record({'phase': 'setup'})\n"
+                "    def teardown(self):\n        self.record({'phase': 'teardown'})\n"
+                "    def record(self, value):\n"
+                "        with Path(os.environ['SQLBUILD_CALENDAR_EVALUATIONS']).open('a') as out:\n"
+                "            out.write(json.dumps(value | {'pid': os.getpid()}) + '\\n')\n"
+                "    def calendar(self, window):\n"
+                "        self.record({'phase': 'evaluate', 'start': window.start.isoformat(), "
+                "'end': window.end.isoformat(), 'zone': window.start.tzinfo.key})\n"
+                "        data = json.loads(Path(os.environ['SQLBUILD_FULFILLMENT_DATA'])"
+                ".read_text())\n"
+                "        if data.get('fail'):\n"
+                "            raise ValueError('synthetic calendar unavailable')\n"
+                "        start = window.start.astimezone(timezone.utc)\n"
+                "        return [start + timedelta(seconds=offset) for offset in data['offsets']]\n"
+            ),
+        },
+    )
+    with (
+        control_database(test_case.backend) as url,
+        snapshot_api(tmp_path / "control", database_url=url) as api,
+    ):
+        monkeypatch.setenv("SQLBUILD_LOCATION_TOKEN", api.bearer)
+        monkeypatch.setenv("SQLBUILD_CONTROL_DATABASE_URL", "unsupported://must-not-open")
+        database: str = url or f"sqlite://{tmp_path}/control/.sqlbuild/control.sqlite3"
+        monkeypatch.setenv("SQLBUILD_SCHEDULER_TEST_STORE", database)
+        config: Path = tmp_path / "scheduler.toml"
+        write_server_config(
+            config,
+            {
+                "sandbox_workers": {
+                    "local": [
+                        {
+                            "location": "orders",
+                            "target": "development",
+                            "server_url": api.url,
+                            "slots": 1,
+                            "project_dir": str(project),
+                            "executable": str(Path(sys.executable).with_name("sqb")),
+                        }
+                    ]
+                }
+            },
+        )
+        arguments: list[str] = [
+            str(Path(sys.executable).with_name("sqb")),
+            "--project-dir",
+            str(project),
+            "location",
+            "serve",
+            "--server",
+            api.url,
+            "--location-id",
+            api.location_id,
+            "--target",
+            "development",
+        ]
+        scheduler_log: Path = tmp_path / "scheduler.log"
+        with location_process(
+            [
+                arguments[0],
+                "scheduler",
+                "--database-env",
+                "SQLBUILD_SCHEDULER_TEST_STORE",
+                "--config",
+                str(config),
+            ],
+            scheduler_log,
+            tmp_path / "scheduler.stdout",
+        ) as scheduler:
+            yield api, database, arguments, scheduler
+
+
+DISCOVERY_NODES: str = '''\
+from pathlib import Path
+
+from sqlbuild.assets import AssetContext, asset
+from sqlbuild.discovery import Discovered, Item, discover
+
+ITEMS = Path({items!r})
+
+
+@discover(check_every="60s")
+def fulfilment_plan() -> Discovered:
+    """Steps of the fulfilment plan."""
+    return Discovered(items=[Item(id=step) for step in ITEMS.read_text().split()])
+
+
+@asset(for_each=fulfilment_plan)
+def fulfil(ctx: AssetContext) -> None:
+    """Run one step."""
+'''
+
+
+@contextmanager
+def restart_calendar(
+    test_case: CalendarRefreshTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[SnapshotApi, list[str], dict[str, Any]]]:
+    log: Path = tmp_path / "location.log"
+    with calendar_location(test_case, tmp_path, monkeypatch) as (
+        api,
+        database,
+        arguments,
+        scheduler,
+    ):
+        with location_process(arguments, log, tmp_path / "first") as process:
+            first: dict[str, Any] = wait_for_generation(api, "development", 1, process, log)
+        renewal: dict[str, Any] = first["documents"]["calendar_renewals"]["order_reporting_job"]
+        missed: datetime = datetime.fromisoformat(renewal["evaluated_through"]) + timedelta(
+            seconds=3
+        )
+        time.sleep(max(0, (missed - datetime.now(UTC)).total_seconds() + 2))
+        with location_process(arguments, log, tmp_path / "resumed") as resumed:
+            deadline: float = time.monotonic() + 30
+            ticks: list[datetime] = []
+            while missed not in ticks:
+                rows: list[tuple[Any, ...]] = control_query(
+                    database, "SELECT scheduled_for FROM sqb_ticks ORDER BY scheduled_for"
+                )
+                ticks = [datetime.fromisoformat(str(row[0])) for row in rows]
+                assert current_snapshot(api, "development")["record"] == first["record"]
+                assert (
+                    resumed.poll() is None
+                    and scheduler.poll() is None
+                    and time.monotonic() < deadline
+                ), (ticks, log.read_text())
+                time.sleep(0.2)
+            assert ticks.count(missed) == 1
+        yield api, arguments, first

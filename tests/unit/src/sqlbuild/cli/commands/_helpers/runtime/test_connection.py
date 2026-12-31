@@ -19,6 +19,7 @@ from sqlbuild._native import (
     resolve_target_connection_config,
     run_cli,
 )
+from sqlbuild.adapter.contract.constants import RELATIVE_FILE_ROOT_KEY
 from sqlbuild.adapter.contract.types import BuiltinAdapter
 from sqlbuild.compiler.compile.exceptions import CompileInputError
 from tests.unit.src.sqlbuild.cli.commands._helpers.runtime._test_types import (
@@ -28,6 +29,7 @@ from tests.unit.src.sqlbuild.cli.commands._helpers.runtime._test_types import (
     NamedConnectionBehaviorTestCase,
     OfflineConnectionResolutionTestCase,
     ProjectLocalAnchorTestCase,
+    RelativeFileRootTestCase,
     ResolveConnectionConfigWarningTestCase,
     ResolveDbtProfileConnectionConfigTestCase,
     ResolveEnvironmentConnectionConfigTestCase,
@@ -92,6 +94,7 @@ def test_given_project_inputs_when_resolving_connection_then_uses_effective_conn
 
     expected_connection: dict[str, object] = dict(test_case.expected_connection)
     expected_connection["database"] = str(tmp_path / str(expected_connection["database"]))
+    expected_connection[RELATIVE_FILE_ROOT_KEY] = str(project_dir)
     assert connection == expected_connection
     # A fresh process resolves the same connection twice, as a command does, and warns once.
     warned: subprocess.CompletedProcess[str] = subprocess.run(
@@ -310,7 +313,7 @@ def test_given_local_only_named_connection_when_resolving_then_it_is_allowed(
 
     database: str = str(connection.pop("database"))
     assert database.startswith(":memory:sqlbuild_"), database
-    assert connection == test_case.expected_connection
+    assert connection == {**test_case.expected_connection, RELATIVE_FILE_ROOT_KEY: str(tmp_path)}
 
 
 @pytest.mark.parametrize(
@@ -343,7 +346,7 @@ def test_given_warehouse_connection_with_kind_when_resolving_then_kind_is_not_pa
 
     database: str = str(connection.pop("database"))
     assert database.startswith(":memory:sqlbuild_"), database
-    assert connection == test_case.expected_connection
+    assert connection == {**test_case.expected_connection, RELATIVE_FILE_ROOT_KEY: str(tmp_path)}
 
 
 @pytest.mark.parametrize(
@@ -677,14 +680,14 @@ def test_given_explicit_memory_connection_when_resolving_then_it_is_used(
 
     database: str = str(connection.pop("database"))
     assert database.startswith(":memory:sqlbuild_"), database
-    assert connection == test_case.expected_connection
+    assert connection == {**test_case.expected_connection, RELATIVE_FILE_ROOT_KEY: str(tmp_path)}
 
 
 @pytest.mark.parametrize(
     "test_case",
     [
         OfflineConnectionResolutionTestCase(
-            description="target without any connection resolves empty for offline modes",
+            description="target without any connection resolves only the project folder for offline modes",
             project_config=ProjectConfig(
                 name="shop",
                 adapter="duckdb",
@@ -695,7 +698,7 @@ def test_given_explicit_memory_connection_when_resolving_then_it_is_used(
             expected_connection={},
         ),
         OfflineConnectionResolutionTestCase(
-            description="no target and no connection resolves empty for offline modes",
+            description="no target and no connection resolves only the project folder for offline modes",
             project_config=ProjectConfig(name="shop", adapter="duckdb"),
             local_config=LocalConfig(),
             expected_connection={},
@@ -714,7 +717,7 @@ def test_given_no_configured_connection_when_resolving_for_offline_mode_then_it_
         discovered_inputs=discovered_inputs, project_dir=tmp_path, require_connection=False
     )
 
-    assert connection == test_case.expected_connection
+    assert connection == {**test_case.expected_connection, RELATIVE_FILE_ROOT_KEY: str(tmp_path)}
 
 
 @pytest.mark.parametrize(
@@ -744,6 +747,52 @@ def test_given_project_local_adapter_outside_a_command_when_resolving_then_its_f
     assert connection == {
         key: str(tmp_path / str(value)) for key, value in test_case.expected_connection.items()
     }
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RelativeFileRootTestCase(
+            description="a DuckDB connection resolves relative file paths from the project",
+            adapter_name="duckdb",
+            raw_config={"database": "shop.duckdb", "settings": {"threads": 2}},
+            expected_root=True,
+        ),
+        RelativeFileRootTestCase(
+            description="DuckDB's own file_search_path keeps relative file paths as written",
+            adapter_name="duckdb",
+            raw_config={"database": "shop.duckdb", "settings": {"file_search_path": "/srv/shop"}},
+            expected_root=False,
+        ),
+        RelativeFileRootTestCase(
+            description="a MotherDuck connection with file_search_path keeps them too",
+            adapter_name="motherduck",
+            raw_config={"database": "md:shop", "settings": {"file_search_path": "/srv/shop"}},
+            expected_root=False,
+        ),
+        RelativeFileRootTestCase(
+            description="other adapters get no project folder",
+            adapter_name="sqlite",
+            raw_config={"database": "shop.db"},
+            expected_root=False,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_connection_when_resolving_then_it_names_the_relative_file_folder_unless_duckdb_searches(
+    test_case: RelativeFileRootTestCase,
+    tmp_path: Path,
+) -> None:
+    connection: dict[str, object] = resolve_connection_config(
+        raw_config=test_case.raw_config,
+        project_dir=tmp_path,
+        adapter_name=test_case.adapter_name,
+    )
+
+    assert (
+        RELATIVE_FILE_ROOT_KEY in connection,
+        connection.get(RELATIVE_FILE_ROOT_KEY, str(tmp_path)),
+    ) == (test_case.expected_root, str(tmp_path))
 
 
 @pytest.mark.parametrize(

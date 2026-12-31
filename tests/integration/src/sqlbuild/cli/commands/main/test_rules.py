@@ -46,6 +46,7 @@ from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     PythonRulesIntegrationTestCase,
     RulePassIntegrationTestCase,
     RulesIntegrationTestCase,
+    RuntimeTokenTestCase,
     SetOperationStarRuleTestCase,
     SqlRuleCacheSequenceTestCase,
     TypedContractRuleIntegrationTestCase,
@@ -543,7 +544,7 @@ def test_given_string_or_date_comparison_when_compiling_then_named_value_rules_d
                 "sqlbuild_project.toml": (
                     'extra_paths = ["expected_findings.json"]\nname = "orders"\n'
                     'adapter = "snowflake"\n\n[connection]\ndatabase = "ANALYTICS"\n'
-                    'schema = "ORDERS"\n\n[rules]\n'
+                    'schema = "ORDERS"\n\n[vars]\nphase = "PLACED"\n\n[rules]\n'
                     'select = ["SQBRDECLARATION103", "SQBRDECLARATION104"]\n'
                 ),
             },
@@ -572,6 +573,51 @@ def test_given_duckshop_named_value_fixture_when_compiling_then_reports_each_sha
     assert tuple(
         sorted((item["code"], item["path"], item["line"], item["column"]) for item in diagnostics)
     ) == tuple(sorted(test_case.expected_findings))
+    compiled: str = next((tmp_path / "target").rglob("phase_orders.sql")).read_text(
+        encoding="utf-8"
+    )
+    assert "@@phase" not in compiled
+    assert "'PLACED' AS selected_phase" in compiled
+    assert "doc:stage::VARCHAR = 'PLACED'" in compiled
+    assert "stage = 'PLACED'" in compiled
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        RuntimeTokenTestCase(
+            "constant environment",
+            "phase_orders.sql",
+            "@@ENV:ORDER_PHASE",
+            "@@ENV is not supported",
+        ),
+        RuntimeTokenTestCase(
+            "constant context", "phase_orders.sql", "@@CTX:phase", "does not allow @@CTX"
+        ),
+        RuntimeTokenTestCase(
+            "macro environment", "current_phase.sql", "@@ENV:ORDER_PHASE", "@@ENV is not supported"
+        ),
+        RuntimeTokenTestCase(
+            "macro context", "current_phase.sql", "@@CTX:phase", "does not allow @@CTX"
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_runtime_token_in_declaration_when_compiling_then_reject_at_definition(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], test_case: RuntimeTokenTestCase
+) -> None:
+    shutil.copytree(_NAMED_VALUE_FIXTURE, tmp_path, dirs_exist_ok=True)
+    path: Path = next(tmp_path.rglob(test_case.filename))
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("@@phase", test_case.token), encoding="utf-8"
+    )
+
+    assert main(["--project-dir", str(tmp_path), "compile", "--json", "--no-cache"]) == 1
+    diagnostics: list[dict[str, Any]] = json.loads(capsys.readouterr().out)["diagnostics"]
+    assert any(
+        test_case.filename in item["message"] and test_case.expected_error in item["message"]
+        for item in diagnostics
+    )
 
 
 @pytest.mark.parametrize(

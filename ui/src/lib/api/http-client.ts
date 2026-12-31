@@ -1,6 +1,8 @@
 import { csrfToken as cookieToken } from '@sqlstack/dagnet-ui/shell/session';
+import { withJobPools } from '@sqlstack/dagnet-ui/catalog/folders';
 import { toPlatformHealth } from '@sqlstack/dagnet-ui/scheduler';
-import { runTabCountsOf } from '@sqlstack/dagnet-ui/run-wire';
+import { toRunPage } from '@sqlstack/dagnet-ui/run-wire';
+import { schedulerEventType } from '@sqlstack/dagnet-ui/runs';
 import createFetch from 'openapi-fetch';
 import { shortName } from '$lib/build-area/labels';
 import { isActiveRun } from '$lib/status';
@@ -28,7 +30,7 @@ import { toHealthDetails, toServerHealth } from './http-health';
 import { roleDetailOf, toRoleDefinition } from './http-roles';
 import { jobDetailOf, runWindowOf, toJob, toTick, toTrigger, toTriggerStateEvent, triggerDetailOf } from './http-jobs';
 import { timelineOf } from './http-timeline';
-import { RUN_WINDOW, fullWindow, groupRunNodes, toUnreadableRuns, windowEnd, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
+import { RUN_WINDOW, fullWindow, groupRunNodes, toUnreadableRuns, windowEnd, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, toRun, toRunNode, toRuns, toRunEvent, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
 import { toSelectionEvaluation, toSelectionVariables, toSelectionVocabulary } from './http-selection';
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
@@ -37,7 +39,7 @@ import { throttled, type Throttled } from '$lib/state/throttle';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
-import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVariables, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanJob, PlanOptions, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, SensorResume, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, LostRunBlock, LostRunBlocks, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
+import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVariables, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanJob, PlanOptions, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, Trigger, TriggerDetail, TriggerState, SensorResume, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, LostRunBlock, LostRunBlocks, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
 import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
@@ -293,7 +295,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	// Targets whose health the person may not read; each refusal is audited, so Connections asks once per page load.
 	const healthRefused = new Set<string>();
 	// The node listing per location with the server's ETag; the server answers a repeat with 304 until the snapshot changes.
-	const listings = new Map<string, { etag: string; nodes: CatalogNode[] }>();
+	const listings = new Map<string, { etag: string; raw: CatalogNode[]; nodes: CatalogNode[]; jobs: Awaited<ReturnType<typeof fetchJobs>> }>();
 	// The check list per location with the server's ETag; the server answers a repeat with 304 until a check result changes.
 	const checkLists = new Map<string, { etag: string; checks: Check[] }>();
 	// Statistics samples per relation, oldest first, with the cursor after the newest; a refresh reads only newer samples.
@@ -371,8 +373,13 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
 		},
 		async listRunRows(scope: Scope, query: RunRowQuery = {}): Promise<RunRowPage> {
-			const enough = (w: Wire['RunListing'][]) => w.length > parseRunCursor(query.cursor).older;
-			const page = runRowPageOver(await runWindows(scope, enough, filteredNode(query)), scope.locationId, query);
+			const { locationId, target } = parseLocationKey(scope.locationId);
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/page', {
+				params: { path: { location_id: locationId, target }, query: { query: JSON.stringify(query) } }
+			});
+			if (response.status === 401) onUnauthorized();
+			if (!response.ok || !data) throw new ApiError(errorText(error, response), response.status);
+			const page = toRunPage(data, scope.locationId, toRun);
 			const runs = await withTickTimes(scope, page.rows.map((r) => r.run));
 			return { ...page, rows: page.rows.map((row, i) => (row.run === runs[i] ? row : { ...row, run: runs[i] })) };
 		},
@@ -389,7 +396,6 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			forgetPending();
 			return result;
 		},
-		runTabCounts: async (scope: Scope, query: RunRowQuery = {}): Promise<RunTabCounts> => runTabCountsOf((await newestRuns(scope, filteredNode(query))).runs, scope.locationId, query),
 		getRun: async (scope: Scope, runId: string): Promise<Run | null> => (await findRun(scope, runId))?.run ?? null,
 		async getRunFamily(scope: Scope, runId: string): Promise<{ run: Run; children: Run[] } | null> {
 			const found = await findRun(scope, runId);
@@ -415,18 +421,13 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		},
 		getRunEdges: (scope: Scope, runId: string, nodeCount: number): Promise<RunEdge[]> => runEdges(scope, runId, nodeCount),
 		listQueue: (scope: Scope): Promise<QueueEntry[]> => queueEntries(scope),
-		async navCounts(scope: Scope, newVersion = false): Promise<NavCounts> {
-			// The nodes listing goes first: a person who can't list the whole target gets one audited refusal, not five.
-			// A held listing has the count already; only a new snapshot changes it, and that reads the listing again.
-			const held = newVersion ? undefined : listings.get(scope.locationId)?.nodes;
-			const nodes = held ?? (await implemented.listCatalogNodes(scope));
-			const [checks, runs, triggers] = await Promise.all([implemented.listChecks(scope), runStatuses(scope), listedTriggers(scope)]);
-			return {
-				catalogNodes: nodes.length,
-				failingChecks: checks.filter((c) => c.latest && ['fail', 'error', 'warn'].includes(c.latest.outcome)).length,
-				activeRuns: toRuns(runs.runs, scope.locationId).filter((r) => !r.parentRunId && isActiveRun(r.status)).length,
-				pausedTriggers: triggers.filter((t) => t.status === 'paused').length
-			};
+		async navCounts(scope: Scope): Promise<NavCounts> {
+			// One read the server counts, instead of the four listings the counts come from.
+			const { locationId, target } = parseLocationKey(scope.locationId);
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/nav-counts', { params: { path: { location_id: locationId, target } } });
+			if (response.status === 401) onUnauthorized();
+			if (!data) throw new ApiError(errorText(error, response), response.status);
+			return { catalogNodes: data.catalog_nodes, failingChecks: data.failing_checks, activeRuns: data.active_runs, pausedTriggers: data.paused_triggers };
 		},
 		async timeline(scope: Scope, window: { since: string; until: string }): Promise<Timeline> {
 			// Runs back to the window's start, at most ten windows; the target's ticks since then, in one read, for covered markers.
@@ -440,7 +441,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			const query = {
 				events_after: from.eventsAfter ?? undefined,
 				events_limit: from.eventLimit,
-				event_types: from.eventTypes.map(wireEventType).join(','),
+				event_types: from.eventTypes.map(schedulerEventType).join(','),
 				statements_after: from.statementsAfter ?? undefined,
 				statements_limit: STATEMENT_LIMIT,
 				output: printed,
@@ -1406,14 +1407,18 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			headers: held ? { 'if-none-match': held.etag } : undefined
 		});
 		if (response.status === 401) onUnauthorized();
-		if (response.status === 304 && held) return held.nodes;
-		if (!data) {
+		const unchanged = response.status === 304 && held;
+		if (!data && !unchanged) {
 			if (isRefusalStatus(response.status)) listings.delete(scope.locationId);
 			throw new ApiError(errorText(error, response), response.status);
 		}
-		const nodes = toCatalogNodes(data);
-		const etag = response.headers.get('etag');
-		if (etag) listings.set(scope.locationId, { etag, nodes });
+		// Without a jobs read the nodes have no pools; one held empty list keeps a 304 answering with the held nodes.
+		const jobs = await listedJobs(scope).catch(() => NO_JOBS);
+		if (unchanged && jobs === held.jobs) return held.nodes;
+		const raw = unchanged ? held.raw : toCatalogNodes(data!);
+		const nodes = withJobPools(raw, jobs);
+		const etag = unchanged ? held.etag : response.headers.get('etag');
+		if (etag) listings.set(scope.locationId, { etag, raw, nodes, jobs });
 		else listings.delete(scope.locationId);
 		return nodes;
 	}
@@ -1439,6 +1444,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		return checks;
 	}
 
+	const NO_JOBS: Awaited<ReturnType<typeof fetchJobs>> = [];
 	const listedJobs = (scope: Scope) => keptRead(`jobs ${scope.locationId}`, ['jobs', 'snapshot'], () => fetchJobs(scope));
 
 	async function fetchJobs(scope: Scope) {

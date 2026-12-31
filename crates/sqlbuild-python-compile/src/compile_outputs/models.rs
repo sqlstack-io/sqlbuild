@@ -28,7 +28,6 @@ use sqlbuild_cache::project_reuse::models::CompileRecord;
 use sqlbuild_cache::project_reuse::models::HostIdentity;
 use sqlbuild_cache::project_reuse::models::RecordOutcome;
 use sqlbuild_cache::project_reuse::models::RecordResult;
-use sqlbuild_cache::project_reuse::models::RecordedArtifact;
 use sqlbuild_cache::project_reuse::models::ReuseAttempt;
 use sqlbuild_cache::project_reuse::models::ReuseOutcome;
 use sqlbuild_cache::project_reuse::models::ReuseRules;
@@ -323,15 +322,6 @@ impl NativeReuseAttempt {
             if let Some(merge) =
                 sqlbuild_python_base::compile_context::main::delta::take_record_merge::take_record_merge()
             {
-                for stamp in &merge.kept {
-                    compile
-                        .artifacts
-                        .entry(stamp.relative_path.clone())
-                        .or_insert(RecordedArtifact::Kept {
-                            size: stamp.size,
-                            mtime_ns: stamp.mtime_ns,
-                        });
-                }
                 compile.vouched_target_stamps = Some(merge.kept);
                 compile
                     .template_environment_names

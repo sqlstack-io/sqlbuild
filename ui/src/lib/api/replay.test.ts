@@ -93,6 +93,85 @@ describe('demo replay', () => {
 		expect(await (await get(fetch, '/api/l/maintenance?node=never_moved')).json()).toEqual({ migrations: [], old_name_views: [], janitor_events: [] });
 	});
 
+	it("answers the sidebar's counts from the target's recorded listings, counted as the server counts them", async () => {
+		const target = '/api/control/locations/l/targets/dev';
+		const fetch = replayFetch(
+			async () => ({
+				recordedAt: '2026-11-13T12:00:00.000Z',
+				responses: [
+					ok('GET', `${target}/nodes`, [{ node_key: 'a' }, { node_key: 'b' }, { node_key: 'c' }]),
+					ok('GET', `${target}/checks`, [{ outcome: 'fail' }, { outcome: 'warn' }, { outcome: 'pass' }, { outcome: 'error' }]),
+					ok('GET', `${target}/runs?limit=1000`, { runs: [{ status: 'running', parent_run_id: null }, { status: 'queued', parent_run_id: 'g' }, { status: 'success', parent_run_id: null }, { status: 'unresponsive' }] }),
+					ok('GET', `${target}/runs?queued=true&limit=1000`, { runs: [{ status: 'queued', parent_run_id: null }] }),
+					ok('GET', `${target}/triggers`, [{ status: 'paused' }, { status: 'active' }])
+				]
+			}),
+			() => now
+		);
+		expect(await (await get(fetch, `${target}/nav-counts`)).json()).toEqual({ catalog_nodes: 3, failing_checks: 3, active_runs: 2, paused_triggers: 1 });
+		expect((await get(fetch, '/api/control/locations/other/targets/dev/nav-counts')).status).toBe(404);
+	});
+
+	it("answers the runs list's pages from the recorded listing, filtered, paged and counted as the server does", async () => {
+		const target = '/api/control/locations/l/targets/dev';
+		const run = (run_id: string, status: string, queued_at: string, extra: object = {}) => ({
+			run_id,
+			root_run_id: run_id,
+			kind: 'job',
+			origin: 'manual',
+			status,
+			job_key: 'orders_daily',
+			last_event_storage_id: 1,
+			location_id: 'l',
+			node_counts_json: {},
+			priority: 0,
+			queued_at,
+			requested_by: 'principal:p1',
+			requester_name: 'Ada Admin',
+			rewrite_history: false,
+			snapshot_id: 's',
+			target: 'dev',
+			...extra
+		});
+		const runs = [
+			run('running', 'running', '2026-11-13T11:30:00.000Z'),
+			run('member-b', 'success', '2026-11-13T11:00:02.000Z', { parent_run_id: 'group' }),
+			run('member-a', 'failed', '2026-11-13T11:00:01.000Z', { parent_run_id: 'group' }),
+			run('group', 'failed', '2026-11-13T11:00:00.000Z', { kind: 'job_group' }),
+			run('old-failure', 'failed', '2026-11-12T09:30:00.000Z')
+		];
+		const fetch = replayFetch(
+			async () => ({
+				recordedAt: '2026-11-13T12:00:00.000Z',
+				responses: [
+					ok('GET', `${target}/runs?limit=1000`, { runs, unreadable: [] }),
+					ok('GET', `${target}/runs?queued=true&limit=1000`, { runs: [run('waiting', 'queued', '2026-11-13T11:59:00.000Z')], unreadable: [] }),
+					ok('GET', `${target}/nodes/model%3Aorders/runs?limit=100`, [runs[0]])
+				]
+			}),
+			() => now
+		);
+		type Page = { runs: { run_id: string; queued_at: string }[]; children: Record<string, number>; counts: { active: number; queued: number; queue: number }; next_cursor: string | null };
+		const page = async (query: object) => (await (await get(fetch, `${target}/runs/page?query=${encodeURIComponent(JSON.stringify(query))}`)).json()) as Page;
+		const ids = (p: Page) => p.runs.map((r) => r.run_id);
+
+		// A tab lists its own top-level runs; the counts and member counts are the same whatever the tab.
+		const failed = await page({ tab: 'failed' });
+		expect(ids(failed)).toEqual(['group', 'old-failure']);
+		expect(failed.children).toEqual({ group: 2 });
+		expect(failed.counts).toEqual({ active: 1, queued: 0, queue: 1 });
+		expect(failed.runs[0].queued_at).toBe('2026-11-30T11:00:00.000Z');
+		expect(ids(await page({ tab: 'all', parentRunId: 'group' }))).toEqual(['member-b', 'member-a']);
+		// A window worked out from the clock compares with the moved times: the old failure falls before it.
+		expect(ids(await page({ tab: 'failed', since: '2026-11-30T00:00:00.000Z' }))).toEqual(['group']);
+		const first = await page({ tab: 'all', limit: 1 });
+		expect([ids(first), first.next_cursor]).toEqual([['running'], '1']);
+		expect(ids(await page({ tab: 'all', limit: 1, cursor: first.next_cursor }))).toEqual(['group']);
+		// A node filter reads the node's own listing.
+		expect(ids(await page({ tab: 'all', filter: { nodeKeys: ['model:orders'] } }))).toEqual(['running']);
+		expect((await get(fetch, `${target}/runs/page?query=${encodeURIComponent(JSON.stringify({ filter: { nodeKeys: ['model:customers'] } }))}`)).status).toBe(404);
+	});
+
 	it('refuses every write with the read-only message', async () => {
 		const response = await post(replay(), '/api/control/runs', { run_id: 'x', job_key: 'nightly' });
 		expect(response.status).toBe(403);

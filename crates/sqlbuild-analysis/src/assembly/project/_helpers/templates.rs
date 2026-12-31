@@ -8,7 +8,7 @@ use sqlbuild_model_config::templates::main::template_error_message::template_err
 use sqlbuild_model_config::templates::models::{
     ContextValue, Scalar, StringExpansion, TemplateFailure, TemplateOptions,
 };
-use sqlbuild_model_config::templates::types::TemplateHost;
+use sqlbuild_model_config::templates::types::{TemplateHost, TextWriter};
 
 use crate::assembly::project::constants::{
     PROJECT_VAR_FALSE, PROJECT_VAR_TRUE, PYTHON_FALSE, PYTHON_NONE, PYTHON_TRUE,
@@ -115,6 +115,19 @@ impl TemplateHost for TargetHost<'_> {
         TargetValue::Scalar(Scalar::Null)
     }
 
+    fn with_text(
+        &self,
+        value: Self::Value,
+        write: TextWriter,
+    ) -> Result<Self::Value, TemplateFailure> {
+        Ok(match value {
+            TargetValue::Scalar(Scalar::Text(text)) => {
+                TargetValue::Scalar(Scalar::Text(write(&text).into_owned()))
+            }
+            other => other,
+        })
+    }
+
     fn scalar(&self, value: &Self::Value) -> Result<Scalar, TemplateFailure> {
         Ok(match value {
             TargetValue::Scalar(value) => value.clone(),
@@ -157,6 +170,7 @@ pub(crate) fn expanded_text(
         allow_context: context.is_some(),
         preserve_context_tokens: false,
         preserve_unknown_context: false,
+        keep_literal_templates: false,
     };
     let host = TargetHost {
         inputs,

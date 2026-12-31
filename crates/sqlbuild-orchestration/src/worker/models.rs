@@ -7,7 +7,7 @@ use crate::runs::models::RunExecution;
 use crate::worker::types::{KnownTakeovers, WaitingNodes};
 
 #[derive(Clone, Debug)]
-pub struct WorkerClient(pub(crate) dagnet_server::worker::models::WorkerConnection);
+pub struct WorkerClient(pub(crate) dagnet_server::run_process::models::RunProcessConnection);
 
 /// Keep this owner alive through execution and terminal reporting, then stop and join its heartbeat.
 #[derive(Debug)]

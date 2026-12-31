@@ -14,14 +14,70 @@ use serde_json::{Value, json};
 use sqlbuild_analysis::graph::models::ProjectGraph;
 
 use crate::graph::models::ProjectSelection;
-use crate::project_snapshot::constants::{CALENDAR_CONSUMER, SENSOR_CONSUMER};
+use crate::project_snapshot::constants::{CALENDAR_CONSUMER, CALENDAR_EXTENSIONS, SENSOR_CONSUMER};
+use sqlbuild_host::entries::models::UserCodeHost;
+use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::native_host::constants::CALENDAR_WINDOW_PARAMETER;
 use sqlbuild_python_base::native_host::constants::SENSOR_CONTEXT_PARAMETER;
 use sqlbuild_python_base::native_host::constants::SOURCE_NEW_DATA_CONDITION;
 use sqlbuild_python_base::native_host::constants::SOURCE_STALE_CONDITION;
+use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::orchestration_reads::models::AuthoredSensor;
+use sqlbuild_python_front::discovery::main::python_files::discover_provider_classes::discover_provider_classes;
+use sqlbuild_python_front::discovery::main::python_files::provider_by_name::provider_by_name;
 use sqlbuild_python_front::discovery::main::python_files::provider_usages::provider_usages;
+use sqlbuild_python_front::discovery::models::SecretPolicy;
+
+/// Include project helpers and providers imported by the callback, not just its declaration.
+pub(crate) fn calendar_sources(root: &std::path::Path) -> PyResult<String> {
+    use sha2::{Digest, Sha256};
+    use sqlbuild_cache::project_snapshot::main::{
+        project_snapshot_rules::project_snapshot_rules,
+        snapshot_project_files::snapshot_project_files, text_path::text_path,
+    };
+    let mut hash = Sha256::new();
+    let mut stamps = snapshot_project_files(root, &project_snapshot_rules(Vec::new()));
+    stamps.sort_unstable_by(|left, right| left.relative_path.cmp(&right.relative_path));
+    for stamp in stamps {
+        let path = text_path(&stamp.relative_path);
+        if path
+            .extension()
+            .and_then(std::ffi::OsStr::to_str)
+            .is_some_and(|ext| CALENDAR_EXTENSIONS.contains(&ext))
+            && root.join(&path).is_file()
+        {
+            let bytes = std::fs::read(root.join(path))?;
+            hash.update(stamp.relative_path.len().to_le_bytes());
+            hash.update(stamp.relative_path.as_bytes());
+            hash.update(bytes.len().to_le_bytes());
+            hash.update(bytes);
+        }
+    }
+    Ok(format!("{:x}", hash.finalize()))
+}
+
+pub(crate) fn calendar_session<'py>(
+    py: Python<'py>,
+    project_dir: &std::path::Path,
+) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyDict>)> {
+    let providers = discover_provider_classes(
+        imported(py, "pathlib", "Path")?.call1((project_dir,))?,
+        SecretPolicy::Defer.name(),
+    )?;
+    let by_name = provider_by_name(&providers)?;
+    let session = call_with(
+        &host_entry(py, UserCodeHost::BuildProviderSession)?,
+        &[
+            ("discovered_providers", providers),
+            (
+                "allow_shared",
+                pyo3::types::PyBool::new(py, false).to_owned().into_any(),
+            ),
+        ],
+    )?;
+    Ok((session, by_name))
+}
 
 fn horizon(value: &str) -> PyResult<TimeDelta> {
     let invalid = || {
@@ -55,15 +111,17 @@ pub(crate) fn calendar_times(
     (authored, timezone): (&Bound<'_, PyAny>, &str),
     session: &Bound<'_, PyAny>,
     providers: &Bound<'_, PyDict>,
-    start: DateTime<Utc>,
-) -> PyResult<Schedule> {
+    (start, requested_end): (DateTime<Utc>, Option<DateTime<Utc>>),
+) -> PyResult<(Schedule, DateTime<Utc>, u32)> {
     let py = authored.py();
     timezone
         .parse::<Tz>()
         .map_err(|_| PyValueError::new_err("calendar timezone must be an IANA timezone"))?;
     let duration = horizon(&authored.getattr("horizon")?.extract::<String>()?)?;
-    let end = start
-        .checked_add_signed(duration)
+    let seconds = u32::try_from(duration.num_seconds())
+        .map_err(|_| PyValueError::new_err("calendar horizon exceeds 4294967295 seconds"))?;
+    let end = requested_end
+        .or_else(|| start.checked_add_signed(duration))
         .ok_or_else(|| PyValueError::new_err("calendar horizon is out of datetime range"))?;
     let datetime = imported(py, "datetime", "datetime")?;
     let zone = imported(py, "zoneinfo", "ZoneInfo")?.call1((timezone,))?;
@@ -124,10 +182,14 @@ pub(crate) fn calendar_times(
         }
         times.insert(time);
     }
-    Ok(Schedule::Calendar {
-        times,
-        refresh_at: start + duration / 2,
-    })
+    Ok((
+        Schedule::Calendar {
+            times,
+            refresh_at: end - duration / 2,
+        },
+        end,
+        seconds,
+    ))
 }
 
 pub(crate) fn sensor_nodes(

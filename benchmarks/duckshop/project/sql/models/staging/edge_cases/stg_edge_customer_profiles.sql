@@ -9,7 +9,7 @@ MODEL (
     customer_id (type VARCHAR, nullable false, audits [not_null, unique]),
     profile_id (type VARCHAR),
     profile_updated_at (type TIMESTAMP_NTZ),
-    loyalty_tier (type VARCHAR),
+    loyalty_tier (type VARCHAR, description "Tier text, which may hold the literal $${tier}"),
     partner_order_number (type NUMBER(38, 0)),
     partner_order_number_float (type FLOAT),
     is_long_order_number (type BOOLEAN),

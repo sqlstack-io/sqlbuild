@@ -275,3 +275,27 @@ class RerunLoadE2ETestCase:
     arguments: tuple[str, ...]
     expected_calls: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class ReturnedArrowLoaderE2ETestCase:
+    description: str
+    returned: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class NonFiniteUnnestLoaderE2ETestCase:
+    description: str
+    settings: str
+    expected_return_code: int
+    expected_fragment: str
+    rows_sql: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class CaseTwinTypesE2ETestCase:
+    description: str
+    partitioned_yml: str
+    expected_error: str

@@ -4,7 +4,7 @@ import type { CancelProgress, RunDetail } from '$lib/api';
 import * as shared from '@sqlstack/dagnet-ui/run-head/banners';
 import type { Banner } from '../types';
 
-/** What asking a worker to stop does, as a cancel's banner says it. */
+/** What asking a run process to stop does, as a cancel's banner says it. */
 export const ASKED = 'running queries were cancelled';
 
 export const cancelWords = (cancel: CancelProgress, now: number): string => shared.cancelWords(cancel, now, ASKED);

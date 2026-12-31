@@ -80,6 +80,8 @@ pub struct ProjectImage {
     pub relations: ImageRelations,
     pub fact_digests: Vec<(Vec<String>, String)>,
     pub model_subjects: Option<Vec<(String, String, Option<String>)>>,
+    /// Compiled query text and source position by model path, only for custom rules.
+    pub rule_queries: BTreeMap<String, (String, String)>,
     pub diagnostics: Vec<CapturedDiagnostic>,
     pub text_models: Option<Vec<(String, bool, i64)>>,
     pub environment_names: Vec<String>,
@@ -93,6 +95,7 @@ pub struct ProjectImage {
     pub audit_references: BTreeMap<String, Vec<String>>,
     pub column_reads: ColumnReads,
     pub inferred_inputs: BTreeSet<String>,
+    pub provider_paths: Vec<(String, String)>,
     pub rules: Option<ImageRules>,
 }
 
@@ -182,6 +185,7 @@ impl ImageGate {
             encoder.string(&test.key);
             encoder.string(&test.relative_path);
             encoder.strings(test.chain.iter().map(String::as_str));
+            encoder.flag(test.scoped);
         }
         encoder.count(self.fact_digests.len());
         for (key, digest) in &self.fact_digests {
@@ -220,6 +224,7 @@ impl ImageGate {
                     key: decoder.string()?,
                     relative_path: decoder.string()?,
                     chain: decoder.strings()?,
+                    scoped: decoder.flag()?,
                 })
             })?,
             fact_digests: decoder.list(|decoder| Some((decoder.strings()?, decoder.string()?)))?,
@@ -263,6 +268,7 @@ impl ProjectImage {
             relations: relations.into(),
             fact_digests: capture.fact_digests.into_iter().collect(),
             model_subjects: capture.model_subjects,
+            rule_queries: capture.rule_queries,
             diagnostics: capture.diagnostics,
             text_models: capture.text_models,
             environment_names,
@@ -280,6 +286,7 @@ impl ProjectImage {
             audit_references: capture.audit_references,
             column_reads: capture.column_reads,
             inferred_inputs: capture.inferred_inputs,
+            provider_paths: capture.provider_paths,
             rules: capture
                 .rules
                 .map(|rules| ImageRules::Retained(rules.retained)),
@@ -312,6 +319,7 @@ impl ProjectImage {
             legacy_models: relations.legacy_models,
             families: relations.families,
             model_subjects: self.model_subjects,
+            rule_queries: self.rule_queries,
             diagnostics: self.diagnostics,
             text_models: self.text_models,
             environment_names: self.environment_names,
@@ -323,6 +331,7 @@ impl ProjectImage {
             audit_references: self.audit_references,
             column_reads: self.column_reads,
             inferred_inputs: self.inferred_inputs,
+            provider_paths: self.provider_paths,
         };
         let rules: Option<RetainedRows> = self.rules.and_then(ImageRules::retained);
         let (gate, facts) = rayon::join(|| gate.encode(), || facts.encode());
@@ -389,6 +398,7 @@ impl ProjectImage {
             relations: ImageRelations { types, ..relations },
             fact_digests: gate.fact_digests,
             model_subjects: facts.model_subjects,
+            rule_queries: facts.rule_queries,
             diagnostics: facts.diagnostics,
             text_models: facts.text_models,
             environment_names: facts.environment_names,
@@ -402,6 +412,7 @@ impl ProjectImage {
             audit_references: facts.audit_references,
             column_reads: facts.column_reads,
             inferred_inputs: facts.inferred_inputs,
+            provider_paths: facts.provider_paths,
             rules,
         })
     }

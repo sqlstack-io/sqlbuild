@@ -22,6 +22,8 @@ pub struct ModelAnalysisRequest<'a, 'py> {
     pub cache: Bound<'py, PyAny>,
     /// Native rows of the three declaration maps, when the caller built them alongside.
     pub declared: Option<&'a DeclaredShapes>,
+    /// Whether the project folder goes in front of the models' relative file paths when they run.
+    pub anchors_file_paths: bool,
 }
 
 /// Each analysed model's position in the finished session, those that succeeded, and the session.

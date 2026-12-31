@@ -363,7 +363,7 @@ fn given_a_member_retried_inside_its_group_when_sensors_watch_it_then_only_its_f
                 .await
                 .expect("claim staging")
                 .expect("staging ready");
-            let worker = dagnet_server::runs::models::RunAuthority::Worker {
+            let worker = dagnet_server::runs::models::RunAuthority::RunProcess {
                 run_id: first.request.run_id,
                 claim_id: first.claim_id,
             };
@@ -416,7 +416,7 @@ fn given_a_member_retried_inside_its_group_when_sensors_watch_it_then_only_its_f
                 .expect("claim retry")
                 .expect("retry ready");
             assert_eq!(second.request.selection, ["customers".to_owned()].into());
-            let worker = dagnet_server::runs::models::RunAuthority::Worker {
+            let worker = dagnet_server::runs::models::RunAuthority::RunProcess {
                 run_id: second.request.run_id,
                 claim_id: second.claim_id,
             };
@@ -775,7 +775,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
                 .await
                 .expect("claim marts")
                 .expect("marts ready");
-            let worker = RunAuthority::Worker {
+            let worker = RunAuthority::RunProcess {
                 run_id: marts.request.run_id,
                 claim_id: marts.claim_id,
             };
@@ -797,7 +797,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
             }))
             .chain([RunChange::Finished {
                 outcome: RunOutcome::Failed,
-                reason: "worker executor completed and closed its connections".into(),
+                reason: "run process executor completed and closed its connections".into(),
                 reason_code: None,
                 exit_code: test_case.exit_code,
                 help: None,

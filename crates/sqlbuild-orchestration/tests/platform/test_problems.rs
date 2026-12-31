@@ -73,7 +73,12 @@ fn given_broken_locations_and_late_ticks_when_people_read_problems_then_only_lis
                 let location = create_location(store, name, "test-admin")
                     .await
                     .expect("location");
-                publish_snapshot(store, &snapshot(location))
+                let mut input = snapshot(location);
+                input.documents.insert("calendar_renewals".into(), serde_json::json!({
+                    "expired_orders": {"callback": "fulfillment_calendar", "horizon_seconds": 86400,
+                        "evaluated_through": chrono::Utc::now()}
+                }));
+                publish_snapshot(store, &input)
                     .await
                     .expect("published triggers");
                 report_location_health(
@@ -171,6 +176,9 @@ fn given_broken_locations_and_late_ticks_when_people_read_problems_then_only_lis
                 "only running calendars whose dates run out within a day, not paused or ten-day ones"
             );
             let scoped = read(developer).await.expect("developer problems");
+            assert_eq!(everything.calendar_renewals.len(), 2);
+            assert_eq!(scoped.calendar_renewals.len(), 1);
+            assert_eq!(scoped.calendar_renewals[0].location_id, locations[1]);
             assert_eq!(scoped.scheduler_leader, everything.scheduler_leader);
             assert_eq!(
                 scoped
@@ -204,6 +212,7 @@ fn given_broken_locations_and_late_ticks_when_people_read_problems_then_only_lis
             assert!(
                 hidden.broken_locations.is_empty()
                     && hidden.overdue_ticks.is_empty()
+                    && hidden.calendar_renewals.is_empty()
                     && hidden.low_calendars.is_empty()
             );
             let transaction = begin(store, TransactionMode::Write)

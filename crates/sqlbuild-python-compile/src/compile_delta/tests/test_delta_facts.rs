@@ -23,13 +23,13 @@ fn given_custom_rule_fact_when_a_delta_compiles_some_models_then_only_facts_it_h
             description: "the SQL of a model the delta does not compile",
             key: &["sql.for_model", "sql/models/customers.sql"],
             all_sources: false,
-            expected_safe: false,
+            expected_safe: true,
         },
         DeltaFactTestCase {
             description: "the dependencies of a compiled model",
             key: &["graph.dependencies", "sql/models/orders.sql"],
             all_sources: false,
-            expected_safe: false,
+            expected_safe: true,
         },
         DeltaFactTestCase {
             description: "the text of any project file",
@@ -41,7 +41,7 @@ fn given_custom_rule_fact_when_a_delta_compiles_some_models_then_only_facts_it_h
             description: "the models under a folder, listed from the project's models",
             key: &["tree.resources_under", "models"],
             all_sources: false,
-            expected_safe: false,
+            expected_safe: true,
         },
         DeltaFactTestCase {
             description: "the files under a folder, listed from the filesystem",
@@ -53,7 +53,7 @@ fn given_custom_rule_fact_when_a_delta_compiles_some_models_then_only_facts_it_h
             description: "every model",
             key: &["project.models"],
             all_sources: true,
-            expected_safe: false,
+            expected_safe: true,
         },
         DeltaFactTestCase {
             description: "every source when the delta kept them all",

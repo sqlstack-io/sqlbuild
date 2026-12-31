@@ -13,6 +13,7 @@ use std::collections::HashMap;
 
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::Request;
+use sqlbuild_python_base::compile_context::main::delta::injection::injection;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::main::within_identity_pass::within_identity_pass;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -199,7 +200,7 @@ pub(crate) fn python_node<'py>(
     let kind_member: Bound<'py, PyAny> = native_field(&vocabulary.kinds, kind)?;
     let usages: Bound<'py, PyAny> = provider_usages(&get("function")?, &vocabulary.providers)?;
     let mut identity: Bound<'py, PyAny> = get("identity")?;
-    if identity.is_none() {
+    if identity.is_none() && injection().is_none() {
         identity = node_identity(py, (kind, documented), &get)?;
     }
     let name: String = get(NAME_KEY)?.extract()?;

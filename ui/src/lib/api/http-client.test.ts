@@ -427,6 +427,7 @@ describe('node listing and states', () => {
 				if (path.endsWith('/node-states')) {
 					return Response.json({ snapshot_id: record.snapshot_id, version: 3, states: { 'model:orders': { ...record, definition_changed: false, last_outcome: { at: '2026-01-02T00:00:00Z', status: 'success' } } } });
 				}
+				if (path.endsWith('/jobs')) return Response.json([{ selection: [record.node_key], pools: [{ pool: 'bulk' }] }]);
 				const etag = request.headers.get('if-none-match');
 				asked.push(etag);
 				if (etag === '"s1:3"') return new Response(null, { status: 304, headers: { etag: '"s1:3"' } });
@@ -441,6 +442,7 @@ describe('node listing and states', () => {
 		const first = await client.listCatalogNodes(ORDERS);
 		const again = await client.listCatalogNodes(ORDERS);
 		expect(asked).toEqual([null, '"s1:3"']);
+		expect(again[0].jobPools).toEqual(['bulk']);
 		expect(again).toBe(first);
 	});
 
@@ -591,21 +593,25 @@ describe('listing requests', () => {
 		expect(await olderListing).toEqual([]);
 	});
 
-	it('asks the server for the runs that select a node, and refuses a filter by two nodes', async () => {
+	it("reads one page of the runs that select a node, with the tabs' counts, in a single request", async () => {
+		const urls: URL[] = [];
 		vi.stubGlobal('document', { cookie: '' });
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async (request: Request) => {
-				// Only the node-filtered listing holds the run, as when it is older than the newest window.
-				const node = new URL(request.url).searchParams.get('node');
-				return Response.json({ runs: node === 'model.orders' ? [queuedAdhocRun('0191f0ee-0000-7000-8000-000000000001')] : [], unreadable: [] });
+				const url = new URL(request.url);
+				urls.push(url);
+				const query = JSON.parse(url.searchParams.get('query') ?? '{}');
+				const runs = query.filter?.nodeKeys?.[0] === 'model.orders' ? [queuedAdhocRun('0191f0ee-0000-7000-8000-000000000001')] : [];
+				return Response.json({ runs, unreadable: [], children: {}, counts: { active: 0, queued: runs.length }, next_cursor: null });
 			})
 		);
 		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
 		const page = await client.listRunRows(ORDERS, { filter: { nodeKeys: ['model.orders'] } });
 		expect(page.rows.map((r) => r.run.id)).toEqual(['0191f0ee-0000-7000-8000-000000000001']);
-		expect((await client.runTabCounts(ORDERS, { filter: { nodeKeys: ['model.orders'] } })).queued).toBe(1);
-		await expect(client.listRunRows(ORDERS, { filter: { nodeKeys: ['model.orders', 'model.customers'] } })).rejects.toMatchObject({ status: 400 });
+		expect(page.counts).toEqual({ active: 0, queued: 1 });
+		expect(urls.filter((u) => u.pathname.endsWith('/runs/page'))).toHaveLength(1);
+		expect(urls.filter((u) => u.pathname.endsWith('/runs'))).toHaveLength(0);
 	});
 
 	it("shows when a scheduled run's tick was due, reading the target's ticks once, and not again where they are refused", async () => {
@@ -624,7 +630,7 @@ describe('listing requests', () => {
 					// The second run's tick is older than the newest ticks the server returns.
 					return Response.json([{ tick_id: 'tick-1', scheduled_for: '2026-11-08T09:30:00Z', epoch: 1, evaluated_at: '2026-11-08T09:30:01Z', outcome: 'launched' }]);
 				}
-				return Response.json({ runs: [scheduled(1, 'tick-1'), scheduled(2, 'tick-old'), queuedAdhocRun(id(3))], unreadable: [] });
+				return Response.json({ runs: [scheduled(1, 'tick-1'), scheduled(2, 'tick-old'), queuedAdhocRun(id(3))], unreadable: [], children: {}, counts: { active: 0, queued: 3 }, next_cursor: null });
 			})
 		);
 		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
@@ -645,7 +651,7 @@ describe('listing requests', () => {
 		expect(tickReads).toHaveLength(1);
 	});
 
-	it('counts the rows a window could not read toward a full window, pages on from the older of its last run and last such row, and names each', async () => {
+	it('reads the timeline in windows, counting the rows a window could not read toward a full window, paging on from the older of its last run and last such row, and names each', async () => {
 		const at = (minute: number) => `2026-11-13T10:${String(minute).padStart(2, '0')}:00Z`;
 		const id = (n: number) => `0191f0ee-0000-7000-8000-${String(n).padStart(12, '0')}`;
 		const runsAt = (count: number, minute: number) => Array.from({ length: count }, (_, i) => ({ ...queuedAdhocRun(id(minute * 10_000 + i)), queued_at: at(minute), status: 'success' }));
@@ -676,7 +682,9 @@ describe('listing requests', () => {
 			vi.stubGlobal(
 				'fetch',
 				vi.fn(async (request: Request) => {
-					const query = new URL(request.url).searchParams;
+					const url = new URL(request.url);
+					if (!url.pathname.endsWith('/runs')) return Response.json([]);
+					const query = url.searchParams;
 					const after = [query.get('before_queued_at'), query.get('before_run_id')];
 					before.push(after);
 					return Response.json(after[1] === null ? test.newest : { runs: runsAt(1, 30), unreadable: [] });
@@ -684,7 +692,7 @@ describe('listing requests', () => {
 			);
 			const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
 
-			const page = await client.listRunRows(ORDERS, { cursor: '999+1', limit: 50 });
+			const page = await client.timeline(ORDERS, { since: '2026-11-01T00:00:00Z', until: '2026-11-14T00:00:00Z' });
 
 			expect({ before: before.slice(1), unreadable: page.unreadable.map((u) => u.id) }, test.description).toEqual({ before: test.expectedBefore, unreadable: test.expectedUnreadable });
 		}

@@ -1,8 +1,17 @@
 """Stable constants for same-runner compile performance comparisons."""
 
 import re
+from pathlib import Path
 
 DEFAULT_RUNS: int = 3
+HEAVY_KIND: str = "heavy"
+HEAVY_GENERATOR: Path = Path(__file__).resolve().parents[2] / "benchmarks/duckshop-10k/generate.py"
+UNCHANGED: str = "unchanged"
+ONE_EDIT: str = "one"
+PERCENT_EDIT: str = "percent"
+HEAVY_LIMITS: dict[str, float] = {UNCHANGED: 0.080, ONE_EDIT: 0.44, PERCENT_EDIT: 0.48}
+SQL_PART: str = "sql"
+RANK_CUTOFF: str = " <= 100\n"
 WARM_MIN_RUNS: int = 10
 DEFAULT_MAX_RATIO: float = 1.10
 NOISE_FLOOR_SECONDS: float = 0.2

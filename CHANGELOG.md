@@ -1,5 +1,165 @@
 # Changelog
 
+## [0.422.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.421.0...v0.422.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* resolve relative file paths in DuckDB SQL from the project folder ([#2897](https://github.com/sqlstack-io/sqlbuild/issues/2897))
+
+### Features
+
+* renew watched calendar schedules across outages and restarts ([#2899](https://github.com/sqlstack-io/sqlbuild/issues/2899)) ([f187933](https://github.com/sqlstack-io/sqlbuild/commit/f1879335b6a4cb291c615e35848c1c6c446c0124))
+* run loads on SQLLoad 0.125.0 ([#2898](https://github.com/sqlstack-io/sqlbuild/issues/2898)) ([52408d3](https://github.com/sqlstack-io/sqlbuild/commit/52408d39cbae1a8401b8cf1e3b641776a979e608))
+* run loads on SQLLoad 0.125.1 ([#2901](https://github.com/sqlstack-io/sqlbuild/issues/2901)) ([d504b86](https://github.com/sqlstack-io/sqlbuild/commit/d504b86aa4b603bf46d31cfe6664fe7e227d44d6))
+
+
+### Bug Fixes
+
+* find file paths in nested DuckDB calls in linear time ([#2902](https://github.com/sqlstack-io/sqlbuild/issues/2902)) ([de6476d](https://github.com/sqlstack-io/sqlbuild/commit/de6476dc9a97792db7fb2e61b39c3a946eb33b74))
+* resolve relative file paths in DuckDB SQL from the project folder ([#2897](https://github.com/sqlstack-io/sqlbuild/issues/2897)) ([f23c2b2](https://github.com/sqlstack-io/sqlbuild/commit/f23c2b277464f4ab21fe3f0e3e3fb2f6a063bfbd))
+
+
+### Performance Improvements
+
+* reuse SQL macro work and recheck custom Rules on edits ([#2893](https://github.com/sqlstack-io/sqlbuild/issues/2893)) ([545e059](https://github.com/sqlstack-io/sqlbuild/commit/545e05942be661ed9ab37728086ab9c8cfb64e59))
+* reuse SQL parse facts and verified compile artifact stamps ([#2896](https://github.com/sqlstack-io/sqlbuild/issues/2896)) ([7f49a93](https://github.com/sqlstack-io/sqlbuild/commit/7f49a93f3a45e2983d99a1b51cf6eb4b00655f8c))
+
+## [0.421.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.420.0...v0.421.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* pin DagNet 0.40.5 and read the runs list from one page read ([#2890](https://github.com/sqlstack-io/sqlbuild/issues/2890))
+
+### Features
+
+* pin DagNet 0.40.5 and read the runs list from one page read ([#2890](https://github.com/sqlstack-io/sqlbuild/issues/2890)) ([5d2bda8](https://github.com/sqlstack-io/sqlbuild/commit/5d2bda8d7772783881e98f62586172e9bb2a1ae6))
+
+
+### Performance Improvements
+
+* reuse provider discovery and skip execution identities on SQL edits ([#2888](https://github.com/sqlstack-io/sqlbuild/issues/2888)) ([35dbd53](https://github.com/sqlstack-io/sqlbuild/commit/35dbd5339a60bf3cc67d845e28a8f0e25fe6ac46))
+
+## [0.420.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.419.2...v0.420.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* run loads on SQLLoad 0.124.0 ([#2886](https://github.com/sqlstack-io/sqlbuild/issues/2886))
+
+### Features
+
+* run loads on SQLLoad 0.124.0 ([#2886](https://github.com/sqlstack-io/sqlbuild/issues/2886)) ([612df66](https://github.com/sqlstack-io/sqlbuild/commit/612df66856de8f52e6cf645f38228e6a5cc35d1c))
+
+
+### Bug Fixes
+
+* restore local declarations for tests linted after SQL edits ([#2885](https://github.com/sqlstack-io/sqlbuild/issues/2885)) ([b8b8d92](https://github.com/sqlstack-io/sqlbuild/commit/b8b8d92538b1fe4dd64f282642034ced9d954bbe))
+
+## [0.419.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.419.1...v0.419.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* expand project variables in constants and SQL macros and check named strings at their source ([#2881](https://github.com/sqlstack-io/sqlbuild/issues/2881)) ([499be97](https://github.com/sqlstack-io/sqlbuild/commit/499be97dce90b57dd49386b52fc9f3959a755086))
+* write $${...} as a literal ${...} in expanded config values ([#2884](https://github.com/sqlstack-io/sqlbuild/issues/2884)) ([2a5c3bc](https://github.com/sqlstack-io/sqlbuild/commit/2a5c3bc0c7a3400b95e5c35beba554f7aa53661d))
+
+
+### Performance Improvements
+
+* read each check's newest results through the binding index ([#2883](https://github.com/sqlstack-io/sqlbuild/issues/2883)) ([3454790](https://github.com/sqlstack-io/sqlbuild/commit/3454790d49e19aa10c0869c65d7bfcf3f72c4596))
+
+## [0.419.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.419.0...v0.419.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* analyse a loaded logical array as the type SQLLoad creates ([#2878](https://github.com/sqlstack-io/sqlbuild/issues/2878)) ([980303a](https://github.com/sqlstack-io/sqlbuild/commit/980303a5edf2cb14d476a20ba44116ffef574ef3))
+* write column comments a model's inferred columns leave out ([#2880](https://github.com/sqlstack-io/sqlbuild/issues/2880)) ([77e6649](https://github.com/sqlstack-io/sqlbuild/commit/77e6649103dab1a25f351765c9bc22d2d122bd41))
+
+
+### Performance Improvements
+
+* index location health reports by kind and time ([#2877](https://github.com/sqlstack-io/sqlbuild/issues/2877)) ([1610fb3](https://github.com/sqlstack-io/sqlbuild/commit/1610fb3c05e5b2a07cd80510ddf62e75dcb170f3))
+* read each run's stored request once when listing runs ([#2876](https://github.com/sqlstack-io/sqlbuild/issues/2876)) ([f8eb311](https://github.com/sqlstack-io/sqlbuild/commit/f8eb311615b425e6ee2fd747996c72a794ee0dd4))
+
+## [0.419.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.418.0...v0.419.0) (2026-12-30)
+
+
+### Features
+
+* run loads on SQLLoad 0.123.4 ([#2874](https://github.com/sqlstack-io/sqlbuild/issues/2874)) ([3371a86](https://github.com/sqlstack-io/sqlbuild/commit/3371a8636a6c3a621690e6020511432aa8b28869))
+
+
+### Bug Fixes
+
+* pin DagNet 0.38.1 with core migrations 41 and 42 ([#2873](https://github.com/sqlstack-io/sqlbuild/issues/2873)) ([754a117](https://github.com/sqlstack-io/sqlbuild/commit/754a117951987ab32792833f02eb94249d1174e6))
+
+## [0.418.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.6...v0.418.0) (2026-12-30)
+
+
+### Features
+
+* build on SQLBabel 0.171.1 ([#2868](https://github.com/sqlstack-io/sqlbuild/issues/2868)) ([9fbb332](https://github.com/sqlstack-io/sqlbuild/commit/9fbb3324bfca3295e860547c0b05b485bc7ee398))
+
+
+### Bug Fixes
+
+* on Status, the health banner names a degraded part without a link back to Status ([3ad0fac](https://github.com/sqlstack-io/sqlbuild/commit/3ad0faccb73fd13f187465bf25b03c617665d8ee))
+
+
+### Dependencies
+
+* SQLBuild now uses DagNet 0.33.1, which keeps concurrent catalog reads on one catalog build while a location republishes ([3ad0fac](https://github.com/sqlstack-io/sqlbuild/commit/3ad0faccb73fd13f187465bf25b03c617665d8ee))
+
+## [0.417.6](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.5...v0.417.6) (2026-12-29)
+
+
+### Bug Fixes
+
+* show only the context the Status bar has ([#2867](https://github.com/sqlstack-io/sqlbuild/issues/2867)) ([e521bfb](https://github.com/sqlstack-io/sqlbuild/commit/e521bfb02ce9870fc8dd78f567ae0f0a2d97c0ce))
+
+## [0.417.5](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.4...v0.417.5) (2026-12-29)
+
+
+### Performance Improvements
+
+* count the sidebar's numbers on the server ([#2864](https://github.com/sqlstack-io/sqlbuild/issues/2864)) ([2a177f7](https://github.com/sqlstack-io/sqlbuild/commit/2a177f7bb08cff1cf37010dfda115ed3a4fc56c0))
+
+
+### Dependencies
+
+* SQLBuild now uses DagNet 0.32.1, and store migration 40 is applied at start, after which an older sqb refuses that store ([7e79640](https://github.com/sqlstack-io/sqlbuild/commit/7e79640c1763dc1e81919af5014e9530d20d45e2))
+
+## [0.417.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.3...v0.417.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **load:** wait for load sessions to close before a command returns ([#2859](https://github.com/sqlstack-io/sqlbuild/issues/2859)) ([f91ff84](https://github.com/sqlstack-io/sqlbuild/commit/f91ff84baa7dbbaab6ff680957e4cbfc8a2c2a7c))
+
+## [0.417.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.2...v0.417.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* report a finished server run's ending when its worker's own ending never arrived ([#2858](https://github.com/sqlstack-io/sqlbuild/issues/2858)) ([c9b9a9f](https://github.com/sqlstack-io/sqlbuild/commit/c9b9a9fed63b9b7788c7940350e908d1d9cd1ed8))
+
+## [0.417.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.1...v0.417.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* compile DuckDB date comparisons and date_add on SQLBabel 0.170.0 ([#2854](https://github.com/sqlstack-io/sqlbuild/issues/2854)) ([0a46c7b](https://github.com/sqlstack-io/sqlbuild/commit/0a46c7b0f9ab93334477bc610da68936723194ce))
+
+## [0.417.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.417.0...v0.417.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* record a failed build's cause and a server run's command in Recall ([#2850](https://github.com/sqlstack-io/sqlbuild/issues/2850)) ([c98c917](https://github.com/sqlstack-io/sqlbuild/commit/c98c91789f652d4220550d2916493b71c9d806f6))
+
 ## [0.417.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.416.2...v0.417.0) (2026-12-28)
 
 

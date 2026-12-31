@@ -1,5 +1,7 @@
 //! Error codes and keywords of SQL macros.
 
+pub(crate) const BARE_RELATION_GAP: &str = "Expected TABLE( ) around a table function";
+
 /// A macro call that does not say whether it calls a SQL or a Python macro.
 pub const BARE_MACRO_CALL_CODE: &str = "P014";
 /// A SQL macro file whose header or body is not a valid SQL macro.

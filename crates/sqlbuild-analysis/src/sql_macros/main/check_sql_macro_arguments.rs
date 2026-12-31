@@ -1,6 +1,7 @@
 use rayon::ThreadPool;
-use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
+use rayon::iter::{IndexedParallelIterator, IntoParallelRefIterator, ParallelIterator};
 
+use crate::analysis_route::models::ParseFacts;
 use crate::sql_macros::_helpers::typing::probes::{
     ProbePlan, check_findings, model_probes, probe_plan,
 };
@@ -15,13 +16,17 @@ pub fn check_sql_macro_arguments(
     pool: &ThreadPool,
 ) -> Vec<Vec<SqlMacroFinding>> {
     pool.install(|| {
-        models
+        let prefixes = ParseFacts::default();
+        let plans: Vec<ProbePlan> = models
             .par_iter()
-            .map(|(sql, schema, checks)| {
-                let plan: ProbePlan = probe_plan(sql, checks);
-                let columns: Vec<ProbeColumns> = model_probes(dialect, &plan.probes, schema);
-                model_findings(&plan, checks, &columns, dialect)
-            })
+            .map(|(sql, _, checks)| probe_plan(sql, checks, dialect, &prefixes))
+            .collect();
+        let columns = model_probes(dialect, &plans, models);
+        plans
+            .par_iter()
+            .zip(models)
+            .zip(&columns)
+            .map(|((plan, (_, _, checks)), columns)| model_findings(plan, checks, columns, dialect))
             .collect()
     })
 }

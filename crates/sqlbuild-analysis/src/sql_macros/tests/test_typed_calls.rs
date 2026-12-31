@@ -1,12 +1,12 @@
 use sqlbabel_semantics::lineage::types::LineageSchema;
 
-use crate::sql_macros::_helpers::typing::probes::ProbeSchema;
+use crate::sql_macros::_helpers::typing::probes::{ProbePlan, ProbeSchema, model_probes};
 use crate::sql_macros::main::typed_analysis_sql::typed_analysis_sql;
 use crate::sql_macros::main::untyped_call_outputs::untyped_call_outputs;
 use crate::sql_macros::models::{ExpandedText, TypedCall};
 use crate::sql_macros::tests::helpers::{expanded_text_for, shown_typed_calls, untyped_calls};
 use crate::sql_macros::tests::test_types::{
-    ExpandedAnalysisTestCase, ProbeSchemaLookupTestCase, ReservedNameTestCase,
+    ExpandedAnalysisTestCase, ProbeSchemaLookupTestCase, ProbeTypesTestCase, ReservedNameTestCase,
     TypedAnalysisTestCase, TypedCallTestCase, UntypedOutputsTestCase,
 };
 
@@ -286,6 +286,52 @@ fn given_a_returns_type_of_call_when_building_the_analysis_text_then_it_asserts_
         let (typed, _) = typed_analysis_sql(&expanded.sql, &expanded.calls, "duckdb");
 
         assert_eq!(typed, test_case.expected_sql, "{}", test_case.description);
+    }
+}
+
+#[test]
+fn given_identical_probe_sql_when_schemas_differ_then_each_model_keeps_its_types() {
+    let sql = "SELECT * FROM orders";
+    let plan = ProbePlan {
+        probes: vec![sql.to_owned()],
+        evidence: vec![],
+    };
+    let orders = |kind: &str| {
+        vec![(
+            "orders".to_owned(),
+            vec![("id".to_owned(), kind.to_owned())],
+        )]
+    };
+    let outputs = model_probes(
+        "duckdb",
+        &[plan.clone(), plan],
+        &[
+            (sql, &orders("VARCHAR"), &[]),
+            (sql, &orders("BIGINT"), &[]),
+        ],
+    );
+    let test_cases = [
+        ProbeTypesTestCase {
+            description: "first schema",
+            model: 0,
+            expected_type: "VARCHAR",
+        },
+        ProbeTypesTestCase {
+            description: "second schema",
+            model: 1,
+            expected_type: "BIGINT",
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            outputs[test_case.model],
+            vec![Some(vec![(
+                "id".to_owned(),
+                Some(test_case.expected_type.to_owned())
+            )])],
+            "{}",
+            test_case.description
+        );
     }
 }
 

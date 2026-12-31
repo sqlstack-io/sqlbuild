@@ -3,7 +3,6 @@ from pathlib import Path
 import pytest
 
 from sqlbuild._native import (
-    DiscoveredRuntimeExtensions,
     EventExporterDiscoveryError,
     ProviderDiscoveryError,
 )
@@ -66,7 +65,7 @@ def test_given_sinks_taking_a_recall_writer_when_discovering_then_they_replace_r
 ) -> None:
     write_recall_sink_project(project_dir=tmp_path, files=test_case.sink_files)
 
-    extensions: DiscoveredRuntimeExtensions = discover_runtime_extensions(project_dir=tmp_path)
+    extensions, _ = discover_runtime_extensions(project_dir=tmp_path, compiling=False)
 
     assert recall_sink_names(extensions) == (
         test_case.expected_replacements,
@@ -137,7 +136,7 @@ def test_given_invalid_recall_replacement_sinks_when_discovering_then_a_coded_er
     write_recall_sink_project(project_dir=tmp_path, files=test_case.project_files)
 
     with pytest.raises(test_case.expected_error) as raised:
-        discover_runtime_extensions(project_dir=tmp_path)
+        discover_runtime_extensions(project_dir=tmp_path, compiling=False)
 
     assert test_case.expected_message in str(raised.value)
     assert getattr(raised.value, "code", None) == test_case.expected_code

@@ -74,7 +74,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 .await
                 .expect("claim")
                 .expect("available");
-            let worker = RunAuthority::Worker {
+            let worker = RunAuthority::RunProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             };
@@ -84,7 +84,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 claim_id: Some(claim.claim_id),
                 change: RunChange::Started,
             };
-            let other_worker = RunAuthority::Worker {
+            let other_worker = RunAuthority::RunProcess {
                 run_id: Uuid::from_u128(2),
                 claim_id: Uuid::now_v7(),
             };
@@ -1005,7 +1005,7 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                 .await
                 .expect("claim")
                 .expect("available");
-            let worker = RunAuthority::Worker {
+            let worker = RunAuthority::RunProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             };

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Callable, Iterable, Iterator, Mapping
-from typing import Any, cast
+from collections.abc import Callable, Iterator, Mapping
+from typing import Any
 
-from sqlload_api import Context, Job, _host
+from sqlload_api import Context, _host
 
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.load.exceptions import LoaderSkippedError
@@ -67,9 +67,7 @@ class EngineLoaderRun:
                 f"Loader '{self.name}' defines write_strategy but returned no rows; "
                 "return an empty list to load none"
             )
-        if isinstance(returned, Job):
-            return iter([returned])
-        return iter(cast(Iterable[Any], returned))
+        return _host.table_items(returned)
 
     def _reading(self, items: Iterator[Any]) -> Iterator[Any]:
         """`items`, keeping the error the loader raised while yielding them as its read error."""

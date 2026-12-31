@@ -1434,8 +1434,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-api"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "axum",
  "chrono",
@@ -1455,8 +1455,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-auth"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "argon2 0.5.3",
  "chrono",
@@ -1474,8 +1474,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-cli"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "blake3",
  "chrono",
@@ -1493,8 +1493,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-commands"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "chrono",
  "dagnet-api",
@@ -1517,8 +1517,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-control"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1534,8 +1534,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-core"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "getrandom 0.4.3",
  "regex",
@@ -1546,16 +1546,16 @@ dependencies = [
 
 [[package]]
 name = "dagnet-cursor"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "dagnet-core",
 ]
 
 [[package]]
 name = "dagnet-discovery"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "dagnet-core",
  "junction",
@@ -1570,13 +1570,13 @@ dependencies = [
 
 [[package]]
 name = "dagnet-engine"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 
 [[package]]
 name = "dagnet-history"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "dagnet-core",
  "dagnet-cursor",
@@ -1586,8 +1586,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-planner"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "dagnet-core",
  "dagnet-discovery",
@@ -1596,8 +1596,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-process"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "command-fds",
  "libc",
@@ -1608,8 +1608,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-project"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "dotenvy",
  "serde_json",
@@ -1617,22 +1617,33 @@ dependencies = [
 
 [[package]]
 name = "dagnet-python"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "dagnet-core",
  "pyo3",
 ]
 
 [[package]]
+name = "dagnet-run-process"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
+dependencies = [
+ "dagnet-api",
+ "reqwest 0.13.5",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
 name = "dagnet-selector-syntax"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 
 [[package]]
 name = "dagnet-server"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "axum",
  "chrono",
@@ -1645,8 +1656,8 @@ dependencies = [
  "dagnet-engine",
  "dagnet-planner",
  "dagnet-process",
+ "dagnet-run-process",
  "dagnet-store",
- "dagnet-worker",
  "futures-util",
  "object_store",
  "openidconnect",
@@ -1670,8 +1681,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-store"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
+version = "0.40.5"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=8892e53322ef2d05882610d41796737188e7452e#8892e53322ef2d05882610d41796737188e7452e"
 dependencies = [
  "chrono",
  "dagnet-core",
@@ -1688,17 +1699,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "dagnet-worker"
-version = "0.27.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=06ed3397db947a7911999de62ade58b5c91b57f8#06ed3397db947a7911999de62ade58b5c91b57f8"
-dependencies = [
- "dagnet-api",
- "reqwest 0.13.5",
- "thiserror 2.0.21",
  "uuid",
 ]
 
@@ -6609,8 +6609,8 @@ checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
 
 [[package]]
 name = "sqlbabel-blocks"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
@@ -6621,9 +6621,10 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-convert"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
+ "num-bigint 0.5.1",
  "percent-encoding",
  "regex",
  "regex-syntax",
@@ -6644,8 +6645,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-derive"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6654,8 +6655,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-diagnostics"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "serde",
  "serde_json",
@@ -6664,8 +6665,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-fingerprint"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "sha2 0.10.9",
  "sqlbabel-parse",
@@ -6675,8 +6676,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-format"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "serde_json",
  "sqlbabel-parse",
@@ -6686,8 +6687,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-parse"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "sqlbabel-syntax",
  "sqlbabel-syntax-bigquery",
@@ -6702,8 +6703,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-policy"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "serde",
  "toml",
@@ -6711,8 +6712,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-semantics"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "regex",
  "rustc-hash",
@@ -6727,8 +6728,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "serde",
  "serde_json",
@@ -6740,8 +6741,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-bigquery"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "sqlbabel-syntax",
  "sqlbabel-tokenize",
@@ -6750,8 +6751,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-clickhouse"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "sqlbabel-syntax",
  "sqlbabel-tokenize",
@@ -6760,8 +6761,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-databricks"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "sqlbabel-syntax",
  "sqlbabel-tokenize",
@@ -6770,8 +6771,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-duckdb"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "sqlbabel-syntax",
  "stacker",
@@ -6779,8 +6780,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-postgres"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "sqlbabel-syntax",
  "stacker",
@@ -6788,8 +6789,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-snowflake"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "serde",
  "serde_json",
@@ -6802,8 +6803,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-sqlite"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "sqlbabel-syntax",
  "stacker",
@@ -6811,8 +6812,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-sqlserver"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "sqlbabel-syntax",
  "sqlbabel-tokenize",
@@ -6821,8 +6822,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-tokenize"
-version = "0.165.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ac552b567004e423556883bf6616e4d7d32587bb#ac552b567004e423556883bf6616e4d7d32587bb"
+version = "0.171.1"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=7153f7758ff36391db34aecf23b042afe987270d#7153f7758ff36391db34aecf23b042afe987270d"
 dependencies = [
  "sqlbabel-syntax",
  "thiserror 1.0.69",
@@ -6981,7 +6982,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.417.0"
+version = "0.422.0"
 dependencies = [
  "axum",
  "chrono",
@@ -7111,9 +7112,9 @@ dependencies = [
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-engine",
+ "dagnet-run-process",
  "dagnet-server",
  "dagnet-store",
- "dagnet-worker",
  "futures-util",
  "getrandom 0.4.3",
  "object_store",
@@ -7167,7 +7168,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.417.0"
+version = "0.422.0"
 dependencies = [
  "chrono",
  "dagnet-api",
@@ -7350,7 +7351,9 @@ dependencies = [
  "arrow-schema",
  "pyo3",
  "serde_json",
+ "sqlbuild-core",
  "sqlbuild-load",
+ "sqlbuild-python-base",
  "sqlload",
  "sqlload-python-host",
  "tokio",
@@ -7590,8 +7593,8 @@ dependencies = [
 
 [[package]]
 name = "sqlclean"
-version = "0.28.3"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=935558329950b14993473a8ebbe382a80a5857ea#935558329950b14993473a8ebbe382a80a5857ea"
+version = "0.30.0"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=31dce4d812793add94cfd12060ef6223c84d2612#31dce4d812793add94cfd12060ef6223c84d2612"
 dependencies = [
  "rayon",
  "rustc-hash",
@@ -7609,8 +7612,8 @@ dependencies = [
 
 [[package]]
 name = "sqlclean-lint"
-version = "0.28.3"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=935558329950b14993473a8ebbe382a80a5857ea#935558329950b14993473a8ebbe382a80a5857ea"
+version = "0.30.0"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=31dce4d812793add94cfd12060ef6223c84d2612#31dce4d812793add94cfd12060ef6223c84d2612"
 dependencies = [
  "rayon",
  "serde",
@@ -7624,17 +7627,17 @@ dependencies = [
 
 [[package]]
 name = "sqlclean-rules"
-version = "0.28.3"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=935558329950b14993473a8ebbe382a80a5857ea#935558329950b14993473a8ebbe382a80a5857ea"
+version = "0.30.0"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=31dce4d812793add94cfd12060ef6223c84d2612#31dce4d812793add94cfd12060ef6223c84d2612"
 dependencies = [
  "sqlbabel-syntax",
 ]
 
 [[package]]
 name = "sqlload"
-version = "0.122.0"
+version = "0.125.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38791ea54bb1ec61bbc73dea6812d4b1fafd08c0cd8cc9c634948952778806a2"
+checksum = "17294cfe181a2fe2ce01f4f243af94d83a2323d02fa22885948228a950ee0761"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7706,9 +7709,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-auth"
-version = "0.122.0"
+version = "0.125.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "505bf428ce537e5f0a212d2280d4235d58dc73319e621e676ef80dba4c127dd8"
+checksum = "96204681ffb7dd72172e9ca1e54d6c9b5ae263d4d740fc32b8765f6eef7a4d30"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -7736,9 +7739,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-python-host"
-version = "0.122.0"
+version = "0.125.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c07b74007341fbabec47636acd8ad94bab1587745a02dfc01f50d4d4ba410875"
+checksum = "0181e4900c78b44c24c5606f0e72a85843f468f5f6aebec4df4bd63b7c654526"
 dependencies = [
  "arrow-array",
  "arrow-data",
@@ -7754,8 +7757,8 @@ dependencies = [
 
 [[package]]
 name = "sqlmetric"
-version = "0.37.1"
-source = "git+https://github.com/sqlstack-io/sqlmetric.git?rev=baf0e5b79ec3bbd9666138e6d51f27c399943cf1#baf0e5b79ec3bbd9666138e6d51f27c399943cf1"
+version = "0.47.1"
+source = "git+https://github.com/sqlstack-io/sqlmetric.git?rev=76d03dd7a50875bed607b722ed912a615cc76ccb#76d03dd7a50875bed607b722ed912a615cc76ccb"
 dependencies = [
  "serde",
  "serde_json",

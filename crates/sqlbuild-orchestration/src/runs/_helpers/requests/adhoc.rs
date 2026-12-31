@@ -140,7 +140,7 @@ pub(crate) async fn frozen_publication_request(
         RunCommand::of_verb(&plan.verb)
     };
     let Some(command) = command else {
-        let refusal = format!("workers do not run sqb {}", plan.verb);
+        let refusal = format!("run processes do not run sqb {}", plan.verb);
         return Ok((transaction, Err(refusal)));
     };
     let transaction = if command == RunCommand::Janitor {

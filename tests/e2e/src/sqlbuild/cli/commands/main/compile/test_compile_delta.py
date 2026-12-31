@@ -36,6 +36,7 @@ from scripts.delta_compile_series.models import (
 from scripts.delta_compile_series.types import SequenceEdit
 from sqlbuild._native import DELTA_COMPILE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY_ENV_VAR
 from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
+    CustomRuleRegionTestCase,
     DeltaCompileFullCopyTestCase,
     DeltaCompileOptOutTestCase,
     DeltaCompileProjectShapeTestCase,
@@ -344,7 +345,6 @@ _BUILT_IN_RULES_OFF: tuple[str, str, str] = (
     'select = ["SQBR", "SQLCLEAN", "XSQBR"]',
     'select = ["XSQBR"]',
 )
-_RULE_READ_MORE: str = "Full compile: a custom rule read more than the changed models"
 _PERFORMANCE_RULES_ON: tuple[str, str, str] = (
     "sqlbuild_project.toml",
     'select = ["SQBR", "SQLCLEAN", "XSQBR"]',
@@ -365,6 +365,146 @@ _TRACKED_VARIABLE_ADDED: str = "Full compile: the set of tracked environment var
 _EDITED_MODEL: str = (
     "sql/models/sales000/intermediate/clean/batch00000/sales000__int_clean__orders_00003.sql"
 )
+_SCOPED_PROJECT: Path = Path("benchmarks/duckshop/edge_cases/scoped_test_lint")
+_CUSTOM_PROJECT: Path = Path("benchmarks/duckshop/edge_cases/custom_rule_edits")
+_MACRO_TEST: str = "tests/unit/macros/models/shop/staging/orders/test_cap_quantity.sql"
+_MODEL_TEST: str = "tests/unit/shop/staging/orders/test_order_summary.sql"
+
+
+_ORDERS: str = "sql/models/orders.sql"
+_RETURNS: str = "sql/models/returns.sql"
+_TOTALS: str = "sql/models/totals.sql"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CustomRuleRegionTestCase(
+            description="region changes in the environment",
+            final_env={"ORDER_REGION": "west", DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            edits=((_TOTALS, "id + 1", "id + 2"),),
+            env={"ORDER_REGION": "east", DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=DELTA_VERIFIED_LINE,
+        ),
+        CustomRuleRegionTestCase(
+            description="rule skips orders during an edit then reads it again",
+            final_env={},
+            final_edits=((_ORDERS, "east", "west"),),
+            stored_edits=((_ORDERS, "@@ENV:ORDER_REGION", "west"), (_RETURNS, "east", "watch")),
+            edits=(
+                (_RETURNS, "watch", "paused"),
+                (_ORDERS, "west", "east"),
+                (_RETURNS, "paused", "east"),
+            ),
+            env={},
+            expected_stderr_line=DELTA_COMPILE_LINE,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_custom_rule_edits_when_region_changes_then_rules_see_fresh_sql(
+    test_case: CustomRuleRegionTestCase,
+    tmp_path: Path,
+) -> None:
+    project: Path = shutil.copytree(_CUSTOM_PROJECT, tmp_path / "orders")
+    for edit in test_case.stored_edits:
+        replace_project_text(project, *edit)
+    stored: DeltaCompileOutcome = run_delta_compile(
+        project_dir=project, args=_JSON_COMPILE, env=test_case.env
+    )
+    assert stored.returncode == 0, stored.stdout
+    for edit in test_case.edits:
+        replace_project_text(project, *edit)
+        edited: DeltaCompileOutcome = run_delta_compile(
+            project_dir=project, args=_JSON_COMPILE, env=test_case.env
+        )
+        assert edited.returncode == 0, edited.stderr
+        assert test_case.expected_stderr_line in edited.stderr, edited.stderr
+
+    for edit in test_case.final_edits:
+        replace_project_text(project, *edit)
+    cached: DeltaCompileOutcome = run_delta_compile(
+        project_dir=project, args=_JSON_COMPILE, env=test_case.final_env
+    )
+    fresh: DeltaCompileOutcome = run_delta_compile(
+        project_dir=project, args=(*_JSON_COMPILE, "--no-cache"), env=test_case.final_env
+    )
+    assert cached.returncode == fresh.returncode == 1
+    findings: list[dict[str, object]] = json.loads(cached.stdout)["diagnostics"]
+    assert [item["code"] for item in findings] == ["XSQBRORDER002"]
+    assert findings == json.loads(fresh.stdout)["diagnostics"]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DeltaCompileVerifyTestCase(
+            description="rule requires inferred columns from an unchanged input",
+            files=(),
+            edits=((_TOTALS, "id + 1", "id + 3"),),
+            env={"ORDER_REGION": "east"},
+            expected_stderr_line="columns.names",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_custom_rule_needs_unstored_columns_when_it_raises_then_retry_in_full(
+    test_case: DeltaCompileVerifyTestCase,
+    tmp_path: Path,
+) -> None:
+    project: Path = shutil.copytree(_CUSTOM_PROJECT, tmp_path / "orders")
+    stored: DeltaCompileOutcome = run_delta_compile(
+        project_dir=project, args=_JSON_COMPILE, env=test_case.env
+    )
+    assert stored.returncode == 0, stored.stderr
+    replace_project_text(project, *test_case.edits[0])
+    edited: DeltaCompileOutcome = run_delta_compile(
+        project_dir=project, args=_JSON_COMPILE, env=test_case.env
+    )
+    assert edited.returncode == 0, edited.stderr
+    assert json.loads(edited.stdout)["full_compile_reason"] == "custom_rule_reads_more"
+    assert "XSQBRORDER001" in edited.stderr and test_case.expected_stderr_line in edited.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DeltaCompileVerifyTestCase(
+            description="scoped_declarations_in_macro_and_model_tests",
+            files=(),
+            edits=(
+                ("sql/models/shop/staging/orders/order_edits.sql", "1 < 5", "1 < 6"),
+                (_MACRO_TEST, "500 AS quantity", "501 AS quantity"),
+                (_MODEL_TEST, "1 AS order_id", "2 AS order_id"),
+            ),
+            env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=DELTA_VERIFIED_LINE,
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_scoped_tests_when_linting_edits_then_delta_matches_full(
+    test_case: DeltaCompileVerifyTestCase, tmp_path: Path
+) -> None:
+    project: Path = shutil.copytree(_SCOPED_PROJECT, tmp_path / "orders")
+    stored: DeltaCompileOutcome = run_delta_compile(project_dir=project, args=_JSON_COMPILE, env={})
+    assert stored.returncode == 0, stored.stderr
+    for path, old, new in test_case.edits:
+        replace_project_text(project, path, old, new)
+        edited: DeltaCompileOutcome = run_delta_compile(
+            project_dir=project, args=_JSON_COMPILE, env=test_case.env
+        )
+        assert edited.returncode == 0, edited.stderr
+        assert test_case.expected_stderr_line in edited.stderr, edited.stderr
+
+    replace_project_text(project, _MACRO_TEST, "order_quantity_max", "other_limit")
+    invalid: DeltaCompileOutcome = run_delta_compile(
+        project_dir=project, args=_JSON_COMPILE, env={}
+    )
+    full: DeltaCompileOutcome = run_full_compile(project, args=(*_JSON_COMPILE, "--no-cache"))
+    assert invalid.returncode == full.returncode != 0
+    assert "Constant 'other_limit' is known but inaccessible" in invalid.stdout
+    assert json.loads(invalid.stdout)["diagnostics"] == json.loads(full.stdout)["diagnostics"]
 
 
 @pytest.mark.parametrize(
@@ -613,7 +753,7 @@ def test_given_stored_compile_when_compiling_an_edit_then_it_prints_what_a_full_
             description="a model-subject custom rule listing models under a folder",
             files=(_FOLDER_RULE, _FOLDER_RULE_CASES),
             edits=(_BODY_EDIT,),
-            expected_delta_line=False,
+            expected_delta_line=True,
         ),
         DeltaCompileProjectShapeTestCase(
             description="an edit to dynamic column families compiles in full",
@@ -738,11 +878,11 @@ def test_given_project_shape_when_compiling_an_edit_then_it_prints_what_a_full_c
             expected_stderr_line=_FAMILIES_CHANGED,
         ),
         DeltaCompileVerifyTestCase(
-            description="a rule listing models under a folder names why it fell back",
+            description="a rule listing models under a folder sees the full project",
             files=(_FOLDER_RULE, _FOLDER_RULE_CASES),
             edits=(_BODY_EDIT,),
             env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
-            expected_stderr_line=_RULE_READ_MORE,
+            expected_stderr_line=DELTA_VERIFIED_LINE,
         ),
         DeltaCompileVerifyTestCase(
             description="the performance rules off Snowflake keep the delta",

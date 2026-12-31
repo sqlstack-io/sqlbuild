@@ -39,7 +39,7 @@ use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 pub(crate) async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
     Box::pin(change_run::<SqlRunHost>(
         store,
-        RunAuthority::Worker {
+        RunAuthority::RunProcess {
             run_id: claim.request.run_id,
             claim_id: claim.claim_id,
         },

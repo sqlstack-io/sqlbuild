@@ -1,0 +1,6 @@
+name = "duckdb_relative_file_paths"
+adapter = "duckdb"
+extra_paths = ["files/"]
+
+[connection]
+database = "shop.duckdb"

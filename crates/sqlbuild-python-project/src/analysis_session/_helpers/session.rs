@@ -152,6 +152,7 @@ pub(crate) fn session_request(request: RequestRow) -> SessionRequest {
         catalog_schemas,
         dynamic_families_by_table,
         models,
+        anchors_file_paths: _,
     } = request;
     SessionRequest {
         dialect,

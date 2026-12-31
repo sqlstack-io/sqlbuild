@@ -1,7 +1,8 @@
 //! A SQLBuild warehouse connection as SQLLoad's caller connection, and one session on it.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
@@ -12,9 +13,10 @@ use sqlload::adapters::session::models::Primitive;
 use sqlload::adapters::session::types::{CallerConnection, CallerSession};
 use sqlload::sql_api::models::SqlRows;
 
+use crate::sessions::_helpers::closes::{close_on_own_thread, join_closes};
 use crate::sessions::_helpers::failures::session_error;
 use crate::sessions::constants::{
-    BIGQUERY_JOB, BIGQUERY_TABLE, CLOSE, COPY_IN, DATA, EXECUTE, EXECUTE_BOUND, FILE, FOLDER, JOB,
+    BIGQUERY_JOB, BIGQUERY_TABLE, COPY_IN, DATA, EXECUTE, EXECUTE_BOUND, FILE, FOLDER, JOB,
     LOAD_PARQUET, PARAMETERS, PATH, QUERY, QUERY_ARROW, QUERY_NAMED, QUERY_TEXT,
     REMOVE_VOLUME_DIRECTORY, STAGE, STAGE_FILES, STATEMENT, TABLE, WRITE_ROWS,
 };
@@ -27,12 +29,29 @@ pub struct PythonConnection {
     pub description: String,
     /// The calls beyond statements and queries its sessions implement, as the Python side declares them.
     pub supports: Vec<Primitive>,
+    /// Where its sessions' closes are kept for the load to join.
+    pub closes: SessionCloses,
 }
 
-/// One Python `LoadSession`, closed on a thread of its own when SQLLoad drops it.
+/// One Python `LoadSession`, closed on a thread of its own when SQLLoad drops it, which its load joins before it returns.
 #[derive(Debug)]
 pub struct PythonSession {
     pub session: Option<Py<PyAny>>,
+    pub closes: SessionCloses,
+}
+
+/// The threads closing one load's dropped sessions, which the load joins before it returns to Python, so no close still calls into Python as the interpreter finalizes.
+#[derive(Debug, Clone, Default)]
+pub struct SessionCloses(pub(crate) Arc<Mutex<Vec<JoinHandle<()>>>>);
+
+/// Joins its load's session closes when dropped: as the load's work returns, or as a panic unwinds out of it. Dropped without the GIL.
+#[derive(Debug)]
+pub struct JoinClosesOnDrop(pub SessionCloses);
+
+impl Drop for JoinClosesOnDrop {
+    fn drop(&mut self) {
+        join_closes(&self.0);
+    }
 }
 
 impl CallerConnection for PythonConnection {
@@ -46,6 +65,7 @@ impl CallerConnection for PythonConnection {
                 .unbind();
             Ok(Arc::new(PythonSession {
                 session: Some(session),
+                closes: self.closes.clone(),
             }) as Arc<dyn CallerSession>)
         })
     }
@@ -224,16 +244,8 @@ impl CallerSession for PythonSession {
 
 impl Drop for PythonSession {
     fn drop(&mut self) {
-        let Some(session) = self.session.take() else {
-            return;
-        };
-        let closing = std::thread::Builder::new()
-            .name("sqlbuild-load-session-close".to_owned())
-            .spawn(move || {
-                Python::attach(|py| {
-                    let _closed = session.bind(py).call_method0(CLOSE);
-                });
-            });
-        drop(closing);
+        if let Some(session) = self.session.take() {
+            close_on_own_thread(session, &self.closes);
+        }
     }
 }

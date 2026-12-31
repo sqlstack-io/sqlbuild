@@ -104,12 +104,12 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 ## Orchestration
 
 - [Orchestration](concepts/orchestration.md) (`concepts/orchestration`) - Declare jobs, job groups, schedules, calendars and sensors, and run them with the SQLBuild server and Web UI.
-- [Jobs](concepts/orchestration/jobs.md) (`concepts/orchestration/jobs`) - Declare build, clone, and janitor jobs, per-job settings, overlap, retries, and worker resources.
+- [Jobs](concepts/orchestration/jobs.md) (`concepts/orchestration/jobs`) - Declare build, clone, and janitor jobs, per-job settings, overlap, retries, and run process resources.
 - [Job groups](concepts/orchestration/job-groups.md) (`concepts/orchestration/job-groups`) - Run dependent jobs as one coordinated run with failure policies and version pinning.
 - [Schedules and calendars](concepts/orchestration/schedules-and-calendars.md) (`concepts/orchestration/schedules-and-calendars`) - Run jobs and job groups on cron schedules or dynamic Python calendars.
 - [Sensors](concepts/orchestration/sensors.md) (`concepts/orchestration/sensors`) - React to runs, nodes, checks, source freshness, platform events, or external polls.
-- [Concurrency](concepts/concurrency.md) (`concepts/concurrency`) - Choose how many models and runs SQLBuild works on at once: concurrency, max_workers, write claims, overlap and pools.
-- [Server operations](concepts/orchestration/server.md) (`concepts/orchestration/server`) - Configure the SQLBuild control server: the control database, worker limits, pools, health, webhooks, retention, run output, backup, and upgrades.
+- [Concurrency](concepts/concurrency.md) (`concepts/concurrency`) - Choose how many models and runs SQLBuild works on at once: concurrency, slots, write claims, overlap and pools.
+- [Server operations](concepts/orchestration/server.md) (`concepts/orchestration/server`) - Configure the SQLBuild control server: the control database, run process limits, pools, health, webhooks, retention, run output, backup, and upgrades.
 - [Server access](concepts/orchestration/server-access.md) (`concepts/orchestration/server-access`) - Sign people in to the SQLBuild control server with passwords, a reverse proxy, or OIDC groups, give scripts service accounts, and define project roles.
 
 ## Refactor

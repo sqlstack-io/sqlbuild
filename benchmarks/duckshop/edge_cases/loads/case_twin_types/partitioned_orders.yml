@@ -1,0 +1,15 @@
+load:
+  name: shop
+  kind: files
+  connection: landing
+  path: orders/
+  format: parquet
+  write_strategy: append
+  partition_columns: {order_date: text}
+  table_name: shop__orders
+sources:
+  - name: shop__orders
+    description: Orders
+    columns:
+      - name: ORDER_DATE
+        type: BIGINT

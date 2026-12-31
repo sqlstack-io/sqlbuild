@@ -422,7 +422,7 @@ fn given_pool_amounts_above_this_servers_caps_when_reading_health_then_a_pool_ca
                 .await
                 .expect("administrator");
             let caps = ServerPoolCaps {
-                launchers: [(
+                sandbox_workers: [(
                     (location_id, "development".to_owned()),
                     test_case
                         .caps

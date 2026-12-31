@@ -151,6 +151,7 @@ def test_given_project_location_when_debugging_then_reports_where_models_build(
             description="outputs machine readable skipped connection checks",
             command=("debug", "--json", "--no-connection"),
             expected_success=True,
+            expected_setting_labels=["database"],
             expected_check_tail=[
                 {
                     "label": "connection test",
@@ -193,6 +194,7 @@ def test_given_debug_json_when_running_then_outputs_machine_readable_checks(
     payload: dict[str, object] = json.loads(result.stdout)
     assert payload["success"] is test_case.expected_success
     connection: list[dict[str, str]] = payload["connection"]  # type: ignore[assignment]
+    assert [line["label"] for line in connection[:-2]] == test_case.expected_setting_labels
     assert connection[-2:] == test_case.expected_check_tail
 
 

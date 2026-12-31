@@ -149,6 +149,7 @@ fn matches_recorded(
 fn vouched_stamps(expected: &BTreeMap<&str, &RecordedArtifact>, vouched: &[PathStamp]) -> Stamps {
     let vouched: HashMap<&str, &PathStamp> = vouched
         .iter()
+        .filter(|stamp| expected.contains_key(stamp.relative_path.as_str()))
         .map(|stamp| (stamp.relative_path.as_str(), stamp))
         .collect();
     expected
@@ -175,27 +176,27 @@ pub(crate) fn verified_target_files(
     let prefixes: [String; 2] = tree_prefixes(project_dir, rules);
     let dag_path: Option<&str> = record.dag_path.as_deref();
     let written: bool = record.artifacts_written;
+    let tracked = |path: &str| in_trees(path, &prefixes) || Some(path) == dag_path;
     let expected: BTreeMap<&str, &RecordedArtifact> = record
         .artifacts
         .iter()
-        .filter(|(path, _)| in_trees(path, &prefixes) || Some(path.as_str()) == dag_path)
+        .filter(|(path, _)| tracked(path))
         .map(|(path, artifact)| (path.as_str(), artifact))
         .collect();
     let paths: Vec<&str> = expected.keys().copied().collect();
-    let stamps: Stamps = match &record.vouched_target_stamps {
+    let mut stamps: Stamps = match &record.vouched_target_stamps {
         Some(vouched) => vouched_stamps(&expected, vouched),
         None => target_stamps(project_dir, &paths, written, rules)?,
     };
-    let keys_match: bool = stamps.len() == expected.len()
-        && stamps
-            .keys()
-            .all(|path| expected.contains_key(path.as_str()));
-    if !keys_match {
+    if stamps.len() != expected.len() {
         return None;
     }
     let mut read_paths: Vec<&str> = Vec::new();
-    for (path, stamp) in &stamps {
-        let (matched, read) = matches_recorded(stamp, expected[path.as_str()], since_ns, rules);
+    for ((path, stamp), (expected_path, artifact)) in stamps.iter().zip(expected) {
+        if path != expected_path {
+            return None;
+        }
+        let (matched, read) = matches_recorded(stamp, artifact, since_ns, rules);
         if !matched {
             return None;
         }
@@ -209,10 +210,18 @@ pub(crate) fn verified_target_files(
             return None;
         }
     }
+    if let Some(kept) = &record.vouched_target_stamps {
+        for stamp in kept {
+            let path = &stamp.relative_path;
+            if tracked(path) && !record.artifacts.contains_key(path) {
+                stamps.insert(path.clone(), stamp.clone());
+            }
+        }
+    }
     Some(stamps.into_values().collect())
 }
 
-/// Whether every stored artifact is unchanged and, for a written tree, none was added.
+/// Compare in the path order stored by `verified_target_files`, including additions to a written tree.
 pub(crate) fn target_files_unchanged(
     stored: &[PathStamp],
     project_dir: &Path,
@@ -223,9 +232,6 @@ pub(crate) fn target_files_unchanged(
         .iter()
         .map(|stamp| stamp.relative_path.as_str())
         .collect();
-    let expected: Stamps = stored
-        .iter()
-        .map(|stamp| (stamp.relative_path.clone(), stamp.clone()))
-        .collect();
-    target_stamps(project_dir, &paths, tree, rules) == Some(expected)
+    target_stamps(project_dir, &paths, tree, rules)
+        .is_some_and(|current| current.values().eq(stored))
 }

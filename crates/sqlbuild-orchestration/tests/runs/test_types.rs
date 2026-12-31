@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::runs::models::{RunChange, RunWindow};
+use crate::runs::models::{RunChange, RunFailurePhase, RunWindow};
+use crate::runs::tests::failure_event_test_types::{ReportedNode, RunFailureSummary};
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_server::group_outcomes::models::JobGroupRootFailure;
 use dagnet_server::groups::models::RunStatus;
@@ -1035,13 +1036,6 @@ pub(crate) struct StartMessageTestCase {
     pub(crate) expected_message: Option<&'static str>,
 }
 
-/// A node the worker reports finished: its key, outcome and failure phase.
-pub(crate) type ReportedNode = (
-    &'static str,
-    dagnet_server::runs::models::NodeOutcome,
-    Option<&'static str>,
-);
-
 pub(crate) struct RunFailureEventTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -1050,29 +1044,18 @@ pub(crate) struct RunFailureEventTestCase {
     pub(crate) expected_summary: RunFailureSummary,
 }
 
+pub(crate) struct StoredFailurePhaseTestCase {
+    pub(crate) description: &'static str,
+    /// The phase as a stored run failure spells it.
+    pub(crate) stored_phase: &'static str,
+    pub(crate) expected_phase: RunFailurePhase,
+}
+
 pub(crate) struct RunFailureListingTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     /// The most store statements listing a full page of runs that all failed outside any node may issue.
     pub(crate) expected_statement_budget: usize,
-}
-
-/// The parts of a `run_failed` event a test compares; node links are relative to the run's page.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct RunFailureSummary {
-    pub(crate) links_to_run: bool,
-    /// The first failed node's phase, link and output link.
-    pub(crate) first_node: Option<(Option<String>, Option<String>, Option<String>)>,
-    /// The first failed audit's name, SQLSTATE and message.
-    pub(crate) first_audit: Option<(String, Option<String>, Option<String>)>,
-    pub(crate) failed_audit_count: i64,
-    pub(crate) succeeded_node_count: i64,
-    /// Why the run failed outside any node: where, its message and the help its worker sent.
-    pub(crate) error: Option<(
-        crate::runs::models::RunFailurePhase,
-        Option<String>,
-        Option<String>,
-    )>,
 }
 
 /// A typed run ID's run, and the keys it selected, failed and skipped.
@@ -1477,6 +1460,14 @@ pub(crate) struct UnreadableRunTestCase {
     /// The newest run after the marker's queue time and ID.
     pub(crate) expected_after_marker: Vec<u128>,
     pub(crate) expected_error: &'static str,
+}
+
+/// A run whose stored request sets every field its listing reads, beside thousands of selected nodes: how many copies of the request the listing reads, and those fields as the run lists them.
+pub(crate) struct ListedRequestTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_request_reads: usize,
+    pub(crate) expected_listed: serde_json::Value,
 }
 
 /// Three queued runs on one backend, the first in claim order unreadable: the queue as listed, the runs claimed in order, and how the unreadable one ends.

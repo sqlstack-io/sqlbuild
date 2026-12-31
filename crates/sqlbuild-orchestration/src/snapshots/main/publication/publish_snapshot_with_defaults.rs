@@ -22,7 +22,7 @@ pub(crate) async fn publish_snapshot_with_defaults(
     publication: Option<Uuid>,
 ) -> Result<SnapshotRecord, ControlError> {
     let definitions = snapshot_definitions(input)?;
-    let prepared: PreparedSnapshot = prepare_snapshot(input)?;
+    let prepared: PreparedSnapshot = prepare_snapshot(input, &input.documents)?;
     let (mut transaction, staged) = stage_snapshot(
         store,
         (input.location_id, &input.target),

@@ -14,7 +14,7 @@ from sqlbuild._native import (
 
 
 def custom_rule_payloads(
-    *, catalogue: tuple[Rule, ...], project_dir: Path
+    *, catalogue: tuple[Rule, ...], project_dir: Path, evaluate: bool = True
 ) -> list[dict[str, object]]:
     """Describe every catalogued custom rule for native selection and evaluation."""
 
@@ -25,7 +25,9 @@ def custom_rule_payloads(
             project_dir=project_dir,
             import_closure=_shared_import_closure(
                 rule=rule, project_dir=project_dir, cache=closures
-            ),
+            )
+            if evaluate
+            else None,
         )
         for rule in catalogue
         if rule.custom
@@ -33,7 +35,7 @@ def custom_rule_payloads(
 
 
 def _custom_rule_payload(
-    *, rule: Rule, project_dir: Path, import_closure: tuple[Path, ...]
+    *, rule: Rule, project_dir: Path, import_closure: tuple[Path, ...] | None
 ) -> dict[str, object]:
     return {
         "code": rule.code,
@@ -44,11 +46,15 @@ def _custom_rule_payload(
         "enabled_by_default": rule.enabled_by_default,
         "implementation_fingerprint": custom_rule_implementation_fingerprint(
             rule=rule, project_dir=project_dir, import_closure=import_closure
-        ),
+        )
+        if import_closure is not None
+        else "",
         **_custom_rule_source_payload(rule=rule, project_dir=project_dir),
         "project_wide": rule.project_wide,
         "check_name": getattr(rule.check, "__name__", ""),
-        "test_case_count": len(custom_rule_test_evidence(rule=rule, project_dir=project_dir)),
+        "test_case_count": len(custom_rule_test_evidence(rule=rule, project_dir=project_dir))
+        if import_closure is not None
+        else 0,
     }
 
 

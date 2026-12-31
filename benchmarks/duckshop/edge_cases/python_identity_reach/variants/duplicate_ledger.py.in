@@ -1,0 +1,9 @@
+"""A second provider claiming the invocation sink's parameter name."""
+
+from sqlbuild.providers import Provider
+
+
+class BackupLedger(Provider):
+    """Conflict with the order ledger before either can publish."""
+
+    provider_name = "order_ledger"

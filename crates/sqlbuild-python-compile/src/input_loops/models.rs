@@ -109,7 +109,6 @@ use sqlbuild_python_front::render::main::declarations::expand_declarations::expa
 use sqlbuild_python_front::render::main::expansion::take_pending_columns::take_pending_columns;
 use sqlbuild_python_front::render::models::ConstantRendering;
 use sqlbuild_python_front::render::models::DeclarationExpansion;
-use sqlbuild_python_front::render::models::DeclarationExpansionClasses;
 use sqlbuild_python_front::render::models::ExpandedDeclarations;
 use sqlbuild_python_front::render::models::ExpansionConsumer;
 use sqlbuild_python_front::render::models::SqlCallOrigin;
@@ -589,23 +588,20 @@ impl NativeModelLoop {
         };
         let interpolated: String = applied_interpolation(context, interpolation)?;
         let (references, stop) = scan.clone().unwrap_or_default();
-        let expansion_classes: DeclarationExpansionClasses<'py> = DeclarationExpansionClasses {
-            usage_record: context.classes.usage_record.clone(),
-            compile_error: context.classes.compile_error.clone(),
-        };
         let mut declarations: ExpandedDeclarations<'py> =
             expand_declarations(&DeclarationExpansion {
                 sql: &interpolated,
                 references: &references,
                 stop,
                 context: &visible.declarations,
+                effective_vars: context.classes.sql_hooks.effective_vars.as_any(),
                 consumer: ExpansionConsumer {
                     identity: Some(visible.consumer.clone()),
                     relationship_visibility: false,
                     path: file_path,
                 },
                 rendering: context.host.get(),
-                classes: &expansion_classes,
+                compile_error: &context.classes.compile_error,
                 sql_macros: Some(SqlMacroSource {
                     loaded_macros: Some(context.classes.macros.loaded_macros.bind(py).as_any()),
                     origin: Some(SqlCallOrigin {

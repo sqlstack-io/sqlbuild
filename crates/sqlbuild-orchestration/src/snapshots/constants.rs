@@ -36,7 +36,8 @@ pub const DECLARATIONS_DOCUMENT: &str = "declarations";
 /// The project's compiled semantic layer, the document `sqb compile --manifest` writes to `target/semantic.json`.
 pub const SEMANTIC_DOCUMENT: &str = "semantic";
 /// Snapshot document kinds: per-snapshot metadata that never changes a node hash or node change.
-pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 14] = [
+pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 15] = [
+    "calendar_renewals",
     JOBS_DOCUMENT,
     JANITOR_DOCUMENT,
     VARIABLES_DOCUMENT,

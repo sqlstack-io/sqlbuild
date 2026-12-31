@@ -7,5 +7,5 @@ create_exception!(
     sqlbuild._native,
     ControlServerLost,
     PyRuntimeError,
-    "The worker's control server stayed unreachable past its grace period, or refused the run's changes, so the worker stopped."
+    "The run process's control server stayed unreachable past its grace period, or refused the run's changes, so the run process stopped."
 );

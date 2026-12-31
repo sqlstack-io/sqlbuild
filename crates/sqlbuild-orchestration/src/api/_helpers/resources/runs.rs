@@ -24,7 +24,7 @@ use dagnet_server::runs::main::execution::change_run_linked::change_run_linked;
 use dagnet_server::runs::models::RunAuthority;
 
 use dagnet_server::api::main::machine::require_reports::require_reports;
-use dagnet_server::api::main::machine::require_worker::require_worker;
+use dagnet_server::api::main::machine::require_run_process::require_run_process;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/runs/{run_id}/execution", params(("run_id" = Uuid, Path)),
@@ -35,7 +35,7 @@ pub(crate) async fn execution(
     (Extension(identity), Extension(facts)): (Extension<TokenIdentity>, Extension<ServerFacts>),
     Path(run_id): Path<Uuid>,
 ) -> Result<Json<RunExecution>, ApiError> {
-    let claim_id = require_worker(&identity, run_id)?;
+    let claim_id = require_run_process(&identity, run_id)?;
     let execution = run_execution(&store, (run_id, claim_id), facts.stale_claim_timeout)
         .await?
         .ok_or_else(|| ApiError {
@@ -75,7 +75,7 @@ pub(crate) async fn report(
     } else {
         change_run_linked::<SqlRunHost>(
             &store,
-            (RunAuthority::Worker { run_id, claim_id }, &request),
+            (RunAuthority::RunProcess { run_id, claim_id }, &request),
             facts.origin.as_deref(),
         )
         .await?
@@ -104,7 +104,10 @@ pub(crate) async fn report_batch(
     )?;
     let applied = change_run_batch::<SqlRunHost>(
         &store,
-        (RunAuthority::Worker { run_id, claim_id }, &batch.changes),
+        (
+            RunAuthority::RunProcess { run_id, claim_id },
+            &batch.changes,
+        ),
         facts.origin.as_deref(),
     )
     .await?;
@@ -122,7 +125,7 @@ pub(crate) async fn output(
     Path(run_id): Path<Uuid>,
     JsonBody(chunks): JsonBody<Vec<OutputChunk>>,
 ) -> Result<Json<OutputPublication>, ApiError> {
-    let claim_id = require_worker(&identity, run_id)?;
+    let claim_id = require_run_process(&identity, run_id)?;
     Ok(Json(
         publish_run_output(&store, (run_id, claim_id), &chunks).await?,
     ))
@@ -139,7 +142,7 @@ pub(crate) async fn recall(
     Path(run_id): Path<Uuid>,
     JsonBody(batch): JsonBody<RecallBatch>,
 ) -> Result<Json<InsertOutcome>, ApiError> {
-    let claim_id = require_worker(&identity, run_id)?;
+    let claim_id = require_run_process(&identity, run_id)?;
     Ok(Json(
         publish_run_recall(&store, (run_id, claim_id), &batch).await?,
     ))

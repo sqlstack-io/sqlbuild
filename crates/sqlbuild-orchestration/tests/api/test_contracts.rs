@@ -28,6 +28,8 @@ mod oidc_helpers;
 mod oidc_test_types;
 #[path = "output/helpers.rs"]
 mod output_helpers;
+#[path = "page_reads/helpers.rs"]
+mod page_reads_helpers;
 #[path = "password_people/helpers.rs"]
 mod password_people_helpers;
 #[path = "person_sessions/helpers.rs"]
@@ -49,7 +51,7 @@ mod server_requests_helpers;
 #[path = "service_accounts/helpers.rs"]
 mod service_accounts_helpers;
 #[path = "state_history/helpers.rs"]
-mod state_history_helpers;
+pub(crate) mod state_history_helpers;
 #[path = "statement_counts/helpers.rs"]
 mod statement_counts_helpers;
 #[path = "statistics/eligibility/helpers.rs"]
@@ -114,6 +116,8 @@ mod test_location_work;
 mod test_maintenance;
 #[path = "test_microbatch_coverage.rs"]
 mod test_microbatch_coverage;
+#[path = "test_nav_counts.rs"]
+mod test_nav_counts;
 #[path = "test_newer_server.rs"]
 mod test_newer_server;
 #[path = "test_node_states.rs"]
@@ -122,6 +126,8 @@ mod test_node_states;
 mod test_oidc;
 #[path = "test_oidc_groups.rs"]
 mod test_oidc_groups;
+#[path = "test_page_reads.rs"]
+mod test_page_reads;
 #[path = "test_password_people.rs"]
 mod test_password_people;
 #[path = "test_passwords.rs"]
@@ -170,6 +176,8 @@ mod test_resource_costs;
 mod test_run_check_evidence;
 #[path = "test_run_ids.rs"]
 mod test_run_ids;
+#[path = "test_run_page.rs"]
+mod test_run_page;
 #[path = "test_selection_variables.rs"]
 mod test_selection_variables;
 #[path = "test_server_errors.rs"]

@@ -1,7 +1,7 @@
 //! Control-store integration contracts for SQLite and PostgreSQL.
 
 #[path = "aged_store/test_contracts.rs"]
-mod aged_store;
+pub(crate) mod aged_store;
 #[path = "answer_deadline/test_contracts.rs"]
 mod answer_deadline;
 #[path = "answer_deadline/helpers.rs"]

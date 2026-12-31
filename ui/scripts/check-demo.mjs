@@ -172,11 +172,13 @@ await Promise.all(
 // A table's page shows what a real project's does: every tab, each with its content. The crawl above only
 // fails a page that breaks, so a recording that stops producing a panel's data would pass it unnoticed.
 const TABLE = 'catalog/dim_customers';
+// Each tab's text, and for the Lineage tab a card's status: an embedded graph may open name-only, so the
+// status word isn't drawn and the card's status mark carries it.
 const filled = [
 	['Overview', /Rows\n[\d,]+\nDuration\n[\d.,]+\s*(ms|s|m)( \d+s)?\n/],
 	['Columns', /\t(VARCHAR|BIGINT|INTEGER|DATE|BOOLEAN)\b/],
 	['SQL', /\n1\n\s*(MODEL|WITH|SELECT)\b/i],
-	['Lineage', /\nDownstream\n\d+\n[\s\S]*\nSuccess\n/],
+	['Lineage', /\nDownstream\n\d+\n/, '.node .status .sb-mark[title="Success"]'],
 	['Column lineage', /\ncustomer_id\n[A-Z][a-z]+\nvarchar\n/],
 	['Runs', /\nSuccess\t[^\t\n]+\t[^\t\n]*\t[\d,]+\t[\d.,]+\s*(ms|s|m)( \d+s)?\t/],
 	['Checks', /\n(Passed|Warning|Failed)\t/],
@@ -185,7 +187,7 @@ const filled = [
 try {
 	const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 	await page.goto(address(TABLE), { waitUntil: 'networkidle', timeout: 60_000 });
-	for (const [tab, shows] of filled) {
+	for (const [tab, shows, card] of filled) {
 		const tabs = page.getByRole('tab', { name: new RegExp(`^${tab}( \\d+)?$`) });
 		if (!(await tabs.count())) {
 			fail(TABLE, [`has no ${tab} tab`]);
@@ -196,7 +198,9 @@ try {
 		const body = page.locator('.page-body, .asset-body').first();
 		let shown = false;
 		for (let tries = 0; tries < 20 && !shown; tries++) {
-			shown = shows.test(await body.innerText());
+			shown =
+				shows.test(await body.innerText()) &&
+				(!card || ((await body.locator('.node').first().isVisible()) && (await body.locator(card).count()) > 0));
 			if (!shown) await page.waitForTimeout(300);
 		}
 		if (!shown) fail(TABLE, [`shows an empty ${tab} tab`]);

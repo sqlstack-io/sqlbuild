@@ -11,10 +11,10 @@ use crate::worker::test_types::LaunchRetryTestCase;
 #[cfg(unix)]
 #[test]
 fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_and_retries() {
-    const QUICK: &str = "[launchers.docker.launch_retry]\nmax_attempts = 3\ninitial_delay_seconds = 0.2\nmax_delay_seconds = 0.5\njitter = false\n";
-    const ONCE: &str = "[launchers.docker.launch_retry]\nmax_attempts = 1\n";
+    const QUICK: &str = "[sandbox_workers.docker.launch_retry]\nmax_attempts = 3\ninitial_delay_seconds = 0.2\nmax_delay_seconds = 0.5\njitter = false\n";
+    const ONCE: &str = "[sandbox_workers.docker.launch_retry]\nmax_attempts = 1\n";
     const SLOW: &str =
-        "[launchers.docker.launch_retry]\ninitial_delay_seconds = 60\njitter = false\n";
+        "[sandbox_workers.docker.launch_retry]\ninitial_delay_seconds = 60\njitter = false\n";
     let test_cases = [
         LaunchRetryTestCase {
             description: "one failed inspect of the location container, then the default retry launches it",
@@ -38,7 +38,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             retry: QUICK,
             arrange: arrange_nothing,
             drive: leave_launch,
-            expected_outcome: ("failed", Some("launcher_unavailable"), 2, 0, false),
+            expected_outcome: ("failed", Some("sandbox_worker_unavailable"), 2, 0, false),
         },
         LaunchRetryTestCase {
             description: "a cancel while the launch waits ends the run cancelled without waiting out the delay",
@@ -134,7 +134,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             retry: ONCE,
             arrange: arrange_nothing,
             drive: give_up_while_stop_fails,
-            expected_outcome: ("failed", Some("launcher_unavailable"), 0, 1, false),
+            expected_outcome: ("failed", Some("sandbox_worker_unavailable"), 0, 1, false),
         },
         LaunchRetryTestCase {
             description: "a create that finds the run's container already ran, as an earlier attempt's would, watches it rather than starting it again",
@@ -146,7 +146,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             retry: "",
             arrange: leave_ran_container,
             drive: leave_launch,
-            expected_outcome: ("failed", Some("worker_lost"), 0, 1, false),
+            expected_outcome: ("failed", Some("run_process_lost"), 0, 1, false),
         },
     ];
     for test_case in test_cases {

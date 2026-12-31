@@ -20,6 +20,11 @@ use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
+/// Location health reports of kind `$2` since `$1`, newest first, at most `$3`, read through the index `recall_events_location_health` on the kind and time.
+pub(crate) const LOCATION_REPORTS_OF_KIND: &str = "SELECT occurred_at, payload FROM recall_events \
+    WHERE event_type='location_health' AND occurred_at>=$1 \
+    AND payload->'report'->'health'->>'kind'=$2 ORDER BY storage_id DESC LIMIT $3";
+
 /// The sink delivery reports of the last week's runs at live locations, newest first.
 pub(crate) async fn sink_reports(
     transaction: ControlTransaction,
@@ -54,9 +59,7 @@ async fn location_sink_reports(
 ) -> Result<(ControlTransaction, Vec<SinkReport>), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT occurred_at, payload FROM recall_events WHERE event_type='location_health' \
-         AND occurred_at>=$1 AND payload->'report'->'health'->>'kind'=$2 \
-         ORDER BY storage_id DESC LIMIT $3",
+        LOCATION_REPORTS_OF_KIND,
         vec![
             Parameter::Time(since),
             Parameter::Text(LOCATION_SINK_KIND.to_owned()),

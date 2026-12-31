@@ -81,7 +81,7 @@ impl RunCommand {
         }
     }
 
-    /// The command a planned verb runs, when workers run it.
+    /// The command a planned verb runs, when run processes run it.
     #[must_use]
     pub fn of_verb(verb: &str) -> Option<Self> {
         Self::ALL
@@ -166,13 +166,13 @@ pub struct RunRequest {
     /// A group run's singular audits that run on their own, each with the member jobs that run it, as the run it reruns recorded them; empty for every other run.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub member_audits: BTreeMap<String, BTreeSet<String>>,
-    /// Set on a person's `load`, which workers run as a build that only loads, so its cursor window must bound every loader.
+    /// Set on a person's `load`, which run processes run as a build that only loads, so its cursor window must bound every loader.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub load: bool,
     /// Set on a person's run whose cursor window came from the past run its selectors name, not from its own flags.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub inherited_window: bool,
-    /// The `sink:<model>.<sink>` keys a person's command named itself, rather than reached through their models; its worker selects them back as named, so a sink whose model fails is refused. Empty on runs recorded before these were kept.
+    /// The `sink:<model>.<sink>` keys a person's command named itself, rather than reached through their models; its run process selects them back as named, so a sink whose model fails is refused. Empty on runs recorded before these were kept.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub named_sinks: BTreeSet<String>,
 }
@@ -202,6 +202,7 @@ pub struct JobRunRequest {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(remote = "Self")]
 pub struct RunRecord {
     pub run_id: Uuid,
     pub location_id: Uuid,
@@ -252,16 +253,16 @@ pub struct RunRecord {
     /// The reason given with the cancel; null until a cancel is requested.
     #[serde(default)]
     pub cancel_reason: Option<String>,
-    /// Whether a person forced the cancel, so its worker was killed without waiting for it to stop; the canceller and reason are then the force's.
+    /// Whether a person forced the cancel, so its run process was killed without waiting for it to stop; the canceller and reason are then the force's.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cancel_forced: bool,
-    /// When the last Python step the run's worker reported stopping reaches the end of its cancel grace; null unless a cancelled run's steps are running their cancel callbacks.
+    /// When the last Python step the run process reported stopping reaches the end of its cancel grace; null unless a cancelled run's steps are running their cancel callbacks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stopping_until: Option<DateTime<Utc>>,
-    /// The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
+    /// The latest heartbeat the server has from the run process, while one holds the run; null before one claims it and once the run ends.
     #[serde(default)]
     pub last_heartbeat_at: Option<DateTime<Utc>>,
-    pub worker_stop: Option<dagnet_server::runs::models::WorkerStop>,
+    pub worker_stop: Option<dagnet_server::runs::models::RunProcessStop>,
     pub node_counts_json: BTreeMap<String, i64>,
     /// Error-severity audit failures the run let through; a group sums its members'.
     #[serde(default)]
@@ -330,12 +331,33 @@ pub struct RunRecord {
     /// Where a failed run failed outside any node and its error code, as its `run_failed` event says, with the run's status reason as the message; null for every other status and when its failed nodes or audits say why.
     #[serde(default)]
     pub failure: Option<RunFailureCause>,
-    /// Why a run that failed, was cancelled, was skipped or was held back ended that way, from its terminal event; null for other statuses and for a failure reported by a worker of a release before codes.
+    /// Why a run that failed, was cancelled, was skipped or was held back ended that way, from its terminal event; null for other statuses and for a failure reported by a run process of a release before codes.
     #[serde(default)]
     pub reason_code: Option<RunReasonCode>,
     /// A group member's upstream members it reads without waiting for, as each stood when it started, from its claim; empty for any other run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub not_waited_for: Vec<dagnet_server::group_outcomes::models::NotWaitedFor>,
+}
+
+impl Serialize for RunRecord {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        RunRecord::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for RunRecord {
+    /// A stored run row brings the run's frozen request once, as `frozen_request`, and each field that reads it is given only what the fields read of it; a projected record is read as it is. Fields are read in key order, as a stored row gives its columns, so a row that can't be read is named by the same error.
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut fields = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
+        if let Some(request) = fields.remove(narrowing::FROZEN_REQUEST) {
+            let read = narrowing::read_request(request);
+            for field in narrowing::REQUEST_FIELDS {
+                fields.insert(field.to_owned(), read.clone());
+            }
+        }
+        fields.sort_keys();
+        RunRecord::deserialize(serde_json::Value::Object(fields)).map_err(serde::de::Error::custom)
+    }
 }
 
 use dagnet_server::runs::models::NodeWait;
@@ -501,6 +523,30 @@ pub struct RunListing {
     pub unreadable: Vec<UnreadableRun>,
 }
 
+/// The runs list's page as the run core serves it: filtered runs, their children before any row filter, and the status tabs' counts before the tab filter.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunPage {
+    /// Newest first.
+    pub runs: Vec<RunRecord>,
+    /// Rows among those read for the page that couldn't be read.
+    pub unreadable: Vec<UnreadableRun>,
+    /// Each listed run's member run count.
+    pub children: std::collections::BTreeMap<Uuid, usize>,
+    pub counts: RunTabCounts,
+    /// Pass back as the query's `cursor` for the next page; null on the last page.
+    #[schema(required = true)]
+    pub next_cursor: Option<String>,
+}
+
+/// Active and queued runs for the status tabs, counted before the tab filter.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunTabCounts {
+    pub active: usize,
+    pub queued: usize,
+    /// The unfiltered queue, capped at the queue listing's 1000 entries.
+    pub queue: u64,
+}
+
 /// Recall event metadata of a run. Payloads are left out: they can carry SQL, request settings and error text.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunEventRecord {
@@ -522,7 +568,7 @@ pub struct RunEventRecord {
     pub outcome: Option<String>,
     pub row_count: Option<i64>,
     pub affected_rows: Option<i64>,
-    /// A summary of what an event names, such as a member retry, the command a worker started or why an audit was not run; never error or SQL text.
+    /// A summary of what an event names, such as a member retry, the command a run process started or why an audit was not run; never error or SQL text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
     /// For a check's result: its name as declared, the column it is attached to, its ID and this result's, and how many rows it found; never its SQL or rows.
@@ -545,7 +591,7 @@ pub struct RunEventRecord {
     /// Present, and true, when the result failed and its build let the failure through (`ignore_audit_failures`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_ignored: Option<bool>,
-    /// For a phase of a worker's command, such as `compiled` or `planned`: what it counted, what it is about and its sub-steps.
+    /// For a phase of a run process's command, such as `compiled` or `planned`: what it counted, what it is about and its sub-steps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -616,15 +662,16 @@ pub enum RunTriggerKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RunFailurePhase {
-    /// The launcher could not start a worker.
+    /// The launcher could not start a run process.
     Launch,
-    /// A worker was started but never reported starting the run.
-    WorkerStart,
-    /// The worker failed loading the project, before compiling it.
+    /// A run process was started but never reported starting the run; runs that ended before the rename stored `worker_start`.
+    #[serde(alias = "worker_start")]
+    RunProcessStart,
+    /// The run process failed loading the project, before compiling it.
     Load,
-    /// The worker failed compiling, inspecting the warehouse or planning.
+    /// The run process failed compiling, inspecting the warehouse or planning.
     Planning,
-    /// The worker failed while building, outside any node.
+    /// The run process failed while building, outside any node.
     Build,
 }
 
@@ -647,20 +694,20 @@ pub struct RunClaim {
     pub job_group_key: Option<String>,
 }
 
-/// Workers compile locally and compare against this immutable snapshot, not the current deploy.
+/// Run processes compile locally and compare against this immutable snapshot, not the current deploy.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunExecution {
     pub claim: RunClaim,
     pub environment_hash: String,
     pub sqb_version: String,
-    /// When the active claim was taken, which the server records as the start of the claim's worker invocations; absent from older servers.
+    /// When the active claim was taken, which the server records as the start of the claim's run process invocations; absent from older servers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claimed_at: Option<DateTime<Utc>>,
     pub node_hashes: BTreeMap<String, String>,
-    /// The discovered sets the run's snapshot saved, which the worker compiles from.
+    /// The discovered sets the run's snapshot saved, which the run process compiles from.
     #[schema(value_type = Object)]
     pub discovered: DiscoveredSets,
-    /// Nodes other runs still hold, left out when none so older workers still read the execution.
+    /// Nodes other runs still hold, left out when none so older run processes still read the execution.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub waiting_nodes: BTreeSet<String>,
     /// Ended runs whose statements may still write nodes this run holds and hasn't started; it stops each before writing them.
@@ -687,14 +734,14 @@ pub(crate) struct ExecutionMetadata {
 
 use dagnet_server::runs::models::RunOutcome;
 
-/// This is a server-owned instruction, not an arbitrary status supplied by a worker.
+/// This is a server-owned instruction, not an arbitrary status supplied by a run process.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RunChange {
     Launched {
         container_id: Option<String>,
     },
-    /// A failed launch response is not physical evidence that the worker has stopped.
+    /// A failed launch response is not physical evidence that the run process has stopped.
     LaunchFailed {
         code: String,
     },
@@ -704,7 +751,7 @@ pub enum RunChange {
         max_attempts: u32,
         reason: String,
     },
-    /// The worker's launch stopped before its container started, as when the scheduler lost its lease or the server stopped between the claim and the launch, so the run keeps its claim and launches again under a new credential: `attempt` of `max_attempts` comes next.
+    /// The run process's launch stopped before its container started, as when the scheduler lost its lease or the server stopped between the claim and the launch, so the run keeps its claim and launches again under a new credential: `attempt` of `max_attempts` comes next.
     LaunchInterrupted {
         attempt: u32,
         max_attempts: u32,
@@ -713,18 +760,18 @@ pub enum RunChange {
     NodeStarted {
         node_key: String,
     },
-    /// Rows a running node has written so far; a worker sends at most one every few seconds per node.
+    /// Rows a running node has written so far; a run process sends at most one every few seconds per node.
     NodeProgress {
         node_key: String,
         rows_so_far: i64,
     },
-    /// A line a node logged with `ctx.log`; a worker sends at most a few hundred per node.
+    /// A line a node logged with `ctx.log`; a run process sends at most a few hundred per node.
     NodeLog {
         node_key: String,
         level: NodeLogLevel,
         message: String,
     },
-    /// A Python step's run was cancelled, or its worker lost the server, and its cancel callbacks are running; the worker may take `grace_seconds` to stop it, within the server's `max_cancel_grace`.
+    /// A Python step's run was cancelled, or its run process lost the server, and its cancel callbacks are running; the run process may take `grace_seconds` to stop it, within the server's `max_cancel_grace`.
     NodeStopping {
         node_key: String,
         grace_seconds: u32,
@@ -741,7 +788,7 @@ pub enum RunChange {
         no_change_reason: Option<String>,
         error_code: Option<String>,
         skipped_because_of: Option<String>,
-        /// Redacted and bounded on the way in, whoever sends it; absent from older workers.
+        /// Redacted and bounded on the way in, whoever sends it; absent from older run processes.
         #[serde(
             default,
             skip_serializing_if = "Option::is_none",
@@ -758,14 +805,14 @@ pub enum RunChange {
         /// What a clone or janitor run did to the node; builds send none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action: Option<NodeAction>,
-        /// What the node warned of while it ran, such as a capped cursor window; redacted and bounded on the way in. A worker sends it only to a server whose execution says it accepts it.
+        /// What the node warned of while it ran, such as a capped cursor window; redacted and bounded on the way in. A run process sends it only to a server whose execution says it accepts it.
         #[serde(
             default,
             skip_serializing_if = "Vec::is_empty",
             deserialize_with = "dagnet_server::runs::main::lifecycle::node_warnings::node_warnings"
         )]
         warnings: Vec<String>,
-        /// Whether the node skipped softly: one that is not a load kept what it last produced, so a reader in another member may still run, and a load is the root of what it holds back, as in one build. A worker sends it only to a server whose execution says it accepts it.
+        /// Whether the node skipped softly: one that is not a load kept what it last produced, so a reader in another member may still run, and a load is the root of what it holds back, as in one build. A run process sends it only to a server whose execution says it accepts it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         soft_skip: bool,
     },
@@ -781,7 +828,7 @@ pub enum RunChange {
         node_key: String,
         outcome: NodeOutcome,
     },
-    /// A run with variables compiles them on the worker; this records each run node's resulting hash.
+    /// A run with variables compiles them on the run process; this records each run node's resulting hash.
     Compiled {
         node_hashes: BTreeMap<String, String>,
     },
@@ -796,23 +843,23 @@ pub enum RunChange {
         #[serde(default)]
         reason: String,
     },
-    /// A person forces a cancel already in progress: the server kills the run's worker now rather than after its grace period, and releases its claims only once it has exited.
+    /// A person forces a cancel already in progress: the server kills the run process now rather than after its grace period, and releases its claims only once it has exited.
     ForceCancelRequested {
         actor: String,
         #[serde(default)]
         reason: String,
     },
-    /// The server confirmed the run's worker stopped or vanished without finishing it; each node it was still building fails with the lost-worker code and this as its record. Only the scheduler publishes it, just before `Finished`.
+    /// The server confirmed the run process stopped or vanished without finishing it; each node it was still building fails with the lost-run-process code and this as its record. Only the scheduler publishes it, just before `Finished`.
     WorkerLost {
-        /// The claim the worker held, its identity on the server.
+        /// The claim the run process held, its identity on the server.
         worker_id: Uuid,
         /// The last heartbeat the server had from it; `None` when none arrived.
         last_heartbeat_at: Option<DateTime<Utc>>,
         exit_code: Option<i64>,
     },
-    /// The server signalled the run's worker to stop, giving it `grace_seconds` after `terminate` before it kills it.
+    /// The server signalled the run process to stop, giving it `grace_seconds` after `terminate` before it kills it.
     WorkerSignalled {
-        signal: dagnet_server::worker::models::WorkerSignal,
+        signal: dagnet_server::run_process::models::RunProcessSignal,
         at: DateTime<Utc>,
         grace_seconds: u32,
     },
@@ -834,7 +881,7 @@ pub enum RunChange {
     AuditFailuresIgnored {
         count: u32,
     },
-    /// The warehouse user the worker connected as, which a run taking over its nodes looks for its statements under; sent once, before any node starts.
+    /// The warehouse user the run process connected as, which a run taking over its nodes looks for its statements under; sent once, before any node starts.
     WarehouseUser {
         #[serde(
             deserialize_with = "dagnet_server::runs::main::lifecycle::bounded_text::bounded_text"
@@ -865,7 +912,7 @@ pub enum RunChange {
         node_keys: BTreeSet<String>,
         cleared_at: DateTime<Utc>,
     },
-    /// What each lifecycle event sink delivered, counted when the worker's command closed; sent before `Finished`.
+    /// What each lifecycle event sink delivered, counted when the run process's command closed; sent before `Finished`.
     SinkDeliveries {
         sinks: Vec<SinkDelivery>,
         /// Each sink provider whose teardown raised, such as `'kafka' (KafkaProducer) raised KafkaException`.
@@ -972,14 +1019,14 @@ impl dagnet_server::runs::types::RunChangeKind for RunChange {
             Self::ForceCancelRequested { actor, reason } => {
                 ChangeView::ForceCancelRequested { actor, reason }
             }
-            Self::WorkerLost { worker_id, .. } => ChangeView::WorkerLost {
-                worker_id: *worker_id,
+            Self::WorkerLost { worker_id, .. } => ChangeView::RunProcessLost {
+                run_process_id: *worker_id,
             },
             Self::WorkerSignalled {
                 signal,
                 at,
                 grace_seconds,
-            } => ChangeView::WorkerSignalled {
+            } => ChangeView::RunProcessSignalled {
                 signal: *signal,
                 at: *at,
                 grace_seconds: *grace_seconds,
@@ -1057,7 +1104,9 @@ impl dagnet_server::runs::types::RunChangeKind for RunChange {
             Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,
             Self::ForceCancelRequested { .. } => FORCE_CANCEL_REQUESTED_EVENT,
             Self::WorkerLost { .. } => "run_worker_lost",
-            Self::WorkerSignalled { .. } => dagnet_server::runs::constants::WORKER_SIGNALLED_EVENT,
+            Self::WorkerSignalled { .. } => {
+                dagnet_server::runs::constants::RUN_PROCESS_SIGNALLED_EVENT
+            }
             Self::Finished { .. } => RUN_TERMINATED_EVENT,
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
@@ -1089,7 +1138,7 @@ impl dagnet_server::runs::types::RunChangeKind for RunChange {
         (self.node_failure(), warnings)
     }
 
-    /// The error text and failure phase a node's finishing fact gives it: what its worker reported, or which lost worker it was building on and when the server last heard from that worker.
+    /// The error text and failure phase a node's finishing fact gives it: what its run process reported, or which lost run process it was building on and when the server last heard from that run process.
     fn node_failure(self) -> dagnet_server::runs::types::NodeFailure {
         match self {
             Self::NodeFinished {
@@ -1117,7 +1166,7 @@ impl dagnet_server::runs::types::RunChangeKind for RunChange {
                 );
                 (
                     Some(format!(
-                        "Worker lost while building this node: worker {worker_id} {ended} before finishing it; {heard}"
+                        "Run process lost while building this node: run process {worker_id} {ended} before finishing it; {heard}"
                     )),
                     None,
                 )
@@ -1364,7 +1413,7 @@ pub enum PersonRunRequest<'a> {
     Adhoc(&'a dyn CommandPlanner, &'a AdhocRunRequest),
 }
 
-/// Installation configuration: how long a finished run keeps its worker log, by age and by the number of newer finished runs in its location target, whichever comes first.
+/// Installation configuration: how long a finished run keeps its run process log, by age and by the number of newer finished runs in its location target, whichever comes first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RunLogRetention {
     days: u16,
@@ -1480,7 +1529,7 @@ pub struct ViewedSelection {
     pub error: Option<dagnet_server::runs::models::SelectionProblem>,
 }
 
-/// A worker's queued changes in the order it made them, sent together.
+/// A run process's queued changes in the order it made them, sent together.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RunChangeBatch {
@@ -1577,7 +1626,7 @@ impl dagnet_server::runs::types::RerunExecution for RunRequest {
     }
 }
 
-impl dagnet_server::runs::types::WorkerClaim for RunClaim {
+impl dagnet_server::runs::types::RunProcessClaim for RunClaim {
     type Request = RunRequest;
     fn claimed(claim_id: Uuid, request: RunRequest, job_group_key: Option<String>) -> Self {
         Self {
@@ -1661,7 +1710,7 @@ impl dagnet_server::runs::types::RunRecordFields for RunRecord {
         self.waiting_for = waits;
     }
 
-    fn set_worker_stop(&mut self, stop: Option<dagnet_server::runs::models::WorkerStop>) {
+    fn set_run_process_stop(&mut self, stop: Option<dagnet_server::runs::models::RunProcessStop>) {
         self.worker_stop = stop;
     }
 

@@ -219,22 +219,31 @@ to start with a longer interval, because passes further apart skip runs.
 The writer needs `SELECT` and `INSERT` on the store: it reads which runs the store already holds
 before it writes the rest. Copies are idempotent and only cover runs within `retention`.
 
-When the `write_connection` is a ClickHouse connection that the worker's own environment resolves,
-the worker also writes its history there while the run is running, so a running run shows in
+When the `write_connection` is a ClickHouse connection that the run process's own environment resolves,
+the run process also writes its history there while the run is running, so a running run shows in
 `sqb recall query` before it ends. The store holds an invocation once it has both the
-invocation's `recall_invocations` row and its `recall_delivery` rows. A worker that writes its
+invocation's `recall_invocations` row and its `recall_delivery` rows. A run process that writes its
 history in full writes them when it exits, and the copy skips that invocation. If the store
-refuses one of the worker's writes, a write to the server has to be retried, or the worker is too
-close to its shutdown deadline, the worker stops writing there and the copy writes the whole
+refuses one of the run process's writes, a write to the server has to be retried, or the run process is too
+close to its shutdown deadline, the run process stops writing there and the copy writes the whole
 invocation again. The Recall views show each row once;
 the raw `recall_*` tables can hold a second copy until ClickHouse merges them.
 
-A worker stopped before it recorded its invocation leaves events but no `recall_invocations` row.
+A run process stopped before it recorded its invocation leaves events but no `recall_invocations` row.
 Once its run has ended and no more of its rows can come, the copy writes that row with
 `history_incomplete` set. The row names the command and subcommand when the invocation recorded a
 heartbeat, and leaves them empty otherwise.
 
-A worker stopped before it exited leaves no `recall_delivery` rows. Once no more of its rows can
+A run process can lose its last events, including its ending, when it can't send them to the server
+before its shutdown deadline. The copy then adds the ending from the run's final state, with
+`producer = 'scheduler'`: `invocation_completed` when the run succeeded or warned, and
+`invocation_failed` when it failed, was cancelled, or was a group member blocked by another. The
+invocation reads `completed` or `failed` with its history incomplete. If the run process's own ending
+reaches the store too, the invocation still reads the server's outcome. A run process the server killed
+or lost gets no ending and reads `abandoned`. The ending is added while a run is copied, so an
+invocation already in the store keeps what it was copied with.
+
+A run process stopped before it exited leaves no `recall_delivery` rows. Once no more of its rows can
 come, the copy writes one for each stream with `flush_complete = 0`, so `output_invocations` shows
 the invocation's output as incomplete.
 

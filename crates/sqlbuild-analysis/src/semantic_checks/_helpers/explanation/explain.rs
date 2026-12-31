@@ -173,7 +173,9 @@ pub(crate) fn explain_model(
         && let Some(current) = location
     {
         let offset: i64 = model.lines.offset(current.line, current.column);
-        match binary_at(model.binaries, offset) {
+        match binary_at(model.binaries, offset)
+            .filter(|binary| !is_partial(model.authored_sql, binary))
+        {
             Some(binary) => {
                 let left = operand_type(&binary.left, model.aliases, shapes)?;
                 let right = operand_type(&binary.right, model.aliases, shapes)?;
@@ -268,6 +270,22 @@ fn binary_at(binaries: &[Binary], offset: i64) -> Option<&Binary> {
     let count = binaries.partition_point(|binary| position(binary.start) <= offset);
     let binary = binaries.get(count.checked_sub(1)?)?;
     (offset < position(binary.end)).then_some(binary)
+}
+
+/// True when an operand of `binary` runs on into arithmetic, a cast or a call, so its types would mislead.
+fn is_partial(sql: &str, binary: &Binary) -> bool {
+    let continues = |next: Option<char>| next.is_some_and(|next| "+-*/%|:(".contains(next));
+    continues(
+        sql[byte_offset(sql, binary.end)..]
+            .trim_start()
+            .chars()
+            .next(),
+    ) || continues(
+        sql[..byte_offset(sql, binary.start)]
+            .trim_end()
+            .chars()
+            .next_back(),
+    )
 }
 
 /// Python's `re.compile(_OPERAND, re.IGNORECASE).match(sql, offset)`.
