@@ -265,6 +265,7 @@ pub(crate) fn expanded_authored_sql<'py>(
             rendering: context.host.get(),
             compile_error: &context.classes.compile_error,
             sql_macros: Some(SqlMacroSource {
+                prepared: None,
                 loaded_macros: Some(context.classes.macros.loaded_macros.bind(py).as_any()),
                 origin: None,
                 scopes: Some(&context.classes.visibility),

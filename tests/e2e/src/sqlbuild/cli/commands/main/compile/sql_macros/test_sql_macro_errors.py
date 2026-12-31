@@ -30,11 +30,21 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
 
 _X_HEADER: str = 'MACRO (description "X", arguments ({args}){returns});\n\n'
 _CALL_X: dict[str, str] = orders_model("SELECT @sql.x(1) AS a\n")
+_HIDDEN_DEFAULT: Path = Path("benchmarks/duckshop/edge_cases/hidden_macro_default")
 
 
 @pytest.mark.parametrize(
     "test_case",
     [
+        SqlMacroErrorTestCase(
+            description="hidden_macro_with_recursive_default",
+            files={
+                path.relative_to(_HIDDEN_DEFAULT).as_posix(): path.read_text(encoding="utf-8")
+                for path in (_HIDDEN_DEFAULT / "sql").rglob("*.sql")
+            },
+            expected_code="S006",
+            expected_fragments=("SQL macro total()", "sql/models/marts/orders.sql:3:8"),
+        ),
         SqlMacroErrorTestCase(
             description="bare_call_names_both_kinds",
             files={

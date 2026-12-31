@@ -169,6 +169,7 @@ fn declarations_expanded<'py>(
         rendering: &rendering,
         compile_error: &error_class(py, ErrorId::CompileInput)?,
         sql_macros: Some(SqlMacroSource {
+            prepared: None,
             loaded_macros: Some(loaded_macros),
             origin: None,
             scopes: None,
