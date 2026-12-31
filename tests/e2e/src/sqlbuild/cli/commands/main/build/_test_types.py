@@ -3106,3 +3106,12 @@ class DuckdbUnspliceableFilePathE2ETestCase:
     description: str
     expected_code: str
     expected_model: str
+
+
+@dataclass(frozen=True)
+class StoppedAssetRetryE2ETestCase:
+    description: str
+    limits: str
+    interrupt: bool
+    expected_exit_code: int
+    expected_output: str
