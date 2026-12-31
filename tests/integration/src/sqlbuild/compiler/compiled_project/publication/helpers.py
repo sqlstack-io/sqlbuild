@@ -621,6 +621,26 @@ def wait_for_generation(
     return current
 
 
+def published_generations(publications: Path) -> list[int]:
+    """The generation of each complete line the location has printed to `publications`."""
+    printed: str = publications.read_text()
+    return [
+        json.loads(line)["generation"] for line in printed[: printed.rfind("\n") + 1].splitlines()
+    ]
+
+
+def wait_for_published_lines(
+    publications: Path, generations: list[int], process: subprocess.Popen[bytes], log: Path
+) -> None:
+    """Wait until the location has printed a line for each of `generations`, which it writes only
+    after the server already shows the generation."""
+    deadline: float = time.monotonic() + 15
+    while published_generations(publications) != generations:
+        assert process.poll() is None, log.read_text()
+        assert time.monotonic() < deadline, publications.read_text() + log.read_text()
+        time.sleep(0.02)
+
+
 def wait_for_log(
     process: subprocess.Popen[bytes], log: Path, text: str, *, timeout: float = 15
 ) -> None:
