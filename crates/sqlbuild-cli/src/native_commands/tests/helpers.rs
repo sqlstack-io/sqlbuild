@@ -288,7 +288,7 @@ pub(super) fn discovered_load(ids: &[&str]) -> crate::native_commands::models::L
         published: Some(
             sqlbuild_orchestration::platform::models::PublishedGeneration {
                 record,
-                refresh_at: None,
+                renew_calendars: false,
                 state_locations: Vec::new(),
                 missing_secrets: Vec::new(),
                 secrets_needed_by: std::collections::BTreeMap::new(),

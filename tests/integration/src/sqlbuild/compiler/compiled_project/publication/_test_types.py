@@ -607,6 +607,7 @@ class CalendarRejectionTestCase:
 class CalendarRefreshTestCase:
     description: str
     expected_timezone: str
+    backend: str
 
 
 @dataclass(frozen=True)

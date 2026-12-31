@@ -2737,6 +2737,35 @@ export interface components {
         };
         /** @enum {string} */
         BuiltinRole: "viewer" | "operator" | "developer" | "admin";
+        /** @description Calendar timing only. The callback, source and raw errors stay private. */
+        CalendarProgress: {
+            /** Format: date-time */
+            evaluated_through: string;
+            failure?: string | null;
+            /** Format: int64 */
+            generation: number;
+            /** Format: date-time */
+            horizon_end?: string | null;
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            name: string;
+            /** Format: date-time */
+            next_due_at?: string | null;
+            /** Format: date-time */
+            pending_since?: string | null;
+            /** Format: date-time */
+            recent_heartbeat?: string | null;
+            /** Format: date-time */
+            refresh_at: string;
+            /** Format: date-time */
+            renewed_at?: string | null;
+            /** Format: date-time */
+            retry_at?: string | null;
+            target: string;
+            /** Format: uuid */
+            trigger_id: string;
+        };
         /** @description A person's cancel of a member job inside its group run, while the member is still queued or running. */
         CancelMemberRequest: {
             /** Format: uuid */
@@ -5249,6 +5278,8 @@ export interface components {
         /** @description Problems derived from live state when read; nothing here is stored. */
         PlatformProblems: {
             broken_locations: components["schemas"]["BrokenLocation"][];
+            /** @description Coverage and renewal outcomes visible to this reader. */
+            calendar_renewals?: components["schemas"]["CalendarProgress"][];
             /** @description Calendars whose pending times a republish dropped, until their next successful tick. */
             dropped_calendar_times?: components["schemas"]["DroppedCalendarTimes"][];
             /** @description This server's event webhooks that can't deliver, until one delivers again. */

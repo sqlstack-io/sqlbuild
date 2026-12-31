@@ -2,6 +2,8 @@
 
 /// The snapshot document that keeps every discovered set.
 pub const DISCOVERED_DOCUMENT: &str = "discovered";
+/// Observation times refreshed by startup discovery even when all items are identical.
+pub(crate) const DISCOVERY_CLOCKS: [&str; 2] = ["fetched_at", "last_good_at"];
 /// The snapshot document that names, for each discovered set, the `for_each` assets that read it.
 pub const DISCOVERED_ASSETS_DOCUMENT: &str = "discovered_assets";
 /// The longest item ID, in characters.

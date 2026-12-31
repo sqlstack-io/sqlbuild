@@ -116,13 +116,20 @@ impl NativeOrchestrationSnapshot {
         py: Python<'_>,
         server_url: &str,
         bearer: &str,
+        resume: bool,
     ) -> PyResult<Result<SnapshotRecord, ClientError>> {
         py.detach(|| {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
-            let result = runtime.block_on(publish_remote_snapshot(server_url, bearer, &self.input));
+            let result = runtime.block_on(async {
+                use sqlbuild_orchestration::snapshots::main::publication::resume_calendar_snapshot::resume_calendar_snapshot;
+                if resume && let Some(current) = resume_calendar_snapshot(server_url, bearer, &self.input).await? {
+                    return Ok(current);
+                }
+                publish_remote_snapshot(server_url, bearer, &self.input).await
+            });
             runtime.shutdown_timeout(std::time::Duration::from_secs(1));
             Ok(result)
         })
@@ -145,7 +152,7 @@ impl NativeOrchestrationSnapshot {
         bearer: &str,
     ) -> PyResult<String> {
         let record = self
-            .publication(py, server_url, bearer)?
+            .publication(py, server_url, bearer, false)?
             .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
         py.detach(|| {
             serde_json::to_string(&record)

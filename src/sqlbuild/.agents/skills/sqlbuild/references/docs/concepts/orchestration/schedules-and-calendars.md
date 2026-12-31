@@ -47,10 +47,16 @@ Reference it in a job or group:
 schedule = { calendar = "fulfillment_calendar", timezone = "America/New_York" }
 ```
 
-- The function receives `window` (with timezone-aware `start` and `end` in the job's timezone) plus
-  any project providers named as parameters, and returns timezone-aware datetimes inside `window`.
-- `horizon` sets how far ahead the location asks for times. The code location evaluates the calendar
-  on publish and refreshes it before its upcoming times run out (emitting a `calendar_horizon_low`
-  platform event if a running calendar has a day or less left).
+The function receives `window` in the job's timezone and any project providers named as parameters.
+Return timezone-aware datetimes from `window.start` up to, but excluding, `window.end`.
+
+Keep `sqb location serve` running to renew the calendar. With `horizon="1d"`, the location asks for
+one day of times at publication. When half a day remains, the scheduler asks for the next day.
+Renewal keeps the same project version. A watched folder publishes a new version when you edit the
+project. A one-off `sqb location publish` exits after publication and cannot answer renewal requests.
+
+- If the provider fails, the scheduler keeps the times it already has and retries. Once those times
+  run out, the job waits. The next successful request covers the gap from the last window's end.
+- A `calendar_horizon_low` platform event means a running calendar has a day or less of times left.
 - See [Overlap and retries](jobs.md#overlap-and-retries) for how
   overlapping or missed ticks behave.

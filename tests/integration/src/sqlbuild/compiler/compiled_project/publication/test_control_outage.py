@@ -11,25 +11,129 @@ from urllib.request import Request, urlopen
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    CalendarRefreshTestCase,
     ControlOutageTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    DISCOVERY_NODES,
     ControlRelay,
     bearer_headers,
+    calendar_location,
     control_database,
     control_query,
     held_items_execution,
+    location_process,
     outage_during_the_build,
     relayed_control,
+    restart_calendar,
     scheduled_worker,
+    wait_for_generation,
     wait_for_log,
     wait_for_run,
 )
+from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
+from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 # The most batch requests a run of a few hundred nodes makes beyond one per node start made while
 # the server answers, which waits for the server, and one per 200 other changes; it also covers
 # items that start while the server goes down.
 _BATCH_OVERHEAD: int = 10
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CalendarRefreshTestCase("SQLite", "America/New_York", "sqlite"),
+        CalendarRefreshTestCase("PostgreSQL", "UTC", "postgres"),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_exhausted_calendar_when_the_location_restarts_then_the_missed_tick_runs_once(
+    test_case: CalendarRefreshTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with restart_calendar(test_case, tmp_path, monkeypatch) as (_, _, first):
+        assert (
+            test_case.expected_timezone
+            in first["documents"]["calendar_renewals"]["order_reporting_job"]["callback"]
+        )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CalendarRefreshTestCase("SQLite", "America/New_York", "sqlite"),
+        CalendarRefreshTestCase("PostgreSQL", "UTC", "postgres"),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_exhausted_calendar_when_discovery_runs_again_then_only_changed_items_republish(
+    test_case: CalendarRefreshTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    items: Path = tmp_path / "items.txt"
+    items.write_text("pick")
+    write_files(
+        project_dir=tmp_path / "project",
+        files=node_module_files(
+            "python/nodes/plan/nodes.py", DISCOVERY_NODES.format(items=str(items))
+        ),
+    )
+    with restart_calendar(test_case, tmp_path, monkeypatch) as (api, arguments, first):
+        assert "asset:fulfil[pick]" in first["nodes"]
+        assert (
+            test_case.expected_timezone
+            in first["documents"]["calendar_renewals"]["order_reporting_job"]["callback"]
+        )
+        items.write_text("pack")
+        log: Path = tmp_path / "changed.log"
+        with location_process(arguments, log, tmp_path / "changed") as process:
+            changed: dict[str, Any] = wait_for_generation(api, "development", 2, process, log)
+            assert "asset:fulfil[pack]" in changed["nodes"]
+            assert "asset:fulfil[pick]" not in changed["nodes"]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CalendarRefreshTestCase("SQLite", "America/New_York", "sqlite"),
+        CalendarRefreshTestCase("PostgreSQL", "UTC", "postgres"),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_calendar_request_when_the_provider_changes_then_the_old_generation_rejects_new_dates(
+    test_case: CalendarRefreshTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log: Path = tmp_path / "location.log"
+    with (
+        relayed_control(monkeypatch) as relays,
+        calendar_location(test_case, tmp_path, monkeypatch) as (
+            api,
+            database,
+            arguments,
+            scheduler,
+        ),
+        location_process(arguments, log, tmp_path / "first") as process,
+    ):
+        first: dict[str, Any] = wait_for_generation(api, "development", 1, process, log)
+        provider: Path = tmp_path / "project/python/providers/fulfillment.py"
+        assert (
+            test_case.expected_timezone
+            in first["documents"]["calendar_renewals"]["order_reporting_job"]["callback"]
+        )
+        relays[0].calendar_edits.append(provider)
+        deadline: float = time.monotonic() + 30
+        while not (
+            results := control_query(
+                database,
+                "SELECT failure FROM sqb_calendar_results WHERE snapshot_id=? AND outcome!='activated' ORDER BY completed_at",
+                first["record"]["snapshot_id"],
+            )
+        ):
+            assert (
+                process.poll() is None and scheduler.poll() is None and time.monotonic() < deadline
+            ), log.read_text()
+            time.sleep(0.1)
+        assert "seconds=offset+1" in provider.read_text()
+        assert results[0] == ("source_unavailable",)
 
 
 @pytest.mark.parametrize(

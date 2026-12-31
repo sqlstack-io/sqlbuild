@@ -88,7 +88,6 @@ use crate::workers::main::docker_image_sources::docker_image_sources;
 use crate::workers::main::open_development_workers::open_development_workers;
 use crate::workers::main::open_workers::open_workers;
 use crate::workers::types::Workers;
-use chrono::Utc;
 use dagnet_api::api::constants::BODY_BYTES;
 use dagnet_api::api::errors::ClientError;
 use dagnet_api::releases::main::set_release_version::set_release_version;
@@ -475,7 +474,7 @@ pub(crate) async fn compile_generation(
     };
     let Some(PublishedGeneration {
         record,
-        refresh_at: refresh,
+        renew_calendars,
         state_locations: locations,
         missing_secrets,
         secrets_needed_by,
@@ -490,11 +489,9 @@ pub(crate) async fn compile_generation(
         });
         return Ok(Some(Err((load.rules, error))));
     };
-    let refresh_at = refresh
-        .map(|deadline| Instant::now() + (deadline - Utc::now()).to_std().unwrap_or_default());
     let output: String = if dev_events {
         dev_event_line(&DevEvent::Published {
-            generation,
+            generation: record.generation,
             snapshot_id: record.snapshot_id.to_string(),
         })
     } else {
@@ -510,7 +507,8 @@ pub(crate) async fn compile_generation(
         )));
     }
     Ok(Some(Ok(LoadedGeneration {
-        refresh_at,
+        generation: record.generation,
+        renew_calendars,
         state_locations: locations,
         secrets: (missing_secrets, secrets_needed_by),
         snapshot_id: record.snapshot_id,
@@ -1718,10 +1716,11 @@ pub(crate) async fn finish_compile(
         return Ok(None);
     }
     let LoadedGeneration {
-        refresh_at,
+        generation: _,
+        renew_calendars,
+        snapshot_id,
         state_locations: locations,
         secrets: missing_secrets,
-        ..
     } = match load {
         Ok(published) => published,
         Err((rules, error)) => {
@@ -1748,7 +1747,8 @@ pub(crate) async fn finish_compile(
             return Ok(Some((watch, metadata, deferred)));
         }
     };
-    watch.retry_at = refresh_at;
+    watch.retry_at = None;
+    watch.calendar_snapshot = renew_calendars.then_some(snapshot_id);
     tokio::select! {
         result = &mut stopped => { result?; return Ok(None); },
         () = report_provider_secrets(options, session, (generation, missing_secrets)) => {},
@@ -1829,7 +1829,10 @@ pub(crate) async fn compile_next_generation(
             )]));
         }
     }
-    Ok(load.map(|load| (Ok((load, generation)), metadata, compiled_inputs)))
+    Ok(load.map(|load| {
+        let generation = load.as_ref().map_or(generation, |loaded| loaded.generation);
+        (Ok((load, generation)), metadata, compiled_inputs)
+    }))
 }
 
 /// A plan document that left no diffs out, such as a failure report.

@@ -8,7 +8,6 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use dagnet_control::scheduler::models::Schedule;
 use dagnet_server::dev_events::models::{DevPhase, DevStepState};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
@@ -20,7 +19,6 @@ use sqlbuild_cli::snapshot_files::main::published_file_stamps::published_file_st
 use sqlbuild_cli::snapshot_files::main::without_location_databases::without_location_databases;
 use sqlbuild_cli::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use sqlbuild_core::git_revisions::main::head_commit::head_commit;
-use sqlbuild_orchestration::declarations::models::TriggerDeclaration;
 use sqlbuild_orchestration::dev_events::main::compile_summary::compile_summary;
 use sqlbuild_orchestration::dev_events::main::emit_dev_steps::emit_dev_steps;
 use sqlbuild_orchestration::platform::constants::PUBLISH_PROGRESS_KEY;
@@ -284,7 +282,7 @@ fn same_schema(
 
 pub(super) fn publish_location<'py>(
     py: Python<'py>,
-    (arguments, announce): (&KeywordArguments<'py>, bool),
+    (arguments, serving_startup): (&KeywordArguments<'py>, Option<bool>),
 ) -> PyResult<Result<PublishedLocation<'py>, LocationRuleFailure>> {
     if arguments
         .value("action")?
@@ -351,25 +349,7 @@ pub(super) fn publish_location<'py>(
             locations.insert(own);
         }
     }
-    let triggers: BTreeMap<String, TriggerDeclaration> = serde_json::from_value(
-        snapshot
-            .input
-            .documents
-            .get("triggers")
-            .cloned()
-            .unwrap_or_else(|| serde_json::json!({})),
-    )
-    .map_err(|error| PyValueError::new_err(error.to_string()))?;
-    let refresh_at = triggers
-        .values()
-        .filter_map(|trigger| match trigger {
-            TriggerDeclaration::Schedule(trigger) => match &trigger.schedule {
-                Schedule::Calendar { refresh_at, .. } => Some(*refresh_at),
-                Schedule::Cron { .. } => None,
-            },
-            TriggerDeclaration::Sensor(_) => None,
-        })
-        .min();
+    let renew_calendars = snapshot.input.documents.contains_key("calendar_renewals");
     let allowed: Vec<String> = target_allowed_missing_secrets(
         &field(&project.discovered, "project_config")?,
         arguments
@@ -403,14 +383,16 @@ pub(super) fn publish_location<'py>(
         ),
     )?;
     steps(py, &[(DevPhase::Publish, DevStepState::Started)], None)?;
-    if announce {
+    if serving_startup.is_some() {
         announce_publishing(input.generation)?;
     }
     let sending = std::time::Instant::now();
+    let server = arguments.value("server_url")?.extract::<String>()?;
     let record = snapshot.publication(
             py,
-            &arguments.value("server_url")?.extract::<String>()?,
+            &server,
             &bearer,
+            serving_startup == Some(true) && renew_calendars && input.generation > 1,
         )?.map_err(|error| {
             let message = if let dagnet_api::api::errors::ClientError::Transport(transport) = &error {
                 let cause = if transport.is_timeout() { " (the server did not answer in time)" } else { "" };
@@ -423,7 +405,12 @@ pub(super) fn publish_location<'py>(
     status(
         py,
         &format!(
-            "Location snapshot published in {:.1} s.",
+            "Location snapshot {} in {:.1} s.",
+            if record.generation == input.generation {
+                "published"
+            } else {
+                "resumed"
+            },
             sending.elapsed().as_secs_f64()
         ),
     )?;
@@ -431,7 +418,7 @@ pub(super) fn publish_location<'py>(
     Ok(Ok((
         PublishedGeneration {
             record,
-            refresh_at,
+            renew_calendars,
             state_locations: locations.into_iter().collect(),
             missing_secrets,
             secrets_needed_by,
@@ -520,7 +507,7 @@ pub(crate) fn run_location<'py>(
             },
         )?;
         let (PublishedGeneration { record, .. }, _, database_files) =
-            with_set_retries(|| publish_location(py, (&arguments, false)))?.map_err(|failure| {
+            with_set_retries(|| publish_location(py, (&arguments, None)))?.map_err(|failure| {
                 PyValueError::new_err(format!(
                     "Compile failed: {} rule findings",
                     failure.finding_count
