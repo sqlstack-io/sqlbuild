@@ -76,6 +76,8 @@ fn given_stored_and_delta_reports_when_splicing_then_only_rerun_items_and_delta_
         let tests: BTreeSet<String> = names(test_case.tests);
         let sources: Option<BTreeSet<String>> = test_case.sources.map(names);
         let scope: SpliceScope<'_> = SpliceScope {
+            order: None,
+            layers: None,
             models: &models,
             tests: &tests,
             sources: sources.as_ref(),

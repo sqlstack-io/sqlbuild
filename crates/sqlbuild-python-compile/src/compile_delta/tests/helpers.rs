@@ -40,6 +40,7 @@ pub(crate) fn image() -> ProjectImage {
     let customer_types: Vec<(String, String)> = pairs(&[("customer_id", "BIGINT")]);
     let request: Vec<u8> = serde_json::to_vec(&EvaluateRequest::default()).unwrap_or_default();
     ProjectImage {
+        order: Default::default(),
         format: String::new(),
         json_output: true,
         models: vec![

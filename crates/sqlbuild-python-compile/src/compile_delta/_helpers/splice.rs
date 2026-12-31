@@ -13,6 +13,8 @@ const WORD: usize = 8;
 const LOW_BITS: u64 = 0x0101_0101_0101_0101;
 const HIGH_BITS: u64 = 0x8080_8080_8080_8080;
 
+const MODEL_KIND: &str = "model";
+const AUDITS: &str = "audits";
 const DELTA_SUMMARY_KEYS: [&str; 2] = ["errors", "warnings"];
 
 /// Whether any byte of `word` equals `byte`.
@@ -200,6 +202,19 @@ pub(crate) fn spliced_report(
     if keys(&base_members) != keys(&delta_members) {
         return Err("the reports have different sections".to_owned());
     }
+    let (mut resources, mut counts) = if let (Some(left), Some(right)) = (
+        member(&base_members, "resources"),
+        member(&delta_members, "resources"),
+    ) {
+        let (items, counts) = spliced_resources((base, *left), (delta, *right), scope)
+            .map_err(|kind| format!("the {kind} do not line up"))?;
+        (Some(items), counts)
+    } else {
+        (None, HashMap::new())
+    };
+    if let Some(layers) = scope.layers {
+        counts.insert("execution_layers", layers);
+    }
     let mut output: String = String::with_capacity(base.len() + delta.len());
     let mut cursor: usize = 0;
     for ((key, base_span), (_, delta_span)) in base_members.iter().zip(&delta_members) {
@@ -210,10 +225,9 @@ pub(crate) fn spliced_report(
             | "compile_timings"
             | "full_compile_reason"
             | "artifacts" => text(delta, delta_span).to_owned(),
-            "summary" => spliced_summary(base, *base_span, delta, *delta_span)
+            "summary" => spliced_summary((base, *base_span), (delta, *delta_span), &counts)
                 .ok_or("the summaries do not line up")?,
-            "resources" => spliced_resources((base, *base_span), (delta, *delta_span), scope)
-                .map_err(|kind| format!("the {kind} do not line up"))?,
+            "resources" => resources.take().ok_or("missing resources")?,
             _ => {
                 if text(base, base_span) != text(delta, delta_span) {
                     return Err(format!("the reports' {key} differ"));
@@ -229,12 +243,22 @@ pub(crate) fn spliced_report(
     Ok(output)
 }
 
-fn spliced_summary(base: &str, base_span: Span, delta: &str, delta_span: Span) -> Option<String> {
+fn spliced_summary(
+    (base, base_span): (&str, Span),
+    (delta, delta_span): (&str, Span),
+    counts: &HashMap<&str, usize>,
+) -> Option<String> {
     let base_members: Vec<(String, Span)> = members(base, base_span)?;
     let delta_members: Vec<(String, Span)> = members(delta, delta_span)?;
     let mut output: String = String::new();
     let mut cursor: usize = base_span.0;
     for (key, span) in &base_members {
+        if let Some(count) = counts.get(key.as_str()) {
+            output.push_str(&base[cursor..span.0]);
+            output.push_str(&count.to_string());
+            cursor = span.1;
+            continue;
+        }
         if !DELTA_SUMMARY_KEYS.contains(&key.as_str()) {
             continue;
         }
@@ -251,7 +275,8 @@ fn spliced_resources(
     (base, base_span): (&str, Span),
     (delta, delta_span): (&str, Span),
     scope: &SpliceScope<'_>,
-) -> Result<String, String> {
+) -> Result<(String, HashMap<&'static str, usize>), String> {
+    let mut counts: HashMap<&'static str, usize> = HashMap::new();
     let resources: String = "resources".to_owned();
     let base_members: Vec<(String, Span)> = members(base, base_span).ok_or(resources.clone())?;
     let delta_members: Vec<(String, Span)> = members(delta, delta_span).ok_or(resources)?;
@@ -260,6 +285,19 @@ fn spliced_resources(
     for (key, span) in &base_members {
         let delta_list: &Span = member(&delta_members, key).ok_or(key.clone())?;
         let replacement: Option<Option<String>> = match (key.as_str(), scope.sources) {
+            ("models" | "audits", _) if scope.order.is_some() => {
+                let audits = key == AUDITS;
+                let (items, count) =
+                    ordered_items((base, *span), (delta, *delta_list), scope, audits)
+                        .ok_or_else(|| key.clone())?;
+                if audits {
+                    counts.insert("audits", count);
+                } else {
+                    counts.insert("models", count);
+                    counts.insert("selected_models", count);
+                }
+                Some(Some(items))
+            }
             ("sources", Some(sources)) => {
                 spliced_items((base, *span), (delta, *delta_list), |document, item| {
                     item_field(document, item, &["name"]).filter(|name| sources.contains(name))
@@ -299,7 +337,55 @@ fn spliced_resources(
         }
     }
     output.push_str(&base[cursor..base_span.1]);
-    Ok(output)
+    Ok((output, counts))
+}
+
+/// Preserve full-compile order: models by file, their audits in declaration order, then other audits.
+fn ordered_items<'a>(
+    (base, left): (&'a str, Span),
+    (delta, right): (&'a str, Span),
+    scope: &SpliceScope<'_>,
+    audits: bool,
+) -> Option<(String, usize)> {
+    let order = scope.order.as_ref()?;
+    let mut groups = HashMap::<String, Vec<&str>>::new();
+    let mut other: Vec<&str> = Vec::new();
+    for (document, list, fresh) in [(base, left, false), (delta, right, true)] {
+        for item in elements(document, list)? {
+            let owner = if audits {
+                if item_field(document, item, &["attached_to", "resource_type"])?.as_str()
+                    != MODEL_KIND
+                {
+                    if !fresh {
+                        other.push(text(document, &item));
+                    }
+                    continue;
+                }
+                item_field(document, item, &["attached_to", "name"])?
+            } else {
+                item_field(document, item, &["name"])?
+            };
+            if scope.models.contains(&owner) == fresh {
+                groups.entry(owner).or_default().push(text(document, &item));
+            }
+        }
+    }
+    let mut rows: Vec<&str> = Vec::new();
+    for name in order {
+        let entries = groups.remove(name).unwrap_or_default();
+        if !audits && entries.len() != 1 {
+            return None;
+        }
+        rows.extend(entries);
+    }
+    rows.extend(other);
+    if rows.is_empty() {
+        return Some(("[]".to_owned(), 0));
+    }
+    Some((
+        format!("[\n      {}\n    ]", rows.join(",\n      ")),
+        rows.len(),
+    ))
 }
 
 /// The base list with owned items replaced by the delta's items of the same owner.
