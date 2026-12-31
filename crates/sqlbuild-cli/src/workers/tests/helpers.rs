@@ -14,6 +14,7 @@ pub(super) fn worker_leading(group: u32) -> ClaimedWorker {
         stopping: None,
         exit: None,
         launch_failure: None,
+        launch_refusal: None,
         recovered: false,
         forced: false,
         killed: false,

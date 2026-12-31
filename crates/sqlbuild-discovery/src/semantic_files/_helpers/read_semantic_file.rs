@@ -6,13 +6,13 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
 use crate::_helpers::file_positions::position;
-use crate::orchestration_files::errors::FileError;
 use crate::semantic_files::_helpers::metric_filters::filter_problem;
 use crate::semantic_files::constants::{
     FILTER_HELP, METRIC_TABLE, MODEL_TABLE, MODEL_TABLE_HELP, SEMANTIC_FILE_TABLES, TEMPLATE_HELP,
     TEMPLATE_OPENS,
 };
 use crate::semantic_files::models::SemanticFile;
+use dagnet_project::orchestration_files::errors::FileError;
 
 /// Each definition name a semantic file declares, with its table and the byte span of its key.
 pub(crate) type DeclaredNames = Vec<(&'static str, String, Range<usize>)>;

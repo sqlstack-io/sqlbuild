@@ -2,13 +2,13 @@
 
 use std::cell::{Cell, RefCell};
 
-use sqlbuild_model_config::templates::errors::TemplateError;
-use sqlbuild_model_config::templates::main::expand_template_string::expand_template_string;
-use sqlbuild_model_config::templates::main::template_error_message::template_error_message;
-use sqlbuild_model_config::templates::models::{
+use dagnet_core::templates::errors::TemplateError;
+use dagnet_core::templates::main::expand_template_string::expand_template_string;
+use dagnet_core::templates::main::template_error_message::template_error_message;
+use dagnet_core::templates::models::{
     ContextValue, Scalar, StringExpansion, TemplateFailure, TemplateOptions,
 };
-use sqlbuild_model_config::templates::types::{TemplateHost, TextWriter};
+use dagnet_core::templates::types::{TemplateHost, TextWriter};
 
 use crate::assembly::project::constants::{
     PROJECT_VAR_FALSE, PROJECT_VAR_TRUE, PYTHON_FALSE, PYTHON_NONE, PYTHON_TRUE,

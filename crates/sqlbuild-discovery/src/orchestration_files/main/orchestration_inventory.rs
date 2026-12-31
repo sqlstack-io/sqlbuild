@@ -4,14 +4,15 @@ use crate::constants::ORCHESTRATION_DIRECTORY;
 use crate::orchestration_files::_helpers::inventory_files::{
     check_top_level, failure, read_python_modules, read_toml_files,
 };
-use crate::orchestration_files::_helpers::read_group_file::read_group_file;
 use crate::orchestration_files::_helpers::read_job_file::read_job_file;
 use crate::orchestration_files::_helpers::references::check_references;
 use crate::orchestration_files::constants::{GROUPS_DIRECTORY, JOBS_DIRECTORY};
 use crate::orchestration_files::models::{
-    JobFile, JobGroupFile, OrchestrationFailure, OrchestrationInventory, PythonModules,
+    JobFile, OrchestrationFailure, OrchestrationInventory, PythonModules,
 };
 use dagnet_discovery::tree::models::ProjectTree;
+use dagnet_project::orchestration_files::main::read_group_file::read_group_file;
+use dagnet_project::orchestration_files::models::JobGroupFile;
 
 /// Every job, group, calendar and sensor below `orchestration/`, or the first problem with them.
 pub fn orchestration_inventory(

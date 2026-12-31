@@ -6,6 +6,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from http.client import HTTPConnection, HTTPResponse
@@ -13,6 +14,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from socketserver import UnixStreamServer
 from threading import Event, Thread
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -128,6 +130,75 @@ def docker_deployment(directory: Path, executable: str) -> Iterator[WorkerDeploy
             _ = docker_command(socket, "rm", "--force", owned)
 
 
+@contextmanager
+def watched_worker_containers(
+    location: DockerLocation, location_id: str
+) -> Iterator[dict[str, dict[str, Any]]]:
+    """Each worker container's latest state, host settings and image while it exists, by name.
+
+    The server may remove a container as soon as its run ends, so read it while it runs.
+    """
+    seen: dict[str, dict[str, Any]] = {}
+    stop: Event = Event()
+    shown: str = (
+        '{"State":{{json .State}},"HostConfig":{{json .HostConfig}},"Image":{{json .Image}}}'
+    )
+
+    def answered(*arguments: str) -> str:
+        try:
+            return subprocess.run(
+                ["docker", "--host", f"unix://{location.socket}", *arguments],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=True,
+            ).stdout
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+            return ""
+
+    def inspected(name: str) -> dict[str, dict[str, Any]]:
+        try:
+            return {name: json.loads(answered("inspect", "--format", shown, name))}
+        except json.JSONDecodeError:
+            return {}
+
+    def watch() -> None:
+        while not stop.is_set():
+            listed: str = answered(
+                "ps", "--all", "--format", "{{.Names}}", "--filter", f"name=sqlbuild-{location_id}-"
+            )
+            for name in listed.split():
+                seen.update(inspected(name))
+            _ = stop.wait(0.02)
+
+    watcher: Thread = Thread(target=watch, daemon=True)
+    watcher.start()
+    try:
+        yield seen
+    finally:
+        stop.set()
+        watcher.join(timeout=30)
+
+
+def wait_until_removed(location: DockerLocation, name: str, timeout: float = 30) -> None:
+    """Wait until the server removed container `name`, allowing for Docker listing an exit late."""
+    deadline: float = time.monotonic() + timeout
+    while docker_command(location.socket, "ps", "--all", "--quiet", "--filter", f"name={name}"):
+        assert time.monotonic() < deadline, f"{name} was never removed"
+        time.sleep(0.2)
+
+
+def wait_until_failed_kept(location: DockerLocation, location_id: str, run_id: str) -> None:
+    """Wait until the failed run's container exited with 1; it stays for the failed retention."""
+    deadline: float = time.monotonic() + 10
+    state: dict[str, object] = worker_container(location, location_id, run_id)
+    while state["Running"]:
+        assert time.monotonic() < deadline, "Terminal worker did not physically exit"
+        time.sleep(0.02)
+        state = worker_container(location, location_id, run_id)
+    assert state["ExitCode"] == 1
+
+
 def worker_container(location: DockerLocation, location_id: str, run_id: str) -> dict[str, object]:
     """Return only physical identity/exit evidence, not Docker's secret-bearing configuration."""
     name: str = f"sqlbuild-{location_id}-{run_id}"
@@ -182,6 +253,9 @@ def docker_fault_proxy(
             self.forward()
 
         def do_POST(self) -> None:
+            self.forward()
+
+        def do_DELETE(self) -> None:
             self.forward()
 
         def log_message(self, format: str, *args: object) -> None:

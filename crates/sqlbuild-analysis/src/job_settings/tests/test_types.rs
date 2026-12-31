@@ -27,9 +27,15 @@ pub(super) struct NodeJobConflictTestCase {
 
 pub(super) struct PythonNodeValuesTestCase {
     pub(super) description: &'static str,
+    /// The Python node's kind, such as `asset`.
+    pub(super) kind: &'static str,
+    /// Whether the node declares its own retry policy.
+    pub(super) own_retry: bool,
     /// The named jobs the Python node is selected through.
     pub(super) jobs: &'static [&'static str],
     pub(super) expected_values: Option<BTreeMap<&'static str, Json>>,
+    /// `(attempts, delay_seconds)` of the job retry the node takes.
+    pub(super) expected_retry: Option<(u8, u32)>,
     pub(super) expected_conflict: Option<&'static str>,
 }
 
@@ -89,4 +95,11 @@ pub(super) struct NodeConsumerTestCase {
     pub(super) expected_unconsumed_node_settings: Vec<&'static str>,
     pub(super) expected_consumed_other_settings: Vec<&'static str>,
     pub(super) expected_shared_consumers: usize,
+}
+
+pub(super) struct RetryConflictHelpTestCase {
+    pub(super) description: &'static str,
+    /// The Python node's kind, such as `check`.
+    pub(super) kind: &'static str,
+    pub(super) expected_help: &'static str,
 }

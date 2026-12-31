@@ -74,7 +74,7 @@ executable = "/usr/local/bin/sqb"
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
 | `[trusted_proxy]` | `origin`, optional `trusted_peers` (`127.0.0.1`, `::1`), `allowed_hosts`, `username_header` (`X-SQB-User`), `display_name_header`, `email_header`, `unknown_users` (`provision_viewer`), `proxy_logout_url`, `identities` |
-| `[[sandbox_workers.docker]]` | `location`, `target`, `server_url`, `slots`, `socket`, `location_container`, `executable`, optional `run`, `pool_caps`, `launch_retry` |
+| `[[sandbox_workers.docker]]` | `location`, `target`, `server_url`, `slots`, `socket`, `location_container`, `executable`, optional `run`, `pool_caps`, `launch_retry`, `failed_container_retention` (`"1h"`) |
 | `[[sandbox_workers.local]]` | `location`, `target`, `server_url`, `slots`, absolute `project_dir` and `executable`, optional `pool_caps` |
 
 `database_connections` sets the size of the server's PostgreSQL connection pool. The default grows
@@ -189,7 +189,9 @@ warehouse_heavy = 1
 When the Docker or Podman API doesn't answer while a run process starts (a refused or reset
 connection, a timeout, or a `5xx`), the run keeps its place and launches again after a back-off,
 recording each wait on the run. A cancel ends a waiting run at once. Once the attempts run out, the
-run fails with reason `sandbox_worker_unavailable`. Set these keys under `[sandbox_workers.docker.launch_retry]`;
+run fails with reason `sandbox_worker_unavailable`. Any other refusal, such as a `4xx` for an image
+the API can't use, fails the run at once with reason `launch_failed` and the API's answer. Set these
+keys under `[sandbox_workers.docker.launch_retry]`;
 the defaults rarely need changing, and each `_seconds` value is at most `86400`:
 
 | Key | Default | Meaning |
@@ -200,6 +202,17 @@ the defaults rarely need changing, and each `_seconds` value is at most `86400`:
 | `max_delay_seconds` | `60` | Longest single wait |
 | `max_elapsed_seconds` | `180` | No attempt starts later than this after the first failure |
 | `jitter` | `true` | Wait a random time up to each delay |
+
+### Remove finished run process containers
+
+The server removes a Docker run process's container once the run's ending is recorded: at once
+after `success`, `warn` or `skipped`, and after `failed_container_retention` (default `"1h"`; `"0s"`
+removes at once) after `failed`, `cancelled` or `blocked`, so you can read it with `docker logs`.
+It removes only stopped containers named `sqlbuild-<location>-<run>` that carry the run's own
+`io.sqlbuild.claim-id` label, and the scheduler's health reports 32 or more waiting at a location.
+To clear them by hand, such as while the server is down, run
+`docker container prune --filter label=io.sqlbuild.claim-id`. On a host that other SQLBuild servers
+share, this also removes their stopped run process containers, including failed ones they keep.
 
 ### Run process outages and server restarts
 

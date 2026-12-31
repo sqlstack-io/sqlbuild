@@ -4,20 +4,21 @@ use std::collections::BTreeMap;
 
 use toml::Spanned;
 
-use crate::orchestration_files::_helpers::raw::{RawClone, RawJanitor, RawJob, RawRun};
-use crate::orchestration_files::_helpers::reading::{
-    check_keys, error_at, nonblank, position, positioned, run_file, toml_error,
-};
-use crate::orchestration_files::constants::{CLONE_TABLE, JANITOR_TABLE, JOB_KEYS};
-use crate::orchestration_files::errors::FileError;
-use crate::orchestration_files::models::{
-    FilePosition, JanitorFile, JobFile, JobWorkFile, Positioned,
-};
+use crate::orchestration_files::_helpers::raw::{RawClone, RawJanitor, RawJob};
+use crate::orchestration_files::constants::{CLONE_TABLE, JANITOR_TABLE};
+use crate::orchestration_files::models::{JanitorFile, JobFile, JobWorkFile};
+use dagnet_project::orchestration_files::errors::FileError;
+use dagnet_project::orchestration_files::main::error_at::error_at;
+use dagnet_project::orchestration_files::main::nonblank::nonblank;
+use dagnet_project::orchestration_files::main::position::position;
+use dagnet_project::orchestration_files::main::positioned::positioned;
+use dagnet_project::orchestration_files::main::read_run_file::read_run_file;
+use dagnet_project::orchestration_files::main::toml_error::toml_error;
+use dagnet_project::orchestration_files::models::{FilePosition, Positioned, RunFile};
 
-/// The job `text` declares, or the first problem with it and where it is.
+/// The job `text` declares, its shared fields read as every project host reads them, or the first problem with it and where it is.
 pub(crate) fn read_job_file(text: &str) -> Result<JobFile, FileError> {
-    check_keys(text, &JOB_KEYS, "job")?;
-    let run: RawRun = toml::from_str(text).map_err(|error| toml_error(text, &error))?;
+    let run: RunFile = read_run_file(text)?;
     let mut raw: RawJob = toml::from_str(text).map_err(|error| toml_error(text, &error))?;
     let work: JobWorkFile = work(text, (raw.clone.take(), raw.janitor.take()))?;
     if let (false, Some((_, value))) = (work == JobWorkFile::Build, raw.settings.iter().next()) {
@@ -30,7 +31,7 @@ pub(crate) fn read_job_file(text: &str) -> Result<JobFile, FileError> {
             )
         });
     }
-    if let (JobWorkFile::Janitor(_), Some(retry)) = (&work, &run.retry) {
+    if let (JobWorkFile::Janitor(_), Some(retry)) = (&work, &raw.retry) {
         return Err(FileError {
             help: Some("remove [retry]; a failed janitor run is rerun as a whole".to_owned()),
             ..error_at(
@@ -81,7 +82,7 @@ pub(crate) fn read_job_file(text: &str) -> Result<JobFile, FileError> {
         (_, None) => return Err(error_at(text, 0, "missing field `select`".to_owned())),
     };
     Ok(JobFile {
-        run: run_file(text, run)?,
+        run,
         work,
         select,
         exclude: raw

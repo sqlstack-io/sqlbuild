@@ -279,7 +279,7 @@ impl<'py> AuditScope<'_, 'py> {
         let expanded: ExpandedAudit<'py> =
             self.expanded(file, (sql_body, evidence_sql.as_deref()), &identity, &label)?;
         let calls: Vec<(&str, &str)> = reference_calls(&expanded.references);
-        self.checked_references(relative_path, &calls)?;
+        self.checked_references(relative_path, &calls, None)?;
         let resources: SingularAuditResources = singular_audit_resources(&calls);
         if let Some((message, help)) = &resources.problem {
             self.report_not_cross_resource(relative_path, &audit_name, (message, help))?;
@@ -477,7 +477,13 @@ impl<'py> AuditScope<'_, 'py> {
             &format!("Audit '{definition_name}'"),
         )?;
         let calls: Vec<(&str, &str)> = reference_calls(&expanded.references);
-        self.checked_references(&definition.file.relative_path, &calls)?;
+        let local = (definition.builtin
+            && owner.kind == SOURCE_TARGET
+            && calls
+                .iter()
+                .all(|&(kind, name)| kind == SOURCE_TARGET && name == owner.name))
+        .then_some(owner.name.as_str());
+        self.checked_references(&definition.file.relative_path, &calls, local)?;
         let (severity, source) = rendered
             .policies
             .map_err(|message| compile_error(self.context.classes, &message, None))?;
@@ -604,7 +610,12 @@ impl<'py> AuditScope<'_, 'py> {
     }
 
     /// `validate_audit_references` against the project's discovered resources.
-    fn checked_references(&self, relative_path: &str, calls: &[(&str, &str)]) -> PyResult<()> {
+    fn checked_references(
+        &self,
+        relative_path: &str,
+        calls: &[(&str, &str)],
+        local: Option<&str>,
+    ) -> PyResult<()> {
         let validator: Bound<'_, NativeModelValidator> = self
             .model_loop
             .validator
@@ -615,7 +626,7 @@ impl<'py> AuditScope<'_, 'py> {
         record_source_reads(
             calls
                 .iter()
-                .filter(|(kind, _)| *kind == SOURCE_TARGET)
+                .filter(|(kind, name)| *kind == SOURCE_TARGET && Some(*name) != local)
                 .map(|(_, name)| *name),
         );
         match audit_reference_error(relative_path, calls, &known) {

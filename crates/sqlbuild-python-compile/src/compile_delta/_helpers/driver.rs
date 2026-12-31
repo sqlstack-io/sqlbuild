@@ -26,6 +26,7 @@ use std::path::PathBuf;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyStringMethods;
 use sqlbuild_analysis::assembly::analysis_session::models::RelationTables;
+use sqlbuild_cache::project_reuse::constants::FAILED_COMPILED_DIRECTORY_NAME;
 use sqlbuild_cache::project_reuse::main::read_delta_base::read_delta_base;
 use sqlbuild_cache::project_reuse::main::read_delta_output::read_delta_output;
 use sqlbuild_cache::project_reuse::models::{DeltaBase, DeltaCandidate, ProjectFileChanges};
@@ -178,6 +179,10 @@ fn changes_of(
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Rerun {
     changed: BTreeSet<String>,
+    new_inputs: bool,
+    added: BTreeSet<String>,
+    removed: BTreeMap<String, String>,
+    layers: Option<usize>,
     /// The sources the rerun models read, the only ones discovery keeps; `None` keeps all.
     sources: Option<BTreeSet<String>>,
     models: BTreeSet<String>,
@@ -191,6 +196,173 @@ pub(crate) struct Rerun {
 }
 
 impl Rerun {
+    /// Reconcile model identities before discovery lends any whole-project facts.
+    fn resize(
+        &mut self,
+        mut image: ProjectImage,
+        changes: &ProjectFileChanges,
+    ) -> Result<ProjectImage, FullCompile> {
+        let removed: BTreeSet<_> = changes.removed.iter().collect();
+        image.models.retain(|model| {
+            if removed.contains(&model.relative_path) {
+                self.removed
+                    .insert(model.name.clone(), model.relative_path.clone());
+                false
+            } else {
+                true
+            }
+        });
+        if self.removed.len() != removed.len()
+            || image
+                .tests
+                .iter()
+                .flat_map(|test| &test.chain)
+                .any(|name| self.removed.contains_key(name))
+        {
+            return Err(FILES_ADDED_OR_REMOVED.into());
+        }
+        let mut names: BTreeSet<String> = image.models.iter().map(|m| m.name.clone()).collect();
+        for path in &changes.added {
+            let Some(name) = std::path::Path::new(path)
+                .file_stem()
+                .and_then(|s| s.to_str())
+            else {
+                return Err(FILES_ADDED_OR_REMOVED.into());
+            };
+            if !names.insert(name.to_owned()) {
+                return Err(FILES_ADDED_OR_REMOVED.into());
+            }
+            self.added.insert(path.clone());
+            self.model_paths.insert(path.clone());
+            self.models.insert(name.to_owned());
+            image.models.push(CapturedModel {
+                name: name.to_owned(),
+                relative_path: path.clone(),
+                upstream: Vec::new(),
+            });
+        }
+        image
+            .models
+            .sort_by(|a, b| a.relative_path.cmp(&b.relative_path));
+        for model in &image.models {
+            if model
+                .upstream
+                .iter()
+                .any(|(kind, name)| kind == MODEL_KIND && self.removed.contains_key(name))
+            {
+                self.models.insert(model.name.clone());
+                self.model_paths.insert(model.relative_path.clone());
+            }
+        }
+        if self.models.is_empty() || !self.removed.is_empty() {
+            let Some(model) = image.models.first() else {
+                return Err(FILES_ADDED_OR_REMOVED.into());
+            };
+            self.models.insert(model.name.clone());
+            self.model_paths.insert(model.relative_path.clone());
+        }
+        self.changed.extend(changes.added.iter().cloned());
+        self.new_inputs = true;
+        self.audits_changed = true;
+        image.fact_digests.retain(|(key, _)| {
+            !matches!(
+                key.first().map(String::as_str),
+                Some("project.models" | "project.audits" | "audits.all")
+            )
+        });
+        self.columns_changed.extend(self.removed.keys().cloned());
+        for (name, path) in &self.removed {
+            image.order.declared.remove(name);
+            image.order.dependent.remove(name);
+            image.header_keys.remove(path);
+            image.audit_references.remove(path);
+            image.rule_queries.remove(path);
+            image.usages.remove(path);
+        }
+        let relations = &mut image.relations;
+        for table in [
+            &mut relations.types,
+            &mut relations.complete,
+            &mut relations.schemas,
+            &mut relations.nullability,
+            &mut image.model_shapes,
+        ] {
+            table.retain(|(name, _)| !self.removed.contains_key(name));
+        }
+        relations
+            .legacy_models
+            .retain(|name| !self.removed.contains_key(name));
+        relations
+            .families
+            .retain(|(name, _)| !self.removed.contains_key(name));
+        if let Some(coverage) = &mut image.coverage {
+            coverage.retain(|row| !self.removed.contains_key(&row.name));
+        }
+        if let Some(keys) = &mut image.lint_model_keys {
+            keys.retain(|(path, _)| !removed.contains(path));
+            keys.extend(
+                changes
+                    .added
+                    .iter()
+                    .map(|path| (path.clone(), String::new())),
+            );
+            keys.sort_by(|a, b| a.0.cmp(&b.0));
+        }
+        if let Some(subjects) = &mut image.model_subjects {
+            subjects.retain(|(path, _, _)| !removed.contains(path));
+            subjects.extend(
+                image
+                    .models
+                    .iter()
+                    .filter(|m| self.added.contains(&m.relative_path))
+                    .map(|m| (m.relative_path.clone(), m.name.clone(), None)),
+            );
+            subjects.sort_by(|a, b| a.0.cmp(&b.0));
+        }
+        if let Some(lines) = &mut image.text_models {
+            let old: HashMap<_, _> = lines.drain(..).map(|row| (row.0.clone(), row)).collect();
+            lines.extend(image.models.iter().map(|m| {
+                old.get(&m.name)
+                    .cloned()
+                    .unwrap_or_else(|| (m.name.clone(), false, 0))
+            }));
+        }
+        Ok(image)
+    }
+
+    /// Recompute the report depth and reject cycles spanning the private compile boundary.
+    fn updated_layers(
+        &self,
+        image: &ProjectImage,
+        capture: &ImageCapture,
+    ) -> Result<usize, FullCompile> {
+        let fresh: HashMap<_, _> = capture.models.iter().map(|m| (&m.name, m)).collect();
+        if self.models.iter().any(|name| !fresh.contains_key(name)) {
+            return Err(REFERENCES_CHANGED.into());
+        }
+        let index: HashMap<_, _> = image
+            .models
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (&m.name, i))
+            .collect();
+        let mut upstream = Vec::with_capacity(index.len());
+        for model in &image.models {
+            let current = fresh.get(&model.name).copied().unwrap_or(model);
+            let mut edges: Vec<usize> = Vec::new();
+            for (kind, name) in &current.upstream {
+                if kind == MODEL_KIND {
+                    edges.push(*index.get(name).ok_or(REFERENCES_CHANGED)?);
+                }
+            }
+            upstream.push(edges);
+        }
+        let graph = dagnet_discovery::graph::models::Graph::from_upstream(upstream);
+        dagnet_planner::plan::main::finalize_waves::finalize_waves(&graph, &vec![true; index.len()])
+            .map(|waves| waves.len())
+            .map_err(|_| ANALYSIS_ORDER_CHANGED.into())
+    }
+
     /// Include affected test chains and restore local declarations for unkeyed tests lint expands.
     fn with_tests(
         mut self,
@@ -267,6 +439,8 @@ impl Rerun {
 
     fn names(&self) -> BTreeSet<String> {
         let mut names: BTreeSet<String> = self.models.clone();
+        names.extend(self.removed.keys().cloned());
+        names.extend(self.removed.values().cloned());
         names.extend(self.model_paths.iter().cloned());
         names.extend(self.tests.iter().cloned());
         names.extend(self.test_paths.iter().cloned());
@@ -292,6 +466,7 @@ fn lent_injection(
     store_path: &std::path::Path,
 ) -> (ProjectImage, DeltaInjection) {
     let injection: DeltaInjection = DeltaInjection {
+        order: std::mem::take(&mut image.order),
         yaml_store: store_path
             .parent()
             .and_then(std::path::Path::parent)
@@ -339,6 +514,7 @@ fn lent_injection(
 
 /// Return the facts `lent_injection` moved out of `image`.
 fn returned(mut image: ProjectImage, injection: DeltaInjection) -> ProjectImage {
+    image.order = injection.order;
     image.relations = injection.relations.into();
     image.fact_digests = injection.fact_digests.into_iter().collect();
     image.model_subjects = injection.model_subjects;
@@ -532,13 +708,18 @@ fn first_paths(paths: &[String]) -> &[String] {
 
 /// Why `changes` rule a delta out before anything is read, if they do.
 fn changes_ruled_out(changes: &ProjectFileChanges) -> Option<FullCompile> {
-    if let Some(path) = changes.added.iter().chain(&changes.removed).next() {
+    if let Some(path) = changes
+        .added
+        .iter()
+        .chain(&changes.removed)
+        .find(|path| !resource_sql(path, MODELS_ROOT))
+    {
         return Some(FullCompile {
             reason: FILES_ADDED_OR_REMOVED,
             detail: Some(path.clone()),
         });
     }
-    if changes.changed.is_empty() {
+    if changes.changed.is_empty() && changes.added.is_empty() && changes.removed.is_empty() {
         return Some(NO_FILE_CHANGED.into());
     }
     changes
@@ -585,7 +766,7 @@ pub(crate) fn prepared(
         return Ok(Err(OUTPUT_FORMAT_CHANGED.into()));
     }
     let project_dir: PathBuf = native_field(attempt, "project_dir")?.extract()?;
-    let (rerun, changed_tests) = match first_rerun(&gate, &changes, &project_dir) {
+    let (mut rerun, changed_tests) = match first_rerun(&gate, &changes, &project_dir) {
         Ok(found) => found,
         Err(reason) => return Ok(Err(reason)),
     };
@@ -593,9 +774,15 @@ pub(crate) fn prepared(
     if rerun.models.len() > limit {
         return Ok(Err(TOO_MANY_MODELS.into()));
     }
-    let Some(image) = ProjectImage::decode(std::mem::take(&mut stored.image), gate) else {
+    let Some(mut image) = ProjectImage::decode(std::mem::take(&mut stored.image), gate) else {
         return Ok(Err(IMAGE_UNREADABLE.into()));
     };
+    if !changes.added.is_empty() || !changes.removed.is_empty() {
+        image = match rerun.resize(image, &changes) {
+            Ok(image) => image,
+            Err(reason) => return Ok(Err(reason)),
+        };
+    }
     if let Some((_, read)) = image
         .column_reads
         .keys()
@@ -609,6 +796,7 @@ pub(crate) fn prepared(
     if let Some(input) = rerun
         .models
         .iter()
+        .chain(rerun.removed.keys())
         .find(|model| image.inferred_inputs.contains(*model))
     {
         return Ok(Err(FullCompile {
@@ -623,7 +811,7 @@ pub(crate) fn prepared(
             image,
             project_dir,
         },
-        changed_files: changes.changed.len(),
+        changed_files: changes.changed.len() + changes.added.len() + changes.removed.len(),
         rerun,
         changed_tests,
         limit,
@@ -653,12 +841,49 @@ pub(crate) fn rounds<'py>(
     } = prepared;
     let Base {
         store_path,
-        stored,
+        mut stored,
         image,
         project_dir,
     } = base;
     let (image, mut injection): (ProjectImage, DeltaInjection) =
         lent_injection(image, project_dir.clone(), &store_path);
+    if rerun.audits_changed {
+        let compiled = std::path::absolute(project_dir.join(TARGET_DIRECTORY_NAME))?
+            .join(crate::compile_command::constants::COMPILED_DIRECTORY_NAME);
+        let audits = compiled
+            .join(sqlbuild_core::constants::AUDITS_PATH)
+            .join("generic");
+        let obsolete: BTreeSet<_> = rerun
+            .removed
+            .values()
+            .map(|path| compiled.join(path))
+            .collect();
+        let failed = compiled.with_file_name(FAILED_COMPILED_DIRECTORY_NAME);
+        let mut retained = Vec::with_capacity(stored.inputs.target_files.len());
+        stored.inputs.target_files.retain(|stamp| {
+            let path = std::path::Path::new(&stamp.relative_path);
+            let path = match path.strip_prefix(&failed) {
+                Ok(relative) => compiled.join(relative),
+                Err(_) => path.to_path_buf(),
+            };
+            let owner = path
+                .parent()
+                .and_then(|dir| match dir.strip_prefix(&audits) {
+                    Ok(relative) => relative.to_str(),
+                    Err(_) => None,
+                });
+            if obsolete.contains(&path)
+                || owner.is_some_and(|name| {
+                    rerun.removed.contains_key(name) || rerun.models.contains(name)
+                })
+            {
+                return false;
+            }
+            retained.push(path);
+            true
+        });
+        injection.retained_outputs = Some(retained);
+    }
     if !image.provider_paths.is_empty() && !image.diagnostics.iter().any(outside_resources) {
         let stamps: HashMap<_, _> = stored
             .inputs
@@ -688,7 +913,8 @@ pub(crate) fn rounds<'py>(
         {
             return stopped(STORED_PROBLEMS_ELSEWHERE);
         }
-        rerun.sources = if reads_all_sources(&injection) {
+        rerun.sources = if rerun.new_inputs || rerun.audits_changed || reads_all_sources(&injection)
+        {
             None
         } else {
             sources_read(&image, &rerun)
@@ -726,11 +952,12 @@ pub(crate) fn rounds<'py>(
             return stopped(INJECTION_IN_USE);
         };
         injection = back;
-        let added: Vec<String> = match reshaped_dependents(&ran, &image, &injection, &rerun) {
-            Ok(added) => added,
+        let (added, layers) = match reshaped_dependents(&ran, &image, &injection, &rerun) {
+            Ok(found) => found,
             Err(reason) => return stopped(reason),
         };
         if added.is_empty() {
+            rerun.layers = layers;
             let base: Base = Base {
                 store_path,
                 stored,
@@ -798,9 +1025,9 @@ fn reshaped_dependents(
     image: &ProjectImage,
     injection: &DeltaInjection,
     rerun: &Rerun,
-) -> Result<Vec<String>, FullCompile> {
+) -> Result<(Vec<String>, Option<usize>), FullCompile> {
     if rerun.models.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     }
     let Some(relations) = ran.capture.relations.as_ref() else {
         return Err(NO_MODELS_ANALYSED.into());
@@ -816,22 +1043,37 @@ fn reshaped_dependents(
         .iter()
         .map(|model| (model.name.as_str(), model))
         .collect();
-    if let Some(model) = ran
-        .capture
-        .models
-        .iter()
-        .find(|model| stored_models.get(model.name.as_str()) != Some(model))
-    {
-        return Err(FullCompile {
-            reason: REFERENCES_CHANGED,
-            detail: Some(model.name.clone()),
-        });
+    let mut changed = !rerun.added.is_empty() || !rerun.removed.is_empty();
+    for model in &ran.capture.models {
+        let Some(previous) = stored_models.get(model.name.as_str()) else {
+            return Err(REFERENCES_CHANGED.into());
+        };
+        if previous.relative_path != model.relative_path {
+            return Err(REFERENCES_CHANGED.into());
+        }
+        if previous.upstream != model.upstream {
+            let current: BTreeSet<_> = model.upstream.iter().collect();
+            if previous
+                .upstream
+                .iter()
+                .any(|edge| edge.0 == SOURCE_KIND && !current.contains(edge))
+            {
+                return Err(REFERENCES_CHANGED.into());
+            }
+            changed = true;
+        }
     }
-    if let Some(path) = rerun
-        .model_paths
-        .iter()
-        .find(|path| ran.capture.usages.get(*path) != image.usages.get(*path))
-    {
+    let layers = if changed {
+        if stored_relations.cyclic {
+            return Err(ANALYSIS_ORDER_CHANGED.into());
+        }
+        Some(rerun.updated_layers(image, &ran.capture)?)
+    } else {
+        None
+    };
+    if let Some(path) = rerun.model_paths.iter().find(|path| {
+        !rerun.added.contains(*path) && ran.capture.usages.get(*path) != image.usages.get(*path)
+    }) {
         return Err(FullCompile {
             reason: DECLARATIONS_CHANGED,
             detail: Some(path.clone()),
@@ -843,11 +1085,14 @@ fn reshaped_dependents(
         .filter(|name| shape_of(relations, name) != shape_of(stored_relations, name))
         .cloned()
         .collect();
-    Ok(image
-        .dependents(&reshaped)
-        .into_iter()
-        .filter(|name| !rerun.models.contains(name))
-        .collect())
+    Ok((
+        image
+            .dependents(&reshaped)
+            .into_iter()
+            .filter(|name| !rerun.models.contains(name))
+            .collect(),
+        layers,
+    ))
 }
 
 /// The models and SQL tests the changed files rerun, or why the gate rules a delta out.
@@ -902,6 +1147,7 @@ fn first_rerun(
             .unwrap_or_default();
         match header_change(project_dir, path, (gate.header_keys.get(path), upstream)) {
             HeaderChange::Unchanged => {}
+            HeaderChange::ReferencesChanged => rerun.new_inputs = true,
             HeaderChange::Unparsed if !ERRORS_ON_DELTA_PATH => {
                 return Err(FullCompile {
                     reason: EDIT_DOES_NOT_PARSE,
@@ -1122,9 +1368,10 @@ pub(crate) fn finished<'py>(
         let _ = std::fs::write(directory.join(VERIFY_REPORT_FILE), &delta_stdout);
     }
     let stderr_lines: Vec<String> = ran.stderr_lines;
+    let target = std::path::absolute(base.project_dir.join(TARGET_DIRECTORY_NAME))?;
     let merge: RecordMerge = RecordMerge {
         kept: stamps_where_moved(
-            &std::path::absolute(base.project_dir.join(TARGET_DIRECTORY_NAME))?,
+            &target,
             std::mem::take(&mut base.stored.inputs.target_files),
         ),
         environment_names: base.image.environment_names.clone(),
@@ -1144,6 +1391,8 @@ pub(crate) fn finished<'py>(
         ..
     } = base;
     let capture: ImageCapture = ran.capture;
+    let order = (!rerun.added.is_empty() || !rerun.removed.is_empty())
+        .then(|| image.models.iter().map(|m| m.name.clone()).collect());
     let (image, stdout): (Option<ImageSections>, Result<String, FullCompile>) = py.detach(|| {
         rayon::join(
             || {
@@ -1160,6 +1409,8 @@ pub(crate) fn finished<'py>(
                     return Err(STORED_REPORT_CHANGED.into());
                 };
                 let scope: SpliceScope<'_> = SpliceScope {
+                    order,
+                    layers: rerun.layers,
                     models: &rerun.models,
                     tests: &rerun.tests,
                     sources: rerun.sources.as_ref(),
@@ -1177,7 +1428,6 @@ pub(crate) fn finished<'py>(
         Ok(stdout) => stdout,
         Err(reason) => return fallback(reason),
     };
-    let _ = py;
     Ok(DeltaOutcome::Finished(Box::new(Finished {
         stdout,
         stderr_lines,
@@ -1203,6 +1453,9 @@ fn patched_image(base: ProjectImage, rerun: &Rerun, capture: ImageCapture) -> Pr
         }
     }
     image.usages.extend(capture.usages);
+    if capture.model_subjects.is_some() {
+        image.model_subjects = capture.model_subjects;
+    }
     image
         .rule_queries
         .retain(|path, _| !rerun.model_paths.contains(path));
@@ -1220,6 +1473,7 @@ fn patched_image(base: ProjectImage, rerun: &Rerun, capture: ImageCapture) -> Pr
         }
     }
     if let Some(relations) = capture.relations {
+        image.order = capture.order;
         let fresh: ImageRelations = relations.into();
         image.relations.types =
             merged_rows(std::mem::take(&mut image.relations.types), fresh.types);

@@ -12,8 +12,8 @@ use crate::model_config_build::constants::{
 };
 use crate::model_config_build::models::{ConfigBuildHalt, HeaderEntryFacts};
 use crate::model_config_build::types::{ConfigBuildHost, HostHalt, HostNode};
-use crate::templates::main::environment_references::environment_references;
 use crate::types::{AuthoredNode, NodeKind};
+use dagnet_core::templates::main::environment_references::environment_references;
 
 /// The `CompileInputError` `model '<name>' <text>`.
 pub(crate) fn model_error(model_name: &str, text: &str) -> ConfigError {

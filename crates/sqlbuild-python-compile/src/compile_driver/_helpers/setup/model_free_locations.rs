@@ -1,9 +1,9 @@
 //! The target database and schema that Python nodes use outside any model.
 
+use dagnet_core::templates::main::holds_context_placeholder::holds_context_placeholder;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyString;
 use sqlbuild_analysis::assembly::target_checks::constants::PRESERVE_TARGET_VALUE;
-use sqlbuild_model_config::templates::main::holds_context_placeholder::holds_context_placeholder;
 use sqlbuild_python_base::warehouse_access::main::adapter_default_location::adapter_default_location;
 
 /// A resolved schema a `preserve` target puts state in, unless it is unusable outside a model.

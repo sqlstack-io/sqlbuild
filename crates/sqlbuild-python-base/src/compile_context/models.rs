@@ -113,9 +113,17 @@ impl PendingRules {
     }
 }
 
+/// Inputs to the whole-project analysis order, before inference fills missing schemas.
+#[derive(Clone, Debug, Default)]
+pub struct AnalysisOrder {
+    pub declared: BTreeSet<String>,
+    pub dependent: BTreeSet<String>,
+}
+
 /// The facts a full compile leaves for its project image beyond its analysis record.
 #[derive(Debug, Default)]
 pub struct ImageCapture {
+    pub order: AnalysisOrder,
     /// Validated (name, relative path) pairs, empty when discovery must load providers.
     pub provider_paths: Vec<(String, String)>,
     /// The sources functions and audits read, which a delta compile always keeps.
@@ -205,6 +213,9 @@ pub struct CapturedTest {
 /// What a delta compile hands the stages it reruns for the changed models.
 #[derive(Debug, Default)]
 pub struct DeltaInjection {
+    pub order: AnalysisOrder,
+    /// Unchanged compiled files to keep during the stale-file walk after a deletion.
+    pub retained_outputs: Option<Vec<std::path::PathBuf>>,
     /// Validated (name, relative path) pairs, empty when discovery must load providers.
     pub provider_paths: Vec<(String, String)>,
     /// Model files to discover, as project-relative POSIX paths.

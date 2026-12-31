@@ -2,6 +2,7 @@
 use crate::workers::_helpers::invocation::{
     arguments, checkout_environment, environment, excluded,
 };
+use crate::workers::constants::{CLAIM_LABEL, DOCKER_IDENTITY};
 use dagnet_server::runs::models::RunKind;
 use dagnet_server::sandbox_workers::models::{
     DockerRunProcess, DockerSandboxWorker, LaunchFailure, SandboxWorker,
@@ -14,15 +15,17 @@ pub(super) fn prepare(
     location: &DockerSandboxWorker,
     claim: &RunClaim,
 ) -> Result<DockerRunProcess, ControlError> {
+    let (prefix, _) = DOCKER_IDENTITY;
     DockerRunProcess::prepare(
         location,
         format!(
-            "sqlbuild-{}-{}",
+            "{prefix}-{}-{}",
             claim.request.location_id, claim.request.run_id
         ),
-        ("io.sqlbuild.claim-id", claim.claim_id),
+        (CLAIM_LABEL, claim.claim_id),
         claim.request.image_id.as_deref(),
     )
+    .map(|process| process.with_run_labels(claim.request.location_id, claim.request.run_id))
 }
 pub(super) async fn launch(
     child: &DockerRunProcess,

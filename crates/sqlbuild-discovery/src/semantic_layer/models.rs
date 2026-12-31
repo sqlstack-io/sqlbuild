@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::orchestration_files::models::FilePosition;
+use dagnet_project::orchestration_files::models::FilePosition;
 use sqlbuild_model_config::semantic_layer::models::HeaderSemantics;
 use sqlbuild_sqltext::compiler::models::AuthoredValue;
 

@@ -8,8 +8,6 @@ use dagnet_discovery::tree::models::ProjectTree;
 
 use crate::_helpers::file_positions::{position, positioned_failure};
 use crate::models::FailureKind;
-use crate::orchestration_files::errors::FileError;
-use crate::orchestration_files::models::FilePosition;
 use crate::semantic_files::_helpers::read_semantic_file::{
     DeclaredNames, error_at, read_semantic_file,
 };
@@ -17,6 +15,8 @@ use crate::semantic_files::constants::{
     METRIC_TABLE, NOT_TOML_HELP, SEMANTIC_DIRECTORY, SEMANTIC_FILE_SUFFIX, VIEW_TABLE,
 };
 use crate::semantic_files::models::{Declared, SemanticFailure, SemanticFile, SemanticFiles};
+use dagnet_project::orchestration_files::errors::FileError;
+use dagnet_project::orchestration_files::models::FilePosition;
 
 /// Where each name was first declared, by table and name.
 pub(crate) type FirstSeen = BTreeMap<(&'static str, String), String>;

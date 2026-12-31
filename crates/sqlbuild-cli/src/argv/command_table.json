@@ -74,11 +74,11 @@
        {"shared": "runs_status"},
        {"shared": "runs_job"},
        {"shared": "runs_limit"},
-       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; a sqb login session over plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "help": "SQLBuild server origin (default: SQLBUILD_CONTROL_SERVER, else [control] server); a sqb login session over plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
        {"shared": "login_ca"},
        {"shared": "allow_http_login"},
-       {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
-       {"kind": "store", "options": ["--target"], "dest": "target", "required": true, "help": "exact published target", "group": 1},
+       {"kind": "store", "options": ["--location-id"], "dest": "person_location", "help": "published location UUID (default: SQLBUILD_CONTROL_LOCATION, else [control] location)", "group": 1},
+       {"kind": "store", "options": ["--target"], "dest": "target", "help": "exact published target (default: the project's default_target)", "group": 1},
        {"shared": "runs_json"}
       ]
      }
@@ -96,11 +96,11 @@
        {"shared": "logs_stream"},
        {"shared": "logs_tail"},
        {"shared": "logs_follow"},
-       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; a sqb login session over plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "help": "SQLBuild server origin (default: SQLBUILD_CONTROL_SERVER, else [control] server); a sqb login session over plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
        {"shared": "login_ca"},
        {"shared": "allow_http_login"},
-       {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
-       {"kind": "store", "options": ["--target"], "dest": "target", "required": true, "help": "exact published target", "group": 1},
+       {"kind": "store", "options": ["--location-id"], "dest": "person_location", "help": "published location UUID (default: SQLBUILD_CONTROL_LOCATION, else [control] location)", "group": 1},
+       {"kind": "store", "options": ["--target"], "dest": "target", "help": "exact published target (default: the project's default_target)", "group": 1},
        {"shared": "logs_json"}
       ]
      }
@@ -139,7 +139,8 @@
       "actions": [
        {"shared": "help"},
        {"shared": "login_action"},
-       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "help": "SQLBuild server origin (default: SQLBUILD_CONTROL_SERVER, else [control] server); plain HTTP needs --allow-http-login outside a project, or the target's control allow_http_login inside one", "group": 1},
+       {"kind": "store", "options": ["--target"], "dest": "target", "help": "project target whose control allow_http_login applies (default: the project's default_target)", "group": 1},
        {"shared": "login_ca"},
        {"shared": "allow_http_login"},
        {"shared": "login_no_browser"}

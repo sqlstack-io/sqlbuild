@@ -6,10 +6,10 @@ use crate::model_config::main::config::record_reads::record_reads;
 use crate::model_config::main::config::run_id::run_id;
 use crate::model_config::main::model_nodes::unicode_environment::unicode_environment;
 
+use dagnet_core::templates::models::TemplateOptions;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
-use sqlbuild_model_config::templates::models::TemplateOptions;
 
 use crate::model_config::_helpers::config::config_errors::config_exception;
 use crate::model_config::_helpers::config::config_templates::TemplateOutcome;

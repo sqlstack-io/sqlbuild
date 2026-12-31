@@ -1,9 +1,8 @@
 //! Refuse a job, job group or Python node whose `targets` names a target the project does not configure, whatever target the build selects.
 
+use dagnet_project::orchestration_files::models::{FilePosition, RunFile};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use sqlbuild_discovery::orchestration_files::models::{
-    FilePosition, OrchestrationInventory, RunFile,
-};
+use sqlbuild_discovery::orchestration_files::models::OrchestrationInventory;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;

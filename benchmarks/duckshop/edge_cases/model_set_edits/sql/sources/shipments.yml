@@ -1,0 +1,10 @@
+sources:
+  - name: raw_shipments
+    description: Shipments with a required identifier.
+    schema: raw
+    table: shipments
+    columns:
+      - name: id
+        type: INTEGER
+        audits:
+          - not_null

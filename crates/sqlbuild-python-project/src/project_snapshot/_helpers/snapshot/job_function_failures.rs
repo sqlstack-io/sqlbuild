@@ -1,10 +1,11 @@
 //! Jobs that select functions by name but would not build them, because `build_functions` resolves to false.
 
+use dagnet_project::orchestration_files::models::FilePosition;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyString;
 use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_analysis::job_settings::main::job_named_functions::job_named_functions;
-use sqlbuild_discovery::orchestration_files::models::{FilePosition, OrchestrationInventory};
+use sqlbuild_discovery::orchestration_files::models::OrchestrationInventory;
 use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;
 
 use crate::job_settings::constants::BUILD_FUNCTIONS_SETTING;

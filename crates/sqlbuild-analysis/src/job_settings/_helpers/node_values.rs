@@ -6,10 +6,12 @@ use serde_json::Value as Json;
 
 use crate::assembly::project::types::ObjectKey;
 use crate::definition_changes::constants::PYTHON_NODE_KINDS;
-use crate::job_settings::constants::{JOB_SETTINGS, RETRY_SETTING};
+use crate::job_settings::constants::{CHECK_RETRY_CONFLICT_HELP, JOB_SETTINGS, RETRY_SETTING};
 use crate::job_settings::errors::JobSettingConflict;
 use crate::job_settings::main::conflict_help::conflict_help;
 use crate::job_settings::models::{DeclaredRun, JobRetry, SettingScope};
+use crate::python_selection::constants::{CHECK_KIND, LOADER_KIND};
+use dagnet_project::orchestration_files::main::resolve_retry::resolve_retry;
 
 /// One node's settings, and its retry, each from whichever of its jobs sets it.
 pub(crate) type NodeValues = (BTreeMap<String, Json>, Option<JobRetry>);
@@ -37,11 +39,12 @@ fn shown(retry: JobRetry) -> String {
     )
 }
 
-/// The settings `jobs` give `key`; two jobs giving it different values of one setting conflict, and every such setting is reported.
+/// The settings `jobs` give `key`; two jobs giving it different values of one setting conflict, and every such setting is reported. A loader takes no retry, and a node with its own retry policy (`own_retry`) keeps it whatever its jobs set.
 pub(crate) fn node_values(
     key: &ObjectKey,
     jobs: &[String],
     declared: &BTreeMap<String, DeclaredRun>,
+    own_retry: bool,
 ) -> Result<NodeValues, Vec<JobSettingConflict>> {
     let python: bool = PYTHON_NODE_KINDS.contains(&key.0.as_str());
     let node_settings: Vec<&str> = JOB_SETTINGS
@@ -50,15 +53,9 @@ pub(crate) fn node_values(
         .map(|spec| spec.name)
         .collect();
     let mut values: BTreeMap<String, (&String, &Json)> = BTreeMap::new();
-    let mut retry: Option<(&String, JobRetry)> = None;
     let mut conflicts: Vec<JobSettingConflict> = Vec::new();
     for job in jobs {
-        let Some(DeclaredRun::Job {
-            settings,
-            retry: job_retry,
-            ..
-        }) = declared.get(job)
-        else {
+        let Some(DeclaredRun::Job { settings, .. }) = declared.get(job) else {
             continue;
         };
         for &setting in &node_settings {
@@ -76,19 +73,31 @@ pub(crate) fn node_values(
                 }
             }
         }
-        match (retry, job_retry.as_ref().filter(|_| !python)) {
-            (Some((other, seen)), Some(own)) if seen != *own => {
-                conflicts.push(conflict(
-                    key,
-                    (other, job),
-                    RETRY_SETTING,
-                    (shown(seen), shown(*own)),
-                ));
-            }
-            (None, Some(own)) => retry = Some((job, *own)),
-            _ => {}
-        }
     }
+    let job_retries = jobs.iter().filter_map(|job| match declared.get(job) {
+        Some(DeclaredRun::Job {
+            retry: Some(retry), ..
+        }) => Some((job.as_str(), Some(*retry))),
+        _ => None,
+    });
+    let retry: Option<JobRetry> =
+        match resolve_retry(own_retry.then_some(None), job_retries, key.0 != LOADER_KIND) {
+            Ok(resolved) => resolved.and_then(|(_, retry)| retry),
+            Err(pairs) => {
+                conflicts.extend(pairs.into_iter().map(|((first, seen), (job, own))| {
+                    let shown_values = (
+                        seen.map_or_else(String::new, shown),
+                        own.map_or_else(String::new, shown),
+                    );
+                    let mut found = conflict(key, (first, job), RETRY_SETTING, shown_values);
+                    if key.0 == CHECK_KIND {
+                        CHECK_RETRY_CONFLICT_HELP.clone_into(&mut found.help);
+                    }
+                    found
+                }));
+                None
+            }
+        };
     if !conflicts.is_empty() {
         return Err(conflicts);
     }
@@ -96,5 +105,5 @@ pub(crate) fn node_values(
         .into_iter()
         .map(|(name, (_, value))| (name, value.clone()))
         .collect();
-    Ok((values, retry.map(|(_, retry)| retry)))
+    Ok((values, retry))
 }

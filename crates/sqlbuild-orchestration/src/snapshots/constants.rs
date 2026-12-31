@@ -35,6 +35,8 @@ pub const VARIABLES_DOCUMENT: &str = "variables";
 pub const DECLARATIONS_DOCUMENT: &str = "declarations";
 /// The project's compiled semantic layer, the document `sqb compile --manifest` writes to `target/semantic.json`.
 pub const SEMANTIC_DOCUMENT: &str = "semantic";
+/// The snapshot definition field marking an asset whose own retry policy replaces its jobs' `[retry]`; absent for every other node.
+pub const OWN_RETRY_FIELD: &str = "own_retry";
 /// Snapshot document kinds: per-snapshot metadata that never changes a node hash or node change.
 pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 15] = [
     "calendar_renewals",
