@@ -10,13 +10,13 @@ use sqlbuild_analysis::semantic_checks::models::{
     ResourceSqlFailure, ResourceSqlKind, ResourceSqlRequest, SqlTestSqlInput,
 };
 
+use crate::semantic_checks::_helpers::session::metadata::ShapeRows;
 use sqlbuild_project::models::ReferenceRow;
 use sqlbuild_python_base::boundary::main::compiler_error::compiler_error;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
-use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::types::CompilerDetach;
@@ -42,15 +42,28 @@ struct DiagnosticClasses<'py> {
 pub(crate) fn resource_sql_diagnostics_of<'py>(
     catalog: PyRef<'_, ProjectCatalog>,
     project: &Bound<'py, PyAny>,
-    shapes: &Bound<'py, PyDict>,
+    shapes: ShapeRows,
     profile: &Bound<'py, PyAny>,
+    references: Option<&dyn Fn(&Bound<'py, PyAny>)>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = project.py();
     let request: ResourceSqlRequest = request(project, shapes, profile)?;
     let catalog = &catalog.inner;
-    let outcome = py
-        .compiler_detach(|| Ok(resource_sql_diagnostics(&request, catalog)))
-        .map_err(compiler_error)?;
+    // Only native binding leaves this thread. The project and Python callbacks stay here.
+    let bind = || resource_sql_diagnostics(&request, catalog);
+    let outcome = std::thread::scope(|scope| {
+        if let Some(report) = references
+            && let Ok(job) = std::thread::Builder::new().spawn_scoped(scope, bind)
+        {
+            report(project);
+            return py.compiler_detach(|| match job.join() {
+                Ok(result) => Ok(result),
+                Err(panic) => std::panic::resume_unwind(panic),
+            });
+        }
+        py.compiler_detach(|| Ok(bind()))
+    })
+    .map_err(compiler_error)?;
     let diagnostics: Vec<ResourceSqlDiagnostic> = match outcome {
         Ok(diagnostics) => diagnostics,
         Err(failure) => return Err(failure_error(py, failure)?),
@@ -69,7 +82,7 @@ pub(crate) fn resource_sql_diagnostics_of<'py>(
 
 fn request(
     project: &Bound<'_, PyAny>,
-    shapes: &Bound<'_, PyDict>,
+    shapes: ShapeRows,
     profile: &Bound<'_, PyAny>,
 ) -> PyResult<ResourceSqlRequest> {
     let py: Python<'_> = project.py();
@@ -102,27 +115,12 @@ fn request(
             "require_sql_analysis",
         )?
         .extract()?,
-        shapes: shapes
-            .iter()
-            .map(|(name, columns)| shape(&name, &columns))
-            .collect::<PyResult<_>>()?,
+        shapes,
         audits,
         sql_tests,
         models,
         hook_files,
     })
-}
-
-/// One closed relation shape: its name and `(column, type)` pairs in order.
-fn shape(
-    name: &Bound<'_, PyAny>,
-    columns: &Bound<'_, PyAny>,
-) -> PyResult<(String, Vec<(String, String)>)> {
-    let mut pairs: Vec<(String, String)> = Vec::new();
-    for pair in mapping_items(columns)?.try_iter()? {
-        pairs.push(pair?.extract()?);
-    }
-    Ok((name.extract()?, pairs))
 }
 
 fn audit_input(

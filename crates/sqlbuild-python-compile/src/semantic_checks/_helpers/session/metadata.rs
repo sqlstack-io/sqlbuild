@@ -57,7 +57,6 @@ type NamesRow = (String, Vec<String>);
 
 /// The relations the metadata request reads, kept for building its diagnostics.
 struct MetadataInputs<'py> {
-    shapes: Bound<'py, PyAny>,
     models: Vec<Bound<'py, PyAny>>,
     sources: Vec<Bound<'py, PyAny>>,
     tests: Vec<Bound<'py, PyAny>>,
@@ -69,6 +68,7 @@ pub(crate) fn metadata_diagnostics<'py>(
     (project, profile): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     resource_sql_analysis: bool,
     catalog: &validation::ProjectCatalog,
+    references: Option<&dyn Fn(&Bound<'py, PyAny>)>,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py: Python<'py> = classes.py();
     if !native_field(&native_field(project, "settings")?, "sql_analysis")?.is_truthy()? {
@@ -134,7 +134,7 @@ pub(crate) fn metadata_diagnostics<'py>(
     }
     if resource_sql_analysis {
         let resource: Bound<'py, PyAny> =
-            resource_sql_diagnostics(project, &inputs.shapes, profile)?;
+            resource_sql_diagnostics(project, request.shapes, profile, references)?;
         diagnostics.extend(items(&resource)?);
     }
     Ok(diagnostics)
@@ -205,7 +205,6 @@ fn metadata_request<'py>(
         scenarios: metadata_scenarios,
     };
     let inputs = MetadataInputs {
-        shapes,
         models,
         sources,
         tests,

@@ -21,6 +21,7 @@ use sqlbuild_python_project::compiled_views::main::project::record_with::record_
 /// The completed project; an internal failure raises `NativeCompilerError`.
 pub fn completed_semantic_project<'py>(
     stage: SemanticCompletion<'py>,
+    references: Option<&dyn Fn(&Bound<'py, PyAny>)>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let SemanticCompletion {
         project,
@@ -48,6 +49,7 @@ pub fn completed_semantic_project<'py>(
         (&recovered, &profile),
         resource_sql_analysis,
         &catalog.inner,
+        references,
     )?;
     let mut diagnostics: Vec<Bound<'py, PyAny>> = items(&native_field(&recovered, "diagnostics")?)?;
     diagnostics.extend(metadata);

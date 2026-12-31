@@ -26,6 +26,7 @@ impl BindingPositions {
             "snowflake",
             (&HashMap::new(), &HashMap::new()),
             UDF_NAME_PREFIX,
+            true,
         );
         let offsets = match mapped {
             Ok(mapped) if mapped.sql == cleaned => mapped.offsets,

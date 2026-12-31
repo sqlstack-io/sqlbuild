@@ -6,7 +6,7 @@ use crate::analysis_route::models::{LocatedGap, ParseFacts, ParserGap};
 use crate::analysis_route::types::NativeDialect;
 use crate::assembly::project::models::SyntaxCheck;
 use crate::semantic_validation::main::normalize_native::normalize_native_sql;
-use crate::sql_macros::main::remember_bare_relation::remember_bare_relation;
+use crate::sql_macros::main::remember_query::remember_query;
 
 /// The native parser's first gap in `check`'s analysis SQL, with the dialect's stub spelling.
 pub fn native_gap(
@@ -23,7 +23,7 @@ pub fn native_gap(
                 .read_whole(&analysed)
                 .inspect(|statement| {
                     if dialect.name() == SNOWFLAKE_DIALECT {
-                        remember_bare_relation(&check.sql, &analysed, statement);
+                        remember_query(&check.sql, &analysed, statement);
                     }
                 })
                 .err()

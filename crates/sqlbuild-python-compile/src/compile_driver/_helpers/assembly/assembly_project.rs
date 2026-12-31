@@ -22,6 +22,7 @@ use crate::compile_driver::_helpers::assembly::assembly_models::project_binding_
 use crate::compile_driver::_helpers::assembly::assembly_sql_tests::assembled_sql_tests;
 use crate::compile_driver::_helpers::stages::assembly::AssemblyRequest;
 use crate::compile_driver::_helpers::stages::assembly::AssemblyStage;
+use crate::compile_driver::_helpers::stages::assembly::reference_report;
 use crate::semantic_checks::main::completed_semantic_project::completed_semantic_project;
 use crate::semantic_checks::models::SemanticCompletion;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -84,6 +85,7 @@ const AUDITS: ResourceKind<'static> = ResourceKind {
 pub(crate) fn assembled_project<'py>(
     py: Python<'py>,
     request: &AssemblyRequest,
+    sender: &std::sync::mpsc::Sender<PyResult<pyo3::Py<PyAny>>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let inputs: &Bound<'py, PyAny> = request.inputs.bind(py);
     let names: &Bound<'py, PyAny> = request.analysis_model_names.bind(py);
@@ -140,13 +142,18 @@ pub(crate) fn assembled_project<'py>(
         )
     })?;
     count_stage(py, SEMANTIC_COMPLETION, 1)?;
-    completed_semantic_project(SemanticCompletion {
-        project,
-        profile: context.profile.clone(),
-        binding_results: binding_results.into_any(),
-        resource_sql_analysis: resource_sql_analysis.extract()?,
-        session: Some(native_session),
-    })
+    completed_semantic_project(
+        SemanticCompletion {
+            project,
+            profile: context.profile.clone(),
+            binding_results: binding_results.into_any(),
+            resource_sql_analysis: resource_sql_analysis.extract()?,
+            session: Some(native_session),
+        },
+        Some(&|current| {
+            let _ = sender.send(reference_report(current, inputs).map(Bound::unbind));
+        }),
+    )
 }
 
 /// `value.strip()` when `value` is a string with non-blank text, else `None`.

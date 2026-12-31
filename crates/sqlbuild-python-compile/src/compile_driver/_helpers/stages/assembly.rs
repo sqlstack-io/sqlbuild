@@ -180,9 +180,26 @@ pub(crate) fn chained<'py>(
     )
 }
 
+pub(crate) fn reference_report<'py>(
+    project: &Bound<'py, PyAny>,
+    inputs: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py = project.py();
+    explicit_reference_report(
+        py,
+        project,
+        &native_field(inputs, "discovered_inputs")?,
+        native_field(inputs, "project_config")?
+            .getattr("references")?
+            .getattr("enforce_explicit")?
+            .extract()?,
+    )
+}
+
 /// The undecorated `assemble_project`.
 fn referenced_project(py: Python<'_>, request: AssemblyRequest) -> PyResult<Bound<'_, PyAny>> {
     let inputs: Bound<'_, PyAny> = request.inputs.bind(py).clone();
+    let (sender, receiver) = std::sync::mpsc::channel();
     let project: Bound<'_, PyAny> = if host_entry(py, UserCodeHost::ActiveMacroBridge)?
         .call0()?
         .is_none()
@@ -192,7 +209,7 @@ fn referenced_project(py: Python<'_>, request: AssemblyRequest) -> PyResult<Boun
             None,
             None,
             move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
-                assembled_project(arguments.py(), &request).map(Bound::unbind)
+                assembled_project(arguments.py(), &request, &sender).map(Bound::unbind)
             },
         )?;
         call_with(
@@ -200,19 +217,16 @@ fn referenced_project(py: Python<'_>, request: AssemblyRequest) -> PyResult<Boun
             &[("stage", stage.into_any())],
         )?
     } else {
-        assembled_project(py, &request)?
+        assembled_project(py, &request, &sender)?
     };
     let project: Bound<'_, PyAny> =
         with_native_project(&project, &native_field(&inputs, "native_project")?)?;
-    let references: Bound<'_, PyAny> = explicit_reference_report(
-        py,
-        &project,
-        &native_field(&inputs, "discovered_inputs")?,
-        native_field(&inputs, "project_config")?
-            .getattr("references")?
-            .getattr("enforce_explicit")?
-            .extract()?,
-    )?;
+    // Reference checks read destinations and dependencies, not binding diagnostics.
+    // Surface their result here, after semantic and bridge errors, as in sequential assembly.
+    let references = match receiver.try_recv() {
+        Ok(result) => result?.into_bound(py),
+        Err(_) => reference_report(&project, &inputs)?,
+    };
     let reference_diagnostics: Bound<'_, PyAny> = native_field(&references, "diagnostics")?;
     let unmatched: Bound<'_, PyAny> = native_field(&references, "unmatched")?;
     if !reference_diagnostics.is_truthy()? && !unmatched.is_truthy()? {

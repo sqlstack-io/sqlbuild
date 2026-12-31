@@ -27,13 +27,16 @@ pub(crate) fn complete_semantic_project<'py>(
     request: Option<&Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let request = Request::new("complete_semantic_project", request)?;
-    completed_semantic_project(SemanticCompletion {
-        project: request.get("project")?,
-        profile: request.get("profile")?,
-        binding_results: request.get("binding_results")?,
-        resource_sql_analysis: request.get("resource_sql_analysis")?.extract()?,
-        session: request.optional("session")?,
-    })
+    completed_semantic_project(
+        SemanticCompletion {
+            project: request.get("project")?,
+            profile: request.get("profile")?,
+            binding_results: request.get("binding_results")?,
+            resource_sql_analysis: request.get("resource_sql_analysis")?.extract()?,
+            session: request.optional("session")?,
+        },
+        None,
+    )
 }
 
 /// The metadata and resource SQL diagnostics alone, as the stage appends them.
@@ -51,6 +54,7 @@ pub(crate) fn semantic_metadata_diagnostics<'py>(
         (project, profile),
         resource_sql_analysis,
         &catalog.inner,
+        None,
     )?;
     PyTuple::new(project.py(), diagnostics)
 }
