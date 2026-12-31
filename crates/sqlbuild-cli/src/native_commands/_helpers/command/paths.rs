@@ -31,6 +31,7 @@ pub(crate) fn location_watch(root: &Path) -> LocationWatch {
     let output: Option<PathBuf> = std::env::var_os(DEVELOPMENT_OUTPUT_FOLDER).map(PathBuf::from);
     let output_folders: Vec<PathBuf> = location_output_folders(root, output.as_deref());
     LocationWatch {
+        calendar_snapshot: None,
         observed: (
             location_files(root, &rules, (&local_files, &output_folders)),
             head_commit(root),

@@ -175,8 +175,8 @@ pub enum LocationHealth {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PublishedGeneration {
     pub record: SnapshotRecord,
-    /// The earliest calendar refresh deadline.
-    pub refresh_at: Option<DateTime<Utc>>,
+    /// Only locations with calendar schedules need to poll for renewals.
+    pub renew_calendars: bool,
     /// The state locations its nodes write.
     pub state_locations: Vec<WarehouseStateLocation>,
     /// The providers whose required secrets the location's environment leaves unset.
@@ -853,6 +853,9 @@ pub struct PlatformProblems {
     /// Running calendar schedules whose dates run out within a day.
     #[serde(default)]
     pub low_calendars: Vec<LowCalendar>,
+    /// Coverage and renewal outcomes visible to this reader.
+    #[serde(default)]
+    pub calendar_renewals: Vec<dagnet_server::problems::models::CalendarProgress>,
     /// Triggers skipped because their stored job or pinned snapshot can't be read, until their location publishes again.
     #[serde(default)]
     pub skipped_triggers: Vec<SkippedTrigger>,
@@ -893,6 +896,7 @@ impl From<dagnet_server::problems::models::PlatformProblems<LocationState, SqlPr
             failing_forwarding: problems.failing_forwarding,
             overdue_ticks: problems.overdue_ticks,
             low_calendars: problems.low_calendars,
+            calendar_renewals: problems.calendar_renewals,
             skipped_triggers: problems.skipped_triggers,
             dropped_calendar_times: problems.dropped_calendar_times,
             rechecked_sensors: problems.rechecked_sensors,

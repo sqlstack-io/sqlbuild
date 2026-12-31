@@ -217,6 +217,12 @@ async fn poll_location(
     let current: bool = watch.attempted.as_ref() == Some(&watch.observed);
     if current {
         if Instant::now() >= work_at {
+            if let (Some(snapshot), Some(_)) = (watch.calendar_snapshot, generation) {
+                tokio::select! {
+                    result = &mut stopped => { result?; return Ok(None); },
+                    () = crate::native_commands::_helpers::location::calendars::renew_calendar((options, script), (client, poll.session_id), snapshot) => {},
+                }
+            }
             let poll = LocationWorkPoll {
                 scope: match generation {
                     Some(_) => LocationWorkScope::Work,

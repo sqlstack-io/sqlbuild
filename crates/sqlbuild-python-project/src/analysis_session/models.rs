@@ -203,6 +203,8 @@ pub struct RequestRow {
     pub catalog_schemas: Shapes,
     pub dynamic_families_by_table: Vec<(String, Vec<FamilyRow>)>,
     pub models: Vec<ModelRow>,
+    /// Whether the project folder goes in front of the models' relative file paths when they run, so P030 refuses those it can't reach.
+    pub anchors_file_paths: bool,
 }
 
 /// One dynamic pivot proof.
@@ -305,6 +307,8 @@ pub struct NativeModelAnalysisSession {
     pub(crate) rule_failure: RuleFailure,
     /// The analysis dialect the session's models were marked and analysed in.
     pub(crate) dialect: String,
+    /// Whether the project folder goes in front of the models' relative file paths when they run.
+    pub(crate) anchors_file_paths: bool,
 }
 
 impl NativeModelAnalysisSession {
@@ -328,6 +332,11 @@ impl NativeModelAnalysisSession {
     /// The running session, or `NativeCompilerError` once it has failed or finished.
     pub fn dialect(&self) -> &str {
         &self.dialect
+    }
+
+    /// Whether the project folder goes in front of the models' relative file paths when they run.
+    pub fn anchors_file_paths(&self) -> bool {
+        self.anchors_file_paths
     }
 
     pub(crate) fn running(&mut self) -> PyResult<AnalysisSession> {

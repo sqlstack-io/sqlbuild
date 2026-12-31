@@ -149,6 +149,14 @@ class ProjectLocalAnchorTestCase:
 
 
 @dataclass(frozen=True)
+class RelativeFileRootTestCase:
+    description: str
+    adapter_name: str
+    raw_config: dict[str, object]
+    expected_root: bool
+
+
+@dataclass(frozen=True)
 class EditedAdapterAnchorTestCase:
     description: str
     command: tuple[str, ...]

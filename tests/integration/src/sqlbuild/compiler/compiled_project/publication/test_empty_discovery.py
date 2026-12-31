@@ -11,6 +11,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     EmptyDiscoveryTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    DISCOVERY_NODES,
     location_process,
     snapshot_api,
     wait_for_generation,
@@ -20,25 +21,6 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
-_NODES: str = '''\
-from pathlib import Path
-
-from sqlbuild.assets import AssetContext, asset
-from sqlbuild.discovery import Discovered, Item, discover
-
-ITEMS = Path({items!r})
-
-
-@discover(check_every="60s")
-def fulfilment_plan() -> Discovered:
-    """Steps of the fulfilment plan."""
-    return Discovered(items=[Item(id=step) for step in ITEMS.read_text().split()])
-
-
-@asset(for_each=fulfilment_plan)
-def fulfil(ctx: AssetContext) -> None:
-    """Run one step."""
-'''
 _ERROR: str = "the discover function returned no items"
 
 
@@ -67,7 +49,7 @@ def test_given_no_items_when_checking_and_publishing_then_the_set_fails_and_the_
     project: Path = tmp_path / "project"
     items: Path = tmp_path / "items.txt"
     items.write_text(" ".join(test_case.first_items))
-    nodes: str = _NODES.format(items=str(items))
+    nodes: str = DISCOVERY_NODES.format(items=str(items))
     write_files(
         project_dir=project,
         files={

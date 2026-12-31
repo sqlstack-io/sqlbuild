@@ -21,3 +21,10 @@ pub(crate) fn reserves_relation_name(dialect: &str, word: &str) -> bool {
         dialect, word,
     )
 }
+
+/// `sql` with `root` written in front of each relative file path it names, so DuckDB reads and writes them under the project.
+#[pyfunction]
+pub(crate) fn anchor_file_paths(sql: &str, root: &str) -> String {
+    sqlbuild_analysis::file_paths::main::anchor_file_paths::anchor_file_paths(sql, root)
+        .into_owned()
+}

@@ -112,3 +112,82 @@ pub(crate) async fn metadata(
 }
 
 use dagnet_server::platform::models::SnapshotRecord;
+
+/// Return the calendar documents and discovery clocks needed to recognize an unchanged restart.
+pub(crate) async fn calendar_publication(
+    State(store): State<ControlStore>,
+    Extension(identity): Extension<TokenIdentity>,
+    Path((location, target)): Path<(Uuid, String)>,
+) -> Result<Json<Option<crate::snapshots::types::CalendarPublication>>, ApiError> {
+    use dagnet_server::snapshots::main::{
+        read_current_record::read_current_record, read_snapshot_documents::read_snapshot_documents,
+    };
+    use dagnet_store::store::{
+        main::{begin::begin, commit::commit},
+        models::TransactionMode,
+    };
+    require_location(&identity, location)?;
+    let (tx, record) = read_current_record(
+        begin(&store, TransactionMode::Read).await?,
+        (location, &target),
+    )
+    .await?;
+    let Some(record) = record else {
+        commit(tx).await?;
+        return Ok(Json(None));
+    };
+    use crate::discovered_sets::constants::{DISCOVERED_DOCUMENT, DISCOVERY_CLOCKS};
+    let (tx, mut docs) = read_snapshot_documents(
+        tx,
+        record.snapshot_id,
+        Some(&["calendar_renewals", "triggers", DISCOVERED_DOCUMENT]),
+    )
+    .await?;
+    commit(tx).await?;
+    if let Some(sets) = docs
+        .get_mut(DISCOVERED_DOCUMENT)
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        for set in sets
+            .values_mut()
+            .filter_map(serde_json::Value::as_object_mut)
+        {
+            set.retain(|key, _| DISCOVERY_CLOCKS.contains(&key.as_str()));
+        }
+    }
+    Ok(Json(Some((record, docs))))
+}
+
+pub(crate) async fn calendar_poll(
+    State(store): State<ControlStore>,
+    Extension(identity): Extension<TokenIdentity>,
+    Path((location, target)): Path<(Uuid, String)>,
+    Json(session): Json<Uuid>,
+) -> Result<Json<Option<dagnet_server::calendars::models::CalendarRequest>>, ApiError> {
+    require_location(&identity, location)?;
+    Ok(Json(
+        dagnet_server::calendars::main::poll_calendar_request::poll_calendar_request(
+            &store,
+            (location, &target),
+            session,
+        )
+        .await?,
+    ))
+}
+
+pub(crate) async fn calendar_complete(
+    State(store): State<ControlStore>,
+    Extension(identity): Extension<TokenIdentity>,
+    Path((location, target)): Path<(Uuid, String)>,
+    Json(reply): Json<dagnet_server::calendars::models::CalendarReply>,
+) -> Result<Json<String>, ApiError> {
+    require_location(&identity, location)?;
+    Ok(Json(
+        dagnet_server::calendars::main::complete_calendar::complete_calendar(
+            &store,
+            (location, &target),
+            reply,
+        )
+        .await?,
+    ))
+}

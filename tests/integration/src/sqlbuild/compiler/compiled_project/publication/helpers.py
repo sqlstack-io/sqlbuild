@@ -94,6 +94,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     BlockedGroup,
     BlockedProducerLoadTestCase,
+    CalendarRefreshTestCase,
     CancelGroup,
     CancelRetryTestCase,
     ClaimedWorker,
@@ -1051,6 +1052,7 @@ class ControlRelay:
         address: list[str] = upstream.removeprefix("http://").split(":")
         self.upstream: tuple[str, int] = (address[0], int(address[1]))
         self.requests: Counter[str] = Counter()
+        self.calendar_edits: list[Path] = []
         # When the test last took the relay down.
         self.down_since: datetime = datetime.now(UTC)
         self._lock: threading.Lock = threading.Lock()
@@ -1120,8 +1122,17 @@ class ControlRelay:
 
     def _pump(self, source: socket.socket, target: socket.socket) -> None:
         """Relay the server's answers."""
+        pending: bytes = b""
         try:
             while data := source.recv(65536):
+                pending += data
+                for _ in re.finditer(b'"callback":', pending):
+                    for provider in self.calendar_edits:
+                        provider.write_text(
+                            provider.read_text().replace("seconds=offset", "seconds=offset+1")
+                        )
+                    self.calendar_edits.clear()
+                pending = pending[-10:]
                 target.sendall(data)
         except OSError:
             pass
@@ -5311,3 +5322,177 @@ def store_conflicting_endings(store: Path, invocations: set[str]) -> None:
                 tuple(row.values()),
             )
         target.commit()
+
+
+@contextmanager
+def calendar_location(
+    test_case: CalendarRefreshTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[SnapshotApi, str, list[str], subprocess.Popen[bytes]]]:
+    project: Path = tmp_path / "project"
+    data: Path = tmp_path / "fulfillment.json"
+    evaluations: Path = tmp_path / "evaluations.jsonl"
+    data.write_text(json.dumps({"offsets": [3, 3]}))
+    monkeypatch.setenv("SQLBUILD_FULFILLMENT_DATA", str(data))
+    monkeypatch.setenv("SQLBUILD_CALENDAR_EVALUATIONS", str(evaluations))
+    write_files(
+        project_dir=project,
+        files=PUBLISHABLE_FILES
+        | {
+            "sqlbuild_project.toml": PUBLISHABLE_FILES["sqlbuild_project.toml"]
+            + '\n[connections.local]\ndatabase = "warehouse.duckdb"\n'
+            + '\n[targets.development]\nschema = "main"\n'
+            + '\n[targets.production]\nschema = "main"\n',
+            **{
+                path: text.replace("America/New_York", test_case.expected_timezone).replace(
+                    'select = "orders"', 'select = "+orders"'
+                )
+                for path, text in duckshop_orchestration("calendar_orders").items()
+            },
+            "orchestration/jobs/production_reporting_job.toml": (
+                'name = "production_reporting_job"\n'
+                'description = "Other target."\n'
+                'select = "orders"\n'
+                'targets = ["production"]\n'
+                'schedule = { calendar = "excluded_calendar", timezone = "UTC" }\n'
+            ),
+            "orchestration/calendars/excluded_calendar.py": (
+                "from sqlbuild.orchestration import calendar\n"
+                "@calendar(name='excluded_calendar', description='Other target.', horizon='8s')\n"
+                "def excluded_calendar(window):\n"
+                "    raise ValueError('excluded calendar must not evaluate')\n"
+            ),
+            **duckshop_orchestration("platform_orders"),
+            "python/providers/fulfillment.py": (
+                "import json, os\nfrom pathlib import Path\n"
+                "from datetime import timedelta, timezone\n"
+                "from sqlbuild.providers import Provider\n"
+                "class Fulfillment(Provider):\n"
+                '    """Upcoming synthetic fulfillment times."""\n'
+                "    def setup(self, ctx):\n        self.record({'phase': 'setup'})\n"
+                "    def teardown(self):\n        self.record({'phase': 'teardown'})\n"
+                "    def record(self, value):\n"
+                "        with Path(os.environ['SQLBUILD_CALENDAR_EVALUATIONS']).open('a') as out:\n"
+                "            out.write(json.dumps(value | {'pid': os.getpid()}) + '\\n')\n"
+                "    def calendar(self, window):\n"
+                "        self.record({'phase': 'evaluate', 'start': window.start.isoformat(), "
+                "'end': window.end.isoformat(), 'zone': window.start.tzinfo.key})\n"
+                "        data = json.loads(Path(os.environ['SQLBUILD_FULFILLMENT_DATA'])"
+                ".read_text())\n"
+                "        if data.get('fail'):\n"
+                "            raise ValueError('synthetic calendar unavailable')\n"
+                "        start = window.start.astimezone(timezone.utc)\n"
+                "        return [start + timedelta(seconds=offset) for offset in data['offsets']]\n"
+            ),
+        },
+    )
+    with (
+        control_database(test_case.backend) as url,
+        snapshot_api(tmp_path / "control", database_url=url) as api,
+    ):
+        monkeypatch.setenv("SQLBUILD_LOCATION_TOKEN", api.bearer)
+        monkeypatch.setenv("SQLBUILD_CONTROL_DATABASE_URL", "unsupported://must-not-open")
+        database: str = url or f"sqlite://{tmp_path}/control/.sqlbuild/control.sqlite3"
+        monkeypatch.setenv("SQLBUILD_SCHEDULER_TEST_STORE", database)
+        config: Path = tmp_path / "scheduler.toml"
+        write_server_config(
+            config,
+            {
+                "sandbox_workers": {
+                    "local": [
+                        {
+                            "location": "orders",
+                            "target": "development",
+                            "server_url": api.url,
+                            "slots": 1,
+                            "project_dir": str(project),
+                            "executable": str(Path(sys.executable).with_name("sqb")),
+                        }
+                    ]
+                }
+            },
+        )
+        arguments: list[str] = [
+            str(Path(sys.executable).with_name("sqb")),
+            "--project-dir",
+            str(project),
+            "location",
+            "serve",
+            "--server",
+            api.url,
+            "--location-id",
+            api.location_id,
+            "--target",
+            "development",
+        ]
+        scheduler_log: Path = tmp_path / "scheduler.log"
+        with location_process(
+            [
+                arguments[0],
+                "scheduler",
+                "--database-env",
+                "SQLBUILD_SCHEDULER_TEST_STORE",
+                "--config",
+                str(config),
+            ],
+            scheduler_log,
+            tmp_path / "scheduler.stdout",
+        ) as scheduler:
+            yield api, database, arguments, scheduler
+
+
+DISCOVERY_NODES: str = '''\
+from pathlib import Path
+
+from sqlbuild.assets import AssetContext, asset
+from sqlbuild.discovery import Discovered, Item, discover
+
+ITEMS = Path({items!r})
+
+
+@discover(check_every="60s")
+def fulfilment_plan() -> Discovered:
+    """Steps of the fulfilment plan."""
+    return Discovered(items=[Item(id=step) for step in ITEMS.read_text().split()])
+
+
+@asset(for_each=fulfilment_plan)
+def fulfil(ctx: AssetContext) -> None:
+    """Run one step."""
+'''
+
+
+@contextmanager
+def restart_calendar(
+    test_case: CalendarRefreshTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[SnapshotApi, list[str], dict[str, Any]]]:
+    log: Path = tmp_path / "location.log"
+    with calendar_location(test_case, tmp_path, monkeypatch) as (
+        api,
+        database,
+        arguments,
+        scheduler,
+    ):
+        with location_process(arguments, log, tmp_path / "first") as process:
+            first: dict[str, Any] = wait_for_generation(api, "development", 1, process, log)
+        renewal: dict[str, Any] = first["documents"]["calendar_renewals"]["order_reporting_job"]
+        missed: datetime = datetime.fromisoformat(renewal["evaluated_through"]) + timedelta(
+            seconds=3
+        )
+        time.sleep(max(0, (missed - datetime.now(UTC)).total_seconds() + 2))
+        with location_process(arguments, log, tmp_path / "resumed") as resumed:
+            deadline: float = time.monotonic() + 30
+            ticks: list[datetime] = []
+            while missed not in ticks:
+                rows: list[tuple[Any, ...]] = control_query(
+                    database, "SELECT scheduled_for FROM sqb_ticks ORDER BY scheduled_for"
+                )
+                ticks = [datetime.fromisoformat(str(row[0])) for row in rows]
+                assert current_snapshot(api, "development")["record"] == first["record"]
+                assert (
+                    resumed.poll() is None
+                    and scheduler.poll() is None
+                    and time.monotonic() < deadline
+                ), (ticks, log.read_text())
+                time.sleep(0.2)
+            assert ticks.count(missed) == 1
+        yield api, arguments, first

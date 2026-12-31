@@ -12,13 +12,14 @@ use pyo3::wrap_pyfunction;
 use sqlbuild_config::command_connection::constants::{
     CONNECTION_SOURCE_KEY, DBT_PROFILE_CONNECTION_SOURCE, DBT_PROFILE_ROUTING_KEYS, DUCKDB_ADAPTER,
     DUCKDB_MEMORY_DATABASE, DUCKDB_PROCESS_MEMORY_DATABASE_PREFIX,
-    DUCKDB_PROCESS_MEMORY_HASH_DIGITS,
+    DUCKDB_PROCESS_MEMORY_HASH_DIGITS, RELATIVE_FILE_ADAPTERS, RELATIVE_FILE_ROOT_KEY,
 };
 use sqlbuild_config::command_connection::main::missing_connection_error::missing_connection_error;
 use sqlbuild_config::command_connection::main::snowflake_key_warning::snowflake_key_warning;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_core::fingerprint_identity::main::stable_identity_hash::stable_identity_hash;
 use sqlbuild_host::entries::models::ThirdPartyHost;
+use sqlbuild_python_base::command_runtime::main::keeps_relative_file_paths::keeps_relative_file_paths;
 
 use crate::bindings::_helpers::command_runtime::warehouses::{
     WarehouseInputs, apply_warehouse, selected_target_name,
@@ -125,12 +126,19 @@ pub(crate) fn local_database_path_key(adapter: &Bound<'_, PyAny>) -> PyResult<Op
     native_field(adapter, "local_database_path_key")?.extract()
 }
 
-/// Anchor local database files to the project; DuckDB `:memory:` becomes the in-memory database of the project's selected connection, one per process.
+/// Anchor local database files to the project, and record the project as the folder DuckDB and MotherDuck statements resolve relative file paths from unless the connection sets DuckDB's own `file_search_path`; DuckDB `:memory:` becomes the in-memory database of the project's selected connection, one per process.
 pub(crate) fn anchor_local_database_path<'py>(
     config: &Bound<'py, PyDict>,
     (project_dir, adapter_name): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     inputs: WarehouseInputs<'_, 'py>,
 ) -> PyResult<()> {
+    if !keeps_relative_file_paths(config.as_any())?
+        && RELATIVE_FILE_ADAPTERS.contains(&adapter_name.str()?.extract::<String>()?.as_str())
+        && let Ok(dir) = project_dir.extract::<PathBuf>()
+    {
+        let root: PathBuf = state_project_dir(&dir);
+        config.set_item(RELATIVE_FILE_ROOT_KEY, root.to_string_lossy().as_ref())?;
+    }
     let Some(path_key) = resolved_local_database_path_key(adapter_name, project_dir)? else {
         return Ok(());
     };

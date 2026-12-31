@@ -137,7 +137,7 @@ async fn exercise_snapshot_contract(store: &ControlStore) -> i64 {
         json!({"orders": {"customer_id": {"expression_range": [7, 18]}}}),
     );
     let hashes = |snapshot: &SnapshotInput| {
-        prepare_snapshot(snapshot)
+        prepare_snapshot(snapshot, &snapshot.documents)
             .expect("prepare snapshot")
             .nodes
             .into_iter()

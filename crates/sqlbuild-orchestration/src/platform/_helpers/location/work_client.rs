@@ -22,6 +22,24 @@ use dagnet_server::platform::models::LocationWorkProgress;
 use dagnet_server::runs::models::{RecallDeliveryRunCursor, RecallDeliveryRunsPage};
 
 impl LocationWorkClient {
+    pub async fn poll_calendar(
+        &self,
+        target: &str,
+        session: Uuid,
+    ) -> Result<Option<dagnet_server::calendars::models::CalendarRequest>, ClientError> {
+        self.post_location(&["targets", target, "calendars", "poll"], &session)
+            .await
+    }
+
+    pub async fn complete_calendar(
+        &self,
+        target: &str,
+        reply: &dagnet_server::calendars::models::CalendarReply,
+    ) -> Result<String, ClientError> {
+        self.post_location(&["targets", target, "calendars", "complete"], reply)
+            .await
+    }
+
     /// Follows `target`'s change feed, calling `wake` each time the server says work was queued for this location or the feed may have missed it, until the feed ends or reaches its time limit. A change notice it cannot read wakes it too, since it may have been about work; keepalives never do.
     pub async fn follow_work_wakes(
         &self,

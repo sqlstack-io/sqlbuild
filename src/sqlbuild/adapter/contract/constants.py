@@ -28,6 +28,7 @@ DUCKDB_STORAGE_VERSION_KEY: str = "storage_compatibility_version"
 LATEST_DUCKDB_STORAGE_VERSION: str = "latest"
 DUCKDB_UTC_TIME_ZONE_SQL: str = "SET GLOBAL TimeZone = 'UTC'"
 DUCKDB_DATABASE_KEY: str = "database"
+RELATIVE_FILE_ROOT_KEY: str = "relative_file_root"
 DUCKDB_MEMORY_DATABASE: str = ":memory:"
 DUCKDB_MISSING_DATABASE_CODE: str = "A701"
 DUCKDB_INVALIDATED_PATTERN: str = r'Database "([^"]+)" has been invalidated'

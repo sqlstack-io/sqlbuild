@@ -105,6 +105,12 @@ pub fn format_compile_text(report: &CompileTextReport) -> String {
     if let Some(manifest) = &report.manifest {
         lines.push(format!("  {} {manifest}", style.muted("Wrote:")));
     }
+    if report.relative_file_paths {
+        lines.push(format!(
+            "  {} relative paths in compiled SQL resolve from the project directory when they run",
+            style.muted("File paths:")
+        ));
+    }
     match report.lineage {
         LineageNote::Rich => lines.push(format!(
             "  {} rich analysis complete; inspect with sqb lineage <model>[.<column>]",
