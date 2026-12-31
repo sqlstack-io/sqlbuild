@@ -6,6 +6,12 @@ name: Rust Build Cache
 # key, so the cached artifacts match theirs, and builds only when main has no cache for the current
 # lockfile and toolchain. Release distributions never use these caches; Dist Dependency Cache saves
 # theirs.
+#
+# The repository's caches share a 10 GB budget. Each job builds on main's closest older cache,
+# whose builds of crates that the new lockfile replaced stay in it, so a cache grows with every
+# lockfile change; the checks cache reached three times its fresh size. Each job therefore drops
+# that cache and builds from scratch once it outgrows the job's ceiling, and the prune job below
+# keeps only the newest cache of each key.
 on:
   push:
     branches: [main]
@@ -26,6 +32,11 @@ jobs:
     name: Linux extension
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv
@@ -41,6 +52,9 @@ jobs:
           shared-key: verify-linux
           lookup-only: true
           save-if: false
+      - name: Drop main's closest cache if it outgrew its ceiling
+        if: steps.lookup.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        run: bash .github/scripts/rust_cache_budget.sh v0-rust-verify-linux- 1200000000
       - name: Restore the closest cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
@@ -54,9 +68,14 @@ jobs:
         run: uv sync --locked --all-groups --all-extras
 
   checks:
-    name: Linux extension and native checks
+    name: Native checks
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv
@@ -72,6 +91,9 @@ jobs:
           shared-key: verify-checks
           lookup-only: true
           save-if: false
+      - name: Drop main's closest cache if it outgrew its ceiling
+        if: steps.lookup.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        run: bash .github/scripts/rust_cache_budget.sh v0-rust-verify-checks- 1200000000
       - name: Restore the closest cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
@@ -80,9 +102,7 @@ jobs:
       - name: Install Python
         if: steps.lookup.outputs.cache-hit != 'true'
         run: uv python install 3.12
-      - name: Build the extension as Verify does
-        if: steps.lookup.outputs.cache-hit != 'true'
-        run: uv sync --locked --all-groups --all-extras
+      # No release build: the wheel job restores the Linux extension cache.
       - name: Build the native checks as make rust-check does
         if: steps.lookup.outputs.cache-hit != 'true'
         run: |
@@ -93,6 +113,11 @@ jobs:
     name: Minimum Rust version check
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - name: Install the workspace's minimum Rust version
@@ -112,6 +137,9 @@ jobs:
           shared-key: verify-minimum-rust
           lookup-only: true
           save-if: false
+      - name: Drop main's closest cache if it outgrew its ceiling
+        if: steps.lookup.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        run: bash .github/scripts/rust_cache_budget.sh v0-rust-verify-minimum-rust- 720000000
       - name: Restore the closest cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
@@ -125,6 +153,11 @@ jobs:
     name: Windows extension
     runs-on: windows-2025
     timeout-minutes: 90
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
     defaults:
       run:
         shell: bash
@@ -143,6 +176,9 @@ jobs:
           shared-key: verify-windows-dev
           lookup-only: true
           save-if: false
+      - name: Drop main's closest cache if it outgrew its ceiling
+        if: steps.lookup.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        run: bash .github/scripts/rust_cache_budget.sh v0-rust-verify-windows-dev- 2000000000
       - name: Restore the closest cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
@@ -221,6 +257,11 @@ jobs:
     name: Scheduler recovery (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
     strategy:
       fail-fast: false
       matrix:
@@ -242,6 +283,9 @@ jobs:
           shared-key: verify-recovery-v2-${{ matrix.name }}
           lookup-only: true
           save-if: false
+      - name: Drop main's closest cache if it outgrew its ceiling
+        if: steps.lookup.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        run: bash .github/scripts/rust_cache_budget.sh v0-rust-verify-recovery-v2-${{ matrix.name }}- 1150000000
       - name: Restore the closest cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
