@@ -21,7 +21,7 @@ use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, TransactionMode};
 
-pub(crate) const ACTIONS: [Action; 22] = [
+pub(crate) const ACTIONS: [Action; 23] = [
     Action::View,
     Action::ViewSql,
     Action::ViewEvidence,
@@ -40,6 +40,7 @@ pub(crate) const ACTIONS: [Action; 22] = [
     Action::RunAdhoc,
     Action::ConnectionTest,
     Action::LocationRepublish,
+    Action::SnapshotPublish,
     Action::DataPreview,
     Action::UserManage,
     Action::RoleAssign,
