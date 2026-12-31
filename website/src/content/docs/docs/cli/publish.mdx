@@ -12,9 +12,29 @@ location to compile it and prints the published generation.
 sqb publish --target prod --server https://control.example.com --location-id orders
 ```
 
-Configure [checkout uploads](/docs/concepts/orchestration/server#choose-how-a-target-gets-code)
-and start [`sqb location serve`](/docs/cli/location) for that target. Include `sqlbuild_project.toml`,
-`pyproject.toml` and `uv.lock` in the checkout. Install `uv` on the location and workers.
+Configure checkout uploads and start [`sqb location serve`](/docs/cli/location) for that target.
+Include `sqlbuild_project.toml`, `pyproject.toml` and `uv.lock` in the checkout. Install `uv` on the
+location and workers.
+
+## Configure checkout uploads
+
+Give the target an `artifact_store` in the server's
+[`server.toml`](/docs/concepts/orchestration/server). The server writes checkouts there and the
+location and workers read them. For a shared folder, mount it at the same path on all three.
+
+```toml
+[targets.prod]
+artifact_store = "file:///srv/sqlbuild/checkouts"
+```
+
+Restart the server and `sqb location serve` after changing this setting. The current snapshot
+stays live until the first successful upload. A restart or a file edit never publishes the folder
+on an upload target.
+
+| Target setting | How to publish |
+| --- | --- |
+| `artifact_store` set | Run `sqb publish --target prod` from the checkout. The server refuses `sqb location publish`. |
+| `artifact_store` absent | Let `sqb location serve` watch the folder or run `sqb location publish` there. The server refuses uploads. |
 
 Review the checkout and approve the publication in your browser. Approval requires
 [`snapshot.publish`](/docs/concepts/orchestration/server-access), which only Admin has by default.

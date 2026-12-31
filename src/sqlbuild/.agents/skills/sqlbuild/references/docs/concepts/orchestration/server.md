@@ -24,28 +24,8 @@ project roles.
 
 `server.toml` is read once at start-up; restart the server after editing it. CLI flags override the
 file, and an unknown section or key stops the server at start-up. Keep secrets in environment
-variables rather than in `server.toml`.
-
-### Choose how a target gets code
-
-To deploy with [`sqb publish`](../../cli/publish.md), give the server write access to a store that
-the location and workers can read. For a shared folder, mount it at the same path on all three.
-
-```toml
-[targets.prod]
-artifact_store = "file:///srv/sqlbuild/checkouts"
-```
-
-Restart the server and `sqb location serve` after changing this setting. The current snapshot
-stays live until the first successful upload. A restart or a file edit never publishes the folder
-on an upload target.
-
-| Target setting | How to publish |
-| --- | --- |
-| `artifact_store` set | Run `sqb publish --target prod` from the checkout. The server refuses `sqb location publish`. |
-| `artifact_store` absent | Let `sqb location serve` watch the folder or run `sqb location publish` there. The server refuses uploads. |
-
-### Set server defaults
+variables rather than in `server.toml`. To deploy with `sqb publish`, set a target's
+[`artifact_store`](../../cli/publish.md#configure-checkout-uploads).
 
 On Linux with glibc, `sqb server` and the server in `sqb dev` use at most two allocation arenas
 by default to reduce memory retained after large requests. To choose another limit, set
