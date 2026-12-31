@@ -27,6 +27,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.docker
     docker_deployment,
     lost_start_response,
     unreachable_api,
+    wait_until_removed,
+    watched_worker_containers,
     worker_container,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
@@ -97,24 +99,25 @@ def test_given_a_scheduled_docker_job_when_published_then_a_pinned_worker_execut
     test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
-        run: dict[str, Any] = worker_result(worker, test_case)
-        assert run["status"] == test_case.expected_status, worker.log.read_text()
         assert worker.docker is not None
-        deadline: float = time.monotonic() + 10
-        state: dict[str, object] = worker_container(
-            worker.docker, worker.api.location_id, run["run_id"]
-        )
-        while state["Running"]:
-            assert time.monotonic() < deadline, "Terminal worker did not physically exit"
-            time.sleep(0.02)
-            state = worker_container(worker.docker, worker.api.location_id, run["run_id"])
-        assert state["ExitCode"] == {"success": 0, "failed": 1}[test_case.expected_status]
-        name: str = f"sqlbuild-{worker.api.location_id}-{run['run_id']}"
-        host: dict[str, Any] = json.loads(
-            docker_command(
-                worker.docker.socket, "inspect", "--format", "{{json .HostConfig}}", name
-            )
-        )
+        with watched_worker_containers(worker.docker, worker.api.location_id) as seen:
+            run: dict[str, Any] = worker_result(worker, test_case)
+            assert run["status"] == test_case.expected_status, worker.log.read_text()
+            name: str = f"sqlbuild-{worker.api.location_id}-{run['run_id']}"
+            if test_case.expected_status == "success":
+                wait_until_removed(worker.docker, name)
+            else:
+                deadline: float = time.monotonic() + 10
+                state: dict[str, object] = worker_container(
+                    worker.docker, worker.api.location_id, run["run_id"]
+                )
+                while state["Running"]:
+                    assert time.monotonic() < deadline, "Terminal worker did not physically exit"
+                    time.sleep(0.02)
+                    state = worker_container(worker.docker, worker.api.location_id, run["run_id"])
+                assert state["ExitCode"] == 1
+        assert seen[name]["Image"] == worker.docker.image_id
+        host: dict[str, Any] = seen[name]["HostConfig"]
         location: dict[str, Any] = json.loads(
             docker_command(
                 worker.docker.socket,
@@ -465,8 +468,4 @@ def test_given_a_lost_docker_start_response_when_the_worker_finishes_then_the_sc
             assert control.execute(launch_events).fetchall() == [("run_launch_retrying",)]
             assert control.execute("SELECT COUNT(*) FROM sqb_write_claims").fetchone() == (0,)
         assert worker.docker is not None
-        state: dict[str, object] = worker_container(
-            worker.docker, worker.api.location_id, run["run_id"]
-        )
-        assert state["Running"] is False
-        assert state["ExitCode"] == 0
+        wait_until_removed(worker.docker, f"sqlbuild-{worker.api.location_id}-{run['run_id']}")
