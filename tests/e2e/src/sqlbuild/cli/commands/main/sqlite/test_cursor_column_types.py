@@ -14,7 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.sqlite.helpers import (
     DUCKDB_FILE,
     SCHEMA,
     SQLITE_FILE,
-    model_rows,
+    grain_model_ids,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
@@ -110,7 +110,7 @@ def test_given_a_cursor_column_when_building_incrementally_then_every_grain_load
 
     def loaded_ids() -> dict[str, tuple[int, ...]]:
         return {
-            grain: _model_ids(adapter=test_case.adapter, project_dir=project_dir, grain=grain)
+            grain: grain_model_ids(adapter=test_case.adapter, project_dir=project_dir, grain=grain)
             for grain in GRAINS
         }
 
@@ -126,12 +126,3 @@ def test_given_a_cursor_column_when_building_incrementally_then_every_grain_load
     )
     assert later.returncode == 0, later.stdout + later.stderr
     assert loaded_ids() == dict.fromkeys(GRAINS, test_case.expected_later_ids)
-
-
-def _model_ids(*, adapter: str, project_dir: Path, grain: str) -> tuple[int, ...]:
-    """The ids the model built at `grain` holds, in order."""
-
-    rows = model_rows(
-        adapter=adapter, project_dir=project_dir, model=f"orders_{grain}", order_by="id"
-    )
-    return tuple(int(str(row[0])) for row in rows)

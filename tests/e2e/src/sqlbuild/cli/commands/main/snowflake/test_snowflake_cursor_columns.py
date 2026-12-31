@@ -14,7 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.snowflake.helpers import (
     build_snowflake_project_toml,
     cleanup_snowflake_schema,
     execute_snowflake_sql,
-    fetch_snowflake_rows,
+    grain_model_ids,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 from tests.integration.src.sqlbuild.adapters.snowflake.helpers import build_unique_schema_name
@@ -90,7 +90,7 @@ def test_given_a_cursor_column_when_building_incrementally_on_snowflake_then_eve
     )
 
     def loaded_ids() -> dict[str, tuple[int, ...]]:
-        return {grain: _model_ids(schema_name=schema_name, grain=grain) for grain in GRAINS}
+        return {grain: grain_model_ids(schema_name=schema_name, grain=grain) for grain in GRAINS}
 
     try:
         first: subprocess.CompletedProcess[str] = run_sqb(
@@ -110,12 +110,3 @@ def test_given_a_cursor_column_when_building_incrementally_on_snowflake_then_eve
     finally:
         cleanup_snowflake_schema(schema_name=schema_name)
         cleanup_snowflake_schema(schema_name=raw_schema_name)
-
-
-def _model_ids(*, schema_name: str, grain: str) -> tuple[int, ...]:
-    """The ids the model built at `grain` holds, in order."""
-
-    rows = fetch_snowflake_rows(
-        schema_name=schema_name, sql=f"SELECT id FROM {schema_name}.orders_{grain} ORDER BY id"
-    )
-    return tuple(int(row[0]) for row in rows)
