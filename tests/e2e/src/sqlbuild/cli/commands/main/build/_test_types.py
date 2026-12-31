@@ -3135,3 +3135,25 @@ class StoppedRetryE2ETestCase:
     stop: Callable[[subprocess.Popen[str], Path], None]
     expected_exit_code: int
     expected_output: str
+
+
+@dataclass(frozen=True)
+class SourcesFileLoadsE2ETestCase:
+    """Two loads in one sources file, `orders` setting its own format over the shared one."""
+
+    description: str
+    orders_format: str
+    expected_first_exit_code: int
+    expected_first_tables: tuple[str, ...]
+    expected_exit_code: int
+    expected_results: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class LoadLayoutMoveE2ETestCase:
+    """The same two loads written in the sources files `before`, then rewritten as `after`."""
+
+    description: str
+    before: dict[str, str]
+    after: dict[str, str]
+    expected_counts: tuple[int, int]

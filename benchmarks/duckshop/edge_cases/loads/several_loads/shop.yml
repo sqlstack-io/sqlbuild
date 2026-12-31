@@ -1,0 +1,17 @@
+load_defaults:
+  kind: files
+  connection: landing
+  format: csv
+  write_strategy: append
+loads:
+  - name: orders
+    path: orders/
+    table_name: shop__orders
+  - name: customers
+    path: customers/
+    table_name: shop__customers
+sources:
+  - name: shop__orders
+    description: Orders.
+  - name: shop__customers
+    description: Customers.

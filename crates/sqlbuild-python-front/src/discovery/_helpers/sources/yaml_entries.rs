@@ -2,7 +2,7 @@
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
-use pyo3::{FromPyObject, pyfunction};
+use pyo3::{FromPyObject, IntoPyObject, pyfunction};
 use sqlbuild_discovery::yaml_entries::main::parse_schema_document::parse_schema_document as parse_schema;
 use sqlbuild_discovery::yaml_entries::main::parse_sources_document::parse_sources_document as parse_sources;
 use sqlbuild_discovery::yaml_entries::models::{
@@ -262,12 +262,12 @@ pub(crate) fn parse_sources_document<'py>(
     Ok(parsed_sources_file(py, loaded, path)?.0)
 }
 
-/// One loaded sources YAML document's source entries and its load, or the parse error Python raises.
+/// One loaded sources YAML document's source entries and its loads, or the parse error Python raises.
 pub(crate) fn parsed_sources_file<'py>(
     py: Python<'py>,
     loaded: Bound<'py, PyAny>,
     path: &str,
-) -> PyResult<(Bound<'py, PyTuple>, Bound<'py, PyAny>)> {
+) -> PyResult<(Bound<'py, PyTuple>, Bound<'py, PyTuple>)> {
     let classes: YamlClasses<'py> = yaml_entry_classes(py)?.extract()?;
     let document: ParsedSourcesDocument<PyNode<'py>> = parse_sources(&PyNode(loaded), path)
         .map_err(|error| {
@@ -290,19 +290,24 @@ pub(crate) fn parsed_sources_file<'py>(
         }
         built.push(source_entry(py, &classes, source)?);
     }
-    let load: Bound<'py, PyAny> = match &document.load {
-        Some(load) => new_record_with(
+    let mut loads: Vec<Bound<'py, PyAny>> = Vec::with_capacity(document.loads.len());
+    for load in &document.loads {
+        let settings: Bound<'py, PyDict> = PyDict::new(py);
+        for (key, value) in &load.settings {
+            settings.set_item(&key.0, &value.0)?;
+        }
+        loads.push(new_record_with(
             py,
             RecordId::DiscoveredLoad,
             &[
                 ("name", PyString::new(py, &load.name).into_any()),
-                ("settings", load.block.0.clone()),
+                ("settings", settings.into_any()),
+                ("position", load.position.into_pyobject(py)?.into_any()),
                 ("depends_on", PyTuple::new(py, &load.depends_on)?.into_any()),
             ],
-        )?,
-        None => py.None().into_bound(py),
-    };
-    Ok((PyTuple::new(py, built)?, load))
+        )?);
+    }
+    Ok((PyTuple::new(py, built)?, PyTuple::new(py, loads)?))
 }
 
 /// The sources a loader fills, which own that loader wherever the project is compiled.

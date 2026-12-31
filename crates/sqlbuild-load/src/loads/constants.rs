@@ -38,6 +38,9 @@ pub(crate) const GLOB_CHARACTERS: [char; 4] = ['*', '?', '[', '{'];
 pub(crate) const LOAD_NAME_SEPARATOR: &str = "__";
 /// The key SQLBuild calls a load's settings by in messages.
 pub(crate) const LOAD_KEY: &str = "load";
+/// The sources file key listing several loads, and the key of the settings they share.
+pub(crate) const LOADS_KEY: &str = "loads";
+pub(crate) const LOAD_DEFAULTS_KEY: &str = "load_defaults";
 /// How SQLLoad starts a message about a key it does not know.
 pub(crate) const UNKNOWN_KEY: &str = "unknown key \"";
 /// The `@loader` options SQLBuild decides instead of SQLLoad, and what decides them.

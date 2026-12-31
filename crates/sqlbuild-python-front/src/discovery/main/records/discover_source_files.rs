@@ -41,7 +41,7 @@ pub fn discover_source_files<'py>(
             |(relative_path, file_path), built| {
                 let record = built.and_then(|(contents, loaded)| {
                     let shown: String = file_path.str()?.to_str()?.to_owned();
-                    let (sources, load) = parsed_sources_file(py, loaded, &shown)?;
+                    let (sources, loads) = parsed_sources_file(py, loaded, &shown)?;
                     new_record_with(
                         py,
                         RecordId::DiscoveredSourceFile,
@@ -50,7 +50,7 @@ pub fn discover_source_files<'py>(
                             ("relative_path", relative_path.clone()),
                             ("contents", contents.into_bound_py_any(py)?),
                             ("source_entries", sources.into_any()),
-                            ("load", load),
+                            ("loads", loads.into_any()),
                         ],
                     )
                 });

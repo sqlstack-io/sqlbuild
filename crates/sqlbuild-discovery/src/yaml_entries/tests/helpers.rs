@@ -2,7 +2,7 @@ use sqlbuild_model_config::types::AuthoredNode;
 
 use crate::yaml_entries::main::parse_schema_document::parse_schema_document;
 use crate::yaml_entries::main::parse_sources_document::parse_sources_document;
-use crate::yaml_entries::models::{ParsedSeedEntry, ParsedSourceEntry};
+use crate::yaml_entries::models::{ParsedLoad, ParsedSeedEntry, ParsedSourceEntry};
 use crate::yaml_entries::tests::test_types::Node;
 
 pub(super) const SCHEMA_PATH: &str = "/project/seeds/countries.yml";
@@ -88,12 +88,38 @@ pub(super) fn schema_outcome(
         .map_err(|error| error.message)
 }
 
+fn load_line(load: &ParsedLoad<Node>) -> String {
+    let settings: Vec<String> = load
+        .settings
+        .iter()
+        .filter(|(key, _)| !key.is_text("name"))
+        .map(|(key, value)| format!("{}={}", key.python_str(), value.python_str()))
+        .collect();
+    format!("load {} {}", load.name, settings.join(" "))
+        .trim_end()
+        .to_owned()
+}
+
+/// One line per parsed load with its settings, then one per parsed source, or the parse error's message.
+pub(super) fn loads_outcome(document: &Node) -> Result<Vec<String>, String> {
+    parse_sources_document(document, SOURCES_PATH)
+        .map(|document| {
+            document
+                .loads
+                .iter()
+                .map(load_line)
+                .chain(document.sources.iter().map(source_line))
+                .collect()
+        })
+        .map_err(|error| error.message)
+}
+
 /// One line per parsed source, or the parse error's message.
 pub(super) fn sources_outcome(document: &Node) -> Result<Vec<String>, String> {
     parse_sources_document(document, SOURCES_PATH)
         .map(|document| {
             document
-                .load
+                .loads
                 .iter()
                 .map(|load| format!("load {}", load.name))
                 .chain(document.sources.iter().map(source_line))

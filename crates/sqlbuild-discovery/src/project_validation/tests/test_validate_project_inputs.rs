@@ -52,12 +52,12 @@ fn given_discovered_facts_when_validating_then_reports_python_first_conflict() {
                     SourceFileFact {
                         path: "sql/sources/shop.yml".to_owned(),
                         entries: Vec::new(),
-                        load: Some("shop".to_owned()),
+                        loads: vec!["shop".to_owned()],
                     },
                     SourceFileFact {
                         path: "sql/sources/more_shop.yml".to_owned(),
                         entries: Vec::new(),
-                        load: Some("shop".to_owned()),
+                        loads: vec!["shop".to_owned()],
                     },
                 ],
                 ..ProjectFacts::default()
@@ -65,7 +65,23 @@ fn given_discovered_facts_when_validating_then_reports_python_first_conflict() {
             expected_failure: failure(
                 FailureKind::Conflict,
                 "Duplicate load 'shop' in sql/sources/shop.yml and sql/sources/more_shop.yml; \
-                 each sources file declares at most one load, and load names are unique",
+                 load names are unique across the project",
+            ),
+        },
+        ValidationTestCase {
+            description: "a sources file lists two loads of one name",
+            facts: ProjectFacts {
+                sources: vec![SourceFileFact {
+                    path: "sql/sources/shop.yml".to_owned(),
+                    entries: Vec::new(),
+                    loads: vec!["shop".to_owned(), "lake".to_owned(), "shop".to_owned()],
+                }],
+                ..ProjectFacts::default()
+            },
+            expected_failure: failure(
+                FailureKind::Conflict,
+                "Duplicate load 'shop' in sql/sources/shop.yml and sql/sources/shop.yml; \
+                 load names are unique across the project",
             ),
         },
         ValidationTestCase {
@@ -75,7 +91,7 @@ fn given_discovered_facts_when_validating_then_reports_python_first_conflict() {
                 sources: vec![SourceFileFact {
                     path: "sql/sources/shop.yml".to_owned(),
                     entries: Vec::new(),
-                    load: Some("shop".to_owned()),
+                    loads: vec!["shop".to_owned()],
                 }],
                 ..ProjectFacts::default()
             },
@@ -95,7 +111,7 @@ fn given_discovered_facts_when_validating_then_reports_python_first_conflict() {
                         name: "orders".to_owned(),
                         ..SourceFact::default()
                     }],
-                    load: None,
+                    loads: Vec::new(),
                 }],
                 ..ProjectFacts::default()
             },
@@ -374,7 +390,7 @@ fn given_a_source_outside_snake_case_when_validating_then_help_names_where_its_l
                     managed: true,
                     loader: None,
                 }],
-                load: None,
+                loads: Vec::new(),
             }],
             ..ProjectFacts::default()
         };

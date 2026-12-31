@@ -1,4 +1,4 @@
-//! The loads a project compiles, one per sources file that declares one.
+//! The loads a project compiles, each sources file's in order.
 
 use sqlbuild_core::full_compile::constants::LOAD_READS_PROJECT;
 use std::collections::HashSet;
@@ -80,11 +80,11 @@ fn dependable<'py>(
     Ok(names)
 }
 
-/// The D006 refusing `load`'s `depends_on` with `message`, at the file and line that declares it.
-fn refused(file: &Bound<'_, PyAny>, message: &str) -> PyResult<PyErr> {
+/// The D006 refusing a load's `depends_on` with `message`, at the file and line that declares it for the load at `position` of the file's `loads:`, or its `load:`.
+fn refused((file, position): (&Bound<'_, PyAny>, Option<usize>), message: &str) -> PyResult<PyErr> {
     let shown: String = native_field(file, "file_path")?.str()?.to_string();
     let contents: String = native_field(file, "contents")?.extract()?;
-    let line: String = match yaml_line(&contents, &[LOAD_DEPENDS_ON_KEY.to_owned()]) {
+    let line: String = match yaml_line(&contents, (position, &[LOAD_DEPENDS_ON_KEY.to_owned()])) {
         Ok(Some(line)) => format!(":{line}"),
         Ok(None) | Err(_) => String::new(),
     };
@@ -112,7 +112,7 @@ fn set_dependencies(entries: &[String]) -> Vec<NodeSetDependency> {
 
 /// `load`'s `depends_on` entries as SQL resource keys and Python node names, refusing one that names nothing; `sets` holds the end nodes of its `job:` and `tag:` entries, in order.
 fn load_dependencies<'py>(
-    file: &Bound<'py, PyAny>,
+    (file, position): (&Bound<'py, PyAny>, Option<usize>),
     (load, entries): (&str, &[String]),
     (dependable, sets): (&HashSet<String>, Result<Vec<Vec<GraphNode>>, SelectorError>),
 ) -> PyResult<(Vec<Bound<'py, PyAny>>, Vec<String>)> {
@@ -124,7 +124,10 @@ fn load_dependencies<'py>(
                 .help
                 .map(|help| format!("; {help}"))
                 .unwrap_or_default();
-            return Err(refused(file, &format!("{}{help}", error.message))?);
+            return Err(refused(
+                (file, position),
+                &format!("{}{help}", error.message),
+            )?);
         }
     };
     let delta = injection();
@@ -150,7 +153,7 @@ fn load_dependencies<'py>(
                 .is_some_and(|delta| delta.model_names.iter().any(|model| model == name));
         if !dependable.contains(entry) && !skipped_source && !delta_model {
             return Err(refused(
-                file,
+                (file, position),
                 &format!(
                     "load '{load}': {LOAD_DEPENDS_ON_KEY} entry '{entry}' names no {kind} \
                      '{name}' in the project"
@@ -181,10 +184,13 @@ pub(crate) fn compiled_loads<'py>(
     if declared.is_empty() {
         return PyTuple::new(py, loads);
     }
-    let names: Vec<String> = declared.iter().map(|(_, load)| load.name.clone()).collect();
+    let names: Vec<String> = declared
+        .iter()
+        .map(|(_, _, load)| load.name.clone())
+        .collect();
     let set_loads: Vec<(String, Vec<NodeSetDependency>)> = declared
         .iter()
-        .map(|(_, load)| (load.name.clone(), set_dependencies(&load.depends_on)))
+        .map(|(_, _, load)| (load.name.clone(), set_dependencies(&load.depends_on)))
         .collect();
     let mut set_ends = if set_loads.iter().any(|(_, sets)| !sets.is_empty()) {
         if injection().is_some() {
@@ -195,7 +201,9 @@ pub(crate) fn compiled_loads<'py>(
         Vec::new()
     }
     .into_iter();
-    let dependable: HashSet<String> = if declared.iter().all(|(_, load)| load.depends_on.is_empty())
+    let dependable: HashSet<String> = if declared
+        .iter()
+        .all(|(_, _, load)| load.depends_on.is_empty())
     {
         HashSet::new()
     } else {
@@ -212,7 +220,7 @@ pub(crate) fn compiled_loads<'py>(
         local_config: &local_config,
     })?
     .map_err(PyValueError::new_err)?;
-    for (file, declaration) in declared {
+    for (file, position, declaration) in declared {
         let name: Bound<'py, PyAny> = PyString::new(py, &declaration.name).into_any();
         let key: Bound<'py, PyAny> = new_object_key(py, ("load", &declaration.name))?;
         let sources: Vec<&str> = declaration
@@ -221,7 +229,7 @@ pub(crate) fn compiled_loads<'py>(
             .map(|source| source.name.as_str())
             .collect();
         let (deps, python_deps) = load_dependencies(
-            &file,
+            (&file, position),
             (&declaration.name, &declaration.depends_on),
             (
                 &dependable,
