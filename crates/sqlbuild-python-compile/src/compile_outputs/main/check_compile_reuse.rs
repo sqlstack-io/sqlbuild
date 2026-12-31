@@ -35,6 +35,7 @@ pub fn check_compile_reuse(py: Python<'_>, check: ReuseCheckPy) -> PyResult<Nati
                 .as_deref()
                 .and_then(sqlbuild_core::full_compile::main::named_full_compile_reason::named_full_compile_reason),
             json_output: check.json_output,
+            replay_only: false,
             rules: &rules,
         };
         let attempt: ReuseAttempt = py.detach(|| check_reuse(request));
