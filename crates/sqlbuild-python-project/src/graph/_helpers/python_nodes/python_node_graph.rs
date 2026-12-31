@@ -13,14 +13,15 @@ use std::collections::HashMap;
 
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::Request;
-use sqlbuild_python_base::compile_context::main::delta::injection::injection;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::main::within_identity_pass::within_identity_pass;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
+use sqlbuild_python_base::records::main::fields::cached_value::cached_value;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_front::discovery::constants::COMPILE_ONLY_NODE;
 use sqlbuild_python_front::discovery::main::python_files::node_identity::node_identity;
 use sqlbuild_python_front::discovery::main::python_files::provider_usages::provider_usages;
 
@@ -200,7 +201,9 @@ pub(crate) fn python_node<'py>(
     let kind_member: Bound<'py, PyAny> = native_field(&vocabulary.kinds, kind)?;
     let usages: Bound<'py, PyAny> = provider_usages(&get("function")?, &vocabulary.providers)?;
     let mut identity: Bound<'py, PyAny> = get("identity")?;
-    if identity.is_none() && injection().is_none() {
+    if identity.is_none()
+        && !matches!(discovered.cast(), Ok(record) if cached_value(record, COMPILE_ONLY_NODE)?.is_some())
+    {
         identity = node_identity(py, (kind, documented), &get)?;
     }
     let name: String = get(NAME_KEY)?.extract()?;

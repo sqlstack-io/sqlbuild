@@ -1,6 +1,6 @@
 //! Python's compiled project-relation index and its qualifier-tolerant matcher.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use dagnet_core::text::main::python_casefold::python_casefold;
 
@@ -19,45 +19,48 @@ pub(crate) struct ProjectRelation {
     pub(crate) compatibility_for: Option<String>,
 }
 
+/// Candidates in declaration order within each case-insensitive name.
+pub(crate) type RelationIndex = HashMap<String, Vec<ProjectRelation>>;
+
 /// `compiled_project_relations_impl`: models, seeds and table sources, then retained old names.
-pub(crate) fn project_relations(request: &ReferenceRequest) -> Vec<ProjectRelation> {
-    let mut declared: Vec<ProjectRelation> = request
+pub(crate) fn project_relations(request: &ReferenceRequest) -> RelationIndex {
+    let models = request
         .models
         .iter()
-        .map(|model| relation(MODEL_TYPE, &model.name, model.destination.clone()))
-        .collect();
-    declared.extend(
-        request
-            .seeds
-            .iter()
-            .map(|seed| relation(SEED_TYPE, &seed.name, seed.relation.clone())),
-    );
-    declared.extend(
-        request
-            .sources
-            .iter()
-            .filter(|source| !source.expression)
-            .map(source_relation),
-    );
-    let declared: Vec<ProjectRelation> = deduplicated(declared);
-    let old_names: Vec<ProjectRelation> = old_names(request, &declared);
-    deduplicated(declared.into_iter().chain(old_names).collect())
+        .map(|model| relation(MODEL_TYPE, &model.name, model.destination.clone()));
+    let seeds = request
+        .seeds
+        .iter()
+        .map(|seed| relation(SEED_TYPE, &seed.name, seed.relation.clone()));
+    let sources = request
+        .sources
+        .iter()
+        .filter(|source| !source.expression)
+        .map(source_relation);
+    let declared = models
+        .chain(seeds)
+        .chain(sources)
+        .fold(RelationIndex::new(), insert);
+    old_names(request, &declared)
+        .into_iter()
+        .fold(declared, insert)
 }
 
 /// `match_project_relation_impl` without default qualifiers: the first relation that matches.
 pub(crate) fn matched<'a>(
-    index: &'a [ProjectRelation],
+    index: &'a RelationIndex,
     relation: &Relation,
 ) -> Option<&'a ProjectRelation> {
-    let name: String = folded(&relation.name);
-    index.iter().find(|candidate| {
-        folded(&candidate.relation.name) == name
-            && compatible(relation.schema.as_ref(), candidate.relation.schema.as_ref())
-            && compatible(
-                relation.database.as_ref(),
-                candidate.relation.database.as_ref(),
-            )
-    })
+    index
+        .get(&folded(&relation.name))?
+        .iter()
+        .find(|candidate| {
+            compatible(relation.schema.as_ref(), candidate.relation.schema.as_ref())
+                && compatible(
+                    relation.database.as_ref(),
+                    candidate.relation.database.as_ref(),
+                )
+        })
 }
 
 fn folded(text: &str) -> String {
@@ -73,7 +76,7 @@ fn compatible(left: Option<&String>, right: Option<&String>) -> bool {
 }
 
 /// `_declared_old_names`: `migrate_from` names not already a declared relation.
-fn old_names(request: &ReferenceRequest, declared: &[ProjectRelation]) -> Vec<ProjectRelation> {
+fn old_names(request: &ReferenceRequest, declared: &RelationIndex) -> Vec<ProjectRelation> {
     let model_names: HashSet<&str> = request
         .models
         .iter()
@@ -142,10 +145,10 @@ fn relation(kind: &str, name: &str, relation: Relation) -> ProjectRelation {
     }
 }
 
-fn deduplicated(relations: Vec<ProjectRelation>) -> Vec<ProjectRelation> {
-    let mut seen: HashSet<ProjectRelation> = HashSet::new();
-    relations
-        .into_iter()
-        .filter(|relation| seen.insert(relation.clone()))
-        .collect()
+fn insert(mut index: RelationIndex, candidate: ProjectRelation) -> RelationIndex {
+    index
+        .entry(folded(&candidate.relation.name))
+        .or_default()
+        .push(candidate);
+    index
 }

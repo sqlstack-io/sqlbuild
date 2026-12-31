@@ -7,6 +7,9 @@ use crate::discovery::models::NativeModelFile;
 use sqlbuild_python_base::records::main::registry::class_of::class_of;
 use sqlbuild_python_base::records::models::GetterEntry;
 
+/// Private compile records omit execution metadata. A graph built from them must not recreate it.
+pub const COMPILE_ONLY_NODE: &str = "compile_only_node";
+
 /// The `BuildRuntimeParams` field and target setting that pause dynamic models for a whole build.
 pub const PAUSE_DYNAMIC: &str = "pause_dynamic";
 

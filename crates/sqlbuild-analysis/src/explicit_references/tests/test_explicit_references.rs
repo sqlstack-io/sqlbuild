@@ -11,6 +11,11 @@ fn given_written_relations_when_matching_project_relations_then_matches_python()
             expected_match: Some(("model", "customers", None)),
         },
         MatchTestCase {
+            description: "a qualifier selects a later candidate with the same folded name",
+            written: ("customers", Some("LANDING"), None),
+            expected_match: Some(("source", "raw_customers", None)),
+        },
+        MatchTestCase {
             description: "a conflicting schema does not match",
             written: ("customers", Some("other"), None),
             expected_match: None,

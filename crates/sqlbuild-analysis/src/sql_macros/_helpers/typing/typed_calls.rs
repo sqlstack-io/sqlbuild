@@ -8,6 +8,8 @@ use sqlbabel_syntax::expressions::tree::constants::{
     TYPED_EXPRESSION_FUNCTION, TYPED_LIKE_EXPRESSION_FUNCTION,
 };
 use sqlbabel_syntax::{Expression, ExpressionWalk, Parsed};
+use sqlbuild_cache::digest::main::content_digest::content_digest;
+use sqlbuild_cache::digest::types::ContentDigest;
 
 use crate::analysis_route::constants::SNOWFLAKE_DIALECT;
 use crate::analysis_route::main::analysis_route::analysis_route;
@@ -21,9 +23,53 @@ use crate::sql_macros::models::{TextSplice, TypedCall};
 /// The dialect, SQL and calls a parse-verified marker set was chosen for.
 type MarkerKey = (String, String, Vec<TypedCall>);
 
-/// Parse-verified marker sets, as a compile reads each analysis text twice and processes recompile.
-static MARKER_MEMO: LazyLock<Mutex<HashMap<MarkerKey, Vec<TypedCall>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[derive(Default)]
+struct MarkerMemo {
+    calls: HashMap<MarkerKey, Vec<TypedCall>>,
+    /// Snowflake calls proven to occupy a table position by the unmarked syntax check.
+    bare_relations: HashMap<ContentDigest, usize>,
+}
+
+static MARKER_MEMO: LazyLock<Mutex<MarkerMemo>> = LazyLock::new(Default::default);
+
+/// Only the unchanged prefix maps directly from the normalized tree to the original query.
+pub(crate) fn remember_bare_relation(sql: &str, analysed: &str, statement: &Expression) {
+    let Some(start) = sql.find("__") else { return };
+    let Some(function) = REFERENCE_FUNCTIONS
+        .iter()
+        .find(|name| sql[start..].starts_with(**name))
+    else {
+        return;
+    };
+    let opening = start + function.len();
+    let prefix = &sql[..start];
+    if !sql[opening..].starts_with('(') || !analysed.starts_with(prefix) {
+        return;
+    }
+    let position = prefix.chars().count();
+    for node in statement.dfs() {
+        let Expression::Select(select) = node else {
+            continue;
+        };
+        let Some(from) = &select.from else { continue };
+        let Some(Expression::Table(table)) = from.expressions.first() else {
+            continue;
+        };
+        if table.schema.is_some()
+            || table.catalog.is_some()
+            || table.name.span.is_none_or(|span| span.start != position)
+        {
+            continue;
+        }
+        let digest = content_digest(&[sql]);
+        let mut memo = marker_memo();
+        if memo.bare_relations.len() >= MARKER_MEMO_ENTRIES * 2 {
+            memo.bare_relations.clear();
+        }
+        memo.bare_relations.insert(digest, opening);
+        return;
+    }
+}
 
 /// `calls` moved `offset` bytes later.
 pub(crate) fn shifted(calls: Vec<TypedCall>, offset: usize) -> impl Iterator<Item = TypedCall> {
@@ -187,20 +233,20 @@ pub(crate) fn markable_calls<'c>(
         return Cow::Owned(Vec::new());
     };
     let key: MarkerKey = (dialect.to_owned(), sql.to_owned(), calls.to_vec());
-    if let Some(kept) = marker_memo().get(&key) {
+    if let Some(kept) = marker_memo().calls.get(&key) {
         return Cow::Owned(kept.clone());
     }
     let kept: Vec<TypedCall> = parsed_markable_calls(sql, calls, (parse_dialect, marked));
     let mut memo = marker_memo();
-    if memo.len() >= MARKER_MEMO_ENTRIES {
-        memo.clear();
+    if memo.calls.len() >= MARKER_MEMO_ENTRIES {
+        memo.calls.clear();
     }
-    memo.insert(key, kept.clone());
+    memo.calls.insert(key, kept.clone());
     Cow::Owned(kept)
 }
 
 /// The process's parse-verified marker sets, locked.
-fn marker_memo() -> MutexGuard<'static, HashMap<MarkerKey, Vec<TypedCall>>> {
+fn marker_memo() -> MutexGuard<'static, MarkerMemo> {
     MARKER_MEMO.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -210,6 +256,18 @@ fn parsed_markable_calls(
     calls: &[TypedCall],
     (parse_dialect, marked): (&'static dyn NativeDialect, usize),
 ) -> Vec<TypedCall> {
+    if parse_dialect.name() == SNOWFLAKE_DIALECT {
+        let digest = content_digest(&[sql]);
+        if let Some(opening) = marker_memo().bare_relations.get(&digest).copied()
+            && calls.iter().all(|call| call.start > opening)
+        {
+            return calls
+                .iter()
+                .filter(|call| !is_marked(sql, call))
+                .cloned()
+                .collect();
+        }
+    }
     let parsed: Result<Parsed, ParserGap> = parse_dialect.parse(&typed_sql(sql, calls).0);
     if lowered_markers(&parsed) == Some(marked) {
         return calls.to_vec();

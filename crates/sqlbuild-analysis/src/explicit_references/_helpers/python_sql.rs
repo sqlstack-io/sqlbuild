@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use dagnet_core::text::main::python_casefold::python_casefold;
 
 use crate::explicit_references::_helpers::relations::{
-    ProjectRelation, matched, project_relations,
+    ProjectRelation, RelationIndex, matched, project_relations,
 };
 use crate::explicit_references::constants::HARD_CODED_RELATION_CODE;
 use crate::explicit_references::errors::ReferenceFailure;
@@ -32,7 +32,7 @@ enum Finding {
 /// One owner's literal SQL against the project-relation index.
 struct OwnerScan<'a> {
     request: &'a ReferenceRequest,
-    index: &'a [ProjectRelation],
+    index: &'a RelationIndex,
     owner_index: usize,
     owner: &'a SqlOwner,
 }
@@ -44,7 +44,7 @@ pub(crate) fn python_sql_report(
     if request.owners.is_empty() {
         return Ok(ReferenceReport::default());
     }
-    let index: Vec<ProjectRelation> = project_relations(request);
+    let index: RelationIndex = project_relations(request);
     let mut findings: Vec<Finding> = Vec::new();
     for (owner_index, owner) in request.owners.iter().enumerate() {
         let scan = OwnerScan {

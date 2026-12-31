@@ -124,27 +124,6 @@ fn in_trees(path: &str, prefixes: &[String]) -> bool {
         .any(|prefix| path.starts_with(prefix.as_str()))
 }
 
-/// Whether `stamp` shows what this compile left there, and whether that read its content.
-fn matches_recorded(
-    stamp: &PathStamp,
-    artifact: &RecordedArtifact,
-    since_ns: i64,
-    rules: &ReuseRules,
-) -> (bool, bool) {
-    match artifact {
-        RecordedArtifact::Kept { size, mtime_ns } => {
-            (stamp.size == *size && stamp.mtime_ns == *mtime_ns, false)
-        }
-        RecordedArtifact::Written { digest } => {
-            if stamp.mtime_ns.max(stamp.ctime_ns) < since_ns - rules.racy_window_ns {
-                return (true, false);
-            }
-            let read: Option<String> = file_digest(Path::new(&stamp.relative_path));
-            (read.as_deref() == Some(digest), true)
-        }
-    }
-}
-
 /// Each expected artifact's stamp: vouched when kept as vouched for, otherwise read.
 fn vouched_stamps(expected: &BTreeMap<&str, &RecordedArtifact>, vouched: &[PathStamp]) -> Stamps {
     let vouched: HashMap<&str, &PathStamp> = vouched
@@ -166,7 +145,7 @@ fn vouched_stamps(expected: &BTreeMap<&str, &RecordedArtifact>, vouched: &[PathS
         .collect()
 }
 
-/// Stamp this compile's artifacts, or `None` when any changed since it wrote them.
+/// Restamp artifacts after all content reads and return `None` if any changed.
 pub(crate) fn verified_target_files(
     project_dir: &Path,
     record: &CompileRecord,
@@ -191,24 +170,31 @@ pub(crate) fn verified_target_files(
     if stamps.len() != expected.len() {
         return None;
     }
-    let mut read_paths: Vec<&str> = Vec::new();
+    let mut verify: Vec<(&PathStamp, &str)> = Vec::new();
     for ((path, stamp), (expected_path, artifact)) in stamps.iter().zip(expected) {
         if path != expected_path {
             return None;
         }
-        let (matched, read) = matches_recorded(stamp, artifact, since_ns, rules);
-        if !matched {
-            return None;
-        }
-        if read {
-            read_paths.push(path.as_str());
+        match artifact {
+            RecordedArtifact::Kept { size, mtime_ns } => {
+                if stamp.size != *size || stamp.mtime_ns != *mtime_ns {
+                    return None;
+                }
+            }
+            RecordedArtifact::Written { digest } => {
+                if stamp.mtime_ns.max(stamp.ctime_ns) >= since_ns - rules.racy_window_ns {
+                    verify.push((stamp, digest));
+                }
+            }
         }
     }
-    for path in read_paths {
-        let restamped: Option<PathStamp> = path_stamp(path);
-        if restamped.as_ref() != stamps.get(path) {
-            return None;
-        }
+    if !verify.par_iter().all(|(stamp, digest)| {
+        file_digest(Path::new(&stamp.relative_path)).as_deref() == Some(*digest)
+    }) || !verify
+        .par_iter()
+        .all(|(stamp, _)| path_stamp(&stamp.relative_path).as_ref() == Some(*stamp))
+    {
+        return None;
     }
     if let Some(kept) = &record.vouched_target_stamps {
         for stamp in kept {
