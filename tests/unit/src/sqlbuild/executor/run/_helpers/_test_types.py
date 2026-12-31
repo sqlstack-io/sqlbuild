@@ -3,7 +3,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from sqlbuild._native import PlanReason, SchemaDynamicColumnFamily
+from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import ColumnInfo, LifeCycleEvent
+from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.executor.run.types import (
     AuditGateReuseReason,
     AuditGateStatus,
@@ -64,6 +66,8 @@ class CursorSentinelSubstitutionTestCase:
     end: str
     sql: str
     expected_sql: str
+    adapter: Callable[[], BaseAdapter] = DuckDbAdapter
+    cursor_type: str | None = None
 
 
 @dataclass(frozen=True)
