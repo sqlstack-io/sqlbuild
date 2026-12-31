@@ -1,7 +1,7 @@
 //! Plan one rules run: the catalogue, selected rules, project slice and settings it evaluates.
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyFrozenSet, PySet, PySetMethods, PyTuple};
+use pyo3::types::{PyBool, PyFrozenSet, PyList, PySet, PySetMethods, PyTuple};
 use sqlbuild_host::entries::models::UserCodeHost;
 use sqlbuild_rules::project_tree::main::pure_path_posix::pure_path_posix;
 use std::path::Path;
@@ -54,13 +54,20 @@ pub(crate) fn rule_run_plan<'py>(
     let catalogue: Vec<Bound<'py, PyAny>> =
         rule_catalogue(&effective_config, &project_dir, include_custom)?;
     let catalogue_tuple: Bound<'py, PyTuple> = PyTuple::new(py, &catalogue)?;
-    let custom_payloads: Bound<'py, PyAny> = call_with(
-        &host_entry(py, UserCodeHost::CustomRulePayloads)?,
-        &[
-            ("catalogue", catalogue_tuple.clone().into_any()),
-            ("project_dir", project_dir.clone()),
-        ],
-    )?;
+    let custom_payloads: Bound<'py, PyAny> = if include_custom {
+        let select = field(&effective_config, "select")?;
+        let evaluate = select.is_none() || select.is_truthy()?;
+        call_with(
+            &host_entry(py, UserCodeHost::CustomRulePayloads)?,
+            &[
+                ("catalogue", catalogue_tuple.clone().into_any()),
+                ("project_dir", project_dir.clone()),
+                ("evaluate", PyBool::new(py, evaluate).to_owned().into_any()),
+            ],
+        )?
+    } else {
+        PyList::empty(py).into_any()
+    };
     let mut selected: Vec<Bound<'py, PyAny>> = select_rules(
         &catalogue,
         &effective_config,

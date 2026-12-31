@@ -1,5 +1,9 @@
 //! Run planned custom-rule invocations across isolated host processes and merge their results.
 
+use sqlbuild_core::full_compile::constants::CUSTOM_RULE_READS_MORE;
+use sqlbuild_core::full_compile::models::FullCompile;
+use sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported;
+use sqlbuild_python_base::compile_context::main::delta::injection::injection;
 use sqlbuild_python_base::records::main::construct::new_plain_error::new_plain_error;
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -118,6 +122,7 @@ pub(crate) fn run_custom_hosts(
         json!(request.verify_determinism),
     );
     payload.insert("track_reads".to_owned(), json!(request.track_reads));
+    payload.insert("delta".to_owned(), json!(injection().is_some()));
     let launch: Launch = Launch::new(py, payload, observed.launches)?;
     let publish = || {
         before_publish(py, observed.publish_inputs.as_ref(), &input_path)?;
@@ -395,7 +400,8 @@ fn write_inputs(path: &Path, request: &HostRequest<'_, '_>) -> PyResult<()> {
 /// Stream the payload into a new file at `path`, never holding it whole in memory.
 fn write_payload_file(path: &Path, request: &HostRequest<'_, '_>) -> PyResult<()> {
     let file: BufWriter<File> = BufWriter::new(File::create(path)?);
-    let mut file: BufWriter<File> = write_payload(file, request.project, request.config)?;
+    let mut file: BufWriter<File> =
+        write_payload(file, request.project_dir, request.project, request.config)?;
     file.flush()?;
     Ok(())
 }
@@ -467,5 +473,11 @@ fn text(path: &Path) -> String {
 }
 
 pub(crate) fn rules_error(py: Python<'_>, message: String) -> PyErr {
+    if injection().is_some() {
+        return delta_unsupported(FullCompile {
+            reason: CUSTOM_RULE_READS_MORE,
+            detail: Some(message),
+        });
+    }
     new_plain_error(py, ErrorId::Rules, &message)
 }

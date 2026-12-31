@@ -27,7 +27,11 @@ use crate::rules::_helpers::fact::fact_tree::read_text;
 use crate::rules::_helpers::fact::fact_tree::relative_parts;
 use crate::rules::_helpers::fact::fact_tree::selected_nodes;
 use crate::rules::_helpers::fact::fact_tree::tree_nodes;
+use pyo3::IntoPyObjectExt;
+use sqlbuild_core::full_compile::constants::CUSTOM_RULE_SUBJECTS_NOT_RECORDED;
 use sqlbuild_project::types::InferredRow;
+use sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported;
+use sqlbuild_python_base::compile_context::main::delta::injection::injection;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as record_field_or_attribute;
 use sqlbuild_python_base::records::main::fields::record_spec::record_spec;
@@ -119,7 +123,11 @@ const FACTS: [(&str, Fact, Arguments); 30] = [
         Fact::Dependencies,
         Arguments::ModelPath,
     ),
-    ("graph.dependents", Fact::Dependents, Arguments::ModelPath),
+    (
+        crate::rules::constants::GRAPH_DEPENDENTS,
+        Fact::Dependents,
+        Arguments::ModelPath,
+    ),
     ("columns.declared", Fact::Declared, Arguments::ModelPath),
     ("columns.inferred", Fact::Inferred, Arguments::ModelPath),
     ("columns.names", Fact::Names, Arguments::ModelPath),
@@ -174,47 +182,30 @@ pub(crate) fn delta_safe_fact(
     all_sources: bool,
 ) -> bool {
     if is_tree_fact(key) {
-        return !key
-            .first()
-            .is_some_and(|name| fact_of(name) == Some(Fact::ResourcesUnder));
+        return true;
     }
     if let [name] = key.as_slice() {
-        return all_sources
-            && FACTS
-                .iter()
-                .any(|(fact_name, fact, _)| fact_name == name && *fact == Fact::Sources);
+        return match fact_of(name) {
+            Some(Fact::Models | Fact::PublicEnums | Fact::PublicConstants) => true,
+            Some(Fact::Sources) => all_sources,
+            _ => false,
+        };
     }
     let [name, path] = key.as_slice() else {
         return false;
     };
-    FACTS.iter().any(|(fact_name, fact, arguments)| {
-        fact_name == name
-            && *arguments == Arguments::ModelPath
-            && matches!(
-                fact,
-                Fact::SqlForModel
-                    | Fact::Declared
-                    | Fact::Inferred
-                    | Fact::Names
-                    | Fact::EnumTypes
-                    | Fact::Enforced
-                    | Fact::Grain
-            )
-            && model_paths.contains(path)
-    })
-}
-
-/// The project file whose text `key` reads: a file's text or a model's SQL.
-pub(crate) fn read_text_path(key: &FactKey) -> Option<&str> {
-    let [name, path] = key.as_slice() else {
-        return None;
-    };
-    FACTS
-        .iter()
-        .any(|(fact_name, fact, _)| {
-            fact_name == name && matches!(fact, Fact::ReadText | Fact::SqlForModel)
-        })
-        .then_some(path.as_str())
+    match fact_of(name) {
+        Some(Fact::SqlForModel | Fact::Dependencies | Fact::Dependents) => true,
+        Some(
+            Fact::Declared
+            | Fact::Inferred
+            | Fact::Names
+            | Fact::EnumTypes
+            | Fact::Enforced
+            | Fact::Grain,
+        ) => model_paths.contains(path),
+        _ => false,
+    }
 }
 
 /// What the facts read of one compiled model.
@@ -434,6 +425,15 @@ impl<'py> FactReplay<'py> {
                         JsonValue::String(view.query_place(py)?),
                     ])
                 }
+                None if model.is_none() => {
+                    let posix = self.models()?.entries[index].posix.clone();
+                    let (authored, query, place) = stored_sql(&self.root, &posix)?;
+                    JsonValue::Array(vec![
+                        JsonValue::String(authored),
+                        JsonValue::String(query),
+                        JsonValue::String(place),
+                    ])
+                }
                 None => {
                     let authored: Bound<'py, PyAny> =
                         record_field(&self.encoder, &model, "authored_sql")?;
@@ -640,6 +640,24 @@ impl<'py> FactReplay<'py> {
         Ok(JsonValue::Array(values))
     }
 
+    /// Capture only fresh native queries, even when all rule invocations hit their cache.
+    pub(crate) fn capture_queries(&mut self) -> PyResult<()> {
+        let py = self.project.py();
+        let mut queries: BTreeMap<String, (String, String)> = BTreeMap::new();
+        for entry in &self.models()?.entries {
+            if let Ok(view) = entry.model.cast::<NativeCompiledModel>() {
+                let query = view
+                    .get()
+                    .read(py, |record, _| Ok(record.query_sql.to_string()))?;
+                queries.insert(entry.posix.clone(), (query, view.get().query_place(py)?));
+            }
+        }
+        sqlbuild_python_base::compile_context::main::delta::capture::capture(|capture| {
+            capture.rule_queries = queries
+        });
+        Ok(())
+    }
+
     /// `(posix path, name, materialization)` of each model, in project order.
     pub(crate) fn model_rows(&mut self) -> PyResult<Vec<(String, String, Option<String>)>> {
         let models: &Models<'py> = self.models()?;
@@ -662,12 +680,7 @@ impl<'py> FactReplay<'py> {
 
     fn models(&mut self) -> PyResult<&Models<'py>> {
         if self.models.is_none() {
-            let models: Bound<'py, PyAny> = self.project_field("models")?;
-            let mut entries: Vec<ModelEntry<'py>> = Vec::new();
-            for model in models.try_iter()? {
-                entries.push(model_entry(&self.encoder, &model?)?);
-            }
-            self.models = Some(indexed(entries));
+            self.models = Some(indexed(custom_models(&self.project)?));
         }
         self.models
             .as_ref()
@@ -712,6 +725,72 @@ pub(crate) fn project_models<'py>(project: &Bound<'py, PyAny>) -> PyResult<Vec<M
         entries.push(model_entry(&encoder, &model?)?);
     }
     Ok(entries)
+}
+
+/// Use the original project order, replacing edited rows and their outgoing edges.
+pub(crate) fn custom_models<'py>(project: &Bound<'py, PyAny>) -> PyResult<Vec<ModelEntry<'py>>> {
+    let entries = project_models(project)?;
+    let Some(delta) = injection() else {
+        return Ok(entries);
+    };
+    let missing = || delta_unsupported(CUSTOM_RULE_SUBJECTS_NOT_RECORDED);
+    let subjects = delta.model_subjects.as_ref().ok_or_else(missing)?;
+    let mut fresh: HashMap<_, _> = entries
+        .into_iter()
+        .map(|entry| (entry.posix.clone(), entry))
+        .collect();
+    let graph: HashMap<_, _> = delta
+        .coverage_order
+        .iter()
+        .map(|(name, deps)| (name, deps))
+        .collect();
+    let py = project.py();
+    let mut rows = Vec::with_capacity(subjects.len());
+    for (posix, name, materialized) in subjects {
+        if let Some(entry) = fresh.remove(posix) {
+            rows.push(entry);
+            continue;
+        }
+        if delta.model_paths.contains(posix) || !delta.rule_queries.contains_key(posix) {
+            return Err(missing());
+        }
+        let config = PyDict::new(py);
+        if let Some(value) = materialized {
+            config.set_item(MATERIALIZED, value)?;
+        }
+        let path = Path::new(posix).into_bound_py_any(py)?;
+        rows.push(ModelEntry {
+            model: py.None().into_bound(py),
+            name: name.clone(),
+            path_text: path.str()?.extract()?,
+            path,
+            posix: posix.clone(),
+            config_values: Some(config),
+            key: ("model".to_owned(), name.clone()),
+            deps: graph
+                .get(name)
+                .ok_or_else(missing)?
+                .iter()
+                .map(|name| ("model".to_owned(), name.clone()))
+                .collect(),
+        });
+    }
+    if !fresh.is_empty() {
+        return Err(missing());
+    }
+    Ok(rows)
+}
+
+/// Read the validated source only when a rule actually needs SQL from a stored row.
+pub(crate) fn stored_sql(root: &Path, path: &str) -> PyResult<(String, String, String)> {
+    let missing = || delta_unsupported(CUSTOM_RULE_SUBJECTS_NOT_RECORDED);
+    let delta = injection().ok_or_else(missing)?;
+    let (query, place) = delta.rule_queries.get(path).ok_or_else(missing)?;
+    Ok((
+        read_text(root, path).map_err(|_| missing())?,
+        query.clone(),
+        place.clone(),
+    ))
 }
 
 /// The model's `materialized` config value when it is a string.

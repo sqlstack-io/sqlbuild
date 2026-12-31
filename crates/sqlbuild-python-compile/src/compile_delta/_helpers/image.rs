@@ -111,6 +111,8 @@ pub(crate) struct StoredFacts {
     pub(crate) legacy_models: Vec<String>,
     pub(crate) families: FamiliesByTable,
     pub(crate) model_subjects: Option<Vec<(String, String, Option<String>)>>,
+    /// Compiled query text and source position by model path, only for custom rules.
+    pub(crate) rule_queries: BTreeMap<String, (String, String)>,
     pub(crate) diagnostics: Vec<CapturedDiagnostic>,
     pub(crate) text_models: Option<Vec<(String, bool, i64)>>,
     pub(crate) environment_names: Vec<String>,
@@ -312,6 +314,12 @@ impl StoredFacts {
             encoder.string(name);
             encoder.string(path);
         }
+        encoder.count(self.rule_queries.len());
+        for (path, (query, place)) in &self.rule_queries {
+            encoder.string(path);
+            encoder.string(query);
+            encoder.string(place);
+        }
         encoder.bytes(&misc);
         Ok(encoder.finish())
     }
@@ -379,6 +387,10 @@ impl StoredFacts {
         let inferred_inputs: BTreeSet<String> = decoder.strings()?.into_iter().collect();
         let provider_paths =
             decoder.list(|decoder| Some((decoder.string()?, decoder.string()?)))?;
+        let rule_queries: BTreeMap<String, (String, String)> = decoder
+            .list(|decoder| Some((decoder.string()?, (decoder.string()?, decoder.string()?))))?
+            .into_iter()
+            .collect();
         let StoredMisc {
             diagnostics,
             text_models,
@@ -397,6 +409,7 @@ impl StoredFacts {
             legacy_models,
             families,
             model_subjects,
+            rule_queries,
             diagnostics,
             text_models,
             environment_names,

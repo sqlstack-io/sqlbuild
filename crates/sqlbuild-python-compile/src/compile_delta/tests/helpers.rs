@@ -85,6 +85,10 @@ pub(crate) fn image() -> ProjectImage {
             )],
         },
         fact_digests: vec![(strings(&["model", "orders"]), "fact-digest".to_owned())],
+        rule_queries: BTreeMap::from([(
+            "sql/models/orders.sql".to_owned(),
+            ("SELECT 1".to_owned(), "[2,1]".to_owned()),
+        )]),
         model_subjects: Some(vec![
             (
                 "sql/models/orders.sql".to_owned(),
@@ -169,6 +173,7 @@ pub(crate) fn facts(image: &ProjectImage) -> String {
                 &image.relations,
                 &image.fact_digests,
                 &image.model_subjects,
+                &image.rule_queries,
                 &image.inferred_inputs,
                 &image.provider_paths,
             ),
@@ -206,6 +211,7 @@ pub(crate) fn encoded(image: ProjectImage) -> ImageSections {
 pub(crate) fn sparse_image() -> ProjectImage {
     ProjectImage {
         model_subjects: None,
+        rule_queries: BTreeMap::new(),
         text_models: None,
         lint_model_keys: None,
         lint_file_keys: None,
