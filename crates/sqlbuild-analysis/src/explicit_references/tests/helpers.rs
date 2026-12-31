@@ -35,6 +35,13 @@ pub(crate) fn request() -> ReferenceRequest {
         ],
         sources: vec![
             SourceRelation {
+                name: "raw_customers".to_owned(),
+                table: Some("CUSTOMERS".to_owned()),
+                schema: Some("landing".to_owned()),
+                database: None,
+                expression: false,
+            },
+            SourceRelation {
                 name: "raw_orders".to_owned(),
                 table: Some(String::new()),
                 schema: Some("landing".to_owned()),
