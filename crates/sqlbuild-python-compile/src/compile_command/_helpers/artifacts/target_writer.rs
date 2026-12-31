@@ -700,8 +700,11 @@ pub(crate) fn write_static_target<'py>(
     prepared: Prepared<'_, 'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = target_dir.py();
+    let delta = sqlbuild_python_base::compile_context::main::delta::injection::injection();
     let remove_stale_files: bool = prepared_target(target_dir)?
-        && sqlbuild_python_base::compile_context::main::delta::injection::injection().is_none();
+        && delta
+            .as_ref()
+            .is_none_or(|delta| delta.retained_outputs.is_some());
     let mut batch: ArtifactBatch = ArtifactBatch::new(remove_stale_files, prepared.recorder);
     let mut managed: Vec<Bound<'py, PyAny>> = Vec::new();
     let mut managed_models: Vec<PathBuf> = Vec::new();
@@ -769,6 +772,12 @@ pub(crate) fn write_static_target<'py>(
     if remove_stale_files {
         let mut paths: Vec<PathBuf> = managed_models;
         paths.extend(extracted(&managed)?);
+        if let Some(retained) = delta
+            .as_ref()
+            .and_then(|delta| delta.retained_outputs.as_ref())
+        {
+            paths.extend(retained.iter().cloned());
+        }
         let cache_dir: Bound<'py, PyAny> = native_field(project, "compile_cache_dir")?;
         let cache_dir: Option<PathBuf> = if cache_dir.is_none() {
             None

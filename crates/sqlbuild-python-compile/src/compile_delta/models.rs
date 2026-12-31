@@ -21,6 +21,7 @@ use sqlbuild_analysis::assembly::analysis_session::types::Shapes;
 use sqlbuild_cache::project_reuse::types::ImageSections;
 use sqlbuild_core::full_compile::models::FullCompile;
 use sqlbuild_discovery::header_changes::types::HeaderKeys;
+use sqlbuild_python_base::compile_context::models::AnalysisOrder;
 use sqlbuild_python_base::compile_context::models::CapturedDiagnostic;
 use sqlbuild_python_base::compile_context::models::CapturedModel;
 use sqlbuild_python_base::compile_context::models::CapturedTest;
@@ -72,6 +73,7 @@ pub enum DeltaOutcome<'py> {
 /// Everything a delta compile reads of the compile it patches.
 #[derive(Debug, Default)]
 pub struct ProjectImage {
+    pub order: AnalysisOrder,
     pub format: String,
     pub json_output: bool,
     pub models: Vec<CapturedModel>,
@@ -155,6 +157,7 @@ impl From<RelationTables> for ImageRelations {
 /// What a delta compile reads first to decide, cheaply, whether it can patch the image.
 #[derive(Clone, Debug, Default)]
 pub struct ImageGate {
+    pub order: AnalysisOrder,
     pub format: String,
     pub json_output: bool,
     /// Whether the stored compile reported any error diagnostic.
@@ -174,6 +177,8 @@ impl ImageGate {
         encoder.flag(self.json_output);
         encoder.flag(self.has_errors);
         encoder.flag(self.has_model_subjects);
+        encoder.strings(self.order.declared.iter().map(String::as_str));
+        encoder.strings(self.order.dependent.iter().map(String::as_str));
         encoder.count(self.models.len());
         for model in &self.models {
             encoder.string(&model.name);
@@ -212,6 +217,10 @@ impl ImageGate {
             json_output: decoder.flag()?,
             has_errors: decoder.flag()?,
             has_model_subjects: decoder.flag()?,
+            order: AnalysisOrder {
+                declared: decoder.strings()?.into_iter().collect(),
+                dependent: decoder.strings()?.into_iter().collect(),
+            },
             models: decoder.list(|decoder| {
                 Some(CapturedModel {
                     name: decoder.string()?,
@@ -262,6 +271,7 @@ impl ProjectImage {
         Ok(Self {
             format: IMAGE_FORMAT.to_owned(),
             json_output,
+            order: capture.order,
             models: capture.models,
             usages: capture.usages,
             tests: capture.test_chains,
@@ -299,6 +309,7 @@ impl ProjectImage {
             format: self.format,
             json_output: self.json_output,
             has_errors: self.diagnostics.iter().any(|diagnostic| diagnostic.error),
+            order: self.order,
             has_model_subjects: self.model_subjects.is_some(),
             models: self.models,
             tests: self.tests,
@@ -391,6 +402,7 @@ impl ProjectImage {
         let model_shapes: Shapes = restored(facts.model_shapes, &types)?;
         Some(Self {
             format: gate.format,
+            order: gate.order,
             json_output: gate.json_output,
             models: gate.models,
             usages: facts.usages,
@@ -431,6 +443,8 @@ impl ProjectImage {
 /// What the splice replaces: the rerun models, their audits and the rerun SQL tests.
 #[derive(Debug)]
 pub struct SpliceScope<'a> {
+    pub order: Option<Vec<String>>,
+    pub layers: Option<usize>,
     pub models: &'a BTreeSet<String>,
     pub tests: &'a BTreeSet<String>,
     /// The sources the delta discovered, when it discovered only some; `None` when all.

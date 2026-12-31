@@ -224,7 +224,7 @@ fn identity_change(
 
 pub(crate) fn record(
     attempt: &ReuseAttempt,
-    record: &CompileRecord,
+    record: CompileRecord,
     rules: &ReuseRules,
 ) -> Result<RecordResult, ReuseRecordError> {
     if attempt.outcome != ReuseOutcome::Miss {
@@ -248,14 +248,14 @@ pub(crate) fn record(
 
 fn store(
     attempt: &ReuseAttempt,
-    record: &CompileRecord,
+    mut record: CompileRecord,
     rules: &ReuseRules,
 ) -> Result<RecordResult, ReuseRecordError> {
     let removed: RecordResult = RecordResult {
         outcome: RecordOutcome::Removed,
         digested_files: 0,
     };
-    let (Some(stdout), Ok(settings_inputs)) = (&record.stdout, &record.settings) else {
+    let (Some(stdout), Ok(settings_inputs)) = (record.stdout.take(), &record.settings) else {
         return Ok(removed);
     };
     if !record.compile_cache_enabled || record.read_run_id {
@@ -267,7 +267,7 @@ fn store(
     let digested_files: usize = digests.len() - attempt.digests.len();
     let unchanged_project: bool = same_snapshot(&snapshot(project_dir, rules), &attempt.snapshot);
     let target_files: Option<Vec<PathStamp>> = if unchanged_project {
-        verified_target_files(project_dir, record, attempt.snapshot_ns, rules)
+        verified_target_files(project_dir, &record, attempt.snapshot_ns, rules)
     } else {
         None
     };
@@ -282,23 +282,23 @@ fn store(
         digests: &digests,
         target_files,
     };
-    let inputs: StoredInputs = stored_inputs(attempt, record, rules, recorded);
-    let output: StoredOutput = StoredOutput {
-        stderr_lines: record.stderr_lines.clone(),
-        exit_code: record.exit_code,
-        timings_span: if record.json_output {
-            compile_timings_span(stdout)
-        } else {
-            None
-        },
-        stdout: stdout.clone(),
-    };
     if stdout.len() > rules.max_entry_bytes {
         return Ok(RecordResult {
             outcome: RecordOutcome::Removed,
             digested_files,
         });
     }
+    let inputs: StoredInputs = stored_inputs(attempt, &record, rules, recorded);
+    let output: StoredOutput = StoredOutput {
+        stderr_lines: record.stderr_lines,
+        exit_code: record.exit_code,
+        timings_span: if record.json_output {
+            compile_timings_span(&stdout)
+        } else {
+            None
+        },
+        stdout,
+    };
     write_entry(
         &attempt.store_path,
         (&inputs, &output, record.image.as_ref()),

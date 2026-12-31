@@ -7258,6 +7258,7 @@ dependencies = [
  "dagnet-cli",
  "dagnet-core",
  "dagnet-discovery",
+ "dagnet-planner",
  "dagnet-python",
  "dagnet-selector-syntax",
  "fensu-policy",

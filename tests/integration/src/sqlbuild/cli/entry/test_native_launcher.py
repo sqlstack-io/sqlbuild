@@ -1,3 +1,4 @@
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ from tests.integration.src.sqlbuild.cli.entry._test_types import (
     EditedProjectTestCase,
     HandoffTestCase,
     JsonReuseTestCase,
+    ModelRenameTestCase,
     PythonStartsTestCase,
     ReuseFileMutationTestCase,
     SelectorFileTestCase,
@@ -17,6 +19,7 @@ from tests.integration.src.sqlbuild.cli.entry.helpers import (
     NATIVE_SQB,
     PYTHON_CLI,
     LauncherRun,
+    assert_compile_matches_full,
     capture_metadata,
     compile_timings,
     compute_log_captures,
@@ -32,6 +35,236 @@ from tests.integration.src.sqlbuild.cli.entry.helpers import (
     write_linked_project,
     write_project,
 )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ModelRenameTestCase(
+            description="a column macro loses its input",
+            fixture="model_set_edits",
+            before="delivery_fields.sql",
+            after="fields.sql",
+            expected_code="P029",
+        ),
+        ModelRenameTestCase(
+            description="a project rule sees the new name with the same model count",
+            fixture="custom_rule_edits",
+            setup=(("returns.sql", "refunds.sql"),),
+            before="refunds.sql",
+            after="returns.sql",
+            expected_code="XSQBRORDER002",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_indirect_model_reads_when_renamed_then_compile_reports_the_error(
+    test_case: ModelRenameTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ORDER_REGION", "west")
+    args: tuple[str, ...] = ("compile", "--json")
+    project: Path = shutil.copytree(
+        Path("benchmarks/duckshop/edge_cases") / test_case.fixture, tmp_path / "project"
+    )
+    models: Path = project / "sql/models"
+    for old, new in test_case.setup:
+        _ = (models / old).rename(models / new)
+    assert run(NATIVE_SQB, args=args, cwd=project)[0] == 0
+    _ = (models / test_case.before).rename(models / test_case.after)
+    edited: LauncherRun = run(NATIVE_SQB, args=args, cwd=project)
+    full: LauncherRun = run(NATIVE_SQB, args=(*args, "--no-cache"), cwd=project)
+    assert edited[0] == full[0] == 1
+    findings: list[dict[str, object]] = json.loads(edited[1])["diagnostics"]
+    assert [row["code"] for row in findings] == [test_case.expected_code]
+    assert findings == json.loads(full[1])["diagnostics"]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        EditedProjectTestCase(
+            description="rename an audited column and introduce a null",
+            args=("compile", "--json"),
+            old_text="package_id",
+            new_text="parcel_id",
+            expected_misses=1,
+            expected_fragment="not_null (parcel_id) found 1 row",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_column_audit_when_renamed_then_only_the_current_check_remains(
+    test_case: EditedProjectTestCase, tmp_path: Path
+) -> None:
+    project: Path = shutil.copytree(
+        "benchmarks/duckshop/edge_cases/model_set_edits", tmp_path / "project"
+    )
+    with (project / "sqlbuild_project.toml").open("a", encoding="utf-8") as config:
+        _ = config.write('\n[connection]\ndatabase = "orders.duckdb"\n')
+    build: tuple[str, ...] = ("build", "--select", "packages")
+    initial: LauncherRun = run(NATIVE_SQB, args=build, cwd=project)
+    assert initial[0] == 0, initial[2]
+    assert run(NATIVE_SQB, args=test_case.args, cwd=project)[0] == 0
+    audits: Path = project / "target/compiled/sql/audits/generic"
+    old: Path = audits / "packages/not_null__package_id.sql"
+    source: Path = audits / "raw_shipments/not_null__id.sql"
+    stamps: tuple[int, int] = (old.stat().st_mtime_ns, source.stat().st_mtime_ns)
+    unrelated: Path = project / "sql/models/returns.sql"
+    _ = unrelated.write_text(
+        unrelated.read_text(encoding="utf-8").replace("2 AS", "3 AS"), encoding="utf-8"
+    )
+    control: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+    assert control[0] == 0 and json.loads(control[1])["full_compile_reason"] is None
+    reused: tuple[int, int] = (old.stat().st_mtime_ns, source.stat().st_mtime_ns)
+    model: Path = project / "sql/models/packages.sql"
+    _ = model.write_text(
+        model.read_text(encoding="utf-8")
+        .replace(test_case.old_text, test_case.new_text)
+        .replace("SELECT 7", "SELECT CAST(NULL AS INTEGER)"),
+        encoding="utf-8",
+    )
+    edited: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+    assert edited[0] == 0 and json.loads(edited[1])["full_compile_reason"] is None
+    assert compile_timings(edited[1])["project_reuse_misses"] == test_case.expected_misses
+    assert not old.exists() and source.exists()
+    assert reused == stamps
+    current: Path = audits / "packages/not_null__parcel_id.sql"
+    assert "parcel_id IS NULL" in current.read_text(encoding="utf-8")
+    checked: LauncherRun = run(NATIVE_SQB, args=build, cwd=project)
+    assert checked[0] == 1 and test_case.expected_fragment.encode() in checked[1] + checked[2]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        EditedProjectTestCase(
+            description="rename an audited column while a different model still fails Rules",
+            args=("compile", "--json"),
+            old_text="package_id",
+            new_text="parcel_id",
+            expected_misses=1,
+            expected_fragment="SQLCLEAN001",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_failed_compile_when_an_audit_changes_then_only_its_failed_copy_changes(
+    test_case: EditedProjectTestCase, tmp_path: Path
+) -> None:
+    project: Path = shutil.copytree(
+        "benchmarks/duckshop/edge_cases/model_set_edits", tmp_path / "project"
+    )
+    models: Path = project / "sql/models"
+    assert run(NATIVE_SQB, args=test_case.args, cwd=project)[0] == 0
+    _ = shutil.copyfile(project / "variants/failing_totals.sql", models / "totals.sql")
+    assert run(NATIVE_SQB, args=test_case.args, cwd=project)[0] == 1
+    failed: Path = project / "target/compiled-failed/sql"
+    failing_sql: bytes = (failed / "models/totals.sql").read_bytes()
+    assert test_case.expected_fragment.encode() in failing_sql
+    model: Path = models / "packages.sql"
+    _ = model.write_text(
+        model.read_text(encoding="utf-8").replace(test_case.old_text, test_case.new_text),
+        encoding="utf-8",
+    )
+    edited: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+    assert edited[0] == 1 and json.loads(edited[1])["full_compile_reason"] is None
+    assert compile_timings(edited[1])["project_reuse_misses"] == test_case.expected_misses
+    assert (failed / "models/totals.sql").read_bytes() == failing_sql
+    audits: Path = Path("audits/generic/packages")
+    assert not (failed / audits / "not_null__package_id.sql").exists()
+    assert (failed / audits / "not_null__parcel_id.sql").is_file()
+    assert (project / "target/compiled/sql" / audits / "not_null__package_id.sql").is_file()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        EditedProjectTestCase(
+            description="remove the last reader of an implicit load source",
+            args=("compile", "--json"),
+            old_text='UNION ALL SELECT id FROM __source("shop__orders")',
+            new_text="",
+            expected_misses=1,
+            expected_fragment="references_changed",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_implicit_source_when_last_read_is_removed_then_reports_match_full(
+    test_case: EditedProjectTestCase, tmp_path: Path
+) -> None:
+    project: Path = shutil.copytree(
+        "benchmarks/duckshop/edge_cases/implicit_source_edits", tmp_path / "project"
+    )
+    initial: LauncherRun = run(NATIVE_SQB, args=test_case.args, cwd=project)
+    assert initial[0] == 0 and json.loads(initial[1])["summary"]["sources"] == 1
+    model: Path = project / "sql/models/totals.sql"
+    _ = model.write_text(
+        model.read_text(encoding="utf-8").replace(test_case.old_text, test_case.new_text),
+        encoding="utf-8",
+    )
+    assert_compile_matches_full(project, expected_reason=test_case.expected_fragment)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        EditedProjectTestCase(
+            description="change the input without changing analysis order",
+            args=("compile", "--json"),
+            old_text='FROM __ref("orders")',
+            new_text='FROM __ref("returns")',
+            expected_misses=1,
+            expected_fragment="",
+        ),
+        EditedProjectTestCase(
+            description="drop the last dependency on an inferred schema",
+            args=("compile", "--json"),
+            old_text='FROM __ref("orders")',
+            new_text="FROM (SELECT 3 AS id) AS input_orders",
+            expected_misses=1,
+            expected_fragment="analysis_order_changed",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_model_set_edits_when_compiling_again_then_reports_and_files_match_full(
+    test_case: EditedProjectTestCase, tmp_path: Path
+) -> None:
+    project: Path = shutil.copytree(
+        "benchmarks/duckshop/edge_cases/model_set_edits", tmp_path / "project"
+    )
+    models: Path = project / "sql/models"
+    totals: Path = models / "totals.sql"
+    added: Path = models / "deliveries.sql"
+    renamed: Path = models / "shipments.sql"
+    assert run(NATIVE_SQB, args=test_case.args, cwd=project)[0] == 0
+    _ = totals.write_text(
+        totals.read_text(encoding="utf-8").replace(test_case.old_text, test_case.new_text),
+        encoding="utf-8",
+    )
+    assert_compile_matches_full(project, expected_reason=test_case.expected_fragment)
+    _ = added.write_text(
+        'MODEL (description "Delivered orders", database orders, schema reports, '
+        "columns (id (type INTEGER, audits [not_null])));\nSELECT 3 AS id\n",
+        encoding="utf-8",
+    )
+    assert_compile_matches_full(project)
+    _ = added.rename(renamed)
+    assert_compile_matches_full(project)
+    _ = added.write_text(renamed.read_text(encoding="utf-8"), encoding="utf-8")
+    assert_compile_matches_full(project)
+    renamed.unlink()
+    _ = added.write_text(
+        added.read_text(encoding="utf-8").replace(", audits [not_null]", ""), encoding="utf-8"
+    )
+    assert_compile_matches_full(project)
+    added.unlink()
+    assert_compile_matches_full(project)
+    _ = totals.write_text(
+        totals.read_text(encoding="utf-8").replace("+ 1", "+ 2"), encoding="utf-8"
+    )
+    assert_compile_matches_full(project)
 
 
 @pytest.mark.parametrize(
