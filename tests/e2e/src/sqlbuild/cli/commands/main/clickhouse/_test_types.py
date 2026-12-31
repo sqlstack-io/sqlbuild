@@ -398,6 +398,19 @@ class ClickHouseNativeColumnTypesE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ClickHouseMillisecondCursorLoaderE2ETestCase:
+    """A `delete_insert` loader whose undeclared TIMESTAMP cursor loads into an exporter's
+    `DateTime64(3)` column, under the project's `on_sub_millisecond`."""
+
+    description: str
+    microsecond: int
+    project_settings: str
+    expected_exit_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class ClickHouseLoaderCursorBoundsE2ETestCase:
     """A TIMESTAMP-cursor `delete_insert` loader loaded into ClickHouse three times: in full,
     again from the table's own maximum, then bounded by `bounds`: its calls and the table's rows."""
