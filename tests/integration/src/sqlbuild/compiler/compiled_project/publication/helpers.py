@@ -1484,8 +1484,11 @@ def scheduled_worker(
                 'name = "orders"\nadapter = "duckdb"\n'
                 '[connections.local]\ndatabase = "warehouse.duckdb"\n'
                 '[targets.development]\nschema = "main"\n'
-                "[pools]\n"
-                + "".join(f"{name} = {limit}\n" for name, limit in test_case.pools.items())
+                "[job_concurrency_limits]\n"
+                + "".join(
+                    f"{name} = {limit}\n"
+                    for name, limit in test_case.job_concurrency_limits.items()
+                )
             ),
             "sql/models/orders.sql": (
                 "MODEL (description 'Orders.', materialized table);\n" + test_case.model_sql + "\n"

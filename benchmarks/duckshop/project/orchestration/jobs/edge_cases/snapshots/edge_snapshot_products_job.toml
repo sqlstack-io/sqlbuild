@@ -1,4 +1,4 @@
 name = "edge_snapshot_products_job"
 description = "Exercise the opposing parent and child acquisition order."
 select = "tag:edge_case"
-pools = { edge_inventory_limit = 1 }
+job_concurrency_limits = { edge_inventory_limit = 1 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkInsOf, connectionDetailsOf, connectionTestOf, firstSyncPending, instancesOf, missingSecretsEventOf, missingSecretsOf, poolCapWarningsOf, toLocationDetail, toLocationSummary, toWarehouseConnection, warehouseSyncOf } from './http-locations';
+import { checkInsOf, connectionDetailsOf, connectionTestOf, firstSyncPending, instancesOf, missingSecretsEventOf, missingSecretsOf, jobConcurrencyCapWarningsOf, toLocationDetail, toLocationSummary, toWarehouseConnection, warehouseSyncOf } from './http-locations';
 
 const now = Date.parse('2026-11-08T12:00:00Z');
 const at = (secondsAgo: number) => new Date(now - secondsAgo * 1000).toISOString();
@@ -14,15 +14,15 @@ describe('location health', () => {
 		expect(checkInsOf([seen(91, { kind: 'heartbeat' })], now)).toEqual({ liveInstances: 0, lastSeenAt: at(91) });
 	});
 
-	it("reads the server's newest pool-cap warning, job by job", () => {
-		const job = { job_key: 'close_of_business', kind: 'job_group' as const, pool: 'warehouse_heavy', amount: 3, cap: 1, message: 'group close_of_business takes 3 of pool warehouse_heavy; this server caps it at 1, so it runs alone in that pool' };
-		const capped = seen(5, { kind: 'pool_capped', generation: 2, jobs: [job] }, '00000000-0000-0000-0000-000000000000');
-		expect(poolCapWarningsOf([capped, seen(10, { kind: 'heartbeat' })])).toEqual([{ jobKey: 'close_of_business', kind: 'job_group', pool: 'warehouse_heavy', amount: 3, cap: 1, message: job.message }]);
-		expect(poolCapWarningsOf([seen(10, { kind: 'heartbeat' })])).toEqual([]);
+	it("reads the server's newest job concurrency cap warning, job by job", () => {
+		const job = { job_key: 'close_of_business', kind: 'job_group' as const, job_concurrency_limit: 'warehouse_heavy', amount: 3, cap: 1, message: 'group close_of_business takes 3 of job concurrency limit warehouse_heavy; this server caps it at 1, so it runs alone in that job concurrency limit' };
+		const capped = seen(5, { kind: 'job_concurrency_limit_capped', generation: 2, jobs: [job] }, '00000000-0000-0000-0000-000000000000');
+		expect(jobConcurrencyCapWarningsOf([capped, seen(10, { kind: 'heartbeat' })])).toEqual([{ jobKey: 'close_of_business', kind: 'job_group', jobConcurrencyLimit: 'warehouse_heavy', amount: 3, cap: 1, message: job.message }]);
+		expect(jobConcurrencyCapWarningsOf([seen(10, { kind: 'heartbeat' })])).toEqual([]);
 	});
 
-	it("doesn't count the server's pool-cap warning as a location check-in", () => {
-		const capped = seen(5, { kind: 'pool_capped', generation: 2, jobs: [] }, '00000000-0000-0000-0000-000000000000');
+	it("doesn't count the server's job concurrency cap warning as a location check-in", () => {
+		const capped = seen(5, { kind: 'job_concurrency_limit_capped', generation: 2, jobs: [] }, '00000000-0000-0000-0000-000000000000');
 		expect(checkInsOf([capped, seen(91, { kind: 'heartbeat' })], now)).toEqual({ liveInstances: 0, lastSeenAt: at(91) });
 	});
 
@@ -80,7 +80,7 @@ describe('location processes', () => {
 			['s-1', at(5), 'live'],
 			['old', at(95), 'stale']
 		]);
-		const capped = seen(1, { kind: 'pool_capped', generation: 2, jobs: [] }, '00000000-0000-0000-0000-000000000000');
+		const capped = seen(1, { kind: 'job_concurrency_limit_capped', generation: 2, jobs: [] }, '00000000-0000-0000-0000-000000000000');
 		expect(instancesOf([capped, ...observations], now).map((i) => i.id)).toEqual(['s-1', 'old']);
 	});
 });

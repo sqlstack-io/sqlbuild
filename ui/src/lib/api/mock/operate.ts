@@ -8,7 +8,7 @@ import type {
 	CatchUpPolicy,
 	JobDetail,
 	LaunchVerb,
-	PoolUse,
+	JobConcurrencyLimitUse,
 	ResolvedConcurrency,
 	Principal,
 	Run,
@@ -40,11 +40,11 @@ export const SNAPSHOT_GENERATION = 42;
 type Known<T, K extends keyof T> = Omit<T, K> & { [P in K]-?: NonNullable<T[P]> };
 
 type JobDef = Known<
-	Omit<JobDetail, 'nodeCount' | 'nodes' | 'resolvedNodes' | 'lastRun' | 'triggerIds' | 'pools' | 'concurrency' | 'resolvedConcurrency' | 'memberOf' | 'cursorType' | 'groupMembers' | 'ignoreAuditFailures' | 'work' | 'snapshotId' | 'variables'>,
+	Omit<JobDetail, 'nodeCount' | 'nodes' | 'resolvedNodes' | 'lastRun' | 'triggerIds' | 'jobConcurrencyLimits' | 'concurrency' | 'resolvedConcurrency' | 'memberOf' | 'cursorType' | 'groupMembers' | 'ignoreAuditFailures' | 'work' | 'snapshotId' | 'variables'>,
 	'members' | 'overlap' | 'sourceFile' | 'declaration' | 'settings'
 > & {
-	/** Each pool the job takes, with its amount. */
-	pools: Record<string, number>;
+	/** Each job concurrency limit the job takes, with its amount. */
+	jobConcurrencyLimits: Record<string, number>;
 	/** The job's own `ignore_audit_failures`, when it sets one. */
 	ignoreAuditFailures?: boolean;
 	/** The variables the job sets, with their values; each reader sees the values only with view.sql. */
@@ -53,11 +53,11 @@ type JobDef = Known<
 	work?: RunWork;
 };
 
-/** Each pool's limit in the mock project, and this mock server's `pool_caps`, which lower it. */
-export const POOL_LIMITS: Record<string, number> = { warehouse_heavy: 3, supplier_api: 2 };
-export const POOL_CAPS: Record<string, number> = { warehouse_heavy: 1 };
-/** A pool's limit on this server: the project's, lowered to the cap. */
-export const serverLimitOf = (pool: string) => Math.min(POOL_LIMITS[pool] ?? 1, POOL_CAPS[pool] ?? Infinity);
+/** Each job concurrency limit in the mock project, and this mock server's `job_concurrency_caps`, which lower it. */
+export const JOB_CONCURRENCY_LIMITS: Record<string, number> = { warehouse_heavy: 3, supplier_api: 2 };
+export const JOB_CONCURRENCY_CAPS: Record<string, number> = { warehouse_heavy: 1 };
+/** A job concurrency limit on this server: the project's, lowered to the cap. */
+export const serverLimitOf = (jobConcurrencyLimit: string) => Math.min(JOB_CONCURRENCY_LIMITS[jobConcurrencyLimit] ?? 1, JOB_CONCURRENCY_CAPS[jobConcurrencyLimit] ?? Infinity);
 
 /** The run concurrency of jobs without their own setting, where it differs from the mock project's 4. */
 const CONCURRENCY_FROM: Record<string, ResolvedConcurrency> = {
@@ -77,7 +77,7 @@ export const JOB_DEFS: JobDef[] = [
 		members: [],
 		overlap: 'queue',
 		onFailure: { retries: 1, retryDelaySeconds: 300 },
-		pools: { supplier_api: 1 },
+		jobConcurrencyLimits: { supplier_api: 1 },
 		sourceFile: 'orchestration/jobs.py',
 		settings: {},
 		targets: null,
@@ -102,7 +102,7 @@ export const JOB_DEFS: JobDef[] = [
 		members: [],
 		overlap: 'skip',
 		onFailure: { retries: 2, retryDelaySeconds: 600 },
-		pools: { warehouse_heavy: 1 },
+		jobConcurrencyLimits: { warehouse_heavy: 1 },
 		sourceFile: 'orchestration/jobs.py',
 		settings: { '--concurrency': '8' },
 		targets: null,
@@ -117,7 +117,7 @@ export const JOB_DEFS: JobDef[] = [
     select=["path:sql/models/staging", "path:sql/models/marts"],
     overlap="skip",
     on_failure=on_failure(retries=2, retry_delay_seconds=600),
-    pools={"warehouse_heavy": 1},
+    jobConcurrencyLimits={"warehouse_heavy": 1},
     settings={"--concurrency": 8},
     ignore_audit_failures=True,
     owner="data-platform",
@@ -134,7 +134,7 @@ export const JOB_DEFS: JobDef[] = [
 		members: [],
 		overlap: 'skip',
 		onFailure: null,
-		pools: {},
+		jobConcurrencyLimits: {},
 		sourceFile: 'orchestration/jobs.py',
 		settings: {},
 		targets: null,
@@ -159,7 +159,7 @@ export const JOB_DEFS: JobDef[] = [
 		members: [],
 		overlap: 'queue',
 		onFailure: null,
-		pools: {},
+		jobConcurrencyLimits: {},
 		sourceFile: 'orchestration/jobs.py',
 		settings: { '--concurrency': '8' },
 		targets: null,
@@ -184,7 +184,7 @@ export const JOB_DEFS: JobDef[] = [
 		members: [],
 		overlap: 'queue',
 		onFailure: null,
-		pools: {},
+		jobConcurrencyLimits: {},
 		sourceFile: 'orchestration/jobs.py',
 		settings: {},
 		targets: ['prod', 'staging'],
@@ -210,7 +210,7 @@ export const JOB_DEFS: JobDef[] = [
 		members: [],
 		overlap: 'queue',
 		onFailure: null,
-		pools: {},
+		jobConcurrencyLimits: {},
 		sourceFile: 'orchestration/activity.py',
 		settings: { '--max-microbatches': '4' },
 		variables: [{ name: 'lookback_days', value: '7' }],
@@ -239,7 +239,7 @@ export const JOB_DEFS: JobDef[] = [
 		members: [],
 		overlap: 'queue',
 		onFailure: null,
-		pools: {},
+		jobConcurrencyLimits: {},
 		sourceFile: 'orchestration/finance.py',
 		settings: { '--fail-fast': true },
 		targets: ['prod'],
@@ -267,7 +267,7 @@ export const JOB_DEFS: JobDef[] = [
 		members: [],
 		overlap: 'queue',
 		onFailure: null,
-		pools: {},
+		jobConcurrencyLimits: {},
 		sourceFile: 'orchestration/finance.py',
 		settings: {},
 		targets: null,
@@ -292,7 +292,7 @@ export const JOB_DEFS: JobDef[] = [
 		members: [],
 		overlap: 'queue',
 		onFailure: null,
-		pools: {},
+		jobConcurrencyLimits: {},
 		sourceFile: 'orchestration/jobs/copy_customers.toml',
 		// As the server reads a clone job: the flags its run executes with.
 		settings: { from_target: 'prod', hard_copy: true, concurrency: '4' },
@@ -322,7 +322,7 @@ concurrency = 4`
 		members: [],
 		overlap: 'queue',
 		onFailure: null,
-		pools: { warehouse_heavy: 1, supplier_api: 1 },
+		jobConcurrencyLimits: { warehouse_heavy: 1, supplier_api: 1 },
 		sourceFile: 'orchestration/reporting.py',
 		settings: {},
 		targets: ['prod'],
@@ -334,7 +334,7 @@ concurrency = 4`
     "reporting_exports",
     description="Reporting tables and the revenue export",
     select=["path:sql/models/reporting", "export_revenue_csv"],
-    pools={"warehouse_heavy": 1},
+    jobConcurrencyLimits={"warehouse_heavy": 1},
     targets=["prod"],
 )`
 		)
@@ -348,7 +348,7 @@ concurrency = 4`
 		members: ['load_sources', 'core_build', 'activity_microbatch', 'reporting_exports'],
 		overlap: 'queue',
 		onFailure: null,
-		pools: {},
+		jobConcurrencyLimits: {},
 		sourceFile: 'orchestration/job_groups/nightly_all.toml',
 		settings: {},
 		targets: ['prod'],
@@ -377,7 +377,7 @@ on_failure = "skip"`
 		members: ['revenue_refresh', 'activity_microbatch', 'customer_segments'],
 		overlap: 'queue',
 		onFailure: { retries: 1, retryDelaySeconds: 900 },
-		pools: { warehouse_heavy: 3 },
+		jobConcurrencyLimits: { warehouse_heavy: 3 },
 		sourceFile: 'orchestration/groups.py',
 		settings: {},
 		targets: ['prod'],
@@ -390,7 +390,7 @@ on_failure = "skip"`
     description="Revenue first, then activity and customer segments",
     jobs=[revenue_refresh, activity_microbatch, customer_segments],
     on_failure=on_failure(retries=1, retry_delay_seconds=900),
-    pools={"warehouse_heavy": 1},
+    jobConcurrencyLimits={"warehouse_heavy": 1},
     targets=["prod"],
 )`
 		)
@@ -410,7 +410,7 @@ JOB_DEFS.push(
 			members: [],
 			overlap: 'queue',
 			onFailure: null,
-			pools: {},
+			jobConcurrencyLimits: {},
 			sourceFile: bigGroupFile(key),
 			settings: {},
 			targets: null,
@@ -427,7 +427,7 @@ JOB_DEFS.push(
 		members: BIG.members,
 		overlap: 'queue',
 		onFailure: null,
-		pools: {},
+		jobConcurrencyLimits: {},
 		sourceFile: 'orchestration/warehouse.py',
 		settings: {},
 		targets: null,
@@ -448,7 +448,7 @@ JOB_DEFS.push(
 			members: [],
 			overlap: 'skip',
 			onFailure: null,
-			pools: {},
+			jobConcurrencyLimits: {},
 			sourceFile: `src/forecast_pipelines/definitions/models/regions/${p.region.toLowerCase()}/jobs.py`,
 			settings: {},
 			targets: null,
@@ -479,16 +479,16 @@ export function jobNodes(key: string): string[] {
 	return writeSetOf(selectorTerms(job), job.exclude);
 }
 
-/** Each pool the job takes with its amount, limit and the other jobs taking it, as the server publishes them. */
-export function poolUsesOf(job: JobDef | undefined): PoolUse[] {
-	return Object.entries(job?.pools ?? {}).map(([pool, amount]) => ({
-		pool,
+/** Each job concurrency limit the job takes with its amount, limit and the other jobs taking it, as the server publishes them. */
+export function jobConcurrencyLimitUsesOf(job: JobDef | undefined): JobConcurrencyLimitUse[] {
+	return Object.entries(job?.jobConcurrencyLimits ?? {}).map(([jobConcurrencyLimit, amount]) => ({
+		jobConcurrencyLimit,
 		amount,
-		limit: POOL_LIMITS[pool] ?? 1,
-		cap: POOL_CAPS[pool] ?? null,
-		serverLimit: serverLimitOf(pool),
-		clamped: amount > serverLimitOf(pool),
-		sharedWith: JOB_DEFS.filter((other) => other.key !== job?.key && pool in other.pools).map((other) => other.key)
+		limit: JOB_CONCURRENCY_LIMITS[jobConcurrencyLimit] ?? 1,
+		cap: JOB_CONCURRENCY_CAPS[jobConcurrencyLimit] ?? null,
+		serverLimit: serverLimitOf(jobConcurrencyLimit),
+		clamped: amount > serverLimitOf(jobConcurrencyLimit),
+		sharedWith: JOB_DEFS.filter((other) => other.key !== job?.key && jobConcurrencyLimit in other.jobConcurrencyLimits).map((other) => other.key)
 	}));
 }
 
@@ -498,14 +498,14 @@ export function resolvedConcurrencyOf(job: JobDef | undefined): ResolvedConcurre
 	return own ? { limit: own } : (CONCURRENCY_FROM[job?.key ?? ''] ?? { limit: 4 });
 }
 
-/** The jobs and groups asking a pool for more than this server allows, as the server's pool_capped warning names them. */
-export function poolCapWarnings(): { jobKey: string; kind: 'job' | 'job_group'; pool: string; amount: number; cap: number; message: string }[] {
+/** The jobs and groups asking a job concurrency limit for more than this server allows, as the server's job_concurrency_limit_capped warning names them. */
+export function jobConcurrencyCapWarnings(): { jobKey: string; kind: 'job' | 'job_group'; jobConcurrencyLimit: string; amount: number; cap: number; message: string }[] {
 	return JOB_DEFS.flatMap((job) =>
-		Object.entries(job.pools)
-			.filter(([pool, amount]) => amount > serverLimitOf(pool))
-			.map(([pool, amount]) => {
-				const cap = serverLimitOf(pool);
-				return { jobKey: job.key, kind: job.kind, pool, amount, cap, message: `${job.kind} ${job.key} takes ${amount} of pool ${pool}; this server caps it at ${cap}, so it runs alone in that pool` };
+		Object.entries(job.jobConcurrencyLimits)
+			.filter(([jobConcurrencyLimit, amount]) => amount > serverLimitOf(jobConcurrencyLimit))
+			.map(([jobConcurrencyLimit, amount]) => {
+				const cap = serverLimitOf(jobConcurrencyLimit);
+				return { jobKey: job.key, kind: job.kind, jobConcurrencyLimit, amount, cap, message: `${job.kind} ${job.key} takes ${amount} of job concurrency limit ${jobConcurrencyLimit}; this server caps it at ${cap}, so it runs alone in that jobConcurrencyLimit` };
 			})
 	);
 }
@@ -936,7 +936,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			lastHeartbeatAt: seed.lastHeartbeatAgoSec != null ? now - seed.lastHeartbeatAgoSec * 1000 : null,
 			imageId: seed.image ?? IMAGE_ID,
 			snapshotGeneration: seed.generation ?? SNAPSHOT_GENERATION,
-			pools: job?.pools ?? {}
+			jobConcurrencyLimits: job?.jobConcurrencyLimits ?? {}
 		};
 		const run: Run = {
 			variables: [],

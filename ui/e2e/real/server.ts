@@ -131,7 +131,7 @@ const alive = (c: ChildProcess) => c.exitCode === null && c.signalCode === null;
 
 /**
  * What a test adds to the served project: lines appended to `sqlbuild_project.toml`, lines appended to the
- * location's launcher in `server.toml` (such as its `pool_caps`), and environment the server, the location and
+ * location's launcher in `server.toml` (such as its `job_concurrency_caps`), and environment the server, the location and
  * the workers they start all see.
  */
 export type RealServerOptions = {

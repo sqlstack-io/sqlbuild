@@ -22,7 +22,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
-use dagnet_server::declarations::models::ServerPoolCaps;
+use dagnet_server::declarations::models::ServerJobConcurrencyCaps;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -98,7 +98,7 @@ fn given_a_completed_sync_when_later_reports_fail_replay_or_fill_the_window_then
             for target in ["development", "production"] {
                 check_in(store, location, target).await;
             }
-            let caps = ServerPoolCaps::default();
+            let caps = ServerJobConcurrencyCaps::default();
             let read = |target: &'static str| {
                 read_person_location_health(
                     store,

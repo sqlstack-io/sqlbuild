@@ -101,10 +101,10 @@ pub enum LocationHealth {
     SinkDeliveries {
         sinks: Vec<crate::runs::models::SinkDelivery>,
     },
-    /// Jobs and groups this server's `pool_caps` clamp, derived by the server, never reported by a location.
-    PoolCapped {
+    /// Jobs and groups this server's `job_concurrency_caps` clamp, derived by the server, never reported by a location.
+    JobConcurrencyLimitCapped {
         generation: i64,
-        jobs: Vec<dagnet_server::location_health::models::PoolCapWarning>,
+        jobs: Vec<dagnet_server::location_health::models::JobConcurrencyCapWarning>,
     },
     /// What the location's newest pass of copying finished server runs' Recall into the target's own store found; only a target with Recall enabled reports it.
     RecallDelivery {
@@ -256,7 +256,7 @@ pub struct PersonLocationHealth {
     pub verdict: LocationVerdict,
     /// The run-history sync now: a request waiting for the location, the sync running, and whether it stalled.
     pub warehouse_sync: WarehouseSyncState,
-    /// Newest first, with this server's pool-cap warning on the current snapshot.
+    /// Newest first, with this server's job concurrency cap warning on the current snapshot.
     pub observations: Vec<LocationHealthObservation>,
     /// Why the server refused the location since its last check-in: it runs another SQLBuild release; absent once it checks in again.
     pub release_refusal: Option<dagnet_server::location_health::models::ReleaseRefusal>,
@@ -538,8 +538,10 @@ impl LocationState {
         let silence =
             chrono::TimeDelta::seconds(dagnet_server::health::constants::LOCATION_SILENCE_SECONDS);
         if !own.iter().any(|observation| {
-            !matches!(observation.report.health, LocationHealth::PoolCapped { .. })
-                && now - observation.received_at <= silence
+            !matches!(
+                observation.report.health,
+                LocationHealth::JobConcurrencyLimitCapped { .. }
+            ) && now - observation.received_at <= silence
         }) {
             return Self::Broken;
         }

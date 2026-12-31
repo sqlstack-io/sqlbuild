@@ -1146,8 +1146,8 @@ def test_given_authored_jobs_when_compiling_then_native_snapshots_resolve_select
             project_dir=tmp_path,
             files={
                 "sqlbuild_project.toml": TYPE_PROOF_FILES["sqlbuild_project.toml"]
-                + "\n[pools]\norder_reporting = 3\n"
-                + "\n[targets.development.pools]\norder_reporting = 2\n"
+                + "\n[job_concurrency_limits]\norder_reporting = 3\n"
+                + "\n[targets.development.job_concurrency_limits]\norder_reporting = 2\n"
                 + '\n[targets.production]\nschema = "main"\n',
                 "orchestration/jobs/nightly_orders_job.toml": (
                     'name = "nightly_orders_job"\n'
@@ -1157,7 +1157,7 @@ def test_given_authored_jobs_when_compiling_then_native_snapshots_resolve_select
                     'targets = ["development"]\n'
                     'owner = "Orders team"\n'
                     'overlap = "skip"\n'
-                    "pools = { order_reporting = 2 }\n"
+                    "job_concurrency_limits = { order_reporting = 2 }\n"
                     f"schedule = {schedule}\n"
                     "\n[retry]\nattempts = 3\ndelay_seconds = 600\n"
                     '\n[settings]\nrun_tests = false\nvars = { batch = 3 }\nwarehouse = "reporting"\n'
@@ -1192,7 +1192,7 @@ def test_given_authored_jobs_when_compiling_then_native_snapshots_resolve_select
                 "vars": {"batch": 3},
                 "warehouse": "reporting",
             },
-            "pools": {"order_reporting": {"amount": 2, "limit": 2}},
+            "job_concurrency_limits": {"order_reporting": {"amount": 2, "limit": 2}},
             "resolved_concurrency": {"limit": 4},
             "select": "+orders",
             "exclude": "stg_orders",
@@ -1721,7 +1721,7 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
                     "  returns INTEGER,\n);\n\nticket_id + 1\n"
                 ),
                 "sqlbuild_project.toml": TYPE_PROOF_FILES["sqlbuild_project.toml"]
-                + "\n[pools]\nedge_inventory_limit = 1\nedge_products_limit = 1\n"
+                + "\n[job_concurrency_limits]\nedge_inventory_limit = 1\nedge_products_limit = 1\n"
                 + '\n[targets.development]\nschema = "main"\n\n[targets.edge]\nschema = "main"\n',
             },
             selected_target="development",
@@ -2773,37 +2773,37 @@ def test_given_declaration_modules_when_compiling_then_native_discovery_collects
             expected_message="sensor poll_orders_sensor: on_resume needs a when condition",
         ),
         SnapshotDiscoveryRejectionTestCase(
-            description="a job using a pool the project does not declare",
+            description="a job using a job concurrency limit the project does not declare",
             files={
                 "orchestration/jobs/nightly_orders_job.toml": (
                     'name = "nightly_orders_job"\n'
                     'description = "Refresh order reporting."\n'
                     'select = "orders"\n'
-                    "pools = { nightly_window = 1 }\n"
+                    "job_concurrency_limits = { nightly_window = 1 }\n"
                 )
             },
             expected_error=ValueError,
             expected_message=(
-                r"job 'nightly_orders_job' uses pool 'nightly_window', which "
-                r"\[pools\] in sqlbuild_project.toml does not declare"
+                r"job 'nightly_orders_job' uses job concurrency limit 'nightly_window', which "
+                r"\[job_concurrency_limits\] in sqlbuild_project.toml does not declare"
             ),
         ),
         SnapshotDiscoveryRejectionTestCase(
-            description="a job taking more of a pool than its limit on a target",
+            description="a job taking more of a job concurrency limit than its limit on a target",
             files={
                 "sqlbuild_project.toml": TYPE_PROOF_FILES["sqlbuild_project.toml"]
-                + "\n[pools]\nsupplier_api = 3\n"
-                + "\n[targets.production.pools]\nsupplier_api = 1\n",
+                + "\n[job_concurrency_limits]\nsupplier_api = 3\n"
+                + "\n[targets.production.job_concurrency_limits]\nsupplier_api = 1\n",
                 "orchestration/jobs/nightly_orders_job.toml": (
                     'name = "nightly_orders_job"\n'
                     'description = "Refresh order reporting."\n'
                     'select = "orders"\n'
-                    "pools = { supplier_api = 2 }\n"
+                    "job_concurrency_limits = { supplier_api = 2 }\n"
                 ),
             },
             expected_error=ValueError,
             expected_message=(
-                r"job 'nightly_orders_job' takes 2 slots of pool 'supplier_api', more than its "
+                r"job 'nightly_orders_job' takes 2 slots under job concurrency limit 'supplier_api', more than its "
                 r"limit of 1 on target 'production'"
             ),
         ),

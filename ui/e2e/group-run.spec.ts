@@ -297,7 +297,7 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-/** A retry next to start shows under Next, marked and placed, a job held by a full pool says so, a job waiting on upstream jobs folds away last, and the header and the log say so, with the run queued two minutes before `now`: the time alone on that day, with its date once midnight has passed. */
+/** A retry next to start shows under Next, marked and placed, a job held by a full job concurrency limit says so, a job waiting on upstream jobs folds away last, and the header and the log say so, with the run queued two minutes before `now`: the time alone on that day, with its date once midnight has passed. */
 async function retryNextToStart(page: Page, now: string, queued: string) {
 	const { fake, run } = server(['load_orders', 'stage_orders', 'publish_orders', 'report_orders'], 2);
 	fake.clock = () => Date.parse(now);
@@ -307,9 +307,9 @@ async function retryNextToStart(page: Page, now: string, queued: string) {
 	const [broken, held] = Object.keys(failing.nodes);
 	Object.assign(failing.nodes, { [broken]: 'failed', [held]: 'skipped' });
 	failing.failed = true;
-	// publish waits for load; report for the warehouse pool load holds, and the retry of stage for nothing, furthest back in the queue.
+	// publish waits for load; report for the warehouse job concurrency limit load holds, and the retry of stage for nothing, furthest back in the queue.
 	Object.assign(waiting, { queued: true, waits: [{ kind: 'upstream_job', run_id: running.id, job_key: 'load_orders' }] });
-	Object.assign(ready, { queued: true, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [running.id] }] });
+	Object.assign(ready, { queued: true, waits: [{ kind: 'job_concurrency_limit_full', jobConcurrencyLimit: 'warehouse', holders: [running.id] }] });
 	const again: FakeMemberRun = { id: `${failing.id.slice(0, -3)}999`, jobKey: 'stage_orders', cursor: 2, nodes: { [broken]: 'pending', [held]: 'pending' }, queued: true, retry: { of: failing.id, attempt: 2 }, waits: [] };
 	run.members.push(again);
 	await fake.install(page);
@@ -325,9 +325,9 @@ async function retryNextToStart(page: Page, now: string, queued: string) {
 	const retry = tree.locator('.line.job').filter({ has: page.getByRole('button', { name: 'stage_orders', exact: true }) });
 	await expect(retry.getByTestId('retry-mark')).toHaveText('retry');
 	await expect(retry).toContainText(`retry · 1 failed node · #3 · queued ${queued} · `);
-	// The scheduler's reason, linked to the run holding the pool; a slot wait only because the server says so.
+	// The scheduler's reason, linked to the run holding the job concurrency limit; a slot wait only because the server says so.
 	const pooled = tree.locator('.line.job').filter({ has: page.getByRole('button', { name: 'report_orders', exact: true }) }).locator('.note');
-	await expect(pooled).toHaveText(new RegExp(`^warehouse pool full · run ${running.id.slice(0, 8)} · #2 · queued ${queued} · `));
+	await expect(pooled).toHaveText(new RegExp(`^warehouse limit reached · run ${running.id.slice(0, 8)} · #2 · queued ${queued} · `));
 	await expect(pooled.getByRole('link')).toHaveAttribute('href', `/runs/${running.id}`);
 	// The running figure's hover says how many run processes the run's jobs hold.
 	await expect(page.getByTestId('job-count').filter({ hasText: 'running' })).toHaveAttribute('title', /\nRun processes in use now: 1$/);
@@ -353,8 +353,8 @@ async function retryNextToStart(page: Page, now: string, queued: string) {
 
 test.describe('on a fixed UTC clock', () => {
 	test.use({ timezoneId: 'UTC' });
-	test("a retry next to start shows under Next, marked and placed, a job held by a full pool says so, a job waiting on upstream jobs folds away last, and the header and the log say so, queued the same day", ({ page }) => retryNextToStart(page, '2026-12-15T12:00:00Z', '11:58'));
-	test("a retry next to start shows under Next, marked and placed, a job held by a full pool says so, a job waiting on upstream jobs folds away last, and the header and the log say so, queued before midnight", ({ page }) => retryNextToStart(page, '2026-12-15T00:01:00Z', '2026-12-14 23:59'));
+	test("a retry next to start shows under Next, marked and placed, a job held by a full job concurrency limit says so, a job waiting on upstream jobs folds away last, and the header and the log say so, queued the same day", ({ page }) => retryNextToStart(page, '2026-12-15T12:00:00Z', '11:58'));
+	test("a retry next to start shows under Next, marked and placed, a job held by a full job concurrency limit says so, a job waiting on upstream jobs folds away last, and the header and the log say so, queued before midnight", ({ page }) => retryNextToStart(page, '2026-12-15T00:01:00Z', '2026-12-14 23:59'));
 });
 
 test('a group run whose cancel was requested offers no Rerun, and its Cancel says the cancel is already requested', async ({ page }) => {

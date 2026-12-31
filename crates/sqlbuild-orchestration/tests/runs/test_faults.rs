@@ -20,7 +20,7 @@ use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::lease_helpers::expire_lease;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::tests::helpers::{pool_slots, queue, request, snapshot};
+use crate::runs::tests::helpers::{job_concurrency_slots, queue, request, snapshot};
 use crate::runs::tests::test_types::{ClaimFailureTestCase, TransactionFault};
 
 #[test]
@@ -57,7 +57,9 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
                 1,
                 &["customers", "orders"],
             );
-            input.pools.insert("warehouse".into(), pool_slots(1, 100));
+            input
+                .job_concurrency_limits
+                .insert("warehouse".into(), job_concurrency_slots(1, 100));
             queue(store, &input).await;
             let lease = acquire_lease(store, (Uuid::now_v7(), None))
                 .await

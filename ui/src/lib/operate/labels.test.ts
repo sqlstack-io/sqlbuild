@@ -29,9 +29,9 @@ describe('operate labels are short facts', () => {
 	});
 
 	it('words queue waits as facts, keeping the scheduler’s wording for the tooltip', () => {
-		expect(text({ kind: 'pool_full', pool: 'warehouse_heavy', holders: ['run-1'] } as QueueWait)).toBe('warehouse_heavy pool full · run 1');
-		expect(waitTechnical({ kind: 'pool_full', pool: 'warehouse_heavy', holders: ['run-1'] } as QueueWait)).toBe('pool warehouse_heavy full, slots held by run-1');
-		expect(text({ kind: 'earlier_run', runId: 'run-2', pool: 'warehouse_heavy' } as QueueWait)).toBe('Behind run 2 · warehouse_heavy pool');
+		expect(text({ kind: 'job_concurrency_limit_full', jobConcurrencyLimit: 'warehouse_heavy', holders: ['run-1'] } as QueueWait)).toBe('warehouse_heavy limit reached · run 1');
+		expect(waitTechnical({ kind: 'job_concurrency_limit_full', jobConcurrencyLimit: 'warehouse_heavy', holders: ['run-1'] } as QueueWait)).toBe('job concurrency limit warehouse_heavy full, slots held by run-1');
+		expect(text({ kind: 'earlier_run', runId: 'run-2', jobConcurrencyLimit: 'warehouse_heavy' } as QueueWait)).toBe('Behind run 2 · warehouse_heavy limit');
 		expect(text({ kind: 'job_running', runId: 'run-3' } as QueueWait)).toBe('Job running · run 3');
 		expect(text({ kind: 'upstream_job', runId: 'run-4', jobKey: 'orders', attempt: null } as QueueWait)).toBe('After orders');
 		expect(text({ kind: 'group_parent', runId: 'run-5' } as QueueWait)).toBe('Job group run 5 not started');

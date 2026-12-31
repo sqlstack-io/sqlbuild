@@ -427,7 +427,7 @@ describe('node listing and states', () => {
 				if (path.endsWith('/node-states')) {
 					return Response.json({ snapshot_id: record.snapshot_id, version: 3, states: { 'model:orders': { ...record, definition_changed: false, last_outcome: { at: '2026-01-02T00:00:00Z', status: 'success' } } } });
 				}
-				if (path.endsWith('/jobs')) return Response.json([{ selection: [record.node_key], pools: [{ pool: 'bulk' }] }]);
+				if (path.endsWith('/jobs')) return Response.json([{ selection: [record.node_key], job_concurrency_limits: [{ job_concurrency_limit: 'bulk' }] }]);
 				const etag = request.headers.get('if-none-match');
 				asked.push(etag);
 				if (etag === '"s1:3"') return new Response(null, { status: 304, headers: { etag: '"s1:3"' } });
@@ -442,7 +442,7 @@ describe('node listing and states', () => {
 		const first = await client.listCatalogNodes(ORDERS);
 		const again = await client.listCatalogNodes(ORDERS);
 		expect(asked).toEqual([null, '"s1:3"']);
-		expect(again[0].jobPools).toEqual(['bulk']);
+		expect(again[0].jobConcurrencyLimits).toEqual(['bulk']);
 		expect(again).toBe(first);
 	});
 

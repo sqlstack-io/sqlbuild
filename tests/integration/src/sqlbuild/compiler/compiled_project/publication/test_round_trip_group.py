@@ -23,7 +23,7 @@ ROUND_TRIP_GROUP_PROJECT: str = (
     '[connections.local]\ndatabase = "warehouse.duckdb"\n'
     '[connections.landing]\nkind = "filesystem"\nroot = "../landing"\n'
     '[targets.development]\nschema = "main"\n'
-    "[pools]\n"
+    "[job_concurrency_limits]\n"
     "[settings]\nallow_warehouse_round_trips = true\n"
 )
 # The producers in one member, the load and what reads it in another.

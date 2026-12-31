@@ -67,7 +67,7 @@ pub(crate) async fn run_control(
         (facts.scheduler, snapshot_files_days),
     )
     .await?;
-    facts.pool_caps = workers.pool_caps();
+    facts.job_concurrency_caps = workers.job_concurrency_caps();
     let (mut tasks, stop) =
         control_roles(|shutdown| snapshot_cache_summaries(facts.snapshot_cache, shutdown));
     let shutdown = stop.subscribe();

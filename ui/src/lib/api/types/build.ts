@@ -66,7 +66,7 @@ export type CatalogNode = {
 	icon: string;
 	/** The folder the project layout groups the node in, without its declared group (`viewFields`). */
 	folder: string;
-	jobPools?: string[];
+	jobConcurrencyLimits?: string[];
 	/** Null when the server does not report groups. */
 	group: string | null;
 	tags: string[];

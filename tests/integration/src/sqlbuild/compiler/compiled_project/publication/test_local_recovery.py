@@ -226,7 +226,7 @@ def test_given_a_running_local_worker_when_scheduler_dies_then_restart_adopts_an
             "failed",
             [],
             launcher="uncooperative",
-            pools={"orders_limit": 1},
+            job_concurrency_limits={"orders_limit": 1},
             files={
                 **duckshop_orchestration("local_recovery_orders"),
             },

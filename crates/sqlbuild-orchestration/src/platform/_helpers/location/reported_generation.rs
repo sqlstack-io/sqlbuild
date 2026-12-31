@@ -22,9 +22,9 @@ pub(crate) fn reported_generation(
         | LocationHealth::Discovery { generation, .. }
         | LocationHealth::WarehouseSync { generation, .. }
         | LocationHealth::Publishing { generation } => Some(generation),
-        LocationHealth::PoolCapped { .. } => {
+        LocationHealth::JobConcurrencyLimitCapped { .. } => {
             return Err(ControlError::Invalid(
-                "the server derives pool_capped health; a location cannot report it".into(),
+                "the server derives job_concurrency_limit_capped health; a location cannot report it".into(),
             ));
         }
         LocationHealth::ChangePlanFailed { .. } => {

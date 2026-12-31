@@ -205,7 +205,7 @@ pub(crate) async fn frozen_publication_request(
         write_set,
         settings: plan.settings,
         window: None,
-        pools: BTreeMap::new(),
+        job_concurrency_limits: BTreeMap::new(),
         narrowing: None,
         jobs: plan.jobs,
         job_settings: plan.job_settings,

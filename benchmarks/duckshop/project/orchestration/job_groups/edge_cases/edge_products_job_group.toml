@@ -1,4 +1,4 @@
 name = "edge_products_job_group"
 description = "Wait for safe admission when both installation limits are one."
 jobs = ["edge_snapshot_products_job"]
-pools = { edge_products_limit = 1 }
+job_concurrency_limits = { edge_products_limit = 1 }

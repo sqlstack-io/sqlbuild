@@ -89,7 +89,7 @@ pub(crate) async fn frozen_job_request(
         write_set: inputs.write_set,
         settings: inputs.settings,
         window: request.window.clone(),
-        pools: definition.pools,
+        job_concurrency_limits: definition.job_concurrency_limits,
         narrowing,
         jobs: Default::default(),
         job_settings: Default::default(),

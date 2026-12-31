@@ -15,8 +15,8 @@ import type { Run as SharedRun, RunNode as SharedRunNode, RunRow as SharedRunRow
 import type { VocabularyEntry } from '@sqlstack/dagnet-ui/selector-suggest';
 import type { PlanCantRun } from '@sqlstack/dagnet-ui/cant-run';
 import type { PlanChanged, PlanSectionCount as SectionCount, PlanWarning, PlanWarningGroup } from '@sqlstack/dagnet-ui/plan';
-import type { RunKind, RunOrigin, RunTabCounts, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '@sqlstack/dagnet-ui/runs';
-export { RUN_TABS, RUN_KINDS, RUN_ORIGINS, SCHEDULER_FACTS, type RunEdge, type RunTab, type RunKind, type RunOrigin, type NodeCounts, type RunFailurePhase, type RunFailure, type RunNodeError, type UnreadableRun, type RunOutputLine, type RunEventLevel, type RunEventPhase, type MemberRetryScope, type RunVariable, type RunTabCounts, type RunFilter, type RunRowQuery, type Timeline, type TimelineBar, type TimelineTickMarker, type PoolUse, type NodeOutputIndex, type NodeOutputRow, type NodeOutputPage, type NodeOutputLine, type NodeOutputLevel, type GroupRootFailure, type CancelProgress, type LostRunBlocks, type CursorWindow, type SkippedBecauseOf, type SkippedVersion, type StaleRead, type NotWaitedFor, type SchedulerFact } from '@sqlstack/dagnet-ui/runs';
+import type { RunKind, RunOrigin, RunTabCounts, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, JobConcurrencyLimitUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '@sqlstack/dagnet-ui/runs';
+export { RUN_TABS, RUN_KINDS, RUN_ORIGINS, SCHEDULER_FACTS, type RunEdge, type RunTab, type RunKind, type RunOrigin, type NodeCounts, type RunFailurePhase, type RunFailure, type RunNodeError, type UnreadableRun, type RunOutputLine, type RunEventLevel, type RunEventPhase, type MemberRetryScope, type RunVariable, type RunTabCounts, type RunFilter, type RunRowQuery, type Timeline, type TimelineBar, type TimelineTickMarker, type JobConcurrencyLimitUse, type NodeOutputIndex, type NodeOutputRow, type NodeOutputPage, type NodeOutputLine, type NodeOutputLevel, type GroupRootFailure, type CancelProgress, type LostRunBlocks, type CursorWindow, type SkippedBecauseOf, type SkippedVersion, type StaleRead, type NotWaitedFor, type SchedulerFact } from '@sqlstack/dagnet-ui/runs';
 
 // ---- runs ----
 
@@ -820,8 +820,8 @@ export type { RunRef } from '@sqlstack/dagnet-ui/run-status';
 export type Job = JobRow & {
 	/** The nodes the job selects, by catalog key; a group's are its members' together. */
 	nodes: string[];
-	/** Each pool the job takes: its slots, the pool's limit and the other jobs and groups taking it, as published. */
-	pools: PoolUse[];
+	/** Each job concurrency limit the job takes: its slots, the job concurrency limit and the other jobs and groups taking it, as published. */
+	jobConcurrencyLimits: JobConcurrencyLimitUse[];
 	/** The job's own `concurrency` setting, models building at once in a run; null uses the project's or target's. */
 	concurrency: number | null;
 	/** What a run uses on the target and which layer set it; null for a snapshot published before it was recorded. */

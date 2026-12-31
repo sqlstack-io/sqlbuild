@@ -17,7 +17,7 @@ use crate::platform::models::{
 use crate::runs::models::SqlRunHost;
 use dagnet_server::discovered_sets::models::DiscoveredSetStatus;
 use dagnet_server::location_health::models::{
-    FailedDeploy, Observation, PoolCapWarning, ReportPhase,
+    FailedDeploy, JobConcurrencyCapWarning, Observation, ReportPhase,
 };
 use dagnet_server::location_health::types::LocationReport;
 use dagnet_server::platform::constants::LOCATION_RETENTION_DAYS;
@@ -74,12 +74,15 @@ impl LocationReport for LocationHealthReport {
             },
         })
     }
-    fn pool_capped(snapshot: &SnapshotRecord, jobs: Vec<PoolCapWarning>) -> Self {
+    fn job_concurrency_limit_capped(
+        snapshot: &SnapshotRecord,
+        jobs: Vec<JobConcurrencyCapWarning>,
+    ) -> Self {
         Self {
             event_id: snapshot.snapshot_id,
             session_id: Uuid::nil(),
             target: snapshot.target.clone(),
-            health: LocationHealth::PoolCapped {
+            health: LocationHealth::JobConcurrencyLimitCapped {
                 generation: snapshot.generation,
                 jobs,
             },

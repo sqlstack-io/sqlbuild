@@ -114,7 +114,7 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
                 .definition["deps"] = json!(["orders"]);
             input.documents.insert("jobs".into(), json!({
                 "daily_orders": {"description": "Orders and stock", "selection": ["customers", "inventory", "orders"],
-                    "pools": {"orders-load": {"amount": 1, "limit": 100}}},
+                    "job_concurrency_limits": {"orders-load": {"amount": 1, "limit": 100}}},
                 "customer_sync": {"description": "Customers", "selection": ["customers"]},
             }));
             input.documents.insert(
@@ -197,7 +197,11 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
                         frozen.job_key,
                         frozen.selection,
                         frozen.write_set,
-                        frozen.pools.keys().cloned().collect::<BTreeSet<String>>(),
+                        frozen
+                            .job_concurrency_limits
+                            .keys()
+                            .cloned()
+                            .collect::<BTreeSet<String>>(),
                     )),
                     test_case.expected_selection.map(|expected| (
                         RunKind::Job,

@@ -20,7 +20,7 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::declarations::main::list_person_triggers::list_person_triggers;
 use dagnet_server::declarations::main::read_person_job::read_person_job;
-use dagnet_server::declarations::models::ServerPoolCaps;
+use dagnet_server::declarations::models::ServerJobConcurrencyCaps;
 
 #[test]
 fn given_a_published_declarations_document_when_people_read_the_job_and_triggers_then_each_carries_its_source_until_a_snapshot_without_one()
@@ -75,7 +75,7 @@ fn given_a_published_declarations_document_when_people_read_the_job_and_triggers
             let administrator = bootstrap_user(store, &audit, "orders-admin")
                 .await
                 .expect("administrator");
-            let caps = ServerPoolCaps::default();
+            let caps = ServerJobConcurrencyCaps::default();
             let viewer = create_principal(store, &audit, "orders-viewer")
                 .await
                 .expect("viewer");

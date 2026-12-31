@@ -1,17 +1,17 @@
-//! Refuse a job or job group taking a pool the project does not declare, or more of it than its limit.
+//! Refuse a job or job group taking a job concurrency limit the project does not declare, or more of it than its limit.
 
-use dagnet_project::rules::main::check_pools::check_pools as shared_check_pools;
-use dagnet_project::rules::models::PoolLimits;
+use dagnet_project::rules::main::check_job_concurrency_limits::check_job_concurrency_limits as shared_check_job_concurrency_limits;
+use dagnet_project::rules::models::JobConcurrencyLimits;
 
 use crate::orchestration_files::_helpers::inventory_files::failure;
 use crate::orchestration_files::models::{OrchestrationFailure, OrchestrationInventory};
 use dagnet_project::orchestration_files::errors::FileError;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 
-/// The first job or job group taking an undeclared pool, or more slots than a target it runs in allows.
-pub fn check_pools(
+/// The first job or job group taking an undeclared job_concurrency_limit, or more slots than a target it runs in allows.
+pub fn check_job_concurrency_limits(
     inventory: &OrchestrationInventory,
-    limits: &PoolLimits,
+    limits: &JobConcurrencyLimits,
 ) -> Result<(), OrchestrationFailure> {
     let runs = inventory
         .jobs
@@ -24,10 +24,10 @@ pub fn check_pools(
                 .map(|(path, group)| (path, ("job group", &group.run))),
         );
     for (path, (kind, run)) in runs {
-        if let Err(problem) = shared_check_pools(
+        if let Err(problem) = shared_check_job_concurrency_limits(
             (kind, &run.name.value),
             &run.targets,
-            &run.pools,
+            &run.job_concurrency_limits,
             (limits, PROJECT_CONFIG_FILENAME),
         ) {
             return Err(failure(
