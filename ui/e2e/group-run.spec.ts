@@ -309,7 +309,7 @@ async function retryNextToStart(page: Page, now: string, queued: string) {
 	failing.failed = true;
 	// publish waits for load; report for the warehouse job concurrency limit load holds, and the retry of stage for nothing, furthest back in the queue.
 	Object.assign(waiting, { queued: true, waits: [{ kind: 'upstream_job', run_id: running.id, job_key: 'load_orders' }] });
-	Object.assign(ready, { queued: true, waits: [{ kind: 'job_concurrency_limit_full', jobConcurrencyLimit: 'warehouse', holders: [running.id] }] });
+	Object.assign(ready, { queued: true, waits: [{ kind: 'job_concurrency_limit_full', job_concurrency_limit: 'warehouse', holders: [running.id] }] });
 	const again: FakeMemberRun = { id: `${failing.id.slice(0, -3)}999`, jobKey: 'stage_orders', cursor: 2, nodes: { [broken]: 'pending', [held]: 'pending' }, queued: true, retry: { of: failing.id, attempt: 2 }, waits: [] };
 	run.members.push(again);
 	await fake.install(page);
