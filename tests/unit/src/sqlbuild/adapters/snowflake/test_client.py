@@ -915,10 +915,16 @@ def test_given_source_freshness_table_when_rendering_prune_then_snowflake_uses_h
     "test_case",
     [
         SnowflakeRenderCursorBoundLiteralTestCase(
-            description="renders naive timestamp cursor bounds for column-directed coercion",
-            value="2024-01-15T00:00:00",
+            description="renders naive timestamp cursor bounds as TIMESTAMP_NTZ, which DATE columns compare at midnight",
+            value="2024-01-15T00:00:01",
             cursor_type=CursorKind.TIMESTAMP,
-            expected_literal="'2024-01-15T00:00:00'",
+            expected_literal="TO_TIMESTAMP_NTZ('2024-01-15T00:00:01')",
+        ),
+        SnowflakeRenderCursorBoundLiteralTestCase(
+            description="renders date-only timestamp cursor bounds as TIMESTAMP_NTZ",
+            value="2024-01-15",
+            cursor_type=CursorKind.TIMESTAMP,
+            expected_literal="TO_TIMESTAMP_NTZ('2024-01-15')",
         ),
         SnowflakeRenderCursorBoundLiteralTestCase(
             description="renders UTC timestamp cursor bounds for column-directed coercion",

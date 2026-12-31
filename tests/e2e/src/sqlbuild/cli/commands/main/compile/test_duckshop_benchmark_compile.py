@@ -166,7 +166,7 @@ def test_given_benchmark_project_when_planning_or_running_unit_tests_locally_the
             expected_errors=0,
             expected_warnings=0,
             expected_compiled_checksum=(
-                "500f0e35654caea0e602e3bfc20f0fdf37b967f5eb3001376f8fb079bfca3a27"
+                "c98369f0e189714e597aad85483ff53f67bd7334a2d1f6143dd2cc310737c496"
             ),
         )
     ],

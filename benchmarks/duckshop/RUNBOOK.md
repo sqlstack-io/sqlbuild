@@ -187,7 +187,10 @@ same keyed on the order and the shipment, where one shipment has no order yet.
 `replace_key` on the order and the shipment, and its `unique` audit on `delivery_id` fails if a
 group's earlier versions survive, the group whose order is NULL included.
 `fct_edge_delivery_updates_by_delivery` appends updates by delivery date; its first build keeps the
-first load's five undelivered updates, and its `has_nulls` audit fails if it drops them. To exercise
+first load's five undelivered updates, and its `has_nulls` audit fails if it drops them.
+`int_edge_delivered_updates_by_second` merges every delivered update by its `DATE` delivery date,
+read through a cursor at second grain, and its `edge_delivered_updates_by_second_complete` audit
+fails if a build leaves out the newest delivery day. To exercise
 them across loads, start without the tables, load the first load only, build, then load everything and build
 again:
 
@@ -201,6 +204,7 @@ sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.snap_edge_deli
 sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.snap_edge_delivery_status_checked"
 sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.edge_delivery_versions_log"
 sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.fct_edge_delivery_updates_by_delivery"
+sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.int_edge_delivered_updates_by_second"
 sqb load --target edge --select edge__delivery_updates --vars '{"edge_delivery_batch": "1"}'
 sqb build --target edge --no-load \
   --select int_edge_delivery_update_versions int_edge_delivery_status int_edge_delivery_status_rebuilt \
@@ -208,7 +212,7 @@ sqb build --target edge --no-load \
   int_edge_delivery_versions_order_replaced \
   snap_edge_delivery_status_dates int_edge_delivery_versions_appended \
   snap_edge_delivery_status_run_dated snap_edge_delivery_status_checked \
-  fct_edge_delivery_updates_by_delivery
+  fct_edge_delivery_updates_by_delivery int_edge_delivered_updates_by_second
 sqb load --target edge --select edge__delivery_updates
 sqb build --target edge --no-load \
   --select int_edge_delivery_update_versions int_edge_delivery_status int_edge_delivery_status_rebuilt \
@@ -216,7 +220,7 @@ sqb build --target edge --no-load \
   int_edge_delivery_versions_order_replaced \
   snap_edge_delivery_status_dates int_edge_delivery_versions_appended \
   snap_edge_delivery_status_run_dated snap_edge_delivery_status_checked \
-  fct_edge_delivery_updates_by_delivery
+  fct_edge_delivery_updates_by_delivery int_edge_delivered_updates_by_second
 ```
 
 The second build plans `int_edge_delivery_status` as a `merge` over the second load, which carries
