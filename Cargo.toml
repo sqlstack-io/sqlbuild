@@ -233,7 +233,7 @@ sqlbuild-sql-walk = { path = "crates/sqlbuild-sql-walk" }
 sqlbuild-sqltext = { path = "crates/sqlbuild-sqltext" }
 sqlbuild-state = { path = "crates/sqlbuild-state" }
 # Metric definitions, planned into warehouse SQL (v0.9.0).
-sqlmetric = { git = "https://github.com/sqlstack-io/sqlmetric.git", rev = "df86f44ddacb3b6df506dfef89d993eddb29f86a" }
+sqlmetric = { git = "https://github.com/sqlstack-io/sqlmetric.git", rev = "b7e78b6e1e0ab8ca302462f80e266ca0a6a7918e" }
 # SQL lint Rules, quality Rules and the formatter.
 sqlclean = { git = "https://github.com/sqlstack-io/sqlclean.git", rev = "17d7a9a67cadde0195b8e2d81f35138aaee89b08" }
 # SQL change fingerprints over SQLBabel's tokenizers.
