@@ -12,11 +12,15 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ProjectConfigFolderE2ETestCase,
     ProjectConfigFolderEditE2ETestCase,
     ProjectConfigFolderFailureE2ETestCase,
+    ProjectConfigFolderRuleFindingE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     compiled_sql_files,
     plan_lines,
     sqb,
+)
+from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
+    build_empty_input_test_project_files,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.rules.helpers import write_project_files
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project
@@ -197,3 +201,52 @@ def test_given_a_refused_config_folder_when_compiling_then_the_error_names_the_f
     assert test_case.expected_message in " ".join((compiled.stdout + compiled.stderr).split()), (
         compiled.stdout + compiled.stderr
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ProjectConfigFolderRuleFindingE2ETestCase(
+            description="a stale allowed_tests entry in a rules folder file",
+            rules_files={
+                "config/rules/main.toml": (
+                    '[rules]\nselect = ["SQBRTEST203"]\n\n'
+                    "[rules.thresholds]\nmin_tests_per_model = 1\n"
+                ),
+                "config/rules/tests.toml": (
+                    "# Reviewed empty-input tests.\n[rules.rule_options.SQBRTEST203]\n"
+                    'allowed_tests = ["customers__reviewed_empty_input", "orders__retired_filler"]\n'
+                ),
+            },
+            expected_finding=(
+                'error[SQBRTEST203]: stale allowed_tests entry "orders__retired_filler" '
+                "names no existing SQL test"
+            ),
+            expected_location="--> config/rules/tests.toml:2:1",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_rules_in_the_config_folder_when_an_entry_is_stale_then_the_finding_names_its_file(
+    test_case: ProjectConfigFolderRuleFindingE2ETestCase, tmp_path: Path
+) -> None:
+    files: dict[str, str] = build_empty_input_test_project_files(
+        select=("SQBRTEST203",), allowed_tests_toml="[]"
+    )
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="empty_input_orders",
+        repo_files={
+            **files,
+            "sqlbuild_project.toml": (
+                'name = "empty_input_orders"\nadapter = "duckdb"\nconfig_dir = "config"\n'
+            ),
+            **test_case.rules_files,
+        },
+    )
+
+    compiled: subprocess.CompletedProcess[str] = sqb(project_dir, "compile")
+
+    assert compiled.returncode == 1, compiled.stdout + compiled.stderr
+    assert test_case.expected_finding in compiled.stdout, compiled.stdout + compiled.stderr
+    assert test_case.expected_location in compiled.stdout, compiled.stdout + compiled.stderr

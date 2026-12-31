@@ -4,9 +4,7 @@ use std::path::Path;
 
 use dagnet_core::json::models::JsonValue;
 
-use crate::scope_cache::_helpers::fingerprint::{
-    SourceRecord, config_records, source_record, source_records,
-};
+use crate::scope_cache::_helpers::fingerprint::{SourceRecord, config_records, source_records};
 use crate::scope_cache::_helpers::json::{canonical_json, integer, object, sha256_hex, text};
 use crate::scope_cache::constants::{CACHE_SCHEMA_VERSION, FINGERPRINT_ALGORITHM_VERSION};
 use crate::scope_cache::models::{Fingerprint, FingerprintInputs};

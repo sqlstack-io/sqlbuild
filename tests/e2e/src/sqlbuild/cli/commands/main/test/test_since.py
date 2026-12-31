@@ -187,6 +187,21 @@ _PROJECT_DIR: str = "since_orders"
             ),
         ),
         SinceSelectionE2ETestCase(
+            description="moving the project's defaults into its config folder changes nothing",
+            edits={
+                _PROJECT_CONFIG: _FILES[_PROJECT_CONFIG]
+                .replace('\n[defaults]\nmaterialized = "table"\n', "")
+                .replace('adapter = "duckdb"\n', 'adapter = "duckdb"\nconfig_dir = "config"\n'),
+                "config/defaults.toml": '[defaults]\nmaterialized = "table"\n',
+            },
+            command=_TEST_COMMAND,
+            expected_exit_code=0,
+            expected_fragments=(
+                "Changed since main: no definition changes",
+                "No tests are affected by the changes since main",
+            ),
+        ),
+        SinceSelectionE2ETestCase(
             description="an edited test file selects that test",
             edits={
                 "tests/unit/test_open_orders.sql": _FILES["tests/unit/test_open_orders.sql"]

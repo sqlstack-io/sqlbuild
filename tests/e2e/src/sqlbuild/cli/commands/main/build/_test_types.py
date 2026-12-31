@@ -3186,3 +3186,13 @@ class ProjectConfigFolderFailureE2ETestCase:
     project_file: str
     folder_files: dict[str, str]
     expected_message: str
+
+
+@dataclass(frozen=True)
+class ProjectConfigFolderRuleFindingE2ETestCase:
+    """A project whose rules live in `config/rules/`, and where a stale entry's finding points."""
+
+    description: str
+    rules_files: dict[str, str]
+    expected_finding: str
+    expected_location: str

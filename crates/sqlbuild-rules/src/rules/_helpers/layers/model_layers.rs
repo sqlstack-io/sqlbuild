@@ -9,10 +9,13 @@ use crate::constants::{
 };
 use crate::models::{EvaluateRequest, Fault, Model, RuleMetadata, RulesConfig};
 use crate::rules::_helpers::dispatch::evaluation::{parse_name, path_fault};
+use crate::rules::_helpers::dispatch::settings::setting_fault;
 use crate::rules::models::{FaultCollector, ProjectEvaluationRequest};
 use dagnet_core::text::main::glob_match::glob_match;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 
+const RULES_KEY: &str = "rules";
+const GRAPH_EDGE_EXCEPTIONS_KEY: &str = "graph_edge_exceptions";
 const NO_CANONICAL_LAYER_FOLDER: &str = "no canonical layer folder";
 /// Where an intermediate model that replaces a published one lives.
 const INTERMEDIATE_FOLDER: &str = "intermediate/enriched";
@@ -93,19 +96,24 @@ pub(crate) fn internal_forward_refs(
             ));
         }
     }
+    let request = evaluation.request;
     for exception in configured.difference(&used) {
-        faults.push(Fault {
-            unevaluated: false,
-            code: rule.code.clone(),
-            path: PROJECT_CONFIG_FILENAME.into(),
-            line: 1,
-            column: 1,
-            message: format!(
+        let index: String = request
+            .config
+            .graph_edge_exceptions
+            .iter()
+            .position(|entry| entry.consumer == exception.0 && entry.dependency == exception.1)
+            .unwrap_or_default()
+            .to_string();
+        faults.push(setting_fault(
+            (&request.project_dir, rule),
+            &[RULES_KEY, GRAPH_EDGE_EXCEPTIONS_KEY, &index],
+            format!(
                 "graph edge exception is stale: {} -> {}",
                 exception.0, exception.1
             ),
-            remediation: "Remove the stale graph_edge_exceptions entry.".into(),
-        });
+            "Remove the stale graph_edge_exceptions entry.".into(),
+        ));
     }
 }
 
