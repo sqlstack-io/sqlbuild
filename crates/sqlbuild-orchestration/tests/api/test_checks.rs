@@ -5,6 +5,7 @@ use reqwest::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::api::tests::changes_helpers::{next_topic, opened, request_person_feed};
 use crate::api::tests::helpers::stop_api;
 use crate::api::tests::test_types::WarehouseMetadataTestCase;
 use crate::api::tests::warehouse_history_helpers::{
@@ -371,6 +372,14 @@ fn given_checks_sharing_an_audit_name_when_people_read_them_then_binding_keys_an
                     record
                 })
                 .collect();
+            // The served list follows the target's change signal, so read it once the viewer's feed reports the signal handled.
+            let session = viewer
+                .strip_prefix("__Host-sqb-session=")
+                .expect("session cookie");
+            let mut feed = opened(
+                request_person_feed(&client, &api, (location, "development", session)).await,
+            )
+            .await;
             assert!(
                 ingest_audit_results(
                     store,
@@ -380,6 +389,11 @@ fn given_checks_sharing_an_audit_name_when_people_read_them_then_binding_keys_an
                 .await
                 .expect("real audit ingestion")
                 .applied
+            );
+            assert_eq!(
+                next_topic(&mut feed).await.as_deref(),
+                Some("node_status:development"),
+                "the server handled the ingest's change before the read"
             );
             let (_, list) = get(&client, (&api.url, &viewer), &base_path).await;
             let archived_check = list
