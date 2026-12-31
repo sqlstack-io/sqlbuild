@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use crate::file_paths::_helpers::diagnostics::file_path_diagnostics;
 use crate::file_paths::main::anchor_file_paths::anchor_file_paths;
 use crate::file_paths::main::file_path_sites::file_path_sites;
-use crate::file_paths::tests::helpers::fastest_anchoring;
+use crate::file_paths::tests::helpers::fastest_anchorings;
 use crate::file_paths::tests::test_types::{
     AnchorScalingTestCase, AnchorTestCase, AnchorWorkTestCase, DialectSitesTestCase,
     RefusalTestCase,
@@ -418,8 +418,8 @@ fn given_file_calls_nested_four_times_deeper_when_anchored_then_time_grows_about
                 ")".repeat(depth)
             )
         };
-        let shallow: Duration = fastest_anchoring(&nested(test_case.depth));
-        let deep: Duration = fastest_anchoring(&nested(test_case.depth * 4));
+        let (shallow, deep): (Duration, Duration) =
+            fastest_anchorings(&nested(test_case.depth), &nested(test_case.depth * 4));
         let ratio: f64 = deep.as_secs_f64() / shallow.as_secs_f64().max(f64::EPSILON);
         assert!(
             ratio <= test_case.expected_at_most_ratio,
