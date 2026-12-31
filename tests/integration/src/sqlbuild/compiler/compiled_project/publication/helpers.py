@@ -26,7 +26,7 @@ import threading
 import time
 import tomllib
 from bisect import bisect_right
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
 from contextlib import (
     AbstractContextManager,
@@ -1058,7 +1058,7 @@ class ControlRelay:
         self.requests: Counter[str] = Counter()
         # Every request's path, and the statuses to answer a path's next requests with.
         self.paths: Counter[str] = Counter()
-        self.answers: dict[str, list[int]] = {}
+        self.answers: defaultdict[str, list[int]] = defaultdict(list)
         self.calendar_edits: list[Path] = []
         # When the test last took the relay down.
         self.down_since: datetime = datetime.now(UTC)
@@ -1080,7 +1080,7 @@ class ControlRelay:
     def answer(self, path: str, status: int) -> None:
         """Answer the next request for `path` with `status` instead of relaying it."""
         with self._lock:
-            self.answers.setdefault(path, []).append(status)
+            self.answers[path].append(status)
 
     def down(self) -> None:
         with self._lock:
@@ -1116,15 +1116,10 @@ class ControlRelay:
     def _count(self, source: socket.socket, target: socket.socket) -> None:
         """Relay a worker's requests, counting each one's path."""
         pending: bytes = b""
+        reply: bytes = b""
         try:
-            while data := source.recv(65536):
+            while (data := source.recv(65536)) and not (reply := self._reply(data)):
                 pending += data
-                if (status := self._answered(data)) is not None:
-                    source.sendall(
-                        f"HTTP/1.1 {status} Relay\r\ncontent-type: application/json\r\n"
-                        "content-length: 2\r\nconnection: close\r\n\r\n{}".encode()
-                    )
-                    break
                 end: int = 0
                 for request in _RUN_REQUEST.finditer(pending):
                     with self._lock:
@@ -1132,22 +1127,28 @@ class ControlRelay:
                     end = request.end()
                 pending = pending[end:][-512:]
                 target.sendall(data)
+            source.sendall(reply)
         except OSError:
             pass
         finally:
             source.close()
             target.close()
 
-    def _answered(self, data: bytes) -> int | None:
-        """Count each request in `data` by its path, and the status to answer it with instead."""
-        status: int | None = None
+    def _reply(self, data: bytes) -> bytes:
+        """Count each request in `data` by its path, and the answer to send instead of relaying
+        it, which is empty unless a test set one for one of those paths."""
+        statuses: list[int] = []
         with self._lock:
             for request in _REQUEST_PATH.finditer(data):
                 path: str = request.group(1).decode()
                 self.paths[path] += 1
-                if self.answers.get(path):
-                    status = self.answers[path].pop(0)
-        return status
+                statuses += self.answers[path][:1]
+                del self.answers[path][:1]
+        return b"".join(
+            f"HTTP/1.1 {status} Relay\r\ncontent-type: application/json\r\n"
+            "content-length: 2\r\nconnection: close\r\n\r\n{}".encode()
+            for status in statuses[-1:]
+        )
 
     def _pump(self, source: socket.socket, target: socket.socket) -> None:
         """Relay the server's answers."""

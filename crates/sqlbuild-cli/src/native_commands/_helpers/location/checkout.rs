@@ -216,7 +216,6 @@ pub(crate) async fn next_upload(
             {
                 return Err(ControlError::Invalid(error.to_string()));
             }
-            // Any other failure leaves the served generation running; the next poll asks again.
             Err(_) => continue,
         };
         let id = checkout.snapshot_id;

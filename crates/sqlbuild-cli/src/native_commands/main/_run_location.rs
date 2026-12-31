@@ -67,7 +67,6 @@ pub(super) async fn run_location(
                 Some(checkout) => {
                     match compile(&options, script, &checkout, record.generation).await {
                         Ok((pinned, _)) => pinned,
-                        // A new upload replaces the live checkout; until then it is prepared again every 30 seconds.
                         Err(error) => {
                             drop(write_output(&[(
                                 Stream::Stderr,
@@ -105,7 +104,6 @@ pub(super) async fn run_location(
                     let mut pinned = pin(&options, script, record.generation, None).await?;
                     if let Some(active) = pinned.checkout.as_mut() {
                         active.locations = locations;
-                        // A snapshot published from the folder renews its calendars here until the first upload replaces it.
                         active.calendar_snapshot = Some(record.snapshot_id);
                     }
                     pinned

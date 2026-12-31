@@ -12,6 +12,7 @@ import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     CheckoutPublishTestCase,
+    FolderCalendarRenewalTestCase,
     SnapshotApi,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
@@ -112,9 +113,10 @@ def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_
         },
     )
     with control_database(test_case.backend) as database_url:
-        control_store: dict[str, str] = (
-            {"SQLBUILD_CONTROL_DATABASE_URL": database_url} if database_url else {}
-        )
+        control_store: dict[str, str] = {
+            True: {},
+            False: {"SQLBUILD_CONTROL_DATABASE_URL": str(database_url)},
+        }[database_url is None]
         database: str = database_url or f"sqlite://{tmp_path}/.sqlbuild/control.sqlite3"
 
         def admin(*arguments: str) -> dict[str, Any]:
@@ -287,8 +289,17 @@ def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_
             )
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FolderCalendarRenewalTestCase(
+            "a folder-published calendar on SQLite", "development", 1, "renewed"
+        )
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_folder_published_calendar_when_its_target_takes_uploads_then_the_location_renews_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    test_case: FolderCalendarRenewalTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     binary: Path = Path(sys.executable).with_name("sqb")
     installation: tuple[Path, Path] = binary, tmp_path
@@ -296,13 +307,13 @@ def test_given_a_folder_published_calendar_when_its_target_takes_uploads_then_th
     log: Path = tmp_path / "location.log"
     config: Path = tmp_path / "server.toml"
     config.write_text(
-        f'[targets.development]\nartifact_store = "{(tmp_path / "objects").as_uri()}"\n'
+        f'[targets.{test_case.target}]\nartifact_store = "{(tmp_path / "objects").as_uri()}"\n'
     )
     write_files(
         project_dir=folder,
         files={
-            "sqlbuild_project.toml": 'name = "orders"\nadapter = "duckdb"\ndefault_target = "development"\n'
-            '[connection]\ndatabase = "orders.db"\n[targets.development]\nschema = "main"\n',
+            "sqlbuild_project.toml": f'name = "orders"\nadapter = "duckdb"\ndefault_target = "{test_case.target}"\n'
+            f'[connection]\ndatabase = "orders.db"\n[targets.{test_case.target}]\nschema = "main"\n',
             "sql/models/orders.sql": "MODEL (description 'Orders.');\nSELECT 1 AS order_id\n",
             "orchestration/jobs/delivery_job.toml": 'name = "delivery_job"\ndescription = "Build orders at delivery times."\nselect = "orders"\n'
             + CALENDAR_SCHEDULE,
@@ -327,10 +338,18 @@ def test_given_a_folder_published_calendar_when_its_target_takes_uploads_then_th
         {"SQLBUILD_LOCATION_TOKEN": token, "HOME": str(tmp_path)}
     )
     location_args: list[str] = [str(binary), "--project-dir", str(folder), "location"]
-    scope: list[str] = ["--location-id", location, "--target", "development"]
+    scope: list[str] = ["--location-id", location, "--target", test_case.target]
     with serve(installation) as url:
         published: subprocess.CompletedProcess[str] = subprocess.run(
-            [*location_args, "publish", "--server", url, *scope, "--generation", "1"],
+            [
+                *location_args,
+                "publish",
+                "--server",
+                url,
+                *scope,
+                "--generation",
+                str(test_case.generation),
+            ],
             env=location_env,
             capture_output=True,
             text=True,
@@ -350,7 +369,7 @@ def test_given_a_folder_published_calendar_when_its_target_takes_uploads_then_th
         ),
     ) as url:
         api: SnapshotApi = SnapshotApi(url=url, location_id=location, bearer=token)
-        snapshot: str = current_snapshot(api, "development")["record"]["snapshot_id"]
+        snapshot: str = current_snapshot(api, test_case.target)["record"]["snapshot_id"]
         scheduler: Path = tmp_path / "scheduler.toml"
         write_server_config(
             scheduler,
@@ -359,7 +378,7 @@ def test_given_a_folder_published_calendar_when_its_target_takes_uploads_then_th
                     "local": [
                         {
                             "location": "orders",
-                            "target": "development",
+                            "target": test_case.target,
                             "server_url": url,
                             "slots": 1,
                             "project_dir": str(folder),
@@ -392,11 +411,20 @@ def test_given_a_folder_published_calendar_when_its_target_takes_uploads_then_th
         ):
             wait_for_log(process, log, "uploaded checkouts (artifact_store configured)")
             deadline: float = time.monotonic() + 60
-            while not control_query(
-                database,
-                "SELECT request_id FROM sqb_calendar_results WHERE outcome='renewed' AND snapshot_id=?",
-                snapshot,
+            outcomes: set[str] = set()
+            while (
+                test_case.expected_outcome not in outcomes
+                and process.poll() is None
+                and time.monotonic() < deadline
             ):
-                assert process.poll() is None and time.monotonic() < deadline, log.read_text()
                 time.sleep(0.2)
-            assert current_snapshot(api, "development")["record"]["snapshot_id"] == snapshot
+                outcomes = {
+                    row[0]
+                    for row in control_query(
+                        database,
+                        "SELECT outcome FROM sqb_calendar_results WHERE snapshot_id=?",
+                        snapshot,
+                    )
+                }
+            assert test_case.expected_outcome in outcomes, log.read_text()
+            assert current_snapshot(api, test_case.target)["record"]["snapshot_id"] == snapshot

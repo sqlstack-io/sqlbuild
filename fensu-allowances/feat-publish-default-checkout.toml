@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 239
+reason = "Publishing a checkout to an upload target with sqb publish, renewing an uploaded or folder-published calendar on the location, and keeping an upload location serving through control-server outages and checkouts it can't prepare."

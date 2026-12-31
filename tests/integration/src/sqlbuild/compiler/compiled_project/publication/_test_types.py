@@ -1503,6 +1503,15 @@ class CheckoutPublishTestCase:
 
 
 @dataclass(frozen=True)
+class FolderCalendarRenewalTestCase:
+    description: str
+    target: str
+    generation: int
+    # The calendar result the location records for the folder-published snapshot.
+    expected_outcome: str
+
+
+@dataclass(frozen=True)
 class KeyedRepublishTestCase:
     description: str
     role: str
