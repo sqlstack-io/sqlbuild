@@ -159,3 +159,18 @@ class RepeatedKeyScaleTestCase:
     batch_keys: int
     expected_note: str
     expected_max_seconds: float
+
+
+@dataclass(frozen=True)
+class CursorColumnTypeE2ETestCase:
+    """One cursor column type on one engine, loaded at every grain, then given a newer row."""
+
+    description: str
+    adapter: str
+    connection: str
+    column_type: str
+    # The seed's first rows, then the row added before the second build, as CSV lines.
+    rows: tuple[str, ...]
+    later_row: str
+    expected_first_ids: tuple[int, ...]
+    expected_later_ids: tuple[int, ...]
