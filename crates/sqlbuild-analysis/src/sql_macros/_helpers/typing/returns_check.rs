@@ -104,7 +104,10 @@ fn body_probe(
 
 /// What inference knows of the body's type.
 fn inferred_body_type(parser: &dyn NativeDialect, probe: &str, table: &RelationShapes) -> BodyType {
-    let Some(outputs) = probe_outputs(parser, probe, &ProbeSchema::new(table)) else {
+    let Ok(statement) = parser.read_whole(probe) else {
+        return BodyType::Unknown;
+    };
+    let Some(outputs) = probe_outputs(parser, probe, &ProbeSchema::new(table), &statement) else {
         return BodyType::Unknown;
     };
     match outputs.into_iter().next() {

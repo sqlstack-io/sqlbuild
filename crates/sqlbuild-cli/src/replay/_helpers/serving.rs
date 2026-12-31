@@ -28,6 +28,7 @@ pub(crate) fn stored_output(record: &LaunchRecord, rules: &ReuseRules) -> Option
         identity: host_identity(record),
         bypass_requested: None,
         json_output: record.json_output,
+        replay_only: true,
         rules,
     });
     if attempt.outcome != ReuseOutcome::Hit || attempt.replay_failed {

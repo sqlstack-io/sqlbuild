@@ -130,6 +130,12 @@ pub(super) struct LexicalRulesCallsTestCase {
     pub(super) expected_calls: &'static [&'static str],
 }
 
+pub(super) struct ProbeTypesTestCase {
+    pub(super) description: &'static str,
+    pub(super) model: usize,
+    pub(super) expected_type: &'static str,
+}
+
 pub(crate) struct ProbeSchemaLookupTestCase {
     pub(crate) description: &'static str,
     pub(crate) relation: &'static str,

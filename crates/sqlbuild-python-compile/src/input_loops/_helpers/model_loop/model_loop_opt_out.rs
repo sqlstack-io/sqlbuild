@@ -1,6 +1,7 @@
 //! Rejected `sql_analysis false` opt-outs, and native-route analysis skipped on a parser gap.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
@@ -9,7 +10,9 @@ use sqlbuild_analysis::analysis_route::main::aligned_offset::aligned_offset;
 use sqlbuild_analysis::analysis_route::main::native_gap::native_gap;
 use sqlbuild_analysis::analysis_route::main::skipped_analysis::skipped_analysis;
 use sqlbuild_analysis::analysis_route::main::unavailable_analysis::unavailable_analysis;
-use sqlbuild_analysis::analysis_route::models::{AnalysisRoute, GapPosition, GapSite, LocatedGap};
+use sqlbuild_analysis::analysis_route::models::{
+    AnalysisRoute, GapPosition, GapSite, LocatedGap, ParseFacts, ParserGap,
+};
 use sqlbuild_analysis::analysis_route::types::NativeDialect;
 use sqlbuild_analysis::assembly::project::models::SyntaxCheck;
 use sqlbuild_analysis::compiled_project::main::authored_model_offset::authored_model_offset;
@@ -144,8 +147,8 @@ type GapOutcome = Result<Option<(bool, &'static str, String)>, String>;
 
 impl GapJob {
     /// The first gap in the model's query or hooks, as P001 or P026 names it.
-    fn outcome(&self) -> GapOutcome {
-        let Some((check, gap)) = first_native_gap(self.dialect, &self.checks)? else {
+    fn outcome(&self, facts: &ParseFacts<Option<ParserGap>>) -> GapOutcome {
+        let Some((check, gap)) = first_native_gap(self.dialect, &self.checks, facts)? else {
             return Ok(None);
         };
         let authored: Option<AuthoredQuery<'_>> =
@@ -203,6 +206,7 @@ struct QueuedGap {
 
 /// Each queued gap parse, settled in loop order before the model loop returns.
 pub(crate) struct GapQueue {
+    facts: Arc<ParseFacts<Option<ParserGap>>>,
     sender: Sender<(usize, GapOutcome)>,
     receiver: Receiver<(usize, GapOutcome)>,
     queued: Vec<QueuedGap>,
@@ -219,6 +223,7 @@ impl GapQueue {
             sender,
             receiver,
             queued: Vec::new(),
+            facts: Arc::default(),
             next_record: 0,
             parsed,
         }
@@ -262,8 +267,9 @@ impl GapQueue {
             discarded: false,
         });
         let sender: Sender<(usize, GapOutcome)> = self.sender.clone();
+        let facts = Arc::clone(&self.facts);
         spawned(move || {
-            let outcome: GapOutcome = catch_compiler_panic(|| job.outcome());
+            let outcome: GapOutcome = catch_compiler_panic(|| job.outcome(&facts));
             let _ = sender.send((slot, outcome));
         });
     }
@@ -466,7 +472,7 @@ fn first_gap<'a>(
     context: &LoopContext<'_, '_>,
     checks: &'a [SiteCheck],
 ) -> PyResult<Option<(&'a SiteCheck, LocatedGap)>> {
-    first_native_gap(dialect, checks)
+    first_native_gap(dialect, checks, &ParseFacts::default())
         .map_err(|message| compile_error(context.classes, &message, None))
 }
 
@@ -474,10 +480,11 @@ fn first_gap<'a>(
 fn first_native_gap<'a>(
     dialect: &dyn NativeDialect,
     checks: &'a [SiteCheck],
+    facts: &ParseFacts<Option<ParserGap>>,
 ) -> Result<Option<(&'a SiteCheck, LocatedGap)>, String> {
     let mut first: Option<(&'a SiteCheck, LocatedGap)> = None;
     for site in checks {
-        if let Some(gap) = native_gap(dialect, &site.check)? {
+        if let Some(gap) = native_gap(dialect, &site.check, facts)? {
             if gap.syntax {
                 return Ok(Some((site, gap)));
             }

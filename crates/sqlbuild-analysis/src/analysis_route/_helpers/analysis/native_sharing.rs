@@ -350,10 +350,24 @@ fn drop_unprobed_keys(
         .flat_map(|member| member.model.lineage_references.iter())
         .map(|(name, _, _)| name.as_str())
         .collect();
+    let mut stand_ins: HashMap<usize, (String, Option<String>)> = HashMap::new();
+    for name in &names {
+        stand_ins.entry(name.len()).or_insert_with(|| {
+            let text = PROBE_LETTER.to_string().repeat(name.len());
+            let tree = relation_probe(dialect, &text);
+            (text, tree)
+        });
+    }
     let ordinary: HashSet<String> = pool.install(|| {
         names
             .par_iter()
-            .filter(|name| ordinary_name(dialect, name))
+            .filter(|name| {
+                let Some((stand_in, Some(expected))) = stand_ins.get(&name.len()) else {
+                    return false;
+                };
+                relation_probe(dialect, name)
+                    .is_some_and(|tree| tree.replace(**name, stand_in) == *expected)
+            })
             .map(|name| (*name).to_owned())
             .collect()
     });
@@ -369,17 +383,11 @@ fn drop_unprobed_keys(
     }
 }
 
-/// Whether the parser reads `FROM name` as it reads `FROM` a same-length plain stand-in.
-fn ordinary_name(dialect: &dyn NativeDialect, name: &str) -> bool {
-    let stand_in: String = PROBE_LETTER.to_string().repeat(name.len());
-    let probe = |relation: &str| {
-        dialect
-            .read_whole(&format!("SELECT * FROM {relation}"))
-            .map(|tree| format!("{tree:?}"))
-    };
-    match (probe(name), probe(&stand_in)) {
-        (Ok(named), Ok(standing)) => named.replace(name, &stand_in) == standing,
-        _ => false,
+/// Compare each relation's parse with the plain stand-in of the same length.
+fn relation_probe(dialect: &dyn NativeDialect, name: &str) -> Option<String> {
+    match dialect.read_whole(&format!("SELECT * FROM {name}")) {
+        Ok(tree) => Some(format!("{tree:?}")),
+        Err(_) => None,
     }
 }
 

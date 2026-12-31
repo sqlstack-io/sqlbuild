@@ -1072,7 +1072,7 @@ fn unowned<'a>(rerun: &Rerun, diagnostics: &'a [CapturedDiagnostic]) -> Vec<&'a 
 
 pub(crate) fn finished<'py>(
     ran: Round<'py>,
-    base: Base,
+    mut base: Base,
     rerun: &Rerun,
     (py, changed_files): (Python<'py>, usize),
 ) -> PyResult<DeltaOutcome<'py>> {
@@ -1125,7 +1125,7 @@ pub(crate) fn finished<'py>(
     let merge: RecordMerge = RecordMerge {
         kept: stamps_where_moved(
             &std::path::absolute(base.project_dir.join(TARGET_DIRECTORY_NAME))?,
-            base.stored.inputs.target_files.clone(),
+            std::mem::take(&mut base.stored.inputs.target_files),
         ),
         environment_names: base.image.environment_names.clone(),
         module_paths: base
