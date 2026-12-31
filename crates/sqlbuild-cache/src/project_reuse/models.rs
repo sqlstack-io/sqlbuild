@@ -144,6 +144,8 @@ pub struct ReuseCheck<'a> {
     /// Why the command line turns reuse off (no cache, manifest, profiling or debug), if it does.
     pub bypass_requested: Option<FullCompileReason>,
     pub json_output: bool,
+    /// The launcher hands misses to another process, which checks the project again.
+    pub replay_only: bool,
     pub rules: &'a ReuseRules,
 }
 

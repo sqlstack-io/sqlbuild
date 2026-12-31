@@ -272,7 +272,9 @@ pub(crate) fn stamps_where_moved(target: &Path, stamps: Vec<PathStamp>) -> Vec<P
     for mut stamp in stamps {
         for root in &roots {
             if let Some(rest) = stamp.relative_path.strip_prefix(root.as_str()) {
-                stamp.relative_path = format!("{to}{rest}");
+                if root != &to {
+                    stamp.relative_path = format!("{to}{rest}");
+                }
                 break;
             }
         }

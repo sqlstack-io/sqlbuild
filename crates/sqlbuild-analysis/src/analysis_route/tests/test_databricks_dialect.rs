@@ -80,7 +80,7 @@ fn given_databricks_model_sql_when_probing_its_parser_then_only_sql_it_reads_who
                 .collect(),
         };
         assert_eq!(
-            native_gap(&DatabricksDialect, &check),
+            native_gap(&DatabricksDialect, &check, &Default::default()),
             Ok(test_case.expected_gap),
             "{}",
             test_case.description

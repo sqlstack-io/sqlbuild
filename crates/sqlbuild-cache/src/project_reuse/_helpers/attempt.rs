@@ -124,6 +124,9 @@ pub(crate) fn check(check: ReuseCheck<'_>) -> ReuseAttempt {
             attempt.replay = Some(output);
             return attempt;
         }
+        if check.replay_only {
+            return attempt;
+        }
         attempt.restamped = restamped_paths(&inputs.project_files, &attempt.snapshot);
         if comparison.unchanged {
             attempt.delta = DeltaCandidate::Unavailable(OUTPUT_UNREADABLE);
@@ -149,9 +152,11 @@ pub(crate) fn check(check: ReuseCheck<'_>) -> ReuseAttempt {
             ));
         }
     }
-    let known: usize = attempt.digests.len();
-    attempt.digests = with_missing_digests(&attempt, &HashSet::new(), rules.racy_window_ns);
-    attempt.digested_files += attempt.digests.len() - known;
+    if !check.replay_only {
+        let known: usize = attempt.digests.len();
+        attempt.digests = with_missing_digests(&attempt, &HashSet::new(), rules.racy_window_ns);
+        attempt.digested_files += attempt.digests.len() - known;
+    }
     attempt
 }
 
@@ -357,11 +362,17 @@ fn stored_inputs(
 }
 
 fn same_snapshot(left: &[PathStamp], right: &[PathStamp]) -> bool {
-    let index = |stamps: &[PathStamp]| -> HashMap<String, PathStamp> {
-        stamps
-            .iter()
-            .map(|stamp| (stamp.relative_path.clone(), stamp.clone()))
-            .collect()
-    };
-    left.len() == right.len() && index(left) == index(right)
+    if left.len() != right.len() {
+        return false;
+    }
+    if left == right {
+        return true;
+    }
+    let mut index: HashMap<&str, &PathStamp> = left
+        .iter()
+        .map(|stamp| (stamp.relative_path.as_str(), stamp))
+        .collect();
+    right
+        .iter()
+        .all(|stamp| index.remove(stamp.relative_path.as_str()) == Some(stamp))
 }

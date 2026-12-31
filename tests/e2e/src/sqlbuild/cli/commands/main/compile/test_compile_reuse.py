@@ -63,6 +63,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     record_digested_files,
     recorded_events,
     remove_stored_output,
+    rename_compiled_model,
     replace_project_text,
     rewrite_compiled_model_unchanged,
     rewrite_macro_without_change,
@@ -257,6 +258,10 @@ _CONTRACT_ERROR_MODEL: str = (
         ),
         CompileReuseInvalidationTestCase(
             description="compiled_artifact_edited", edit=edit_compiled_model
+        ),
+        CompileReuseInvalidationTestCase(
+            description="compiled_artifact_replaced_at_another_path",
+            edit=rename_compiled_model,
         ),
         CompileReuseInvalidationTestCase(
             description="stale_compiled_artifact_added", edit=add_stale_compiled_file

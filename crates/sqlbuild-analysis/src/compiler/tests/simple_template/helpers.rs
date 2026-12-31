@@ -3,7 +3,7 @@ use sqlbabel_syntax::Dialect;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
 use crate::compiler::_helpers::sql_tests::planning::{
-    AnalysisTemplate, SqlTestPatterns, parsed_analysis_template,
+    AnalysisTemplate, SqlTestPatterns, uncached_analysis_template,
 };
 use crate::compiler::_helpers::sql_tests::rendering::sql_test_parser;
 use crate::compiler::_helpers::sql_tests::simple_template::simple_analysis_template;
@@ -89,7 +89,7 @@ pub(crate) fn simple_template_corpus_outcome(
         mismatches: recognized
             .into_iter()
             .filter_map(|(sql, fast)| {
-                let parsed = parsed_analysis_template(&sql, (parser, &patterns));
+                let parsed = uncached_analysis_template(&sql, (parser, &patterns));
                 (Some(&fast) != parsed.as_ref())
                     .then(|| format!("{sql}: fast={fast:?}, parsed={parsed:?}"))
             })

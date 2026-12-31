@@ -58,19 +58,22 @@ impl NativeDialect for BigQueryDialect {
     }
 
     /// The query read against a schema that knows BigQuery's own types, which a cast may name.
-    fn analyse(&self, input: &AnalysisInput<'_>) -> Result<NativeAnalysis, ParserGap> {
-        let statement: Expression = self.read_whole(input.sql)?;
+    fn analyse_statement(
+        &self,
+        statement: &Expression,
+        input: &AnalysisInput<'_>,
+    ) -> NativeAnalysis {
         let types: BigQueryTypes<'_> = BigQueryTypes {
             schema: input.schema,
         };
-        Ok(native_analysis(
+        native_analysis(
             self,
-            &statement,
+            statement,
             &AnalysisInput {
                 schema: &types,
                 ..*input
             },
-        ))
+        )
     }
 
     /// A spelling BigQuery cannot read, such as TEXT or DOUBLE, takes its family's BigQuery type.

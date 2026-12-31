@@ -1,5 +1,8 @@
 //! What a dialect's native analysis module provides.
 
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
+
 use sqlbabel_semantics::dialects::types::DialectProfile;
 use sqlbabel_syntax::tokens::errors::Error as TokenError;
 use sqlbabel_syntax::tokens::models::Token;
@@ -15,6 +18,8 @@ use crate::analysis_route::models::{AnalysisInput, NativeAnalysis, ParserGap, Ty
 use crate::assembly::analysis_session::models::SessionSchema;
 use crate::assembly::analysis_session::types::Shapes;
 use crate::type_system::models::NormalizedType;
+
+pub(super) type FactsByText<T> = HashMap<String, Arc<OnceLock<T>>>;
 
 /// A dialect whose SQL SQLBabel analyses in place of Polyglot.
 pub trait NativeDialect: Sync {
@@ -70,7 +75,16 @@ pub trait NativeDialect: Sync {
     /// The outputs, lineage and findings of the query `input.sql` in SQLBuild's facts and codes.
     fn analyse(&self, input: &AnalysisInput<'_>) -> Result<NativeAnalysis, ParserGap> {
         let statement: Expression = self.read_whole(input.sql)?;
-        Ok(native_analysis(self, &statement, input))
+        Ok(self.analyse_statement(&statement, input))
+    }
+
+    /// Analyse a statement read whole by this dialect, using the current caller's schema.
+    fn analyse_statement(
+        &self,
+        statement: &Expression,
+        input: &AnalysisInput<'_>,
+    ) -> NativeAnalysis {
+        native_analysis(self, statement, input)
     }
 
     /// A macro body's one expression, read as the projection of `SELECT <body>`.

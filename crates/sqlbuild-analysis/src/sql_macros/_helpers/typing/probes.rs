@@ -2,11 +2,13 @@
 
 use std::collections::HashMap;
 
+use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use sqlbabel_semantics::lineage::models::{Nullability, SchemaColumn};
 use sqlbabel_semantics::lineage::types::LineageSchema;
+use sqlbabel_syntax::Expression;
 
 use crate::analysis_route::main::analysis_route::analysis_route;
-use crate::analysis_route::models::{AnalysisInput, AnalysisRoute, NativeAnalysis};
+use crate::analysis_route::models::{AnalysisInput, AnalysisRoute, NativeAnalysis, ParseFacts};
 use crate::analysis_route::types::NativeDialect;
 use crate::sql_macros::_helpers::parsing::header::unquoted;
 use crate::sql_macros::_helpers::parsing::lexing::{Token, TokenKind, tokens};
@@ -19,7 +21,7 @@ use crate::sql_macros::constants::{
 use crate::sql_macros::models::{
     ArgumentCheck, ArgumentExpectation, CallScope, SlotMapping, SqlMacroCheck, SqlMacroFinding,
 };
-use crate::sql_macros::types::{ProbeColumns, RelationShapes};
+use crate::sql_macros::types::{ArgumentCheckInput, ProbeColumns, RelationShapes};
 
 /// Where one argument's evidence is: a probe's whole column list, or one probe column.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,7 +187,12 @@ fn prefix_end(text: &str, names: &HashMap<String, usize>) -> usize {
 }
 
 /// Only truncate a valid WITH list whose definitions can refer solely backwards.
-fn prefix_index(sql: &str, parts: &QueryParts, dialect: &str) -> Option<HashMap<String, usize>> {
+fn prefix_index(
+    sql: &str,
+    parts: &QueryParts,
+    dialect: &str,
+    prefixes: &ParseFacts<Option<()>>,
+) -> Option<HashMap<String, usize>> {
     let mut names: HashMap<String, usize> = HashMap::new();
     for (index, cte) in parts.ctes.iter().enumerate() {
         if !cte
@@ -208,14 +215,21 @@ fn prefix_index(sql: &str, parts: &QueryParts, dialect: &str) -> Option<HashMap<
         return None;
     };
     let prefix = with_prefix(sql, parts, parts.ctes.len());
-    match parser.read_whole(&format!("{prefix}SELECT 1")) {
-        Ok(_) => Some(names),
+    let query = format!("{prefix}SELECT 1");
+    prefixes.read(parser.name(), &query, || match parser.read_whole(&query) {
+        Ok(_) => Some(()),
         Err(_) => None,
-    }
+    })?;
+    Some(names)
 }
 
 /// The probes reading every check's evidence from the analysed query `sql`.
-pub(crate) fn probe_plan(sql: &str, checks: &[SqlMacroCheck], dialect: &str) -> ProbePlan {
+pub(crate) fn probe_plan(
+    sql: &str,
+    checks: &[SqlMacroCheck],
+    dialect: &str,
+    prefixes: &ParseFacts<Option<()>>,
+) -> ProbePlan {
     let mut plan: ProbePlan = ProbePlan::default();
     let parts: Option<QueryParts> = match tokens(sql) {
         Ok(scanned) => top_level_parts(sql, &scanned),
@@ -280,7 +294,7 @@ pub(crate) fn probe_plan(sql: &str, checks: &[SqlMacroCheck], dialect: &str) -> 
         plan.evidence.push(evidence);
     }
     let names = if scopes.len() > 1 && !parts.ctes.is_empty() {
-        prefix_index(sql, &parts, dialect)
+        prefix_index(sql, &parts, dialect, prefixes)
     } else {
         None
     };
@@ -565,19 +579,41 @@ fn shown_type(inferred: &str) -> &str {
     }
 }
 
-/// One model's probes' output columns, inferred against its bound relations by the native route.
+/// Parse identical probes together, inferring output types separately for each model's schema.
 pub(crate) fn model_probes(
     dialect: &str,
-    probes: &[String],
-    schema: &RelationShapes,
-) -> Vec<ProbeColumns> {
+    plans: &[ProbePlan],
+    models: &[ArgumentCheckInput<'_>],
+) -> Vec<Vec<ProbeColumns>> {
+    let mut columns: Vec<Vec<ProbeColumns>> = plans
+        .iter()
+        .map(|plan| vec![None; plan.probes.len()])
+        .collect();
     let AnalysisRoute::Native(parser) = analysis_route(Some(dialect)) else {
-        return vec![None; probes.len()];
+        return columns;
     };
-    let schema: ProbeSchema = ProbeSchema::new(schema);
-    let mut columns: Vec<ProbeColumns> = Vec::with_capacity(probes.len());
-    for sql in probes {
-        columns.push(probe_outputs(parser, sql, &schema).and_then(probe_columns));
+    let mut groups: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
+    for (model, plan) in plans.iter().enumerate() {
+        for (index, sql) in plan.probes.iter().enumerate() {
+            groups.entry(sql).or_default().push((model, index));
+        }
+    }
+    let results: Vec<_> = groups
+        .into_par_iter()
+        .flat_map_iter(|(sql, positions)| {
+            let statement = parser.read_whole(sql);
+            positions.into_iter().filter_map(move |(model, index)| {
+                let Ok(tree) = &statement else {
+                    return None;
+                };
+                let schema = ProbeSchema::new(models[model].1);
+                let outputs = probe_outputs(parser, sql, &schema, tree)?;
+                Some((model, index, probe_columns(outputs)))
+            })
+        })
+        .collect();
+    for (model, index, result) in results {
+        columns[model][index] = result;
     }
     columns
 }
@@ -637,12 +673,13 @@ fn schema_columns(columns: &[(String, String)]) -> Vec<SchemaColumn> {
         .collect()
 }
 
-/// The native analysis of probe `sql` over `schema`; `None` where the parser cannot read it whole.
+/// The native analysis of probe `sql` over `schema`.
 fn probe_analysis(
     parser: &dyn NativeDialect,
     sql: &str,
     schema: &ProbeSchema,
-) -> Option<NativeAnalysis> {
+    statement: &Expression,
+) -> NativeAnalysis {
     let input = AnalysisInput {
         sql,
         schema,
@@ -650,10 +687,7 @@ fn probe_analysis(
         extension_functions: &[],
         quoted_ignore_case: false,
     };
-    let Ok(analysis) = parser.analyse(&input) else {
-        return None;
-    };
-    Some(analysis)
+    parser.analyse_statement(statement, &input)
 }
 
 /// The output columns of `sql` over `schema` with their types, unless a star stayed unexpanded.
@@ -661,8 +695,9 @@ pub(crate) fn probe_outputs(
     parser: &dyn NativeDialect,
     sql: &str,
     schema: &ProbeSchema,
+    statement: &Expression,
 ) -> Option<Vec<(String, Option<String>)>> {
-    let analysis: NativeAnalysis = probe_analysis(parser, sql, schema)?;
+    let analysis: NativeAnalysis = probe_analysis(parser, sql, schema, statement);
     if analysis.has_star && !analysis.star_resolved {
         return None;
     }
@@ -681,13 +716,17 @@ pub(crate) fn probe_type_errors(
     sql: &str,
     schema: &ProbeSchema,
 ) -> Vec<(String, String)> {
-    probe_analysis(parser, sql, schema).map_or_else(Vec::new, |analysis| {
-        analysis
-            .diagnostics
-            .into_iter()
-            .map(|finding| (finding.code, finding.message))
-            .collect()
-    })
+    parser.read_whole(sql).map_or_else(
+        |_| Vec::new(),
+        |statement| {
+            let analysis = probe_analysis(parser, sql, schema, &statement);
+            analysis
+                .diagnostics
+                .into_iter()
+                .map(|finding| (finding.code, finding.message))
+                .collect()
+        },
+    )
 }
 
 /// A probe's typed output columns, unless analysis left a star unexpanded.
