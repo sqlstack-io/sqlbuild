@@ -30,6 +30,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     scheduled_worker,
     snapshot_api,
     wait_for_generation,
+    wait_for_published_lines,
     wait_for_run,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
@@ -225,6 +226,7 @@ def test_given_a_served_calendar_when_a_provider_recovers_after_exhaustion_then_
             assert (
                 len(third["documents"]["triggers"]["order_reporting_job"]["schedule"]["times"]) == 1
             )
+            wait_for_published_lines(publications, [1, 2], process, log)
         assert [
             json.loads(line)["generation"] for line in publications.read_text().splitlines()
         ] == [1, 2]
