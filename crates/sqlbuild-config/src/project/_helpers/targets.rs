@@ -8,14 +8,16 @@ use crate::project::_helpers::fields::{
     optional_nullable_bool, optional_str, optional_strict_int, optional_text_allowing_empty,
     optional_text_field, string_sequence, text_or_none, value_or_none, variable_values,
 };
-use crate::project::_helpers::keys::{Place, reject_unknown_mapping_keys, validate_allowed_keys};
+use crate::project::_helpers::keys::{
+    Place, problem_failure, reject_unknown_mapping_keys, validate_allowed_keys,
+};
 use crate::project::_helpers::sections::{
     cancel_grace, fixed_duration_seconds, item_timeout, run_on,
 };
 use crate::project::_helpers::values::{int_below, is_int};
 use crate::project::constants::{
-    ALLOW_HTTP_LOGIN_KEY, ALLOW_MISSING_SECRETS_KEY, BUILD_FUNCTIONS_KEY, CLONE_KEYS,
-    CONCURRENCY_KEY, CONFIRMATION_POLICIES, CONTEXT_PLACEHOLDER, DEFAULT_SCHEMA_KEY, ENV_FILE_KEY,
+    ALLOW_MISSING_SECRETS_KEY, BUILD_FUNCTIONS_KEY, CLONE_KEYS, CONCURRENCY_KEY,
+    CONFIRMATION_POLICIES, CONTEXT_PLACEHOLDER, DEFAULT_SCHEMA_KEY, ENV_FILE_KEY,
     EXECUTION_LIMIT_KEYS, IGNORE_AUDIT_FAILURES_KEY, MAX_FULL_ROWS_KEY, MODEL_SINKS_KEY,
     PAUSE_DYNAMIC_KEY, PLAN_FROM_KEY, PLAN_FROM_SOURCES, POOLS_KEY, PRESERVE_VALUE,
     RETENTION_MATERIALIZATIONS, RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, SINK_ENABLED_KEY,
@@ -28,6 +30,7 @@ use crate::project::types::{Entries, Fields, Loaded};
 use crate::recall::constants::RECALL_SECTION;
 use crate::recall::main::recall_section::recall_section;
 use dagnet_discovery::models::ConfigValue;
+use dagnet_project::rules::main::check_control::check_control;
 use sqlbuild_core::identifier_text::main::is_ascii_identifier::is_ascii_identifier;
 
 /// Policy fields of a target, with the enum each projects to.
@@ -482,19 +485,8 @@ fn target_control(control: &ConfigValue, target: TargetPlace<'_>) -> Result<(), 
             format!("{label} is project configuration; set it in sqlbuild_project.toml"),
         ));
     }
-    let place = Place {
-        file: target.file,
-        label: &label,
-    };
-    let mapping = coerce_mapping(Some(control), place)?;
-    validate_allowed_keys(mapping, &[ALLOW_HTTP_LOGIN_KEY], place)?;
-    match get(mapping, ALLOW_HTTP_LOGIN_KEY) {
-        None | Some(ConfigValue::Bool(_)) => Ok(()),
-        Some(_) => Err(ConfigFailure::at(
-            target.file,
-            format!("{label}.{ALLOW_HTTP_LOGIN_KEY} must be true or false"),
-        )),
-    }
+    check_control(control, Some(target.name))
+        .map_err(|problem| problem_failure(target.file, problem))
 }
 
 fn clone_mapping<'a>(mapping: &'a Entries, target: TargetPlace<'_>) -> Loaded<&'a Entries> {

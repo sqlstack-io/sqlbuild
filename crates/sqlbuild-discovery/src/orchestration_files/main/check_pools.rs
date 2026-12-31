@@ -1,6 +1,6 @@
 //! Refuse a job or job group taking a pool the project does not declare, or more of it than its limit.
 
-use sqlbuild_config::project::models::PoolLimits;
+use dagnet_project::rules::models::PoolLimits;
 
 use crate::orchestration_files::_helpers::inventory_files::failure;
 use crate::orchestration_files::_helpers::pools::pool_problem;

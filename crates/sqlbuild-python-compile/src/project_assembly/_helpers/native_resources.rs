@@ -13,7 +13,7 @@ use sqlbuild_analysis::assembly::project::models::{
     SeedFacts, SourceFacts, SyntaxCheck, TargetNamespace, Variable,
 };
 use sqlbuild_core::panics::main::native_failure::native_failure;
-use sqlbuild_model_config::templates::models::Scalar;
+use dagnet_core::templates::models::Scalar;
 use sqlbuild_python_base::positional_record;
 use sqlbuild_python_base::records::main::fields::tag_texts::tag_texts;
 

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use sqlbuild_config::project::models::PoolLimits;
+use dagnet_project::rules::models::PoolLimits;
 
 use crate::models::{DiscoveryFailure, FailureKind};
 use crate::orchestration_files::_helpers::read_group_file::read_group_file;

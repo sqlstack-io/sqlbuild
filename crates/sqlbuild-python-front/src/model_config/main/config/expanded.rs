@@ -8,8 +8,8 @@ use pyo3::types::{
     PyDict, PyDictMethods, PyList, PyListMethods, PyString, PyStringMethods, PyTuple,
     PyTupleMethods,
 };
-use sqlbuild_model_config::templates::main::expand_template_string::expand_template_string;
-use sqlbuild_model_config::templates::models::{StringExpansion, TemplateOptions};
+use dagnet_core::templates::main::expand_template_string::expand_template_string;
+use dagnet_core::templates::models::{StringExpansion, TemplateOptions};
 
 /// Expand every template in `value` and the containers inside it.
 pub fn expanded<'py>(

@@ -10,8 +10,8 @@ use std::cell::RefCell;
 
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyString, PyStringMethods, PyTuple};
-use sqlbuild_model_config::templates::models::TemplateOptions;
-use sqlbuild_model_config::templates::types::TemplateHost;
+use dagnet_core::templates::models::TemplateOptions;
+use dagnet_core::templates::types::TemplateHost;
 
 use crate::model_config::errors::NativeConfigError;
 

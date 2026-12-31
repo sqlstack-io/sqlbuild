@@ -2,7 +2,7 @@
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_analysis::assembly::target_checks::constants::PRESERVE_TARGET_VALUE;
-use sqlbuild_model_config::templates::main::holds_context_placeholder::holds_context_placeholder;
+use dagnet_core::templates::main::holds_context_placeholder::holds_context_placeholder;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// The active target's database or schema as a location: `preserve` or a `${CTX:...}` template names none, since each model resolves its own.

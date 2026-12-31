@@ -82,15 +82,9 @@ pub(crate) fn run_resources(
     let invalid = |reason: String| PyValueError::new_err(format!("job {name} resources: {reason}"));
     let resources: RunResources = serde_json::from_value(Value::Object(written.clone()))
         .map_err(|error| invalid(error.to_string()))?;
-    if resources
-        .cpus
-        .is_some_and(|cpus| !cpus.is_normal() || cpus.is_sign_negative())
-    {
-        return Err(invalid("cpus must be a positive number".into()));
-    }
-    if resources.pids == Some(0) {
-        return Err(invalid("pids must be a positive whole number".into()));
-    }
+    resources
+        .validate()
+        .map_err(|reason| invalid(reason.into()))?;
     Ok(resources)
 }
 

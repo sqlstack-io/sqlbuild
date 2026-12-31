@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use sqlbuild_config::project::models::PoolLimits;
+use dagnet_project::rules::models::PoolLimits;
 
 use crate::orchestration_files::models::RunFile;
 

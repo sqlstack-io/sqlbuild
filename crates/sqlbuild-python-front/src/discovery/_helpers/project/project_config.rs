@@ -6,7 +6,7 @@ use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyBytes, PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple};
 use sqlbuild_config::project::errors::{ConfigFailure, FailureClass, LoadFailure};
 use sqlbuild_config::project::main::load_pool_limits::load_pool_limits;
-use sqlbuild_config::project::models::PoolLimits;
+use dagnet_project::rules::models::PoolLimits;
 use sqlbuild_config::project::models::{Built, ConfigFile, ConfigPaths};
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_python_base::boundary::main::config_value_to_python::config_value_to_python;

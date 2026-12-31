@@ -9,7 +9,7 @@ use crate::model_config::main::model_nodes::unicode_environment::unicode_environ
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
-use sqlbuild_model_config::templates::models::TemplateOptions;
+use dagnet_core::templates::models::TemplateOptions;
 
 use crate::model_config::_helpers::config::config_errors::config_exception;
 use crate::model_config::_helpers::config::config_templates::TemplateOutcome;

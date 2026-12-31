@@ -57,6 +57,6 @@ pub(super) struct GroupDependenciesTestCase {
 pub(super) struct PoolCheckTestCase {
     pub(super) description: &'static str,
     pub(super) files: Vec<(&'static str, &'static str)>,
-    pub(super) limits: sqlbuild_config::project::models::PoolLimits,
+    pub(super) limits: dagnet_project::rules::models::PoolLimits,
     pub(super) expected_failure: Option<(&'static str, &'static str)>,
 }

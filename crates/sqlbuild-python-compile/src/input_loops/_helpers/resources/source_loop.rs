@@ -5,8 +5,8 @@ use pyo3::types::{PyDict, PyDictMethods, PyTuple, PyTupleMethods};
 use sqlbuild_analysis::assembly::project::models::{SyntaxCheck, SyntaxMode};
 use sqlbuild_attachments::cursor_intrinsics::main::intrinsic_free::intrinsic_free;
 use sqlbuild_attachments::cursor_intrinsics::models::IntrinsicCheck;
-use sqlbuild_model_config::templates::main::environment_references::environment_references;
-use sqlbuild_model_config::templates::models::TemplateOptions;
+use dagnet_core::templates::main::environment_references::environment_references;
+use dagnet_core::templates::models::TemplateOptions;
 
 use crate::input_loops::_helpers::model::model_loop::LoopContext;
 use crate::input_loops::_helpers::model::model_loop::compile_error;

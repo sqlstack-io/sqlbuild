@@ -18,7 +18,7 @@ use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_cli::argv::main::job_settings_arguments::job_settings_arguments;
 use sqlbuild_config::project::main::load_pool_limits::load_pool_limits;
 use sqlbuild_config::project::main::project_config_paths::project_config_paths;
-use sqlbuild_config::project::models::PoolLimits;
+use dagnet_project::rules::models::PoolLimits;
 use sqlbuild_discovery::orchestration_files::models::{
     FilePosition, InitialStatus, JobGroupDependencies, JobWorkFile, NamedModule,
     OrchestrationInventory, RunFile, ScheduleSource,
