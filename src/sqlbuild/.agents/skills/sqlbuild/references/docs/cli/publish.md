@@ -38,11 +38,14 @@ on an upload target.
 | `artifact_store` absent | Let `sqb location serve` watch the folder or run `sqb location publish` there. The server refuses uploads. |
 
 Review the checkout and approve the publication in your browser. Approval requires
-[`snapshot.publish`](../concepts/orchestration/server-access.md), which only Admin has by default.
+[`snapshot.publish`](../concepts/orchestration/server-access.md) on the target you publish to.
+Only Admin has it by default. To let developers publish to a development target, assign them a
+[project role that grants it there](../concepts/orchestration/server-access.md#let-developers-publish-to-a-development-target).
 
-For automation, set `SQLBUILD_API_KEY` to a
-[publish-only key](../concepts/orchestration/server-access.md#service-accounts) and specify
-`--server` or `SQLBUILD_CONTROL_SERVER` explicitly. Remote uploads with a key require HTTPS.
+For CI, set `SQLBUILD_API_KEY` to a
+[publish-only key](../concepts/orchestration/server-access.md#service-accounts) created for the
+location and target, and specify `--server` or `SQLBUILD_CONTROL_SERVER` explicitly. The server
+refuses the key on any other target. Remote uploads with a key require HTTPS.
 
 | Option | Meaning |
 | --- | --- |

@@ -1503,6 +1503,16 @@ class CheckoutPublishTestCase:
 
 
 @dataclass(frozen=True)
+class PublishRoleTestCase:
+    """A project role granting `snapshot.publish` on development only, on one control store."""
+
+    description: str
+    backend: str
+    expected_refusal: str
+    expected_key_refusal: str
+
+
+@dataclass(frozen=True)
 class FolderCalendarRenewalTestCase:
     description: str
     target: str

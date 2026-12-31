@@ -59,12 +59,7 @@ CALENDAR_SCHEDULE: str = 'schedule = { calendar = "delivery_calendar", timezone 
             "postgres",
         ),
         CheckoutPublishTestCase(
-            "a cron job on PostgreSQL",
-            "development",
-            2,
-            'schedule = { cron = "0 2 * * *", timezone = "UTC" }\n',
-            False,
-            "postgres",
+            "an unused calendar on PostgreSQL", "development", 2, "", False, "postgres"
         ),
         CheckoutPublishTestCase(
             "an unused calendar on SQLite", "development", 2, "", False, "sqlite"
