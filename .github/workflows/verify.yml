@@ -580,6 +580,8 @@ jobs:
     if: needs.changes.outputs.checks == 'true'
     runs-on: ubuntu-24.04
     # A dependency change can miss main's cache and compile every crate, which takes over 30 minutes.
+    # The timing jobs install these wheels instead of building the extension themselves, so such a
+    # miss costs this one job, not each timing job's own timeout.
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
@@ -1134,10 +1136,13 @@ jobs:
 
   format_performance:
     name: Formatter performance guards
-    needs: [changes, lockfile]
+    needs: [changes, lockfile, native_build]
     if: needs.changes.outputs.format_performance == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      # A syncing `uv run` would replace the installed wheels with a fresh editable build.
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv
@@ -1147,17 +1152,16 @@ jobs:
           cache-dependency-glob: |
             uv.lock
             Cargo.lock
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: verify-linux
-          save-if: false
       - name: Install Python
         run: uv python install 3.12
-      - name: Install dependencies
-        run: uv sync --locked --all-groups --all-extras --python 3.12
+      - name: Install dependencies without building the packages
+        run: uv sync --locked --all-groups --all-extras --python 3.12 --no-install-package sqlbuild --no-install-package sqlbuild-cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: verify-native-wheels
+          path: dist
+      - name: Install the prebuilt extension and CLI
+        run: uv pip install --no-deps dist/*.whl
       - name: Run formatter performance guards
         timeout-minutes: 10
         run: >-
@@ -1198,7 +1202,7 @@ jobs:
 
   cold_compile_performance:
     name: Fresh-process compile (${{ matrix.models }} models)
-    needs: [changes, lockfile]
+    needs: [changes, lockfile, native_build]
     if: needs.changes.outputs.performance == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -1206,6 +1210,9 @@ jobs:
       fail-fast: false
       matrix:
         models: ${{ fromJSON(needs.changes.outputs.cold_models) }}
+    env:
+      # A syncing `uv run` would replace the installed wheels with a fresh editable build.
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv
@@ -1215,17 +1222,16 @@ jobs:
           cache-dependency-glob: |
             uv.lock
             Cargo.lock
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: verify-linux
-          save-if: false
       - name: Install Python
         run: uv python install 3.12
-      - name: Install dependencies
-        run: uv sync --locked --all-groups --all-extras
+      - name: Install dependencies without building the packages
+        run: uv sync --locked --all-groups --all-extras --no-install-package sqlbuild --no-install-package sqlbuild-cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: verify-native-wheels
+          path: dist
+      - name: Install the prebuilt extension and CLI
+        run: uv pip install --no-deps dist/*.whl
       - name: Run fresh-process compile guard under 4 GiB
         env:
           BENCHMARK_MODELS: ${{ matrix.models }}
@@ -1238,6 +1244,7 @@ jobs:
             --same-dir \
             --setenv="HOME=${HOME}" \
             --setenv="PATH=${PATH}" \
+            --setenv="UV_NO_SYNC=1" \
             --setenv="SQLBUILD_REQUIRE_MEMORY_LIMIT_BYTES=${MEMORY_LIMIT_BYTES}" \
             --property="MemoryMax=${MEMORY_LIMIT_BYTES}" \
             --property="MemorySwapMax=0" \
@@ -1249,7 +1256,7 @@ jobs:
 
   dense_compile_performance:
     name: Dense all-rules compile (${{ matrix.models }} models)
-    needs: [changes, lockfile]
+    needs: [changes, lockfile, native_build]
     if: needs.changes.outputs.performance == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     # The 3k and 10k cells also run the delta edit-loop guard, about five minutes at 10k.
@@ -1258,6 +1265,9 @@ jobs:
       fail-fast: false
       matrix:
         models: ${{ fromJSON(needs.changes.outputs.dense_models) }}
+    env:
+      # A syncing `uv run` would replace the installed wheels with a fresh editable build.
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv
@@ -1267,17 +1277,16 @@ jobs:
           cache-dependency-glob: |
             uv.lock
             Cargo.lock
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: verify-linux
-          save-if: false
       - name: Install Python
         run: uv python install 3.12
-      - name: Install dependencies
-        run: uv sync --locked --all-groups --all-extras
+      - name: Install dependencies without building the packages
+        run: uv sync --locked --all-groups --all-extras --no-install-package sqlbuild --no-install-package sqlbuild-cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: verify-native-wheels
+          path: dist
+      - name: Install the prebuilt extension and CLI
+        run: uv pip install --no-deps dist/*.whl
       # Each timed compile runs in its own 4 GiB transient scope; pytest stays outside it.
       - name: Run dense all-rules and delta edit-loop guards with each compile under 4 GiB
         env:
@@ -1409,7 +1418,7 @@ jobs:
 
   cache_compile_performance:
     name: Fresh-process compile cache (${{ matrix.models }} models)
-    needs: [changes, lockfile]
+    needs: [changes, lockfile, native_build]
     if: needs.changes.outputs.performance == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -1417,6 +1426,9 @@ jobs:
       fail-fast: false
       matrix:
         models: ${{ fromJSON(needs.changes.outputs.cache_models) }}
+    env:
+      # A syncing `uv run` would replace the installed wheels with a fresh editable build.
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv
@@ -1426,17 +1438,16 @@ jobs:
           cache-dependency-glob: |
             uv.lock
             Cargo.lock
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: verify-linux
-          save-if: false
       - name: Install Python
         run: uv python install 3.12
-      - name: Install dependencies
-        run: uv sync --locked --all-groups --all-extras
+      - name: Install dependencies without building the packages
+        run: uv sync --locked --all-groups --all-extras --no-install-package sqlbuild --no-install-package sqlbuild-cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: verify-native-wheels
+          path: dist
+      - name: Install the prebuilt extension and CLI
+        run: uv pip install --no-deps dist/*.whl
       - name: Run fresh-process compile cache guard under 4 GiB
         timeout-minutes: 15
         env:
@@ -1450,6 +1461,7 @@ jobs:
             --same-dir \
             --setenv="HOME=${HOME}" \
             --setenv="PATH=${PATH}" \
+            --setenv="UV_NO_SYNC=1" \
             --setenv="SQLBUILD_REQUIRE_MEMORY_LIMIT_BYTES=${MEMORY_LIMIT_BYTES}" \
             --property="MemoryMax=${MEMORY_LIMIT_BYTES}" \
             --property="MemorySwapMax=0" \
@@ -1472,6 +1484,7 @@ jobs:
             --same-dir \
             --setenv="HOME=${HOME}" \
             --setenv="PATH=${PATH}" \
+            --setenv="UV_NO_SYNC=1" \
             --setenv="SQLBUILD_REQUIRE_MEMORY_LIMIT_BYTES=${MEMORY_LIMIT_BYTES}" \
             --property="MemoryMax=${MEMORY_LIMIT_BYTES}" \
             --property="MemorySwapMax=0" \
