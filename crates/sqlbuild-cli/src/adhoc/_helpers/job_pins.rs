@@ -10,6 +10,7 @@ use sqlbuild_analysis::job_settings::errors::NodeJobSettingsError;
 use sqlbuild_analysis::job_settings::main::given_setting_names::given_setting_names;
 use sqlbuild_analysis::job_settings::main::resolve_job_settings::resolve_job_settings;
 use sqlbuild_analysis::job_settings::models::{DeclaredRun, PythonNodeJobs};
+use sqlbuild_analysis::python_selection::main::checked_nodes::checked_nodes;
 use sqlbuild_orchestration::runs::models::PinnedJob;
 
 use crate::adhoc::_helpers::planner::{key_text, selected_keys};
@@ -74,7 +75,7 @@ pub(crate) fn pinned_jobs(
     let given: BTreeSet<String> = given_setting_names(settings);
     let python = PythonNodeJobs {
         own_retry: publication.own_retry.clone(),
-        ..PythonNodeJobs::default()
+        checked: checked_nodes(&publication.python.graph),
     };
     let resolved = resolve_job_settings(
         declared(publication),

@@ -300,6 +300,52 @@ fn given_jobs_reaching_a_function_when_planned_then_only_a_job_naming_it_gives_i
 }
 
 #[test]
+fn given_jobs_giving_a_checks_assets_different_values_when_planned_then_the_check_is_refused() {
+    let resources = [
+        resource("asset:orders_file", &[], &[], Some("python/nodes")),
+        resource("asset:refunds_file", &[], &[], Some("python/nodes")),
+        resource(
+            "check:files_match",
+            &["asset:orders_file", "asset:refunds_file"],
+            &[],
+            Some("python/nodes"),
+        ),
+    ];
+    let mut jobs = PublishedJobs::default();
+    for (name, asset, warehouse) in [
+        ("orders_export", "asset:orders_file", "LARGE"),
+        ("refunds_export", "asset:refunds_file", "SMALL"),
+    ] {
+        jobs.selections
+            .insert(name.to_owned(), BTreeSet::from([asset.to_owned()]));
+        jobs.settings.insert(
+            name.to_owned(),
+            BTreeMap::from([("warehouse".to_owned(), json!(warehouse))]),
+        );
+    }
+    let publication = adhoc_planner().prepare(resources.to_vec(), jobs);
+    let command: Vec<String> = [
+        "build",
+        "--select",
+        "job:orders_export",
+        "job:refunds_export",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let planned = publication
+        .plan(&command, &PastRuns::new())
+        .map(|plan| json!(plan.jobs));
+    assert_eq!(
+        planned.map_err(|refusal| refusal.split(',').next().unwrap_or_default().to_owned()),
+        Err(
+            "S027: check:files_match is selected through jobs orders_export and refunds_export"
+                .to_owned()
+        ),
+        "a check takes the jobs of the assets it checks, so a server build refuses it as a local build does"
+    );
+}
+
+#[test]
 fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_member_and_any_other_is_merged()
  {
     let keys =

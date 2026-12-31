@@ -1,5 +1,6 @@
 pub mod attach_python_jobs;
 pub mod attach_python_jobs_once;
+pub mod checked_nodes;
 pub mod group_member_overlaps;
 pub mod published_python_graph;
 pub mod python_node_graph_indexes;

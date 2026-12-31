@@ -477,11 +477,16 @@ fn given_jobs_giving_a_python_node_different_retries_when_resolving_then_a_check
  {
     let help = |kind: &str| -> Vec<String> {
         let key = (kind.to_owned(), "daily_report".to_owned());
-        node_values(&key, &strings(&["retried_job", "retried_fast_job"]), &declared(), false)
-            .expect_err("the two [retry] tables conflict")
-            .into_iter()
-            .map(|conflict| conflict.help)
-            .collect()
+        node_values(
+            &key,
+            &strings(&["retried_job", "retried_fast_job"]),
+            &declared(),
+            false,
+        )
+        .expect_err("the two [retry] tables conflict")
+        .into_iter()
+        .map(|conflict| conflict.help)
+        .collect()
     };
     assert_eq!(
         (help("check"), help("asset")),

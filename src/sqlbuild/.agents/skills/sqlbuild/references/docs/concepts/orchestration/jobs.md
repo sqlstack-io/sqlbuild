@@ -241,8 +241,9 @@ either. `--no-job-settings` turns the job's `[retry]` off.
 | Check | Yes when it raises; a check that returns a failure isn't rerun |
 | Loader | No |
 
-Two jobs named in one build that give a node different `[retry]` tables fail it with `S027`, unless
-it is an asset with its own retry policy. A check takes the jobs of the asset it checks, so it fails
+Two jobs named in one build that give a node different `[retry]` tables fail it with `S027`. An
+asset with its own retry policy and a loader, which takes no job's `[retry]`, never fail this way. A
+check takes the jobs of the asset it checks, so it fails
 with `S027` even when that asset has its own policy. Set `[retry]` in only one of them, or pass
 `--no-job-settings`.
 
