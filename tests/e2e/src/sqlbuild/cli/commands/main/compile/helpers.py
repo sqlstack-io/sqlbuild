@@ -3755,6 +3755,13 @@ def edit_compiled_model(project_dir: Path) -> None:
     path.write_text(path.read_text(encoding="utf-8") + "-- edited by hand\n", encoding="utf-8")
 
 
+def rename_compiled_model(project_dir: Path) -> None:
+    """Change the compiled paths without changing the artifact count or content."""
+
+    path: Path = project_dir / "target/compiled/sql/models/marts/regional_orders.sql"
+    path.rename(path.with_name("other_orders.sql"))
+
+
 def add_stale_compiled_file(project_dir: Path) -> None:
     """Add a compiled artifact that no model produces."""
 
