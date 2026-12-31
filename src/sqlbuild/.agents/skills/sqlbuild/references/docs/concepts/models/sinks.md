@@ -13,6 +13,7 @@ Online: https://sqlbuild.com/docs/concepts/models/sinks/
 - Planning sinks
 - Building sinks
 - When a column's type changes
+- ClickHouse tables another tool made
 - DuckDB sinks
 - Which targets need the sink
 - Dynamic models
@@ -220,6 +221,21 @@ with SQLLoad's message and leaves the table as it was, unless the sink may widen
 By default, a change the warehouse can make only by rewriting the table, such as a BigQuery column
 to a type it can't widen in place, also needs `sqb build --allow-type-change-rebuild`. `sqb plan`
 takes the same flag to plan the rebuild.
+
+## ClickHouse tables another tool made
+
+A sink into an existing ClickHouse table keeps its column types, keys and projections. A `DATE`
+loads into a `Date` column and a `TIMESTAMP` into `DateTime64(3)`, checked first: a date outside
+1970-01-01 to 2149-06-06, or a timestamp finer than a millisecond, fails the sink with SQLLoad's
+message and leaves the table as it was. `on_sub_millisecond 'truncate'` on the sink's entry, or
+`on_sub_millisecond = "truncate"` under `[settings]` for every sink, load and loader, cuts the
+finer digits instead; an entry's own setting wins. An `append` or `delete_insert` can't truncate
+its `cursor_column`, as its next run would read the cut rows again.
+
+A full `replace` drops the columns the model no longer has, with the indexes and projections that
+use them, on the run that drops them. When the table's sort, primary or partition key uses one,
+the sink fails naming it and the table stays as it was; set `order_by` or `partition_by` on the
+sink without the column. Other strategies, and `on_schema_change` `ignore` or `fail`, keep it.
 
 ## DuckDB sinks
 

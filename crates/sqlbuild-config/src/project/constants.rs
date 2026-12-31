@@ -7,15 +7,20 @@ pub(crate) const REQUIRE_SQL_ANALYSIS_KEY: &str = "require_sql_analysis";
 pub(crate) const ALLOW_WAREHOUSE_ROUND_TRIPS_KEY: &str = "allow_warehouse_round_trips";
 /// Whether a column SQLLoad infers, such as a model sink's, may widen its table's type instead of failing the load.
 pub(crate) const AUTO_WIDEN_KEY: &str = "auto_widen";
+/// What a timestamp finer than a millisecond does in an existing ClickHouse `DateTime64(3)` column a load or sink writes: fail the load, or have those digits cut.
+pub(crate) const ON_SUB_MILLISECOND_KEY: &str = "on_sub_millisecond";
+/// `on_sub_millisecond`'s values, SQLLoad's default first.
+pub(crate) const ON_SUB_MILLISECOND_CHOICES: [&str; 2] = ["fail", "truncate"];
 /// Whether builds write model, seed and snapshot descriptions to the warehouse as comments.
 pub(crate) const WAREHOUSE_COMMENTS_KEY: &str = "warehouse_comments";
 /// Whether every named resource must have a description (`P010`); `false` while migrating.
 pub(crate) const REQUIRE_DESCRIPTIONS_KEY: &str = "require_descriptions";
 /// The `[settings]` keys that are shared project policy, which only the project file may set.
-pub(crate) const SHARED_POLICY_SETTINGS: [&str; 5] = [
+pub(crate) const SHARED_POLICY_SETTINGS: [&str; 6] = [
     REQUIRE_SQL_ANALYSIS_KEY,
     ALLOW_WAREHOUSE_ROUND_TRIPS_KEY,
     AUTO_WIDEN_KEY,
+    ON_SUB_MILLISECOND_KEY,
     WAREHOUSE_COMMENTS_KEY,
     REQUIRE_DESCRIPTIONS_KEY,
 ];
@@ -80,7 +85,7 @@ pub(crate) const SCENARIO_RUN_ON_KEY: &str = "scenario_run_on";
 /// The places a test or scenario may run; `auto` picks per test.
 pub(crate) const RUN_ON_CHOICES: [&str; 3] = ["auto", "local", "warehouse"];
 pub(crate) const DEFAULT_RUN_ON: &str = "auto";
-pub(crate) const SETTINGS_KEYS: [&str; 27] = [
+pub(crate) const SETTINGS_KEYS: [&str; 28] = [
     "sql_analysis",
     "require_sql_analysis",
     "query_change_tracking",
@@ -100,6 +105,7 @@ pub(crate) const SETTINGS_KEYS: [&str; 27] = [
     "allow_missing_secrets",
     "allow_warehouse_round_trips",
     AUTO_WIDEN_KEY,
+    ON_SUB_MILLISECOND_KEY,
     IGNORE_AUDIT_FAILURES_KEY,
     RUN_TESTS_KEY,
     BUILD_FUNCTIONS_KEY,

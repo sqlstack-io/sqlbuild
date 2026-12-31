@@ -527,6 +527,32 @@ class ClickHouseExportedSinkE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ClickHouseTimesSinkE2ETestCase:
+    """A replace sink into an exporter's ClickHouse table of `Date` and `DateTime64(3)` columns."""
+
+    description: str
+    seen_at: str
+    expected_exit_code: int
+    expected_rows: tuple[tuple[object, ...], ...]
+    # The sink entry's own keys, after its write_strategy.
+    entry_keys: str = ""
+    # Project settings, as TOML lines under [settings].
+    project_settings: str = ""
+    expected_fragment: str = ""
+
+
+@dataclass(frozen=True)
+class ClickHouseDroppedColumnSinkE2ETestCase:
+    """Two builds of a replace sink whose model's second build lacks a column the table holds."""
+
+    description: str
+    order_by: str
+    expected_second_exit_code: int
+    expected_columns: tuple[tuple[object, ...], ...]
+    expected_fragment: str = ""
+
+
+@dataclass(frozen=True)
 class ClickHouseSinkE2ETestCase:
     """Builds of a DuckDB model whose sink delivers into ClickHouse, and the rows they leave."""
 

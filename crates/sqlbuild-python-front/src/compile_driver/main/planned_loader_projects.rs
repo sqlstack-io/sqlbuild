@@ -7,7 +7,7 @@ use sqlbuild_load::loads::main::run_project_text::run_project_text;
 use sqlbuild_load::loads::models::LoadTarget;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
-use crate::compile_driver::_helpers::auto_widen::{loader_run_source, project_auto_widen};
+use crate::compile_driver::_helpers::load_defaults::{loader_run_source, project_load_defaults};
 use crate::compile_driver::_helpers::load_projects::{
     LOAD_METHOD_KEY, WAREHOUSE_SESSION, load_connections, stage_connection,
 };
@@ -16,7 +16,7 @@ use crate::compile_driver::constants::{LOADER_SCHEMA, LOADER_TARGET};
 use crate::compile_driver::main::project_load_warehouse::project_load_warehouse;
 use crate::compile_driver::models::ProjectConfiguration;
 
-/// `{loader: (project text, Python source JSON)}` for each `@loader`, its source widening by default when the project's `auto_widen` is set, into `target` (its name and default schema) through the warehouse session `connection_config` opens, or `loader_connection_config` when set.
+/// `{loader: (project text, Python source JSON)}` for each `@loader`, its source given the project's load defaults (`auto_widen`, `on_sub_millisecond`) it doesn't set, into `target` (its name and default schema) through the warehouse session `connection_config` opens, or `loader_connection_config` when set.
 pub fn planned_loader_projects<'py>(
     discovered: &Bound<'py, PyAny>,
     project: &Bound<'py, PyAny>,
@@ -52,7 +52,7 @@ pub fn planned_loader_projects<'py>(
         session: WAREHOUSE_SESSION.to_owned(),
         loader_schema: Some(schema.unwrap_or(LOADER_SCHEMA).to_owned()),
     };
-    let widen: bool = project_auto_widen(project)?;
+    let defaults: toml::Table = project_load_defaults(project)?;
     for loader in loaders.try_iter()? {
         let (declaration, _) = loader_declaration(&loader?, &source_files)?;
         let connections = load_connections(
@@ -63,7 +63,7 @@ pub fn planned_loader_projects<'py>(
         )?;
         let text: String =
             run_project_text(None, connections, &target).map_err(PyValueError::new_err)?;
-        let source: String = loader_run_source(&declaration, (warehouse, widen))?;
+        let source: String = loader_run_source(&declaration, (warehouse, &defaults))?;
         projects.set_item(&declaration.name, (text, source))?;
     }
     Ok(projects)
