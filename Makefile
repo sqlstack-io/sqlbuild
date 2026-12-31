@@ -209,6 +209,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_duckdb_attach.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_duckdb_relative_file_paths.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_project_config_folder.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_sources_file_loads.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_unbuilt_dependencies.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_validation_failures.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_quoted_mixed_case_columns.py \
