@@ -52,9 +52,8 @@ pub(crate) fn semantic_metadata_diagnostics<'py>(
     let diagnostics: Vec<Bound<'py, PyAny>> = metadata_diagnostics(
         &classes,
         (project, profile),
-        resource_sql_analysis,
+        (resource_sql_analysis, None),
         &catalog.inner,
-        None,
     )?;
     PyTuple::new(project.py(), diagnostics)
 }

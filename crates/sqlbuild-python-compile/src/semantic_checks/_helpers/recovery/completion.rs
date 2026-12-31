@@ -41,7 +41,6 @@ pub(crate) fn completed_diagnostics<'py>(
     let py: Python<'py> = classes.py();
     let models: Vec<Bound<'py, PyAny>> = items(&native_field(project, "models")?)?;
     let diagnostics: Vec<Bound<'py, PyAny>> = items(&native_field(project, "diagnostics")?)?;
-    // An unnecessary opt-out can itself produce a diagnostic on an otherwise clean project.
     if diagnostics.is_empty() {
         let mut rejected = false;
         for model in &models {

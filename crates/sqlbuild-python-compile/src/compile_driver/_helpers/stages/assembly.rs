@@ -196,7 +196,7 @@ pub(crate) fn reference_report<'py>(
     )
 }
 
-/// The undecorated `assemble_project`.
+/// Surface reference results after semantic and bridge errors, as in sequential assembly.
 fn referenced_project(py: Python<'_>, request: AssemblyRequest) -> PyResult<Bound<'_, PyAny>> {
     let inputs: Bound<'_, PyAny> = request.inputs.bind(py).clone();
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -221,8 +221,6 @@ fn referenced_project(py: Python<'_>, request: AssemblyRequest) -> PyResult<Boun
     };
     let project: Bound<'_, PyAny> =
         with_native_project(&project, &native_field(&inputs, "native_project")?)?;
-    // Reference checks read destinations and dependencies, not binding diagnostics.
-    // Surface their result here, after semantic and bridge errors, as in sequential assembly.
     let references = match receiver.try_recv() {
         Ok(result) => result?.into_bound(py),
         Err(_) => reference_report(&project, &inputs)?,

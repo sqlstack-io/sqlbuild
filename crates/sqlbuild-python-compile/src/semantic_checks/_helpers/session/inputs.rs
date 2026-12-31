@@ -4,7 +4,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyRef, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyString, PyTuple};
 
 use crate::semantic_checks::_helpers::recovery::resource_sql::resource_sql_diagnostics_of;
-use crate::semantic_checks::_helpers::session::metadata::ShapeRows;
+use crate::semantic_checks::_helpers::session::metadata::{ReferenceCheck, ShapeRows};
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
@@ -132,15 +132,14 @@ pub(crate) fn resource_sql_diagnostics<'py>(
     project: &Bound<'py, PyAny>,
     shapes: ShapeRows,
     profile: &Bound<'py, PyAny>,
-    references: Option<&dyn Fn(&Bound<'py, PyAny>)>,
+    references: ReferenceCheck<'_, 'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let native: Bound<'py, PyAny> =
         native_field(&native_field(project, "binding_catalog")?, "native")?;
     Ok(resource_sql_diagnostics_of(
         native.extract::<PyRef<'py, ProjectCatalog>>()?,
-        project,
+        (project, profile),
         shapes,
-        profile,
         references,
     )?
     .into_any())

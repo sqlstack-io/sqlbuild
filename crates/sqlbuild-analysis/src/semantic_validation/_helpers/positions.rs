@@ -22,11 +22,10 @@ impl BindingPositions {
             passes,
         } = request;
         let mapped = normalize(
-            &expanded,
+            (&expanded, true),
             "snowflake",
             (&HashMap::new(), &HashMap::new()),
             UDF_NAME_PREFIX,
-            true,
         );
         let offsets = match mapped {
             Ok(mapped) if mapped.sql == cleaned => mapped.offsets,

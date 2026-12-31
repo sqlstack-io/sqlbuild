@@ -50,6 +50,9 @@ const METADATA_CONFIG_KEYS: [&str; 5] = [
 const ENFORCED_CONTRACT: &str = "enforced";
 const REF_FIXTURE_PREFIX: &str = "__ref__";
 
+/// Reference reporting on the caller while native resource SQL binds.
+pub(crate) type ReferenceCheck<'a, 'py> = Option<&'a dyn Fn(&Bound<'py, PyAny>)>;
+
 /// `[(relation, [(column, value)])]` in Python's order.
 pub(crate) type ShapeRows = Vec<(String, Vec<(String, String)>)>;
 /// `(key, names)` pairs in Python's order.
@@ -66,9 +69,8 @@ struct MetadataInputs<'py> {
 pub(crate) fn metadata_diagnostics<'py>(
     classes: &StageClasses<'py>,
     (project, profile): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    resource_sql_analysis: bool,
+    (resource_sql_analysis, references): (bool, ReferenceCheck<'_, 'py>),
     catalog: &validation::ProjectCatalog,
-    references: Option<&dyn Fn(&Bound<'py, PyAny>)>,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py: Python<'py> = classes.py();
     if !native_field(&native_field(project, "settings")?, "sql_analysis")?.is_truthy()? {

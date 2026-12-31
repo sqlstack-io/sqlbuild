@@ -152,11 +152,10 @@ fn quoted_relation_name(name: MappedSql, dialect: &str) -> MappedSql {
 }
 
 pub(super) fn normalize(
-    sql: &str,
+    (sql, mapped): (&str, bool),
     dialect: &str,
     (stubs, placeholders): (&HashMap<String, String>, &HashMap<String, String>),
     udf_prefix: &str,
-    mapped: bool,
 ) -> Result<MappedSql, String> {
     let mut result = MappedSql::new(sql, mapped);
     let mut edits: Vec<Edit> = Vec::new();
@@ -260,11 +259,10 @@ pub(crate) fn normalize_analysis_sql(
     placeholders: HashMap<String, String>,
 ) -> Result<String, String> {
     normalize(
-        sql,
+        (sql, false),
         dialect,
         (&stubs, &placeholders),
         UDF_NAME_PREFIX,
-        false,
     )
     .map(|mapped| mapped.sql)
 }
@@ -276,7 +274,7 @@ pub(crate) fn normalize_native_sql(
     stub_prefix: &str,
     relations: &HashMap<String, String>,
 ) -> Result<String, String> {
-    native_mapped(sql, dialect, stub_prefix, relations, false).map(|mapped| mapped.sql)
+    native_mapped((sql, false), dialect, stub_prefix, relations).map(|mapped| mapped.sql)
 }
 
 /// [`normalize_native_sql`] with placeholder defaults filled, and each character's source in `sql`.
@@ -286,7 +284,7 @@ pub(crate) fn normalize_native_sql_mapped(
     stub_prefix: &str,
     placeholders: &[(String, String)],
 ) -> Result<(String, Vec<usize>), String> {
-    let native: MappedSql = native_mapped(sql, dialect, stub_prefix, &HashMap::new(), true)?;
+    let native: MappedSql = native_mapped((sql, true), dialect, stub_prefix, &HashMap::new())?;
     let mut cursor: CharCursor = CharCursor::default();
     let edits: Vec<Edit> = placeholder_default_edits(&native.sql, placeholders)
         .into_iter()
@@ -300,15 +298,14 @@ pub(crate) fn normalize_native_sql_mapped(
 }
 
 fn native_mapped(
-    sql: &str,
+    input: (&str, bool),
     dialect: &str,
     stub_prefix: &str,
     relations: &HashMap<String, String>,
-    mapped: bool,
 ) -> Result<MappedSql, String> {
     let none: HashMap<String, String> = HashMap::new();
     let udf_prefix: String = format!("{stub_prefix}udf_");
-    let normalized: MappedSql = normalize(sql, dialect, (relations, &none), &udf_prefix, mapped)?;
+    let normalized: MappedSql = normalize(input, dialect, (relations, &none), &udf_prefix)?;
     let stubs: &Regex = NATIVE_STUBS.as_ref()?;
     let non_code = OnceCell::new();
     let mut edits: Vec<Edit> = Vec::new();

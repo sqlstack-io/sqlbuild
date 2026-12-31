@@ -10,7 +10,7 @@ use sqlbuild_analysis::semantic_checks::models::{
     ResourceSqlFailure, ResourceSqlKind, ResourceSqlRequest, SqlTestSqlInput,
 };
 
-use crate::semantic_checks::_helpers::session::metadata::ShapeRows;
+use crate::semantic_checks::_helpers::session::metadata::{ReferenceCheck, ShapeRows};
 use sqlbuild_project::models::ReferenceRow;
 use sqlbuild_python_base::boundary::main::compiler_error::compiler_error;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
@@ -41,15 +41,13 @@ struct DiagnosticClasses<'py> {
 /// Bind the project's audit, SQL test and SQL hook bodies on `catalog` against `shapes`.
 pub(crate) fn resource_sql_diagnostics_of<'py>(
     catalog: PyRef<'_, ProjectCatalog>,
-    project: &Bound<'py, PyAny>,
+    (project, profile): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     shapes: ShapeRows,
-    profile: &Bound<'py, PyAny>,
-    references: Option<&dyn Fn(&Bound<'py, PyAny>)>,
+    references: ReferenceCheck<'_, 'py>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = project.py();
     let request: ResourceSqlRequest = request(project, shapes, profile)?;
     let catalog = &catalog.inner;
-    // Only native binding leaves this thread. The project and Python callbacks stay here.
     let bind = || resource_sql_diagnostics(&request, catalog);
     let outcome = std::thread::scope(|scope| {
         if let Some(report) = references

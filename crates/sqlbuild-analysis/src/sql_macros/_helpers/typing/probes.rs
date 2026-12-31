@@ -1,14 +1,12 @@
 //! Probe queries that read the caller's column types at each SQL macro call, and their verdicts.
 
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex, PoisonError};
 
+use crate::sql_macros::_helpers::typing::typed_calls::checked_with_list;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use sqlbabel_semantics::lineage::models::{Nullability, SchemaColumn};
 use sqlbabel_semantics::lineage::types::LineageSchema;
 use sqlbabel_syntax::Expression;
-use sqlbuild_cache::digest::main::content_digest::content_digest;
-use sqlbuild_cache::digest::types::ContentDigest;
 
 use crate::analysis_route::constants::SNOWFLAKE_DIALECT;
 use crate::analysis_route::main::analysis_route::analysis_route;
@@ -19,9 +17,8 @@ use crate::sql_macros::_helpers::parsing::lexing::{Token, TokenKind, tokens};
 use crate::sql_macros::_helpers::rendering::arguments::{fits, type_family};
 use crate::sql_macros::_helpers::rendering::placement::{QueryParts, top_level_parts};
 use crate::sql_macros::constants::{
-    ALIAS_PRECEDING_KEYWORDS, FROM_KEYWORD, INFERRED_TEXT_TYPE, MARKER_MEMO_ENTRIES,
-    PROBE_COLUMN_PREFIX, PROBE_TAIL_ENDS, RELATION_FUNCTION_PREFIX, STAR_PROJECTION,
-    UNKNOWN_TYPE_HINT, VARCHAR_TYPE,
+    ALIAS_PRECEDING_KEYWORDS, FROM_KEYWORD, INFERRED_TEXT_TYPE, PROBE_COLUMN_PREFIX,
+    PROBE_TAIL_ENDS, RELATION_FUNCTION_PREFIX, STAR_PROJECTION, UNKNOWN_TYPE_HINT, VARCHAR_TYPE,
 };
 use crate::sql_macros::models::{
     ArgumentCheck, ArgumentExpectation, CallScope, SlotMapping, SqlMacroCheck, SqlMacroFinding,
@@ -191,28 +188,8 @@ fn prefix_end(text: &str, names: &HashMap<String, usize>) -> usize {
         .unwrap_or(0)
 }
 
-static WITH_LISTS: LazyLock<Mutex<HashMap<ContentDigest, usize>>> = LazyLock::new(Default::default);
-
-/// Only a whole Snowflake SELECT proves the syntax of its non-recursive WITH list.
-pub(crate) fn remember_with_list(sql: &str, statement: &Expression) {
-    let Expression::Select(select) = statement else {
-        return;
-    };
-    let Some(with) = select.with.as_ref().filter(|with| !with.recursive) else {
-        return;
-    };
-    let key = content_digest(&[sql]);
-    let mut lists = WITH_LISTS.lock().unwrap_or_else(PoisonError::into_inner);
-    if lists.len() >= MARKER_MEMO_ENTRIES * 2 {
-        lists.clear();
-    }
-    lists.insert(key, with.ctes.len());
-}
-
-/// The probe must copy the entire list, changing only whitespace around its separators.
+/// Require a whole WITH list whose string and comment boundaries are unambiguous in Snowflake.
 fn checked_list(sql: &str, parts: &QueryParts) -> bool {
-    // The generic scanner can end a CTE inside a Snowflake comment or escaped string.
-    // Matching the parser's CTE count alone cannot prove that those boundaries agree.
     let prefix = &sql[..parts.main];
     if prefix.contains(['\\', '$'])
         || prefix.contains("//")
@@ -241,12 +218,7 @@ fn checked_list(sql: &str, parts: &QueryParts) -> bool {
     if !sql[previous..parts.main].trim().is_empty() {
         return false;
     }
-    let key = content_digest(&[sql]);
-    WITH_LISTS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(&key)
-        == Some(&parts.ctes.len())
+    checked_with_list(sql, parts.ctes.len())
 }
 
 /// Only truncate a valid WITH list whose definitions can refer solely backwards.
