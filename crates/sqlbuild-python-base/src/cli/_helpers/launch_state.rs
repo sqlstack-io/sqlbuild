@@ -30,9 +30,14 @@ pub(crate) fn withhold_launch_record(py: Python<'_>) -> PyResult<()> {
     Ok(())
 }
 
+/// Whether this invocation needs work the native launcher cannot replay.
+pub(crate) fn launch_record_withheld(py: Python<'_>) -> PyResult<bool> {
+    withheld(py)?.call_method0("get")?.is_truthy()
+}
+
 /// The offered launch record path, unless an input outside its key was read.
 pub(crate) fn launch_record_path(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
-    if withheld(py)?.call_method0("get")?.is_truthy()? {
+    if launch_record_withheld(py)? {
         return Ok(py.None().into_bound(py));
     }
     offered(py)?.call_method0("get")

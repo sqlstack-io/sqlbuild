@@ -9,6 +9,7 @@ pub mod configured_review;
 pub mod discover_configured_providers;
 pub mod discover_connection_configuration;
 pub mod discover_project_configuration;
+pub mod discover_runtime_extensions;
 pub mod each;
 pub mod load_local_config_file;
 pub mod load_project_config_file;

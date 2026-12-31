@@ -9,5 +9,5 @@ pub fn discover_provider_classes<'py>(
     project_dir: Bound<'py, PyAny>,
     secret_policy: &str,
 ) -> PyResult<Bound<'py, PyAny>> {
-    imported_providers::discover_provider_classes(project_dir, secret_policy)
+    imported_providers::discover_provider_classes(project_dir, secret_policy, None)
 }

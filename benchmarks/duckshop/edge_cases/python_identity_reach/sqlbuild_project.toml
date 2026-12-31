@@ -1,5 +1,6 @@
 name = "python_identity_reach"
 adapter = "duckdb"
+extra_paths = ["variants"]
 
 [connection]
 database = "shop.duckdb"

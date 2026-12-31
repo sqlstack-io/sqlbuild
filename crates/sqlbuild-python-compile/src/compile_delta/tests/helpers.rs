@@ -147,6 +147,7 @@ pub(crate) fn image() -> ProjectImage {
             (("source".to_owned(), "customers".to_owned()), None),
         ]),
         inferred_inputs: BTreeSet::from(["customers".to_owned()]),
+        provider_paths: pairs(&[("orders", "python/providers/orders.py")]),
         rules: Some(ImageRules::Retained(RetainedRows {
             request_json: request,
             rows: RULE_ROWS.to_vec(),
@@ -169,6 +170,7 @@ pub(crate) fn facts(image: &ProjectImage) -> String {
                 &image.fact_digests,
                 &image.model_subjects,
                 &image.inferred_inputs,
+                &image.provider_paths,
             ),
             (
                 &image.diagnostics,

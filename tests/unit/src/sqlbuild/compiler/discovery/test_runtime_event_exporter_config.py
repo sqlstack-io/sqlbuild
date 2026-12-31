@@ -4,7 +4,6 @@ import pytest
 
 from sqlbuild._native import (
     DiscoveredEventExporter,
-    DiscoveredRuntimeExtensions,
     ProjectConfigError,
 )
 from sqlbuild.compiler.discovery.main.runtime_extensions import discover_runtime_extensions
@@ -41,7 +40,7 @@ def test_given_global_and_named_filters_when_discovering_then_effective_filter_i
         exporter_config=test_case.config,
     )
 
-    extensions: DiscoveredRuntimeExtensions = discover_runtime_extensions(project_dir=tmp_path)
+    extensions, _ = discover_runtime_extensions(project_dir=tmp_path, compiling=False)
 
     assert extensions.command_output_sinks == ()
     assert extensions.lifecycle_shutdown_timeout_seconds is None
@@ -71,7 +70,7 @@ def test_given_lifecycle_shutdown_timeout_when_discovering_then_exposes_drain_se
 ) -> None:
     write_lifecycle_event_sink_project(project_dir=tmp_path, exporter_config=test_case.config)
 
-    extensions: DiscoveredRuntimeExtensions = discover_runtime_extensions(project_dir=tmp_path)
+    extensions, _ = discover_runtime_extensions(project_dir=tmp_path, compiling=False)
 
     assert extensions.lifecycle_shutdown_timeout_seconds == test_case.expected_seconds
     assert len(extensions.event_exporters) == 1
@@ -147,4 +146,4 @@ def test_given_invalid_runtime_filter_when_discovering_then_fails_before_executi
     write_lifecycle_event_sink_project(project_dir=tmp_path, exporter_config=test_case.config)
 
     with pytest.raises(ProjectConfigError, match=test_case.expected_error):
-        discover_runtime_extensions(project_dir=tmp_path)
+        discover_runtime_extensions(project_dir=tmp_path, compiling=False)

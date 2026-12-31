@@ -14,14 +14,18 @@ use sqlbuild_python_front::discovery::models::TargetAllowedSecretsScope;
 use sqlbuild_host::entries::models::{ExecutorHost, UserCodeHost};
 
 use dagnet_python::bindings::models::KeywordArguments;
-use pyo3::IntoPyObjectExt;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
+use sqlbuild_python_base::compile_context::main::delta::capture::capture;
+use sqlbuild_python_base::compile_context::main::delta::capturing::capturing;
+use sqlbuild_python_base::compile_context::main::delta::injection::injection;
 use sqlbuild_python_base::event_exporting::main::configure_discovered_event_exporters::configure_discovered_event_exporters;
+use sqlbuild_python_base::event_exporting::main::current_scope::current_scope;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::fields::mapping_get_or::mapping_get_or;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::compile_driver::main::reject_invalid_project_configuration::reject_invalid_project_configuration;
 use sqlbuild_python_front::compile_driver::models::ProjectConfiguration;
@@ -128,7 +132,9 @@ const FILE_DISCOVERERS: [(&str, FileDiscoverer); 14] = [
 const PYTHON_DISCOVERERS: [(&str, Discoverer); 5] = [
     (
         "python_nodes",
-        Discoverer::Native(discover_python_node_functions),
+        Discoverer::Native(|dir, providers| {
+            discover_python_node_functions(dir, providers, injection().is_none())
+        }),
     ),
     (
         "materialization_files",
@@ -430,15 +436,74 @@ fn imported_python<'py>(
     secret_policy: SecretPolicy,
 ) -> PyResult<Bound<'py, PyDict>> {
     let py: Python<'py> = project_dir.py();
-    let providers: Bound<'py, PyAny> =
-        discover_provider_classes(project_dir.clone(), secret_policy.name())
-            .and_then(|value| value.into_bound_py_any(py))?;
+    let providers = if injection().is_some_and(|delta| !delta.provider_paths.is_empty()) {
+        let scope = current_scope(py)?;
+        if scope.is_none() {
+            PyTuple::empty(py).into_any()
+        } else {
+            native_field(&scope, "providers")?
+        }
+    } else {
+        discover_provider_classes(project_dir.clone(), secret_policy.name())?
+    };
     let python: Bound<'py, PyDict> = PyDict::new(py);
     python.set_item("providers", &providers)?;
     for (field, discoverer) in PYTHON_DISCOVERERS {
         python.set_item(field, discoverer.discovered(project_dir, &providers)?)?;
     }
+    if capturing() && injection().is_none() && providers.is_truthy()? {
+        let paths = reusable_providers(python.as_any(), &providers)?;
+        capture(|image| image.provider_paths = paths);
+    }
     Ok(python)
+}
+
+/// Keep only a validated inventory with no settings reads or non-sink consumers.
+fn reusable_providers(
+    python: &Bound<'_, PyAny>,
+    providers: &Bound<'_, PyAny>,
+) -> PyResult<Vec<(String, String)>> {
+    let mut paths: Vec<(String, String)> = Vec::new();
+    for provider in providers.try_iter()? {
+        let provider = provider?;
+        let class = native_field(&provider, "provider_class")?;
+        let config = native_field(&class, "model_config")?;
+        if native_field(&class, "model_fields")?.is_truthy()?
+            || !mapping_get_or(&config, "env_file", class.py().None())?.is_none()
+            || !mapping_get_or(&config, "secrets_dir", class.py().None())?.is_none()
+        {
+            return Ok(Vec::new());
+        }
+        paths.push((
+            native_field(&provider, "name")?.extract()?,
+            native_field(&provider, "relative_path")?
+                .extract::<std::path::PathBuf>()?
+                .to_string_lossy()
+                .replace(std::path::MAIN_SEPARATOR, "/"),
+        ));
+    }
+    let nodes = python.get_item("python_nodes")?;
+    let mut consumers = vec![
+        python.get_item("materialization_files")?,
+        python.get_item("hook_functions")?,
+    ];
+    for name in [
+        "loaders",
+        "assets",
+        "checks",
+        "discover_functions",
+        "for_each_assets",
+    ] {
+        consumers.push(native_field(&nodes, name)?);
+    }
+    for group in consumers {
+        for consumer in group.try_iter()? {
+            if native_field(&consumer?, "provider_usages")?.is_truthy()? {
+                return Ok(Vec::new());
+            }
+        }
+    }
+    Ok(paths)
 }
 
 /// How many distinct project Python files the imported discoveries came from.

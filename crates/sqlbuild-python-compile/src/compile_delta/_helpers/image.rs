@@ -124,6 +124,7 @@ pub(crate) struct StoredFacts {
     pub(crate) column_reads: ColumnReads,
     /// The models whose output decides an inferred `ctx.columns` read.
     pub(crate) inferred_inputs: BTreeSet<String>,
+    pub(crate) provider_paths: Vec<(String, String)>,
 }
 
 pub(crate) fn section<'a>(sections: &'a ImageSections, name: &str) -> Option<&'a [u8]> {
@@ -306,6 +307,11 @@ impl StoredFacts {
             }
         }
         encoder.strings(self.inferred_inputs.iter().map(String::as_str));
+        encoder.count(self.provider_paths.len());
+        for (name, path) in &self.provider_paths {
+            encoder.string(name);
+            encoder.string(path);
+        }
         encoder.bytes(&misc);
         Ok(encoder.finish())
     }
@@ -371,6 +377,8 @@ impl StoredFacts {
             .into_iter()
             .collect();
         let inferred_inputs: BTreeSet<String> = decoder.strings()?.into_iter().collect();
+        let provider_paths =
+            decoder.list(|decoder| Some((decoder.string()?, decoder.string()?)))?;
         let StoredMisc {
             diagnostics,
             text_models,
@@ -401,6 +409,7 @@ impl StoredFacts {
             audit_references,
             column_reads,
             inferred_inputs,
+            provider_paths,
         })
     }
 }

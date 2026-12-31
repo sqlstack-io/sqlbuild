@@ -23,11 +23,14 @@ from sqlbuild.compiler.discovery._helpers.filesystem.command_output_sinks import
     bind_command_output_sink_declarations,
     discover_command_output_sink_declarations,
 )
+from sqlbuild.compiler.discovery._helpers.filesystem.project_modules import sink_provider_files
 from sqlbuild.compiler.discovery._helpers.filesystem.recall_sinks import split_recall_sinks
 
 
-def discover_runtime_extensions(*, project_dir: Path) -> DiscoveredRuntimeExtensions:
-    """Discover providers, typed sinks, Recall replacement sinks and lifecycle delivery settings."""
+def discover_runtime_extensions(
+    *, project_dir: Path, compiling: bool
+) -> tuple[DiscoveredRuntimeExtensions, bool]:
+    """Return the bindings and whether the native launcher must start the live command."""
 
     declarations: tuple[DiscoveredEventExporterDeclaration, ...] = (
         discover_event_exporter_declarations(project_dir=project_dir)
@@ -40,7 +43,7 @@ def discover_runtime_extensions(*, project_dir: Path) -> DiscoveredRuntimeExtens
         and not output_declarations
         and not (project_dir / "sqlbuild_project.toml").exists()
     ):
-        return DiscoveredRuntimeExtensions()
+        return DiscoveredRuntimeExtensions(), False
     config: LifecycleEventSinksConfig = _native.load_project_config_file(
         project_dir
     ).event_sinks.lifecycle
@@ -52,9 +55,12 @@ def discover_runtime_extensions(*, project_dir: Path) -> DiscoveredRuntimeExtens
             + ", ".join(sorted(unknown_names))
         )
     if not declarations and not output_declarations:
-        return DiscoveredRuntimeExtensions()
+        return DiscoveredRuntimeExtensions(), False
+    files: set[Path] | None = None
+    if compiling and not output_declarations:
+        files = sink_provider_files(declarations)
     providers: tuple[DiscoveredProvider, ...] = discover_provider_classes(
-        project_dir=project_dir, secret_policy="defer"
+        project_dir=project_dir, secret_policy="defer", sink_files=files
     )
     exporters: tuple[DiscoveredEventExporter, ...] = bind_event_exporter_declarations(
         declarations=declarations,
@@ -75,7 +81,7 @@ def discover_runtime_extensions(*, project_dir: Path) -> DiscoveredRuntimeExtens
     recall_output_sink, ordinary_output_sinks = split_recall_sinks(
         sinks=output_sinks, history="command-output"
     )
-    return DiscoveredRuntimeExtensions(
+    extensions: DiscoveredRuntimeExtensions = DiscoveredRuntimeExtensions(
         providers=providers,
         event_exporters=lifecycle_sinks,
         command_output_sinks=ordinary_output_sinks,
@@ -83,6 +89,7 @@ def discover_runtime_extensions(*, project_dir: Path) -> DiscoveredRuntimeExtens
         recall_lifecycle_sink=recall_lifecycle_sink,
         recall_output_sink=recall_output_sink,
     )
+    return extensions, files is None
 
 
 def _apply_runtime_filter(
