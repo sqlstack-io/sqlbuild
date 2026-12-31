@@ -6,11 +6,11 @@ use serde_json::Value as Json;
 
 use crate::assembly::project::types::ObjectKey;
 use crate::definition_changes::constants::PYTHON_NODE_KINDS;
-use crate::job_settings::constants::{JOB_SETTINGS, RETRY_SETTING};
+use crate::job_settings::constants::{CHECK_RETRY_CONFLICT_HELP, JOB_SETTINGS, RETRY_SETTING};
 use crate::job_settings::errors::JobSettingConflict;
 use crate::job_settings::main::conflict_help::conflict_help;
 use crate::job_settings::models::{DeclaredRun, JobRetry, SettingScope};
-use crate::python_selection::constants::LOADER_KIND;
+use crate::python_selection::constants::{CHECK_KIND, LOADER_KIND};
 use dagnet_project::orchestration_files::main::resolve_retry::resolve_retry;
 
 /// One node's settings, and its retry, each from whichever of its jobs sets it.
@@ -89,7 +89,11 @@ pub(crate) fn node_values(
                         seen.map_or_else(String::new, shown),
                         own.map_or_else(String::new, shown),
                     );
-                    conflict(key, (first, job), RETRY_SETTING, shown_values)
+                    let mut found = conflict(key, (first, job), RETRY_SETTING, shown_values);
+                    if key.0 == CHECK_KIND {
+                        CHECK_RETRY_CONFLICT_HELP.clone_into(&mut found.help);
+                    }
+                    found
                 }));
                 None
             }
