@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.snowflake._test_types import (
+    FloatArrayLoadE2ETestCase,
     NativeArrayLoadE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.snowflake.helpers import (
@@ -38,6 +39,24 @@ _LOADER: str = (
     "def scores(ctx):\n"
     '    """Scores per item."""\n'
     "    yield pa.table({{'id': pa.array([1, 2], pa.int64()), 'scores': {arrow_column}}})\n"
+)
+
+_FLOAT_ARRAY_SOURCE: str = (
+    "sources:\n"
+    "  - name: scores\n    description: Scores per item.\n"
+    "    managed: true\n"
+    "    columns:\n"
+    "      - name: id\n        type: INTEGER\n"
+    "      - name: scores\n        type: array(float)\n"
+)
+_FLOAT_ARRAY_LOADER: str = (
+    "import pyarrow as pa\n"
+    "from sqlbuild.loaders import loader\n\n"
+    "@loader(write_strategy='replace')\n"
+    "def scores(ctx):\n"
+    '    """Scores per item."""\n'
+    "    yield pa.table({'id': pa.array([1], pa.int64()),\n"
+    "                    'scores': pa.array([[1.0, 0.25, -0.0]], pa.list_(pa.float64()))})\n"
 )
 
 
@@ -104,27 +123,22 @@ def test_given_a_native_array_source_column_when_loading_on_snowflake_then_each_
         cleanup_snowflake_schema(schema_name=schema_name)
 
 
-_FLOAT_ARRAY_SOURCE: str = (
-    "sources:\n"
-    "  - name: scores\n    description: Scores per item.\n"
-    "    managed: true\n"
-    "    columns:\n"
-    "      - name: id\n        type: INTEGER\n"
-    "      - name: scores\n        type: array(float)\n"
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FloatArrayLoadE2ETestCase(
+            description="1.0, 0.25 and -0.0 each load as a double holding the value",
+            expected_rows=(
+                ("0", "DOUBLE", "1.0", "1.000000000000000e+00"),
+                ("1", "DOUBLE", "0.25", "2.500000000000000e-01"),
+                ("2", "DOUBLE", "-0.0", "-0.000000000000000e+00"),
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
 )
-_FLOAT_ARRAY_LOADER: str = (
-    "import pyarrow as pa\n"
-    "from sqlbuild.loaders import loader\n\n"
-    "@loader(write_strategy='replace')\n"
-    "def scores(ctx):\n"
-    '    """Scores per item."""\n'
-    "    yield pa.table({'id': pa.array([1], pa.int64()),\n"
-    "                    'scores': pa.array([[1.0, 0.25, -0.0]], pa.list_(pa.float64()))})\n"
-)
-
-
 def test_given_an_array_float_column_when_loading_on_snowflake_then_every_element_is_a_double(
-    tmp_path: Path,
+    tmp_path: Path, test_case: FloatArrayLoadE2ETestCase
 ) -> None:
     schema_name: str = build_unique_schema_name(prefix="sqlbuild_float_array")
     project_dir: Path = prepare_inline_project(
@@ -152,10 +166,6 @@ def test_given_an_array_float_column_when_loading_on_snowflake_then_every_elemen
                 "LATERAL FLATTEN(input => t.scores) f ORDER BY f.index"
             ),
         )
-        assert stringify_warehouse_rows(rows) == (
-            ("0", "DOUBLE", "1.0", "1.000000000000000e+00"),
-            ("1", "DOUBLE", "0.25", "2.500000000000000e-01"),
-            ("2", "DOUBLE", "-0.0", "-0.000000000000000e+00"),
-        )
+        assert stringify_warehouse_rows(rows) == test_case.expected_rows
     finally:
         cleanup_snowflake_schema(schema_name=schema_name)
