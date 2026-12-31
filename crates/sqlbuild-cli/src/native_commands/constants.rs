@@ -234,6 +234,8 @@ pub(crate) const CHANGED_BUILD_COMMAND: [&str; 2] = ["build", "--changed"];
 pub(crate) const LOCATION_WORK_IDLE_POLL: std::time::Duration = std::time::Duration::from_secs(2);
 /// Retry transient completion failures for one publication window before reporting a failed upload.
 pub(crate) const CHECKOUT_RETRY_WINDOW: std::time::Duration = std::time::Duration::from_secs(300);
+/// How long a restarted location waits before preparing a live checkout again that it could not prepare.
+pub(crate) const CHECKOUT_PREPARE_RETRY: std::time::Duration = std::time::Duration::from_secs(30);
 /// How long a location waits to follow its change feed again after it failed, such as on a server without the feed.
 pub(crate) const WORK_WAKE_RETRY: std::time::Duration = std::time::Duration::from_secs(30);
 

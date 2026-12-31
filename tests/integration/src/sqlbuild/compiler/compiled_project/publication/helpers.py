@@ -1037,6 +1037,10 @@ def control_database(backend: str) -> AbstractContextManager[str | None]:
     return databases[backend]()
 
 
+# A request line's path, without its query.
+_REQUEST_PATH: re.Pattern[bytes] = re.compile(
+    rb"(?:GET|POST|PUT|DELETE) (/[^ ?]*)[^ ]* HTTP/1\.1\r\n"
+)
 # A worker's request line: the part of its run's API path after the run ID.
 _RUN_REQUEST: re.Pattern[bytes] = re.compile(
     rb"(?:GET|POST) /api/runs/[0-9a-f-]+/([a-z/]+) HTTP/1\.1\r\n"
@@ -1052,6 +1056,9 @@ class ControlRelay:
         address: list[str] = upstream.removeprefix("http://").split(":")
         self.upstream: tuple[str, int] = (address[0], int(address[1]))
         self.requests: Counter[str] = Counter()
+        # Every request's path, and the statuses to answer a path's next requests with.
+        self.paths: Counter[str] = Counter()
+        self.answers: dict[str, list[int]] = {}
         self.calendar_edits: list[Path] = []
         # When the test last took the relay down.
         self.down_since: datetime = datetime.now(UTC)
@@ -1069,6 +1076,11 @@ class ControlRelay:
     def server_url(self) -> str:
         """The control server itself, which a test reads while the relay is down."""
         return f"http://{self.upstream[0]}:{self.upstream[1]}"
+
+    def answer(self, path: str, status: int) -> None:
+        """Answer the next request for `path` with `status` instead of relaying it."""
+        with self._lock:
+            self.answers.setdefault(path, []).append(status)
 
     def down(self) -> None:
         with self._lock:
@@ -1107,6 +1119,12 @@ class ControlRelay:
         try:
             while data := source.recv(65536):
                 pending += data
+                if (status := self._answered(data)) is not None:
+                    source.sendall(
+                        f"HTTP/1.1 {status} Relay\r\ncontent-type: application/json\r\n"
+                        "content-length: 2\r\nconnection: close\r\n\r\n{}".encode()
+                    )
+                    break
                 end: int = 0
                 for request in _RUN_REQUEST.finditer(pending):
                     with self._lock:
@@ -1119,6 +1137,17 @@ class ControlRelay:
         finally:
             source.close()
             target.close()
+
+    def _answered(self, data: bytes) -> int | None:
+        """Count each request in `data` by its path, and the status to answer it with instead."""
+        status: int | None = None
+        with self._lock:
+            for request in _REQUEST_PATH.finditer(data):
+                path: str = request.group(1).decode()
+                self.paths[path] += 1
+                if self.answers.get(path):
+                    status = self.answers[path].pop(0)
+        return status
 
     def _pump(self, source: socket.socket, target: socket.socket) -> None:
         """Relay the server's answers."""

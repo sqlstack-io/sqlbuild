@@ -67,19 +67,36 @@ pub(super) async fn run_location(
                 Some(checkout) => {
                     match compile(&options, script, &checkout, record.generation).await {
                         Ok((pinned, _)) => pinned,
-                        // The live checkout no longer compiles here, so only a new upload can be served.
+                        // A new upload replaces the live checkout; until then it is prepared again every 30 seconds.
                         Err(error) => {
                             drop(write_output(&[(
                                 Stream::Stderr,
                                 &format!(
-                                    "Checkout {} can't be served: {}. Waiting for the next upload.\n",
+                                    "Checkout {} can't be served: {}. Retrying in 30 seconds or on the next upload.\n",
                                     record.snapshot_id,
                                     redact_error_text(&error.to_string())
                                 ),
                             )]));
-                            match waiting(record.generation + 1).await {
-                                Ok(next) => next?,
-                                Err(result) => return result,
+                            let prepared = async {
+                                loop {
+                                    tokio::time::sleep(
+                                        crate::native_commands::constants::CHECKOUT_PREPARE_RETRY,
+                                    )
+                                    .await;
+                                    if let Ok((pinned, _)) =
+                                        compile(&options, script, &checkout, record.generation)
+                                            .await
+                                    {
+                                        return pinned;
+                                    }
+                                }
+                            };
+                            tokio::select! {
+                                pinned = prepared => pinned,
+                                waited = waiting(record.generation + 1) => match waited {
+                                    Ok(next) => next?,
+                                    Err(result) => return result,
+                                },
                             }
                         }
                     }

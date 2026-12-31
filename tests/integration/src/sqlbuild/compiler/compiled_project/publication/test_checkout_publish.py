@@ -237,6 +237,16 @@ def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_
                 _ = wait_for_generation(api, target, test_case.expected_generation, process, log)
                 run_orders()
                 current: dict[str, object] = current_snapshot(api, target)["record"]
+                # A failed poll for uploads leaves the location serving; a refused one stops it.
+                pending: str = f"/api/v1/locations/{location}/targets/{target}/snapshots/pending"
+                polled: int = relay.paths[pending]
+                relay.answer(pending, 500)
+                deadline = time.monotonic() + 30
+                while relay.paths[pending] < polled + 2:
+                    assert process.poll() is None and time.monotonic() < deadline, log.read_text()
+                    time.sleep(0.1)
+                relay.answer(pending, 401)
+                assert process.wait(timeout=30) != 0, log.read_text()
             (folder / "sql/models/local.sql").write_text(
                 "MODEL (description 'Local.');\nSELECT 3 AS local_id\n"
             )
@@ -263,7 +273,7 @@ def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_
             for bundle in store.rglob("*.tar.zst"):
                 bundle.unlink()
             with location_process(serving, log, tmp_path / "stdout", env=location_env) as restarted:
-                wait_for_log(restarted, log, "Waiting for the next upload")
+                wait_for_log(restarted, log, "Retrying in 30 seconds or on the next upload")
                 (project / "sql/models/orders.sql").write_text(
                     "MODEL (description 'Fixed orders.');\nSELECT 1 AS order_id\n"
                 )
@@ -275,3 +285,118 @@ def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_
             assert refused.returncode != 0 and f"[targets.{target}]" in refused.stderr, (
                 refused.stderr
             )
+
+
+def test_given_a_folder_published_calendar_when_its_target_takes_uploads_then_the_location_renews_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    binary: Path = Path(sys.executable).with_name("sqb")
+    installation: tuple[Path, Path] = binary, tmp_path
+    folder: Path = tmp_path / "folder"
+    log: Path = tmp_path / "location.log"
+    config: Path = tmp_path / "server.toml"
+    config.write_text(
+        f'[targets.development]\nartifact_store = "{(tmp_path / "objects").as_uri()}"\n'
+    )
+    write_files(
+        project_dir=folder,
+        files={
+            "sqlbuild_project.toml": 'name = "orders"\nadapter = "duckdb"\ndefault_target = "development"\n'
+            '[connection]\ndatabase = "orders.db"\n[targets.development]\nschema = "main"\n',
+            "sql/models/orders.sql": "MODEL (description 'Orders.');\nSELECT 1 AS order_id\n",
+            "orchestration/jobs/delivery_job.toml": 'name = "delivery_job"\ndescription = "Build orders at delivery times."\nselect = "orders"\n'
+            + CALENDAR_SCHEDULE,
+            "orchestration/calendars/delivery_calendar.py": (
+                "from datetime import timedelta\n"
+                "from sqlbuild.orchestration import calendar\n"
+                "@calendar(name='delivery_calendar', description='Upcoming deliveries.', horizon='8s')\n"
+                "def delivery_calendar(window):\n"
+                "    return [window.start + timedelta(seconds=3)]\n"
+            ),
+        },
+    )
+    location: str = successful(administer(installation, ["create-location", "orders"]))[
+        "location_id"
+    ]
+    token: str = successful(
+        administer(
+            installation, ["issue-location-token", location, "--expires-at", "2099-01-01T00:00:00Z"]
+        )
+    )["bearer"]
+    location_env: dict[str, str] = environment(
+        {"SQLBUILD_LOCATION_TOKEN": token, "HOME": str(tmp_path)}
+    )
+    location_args: list[str] = [str(binary), "--project-dir", str(folder), "location"]
+    scope: list[str] = ["--location-id", location, "--target", "development"]
+    with serve(installation) as url:
+        published: subprocess.CompletedProcess[str] = subprocess.run(
+            [*location_args, "publish", "--server", url, *scope, "--generation", "1"],
+            env=location_env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        assert published.returncode == 0, published.stderr
+    database: str = f"sqlite://{tmp_path}/.sqlbuild/control.sqlite3"
+    monkeypatch.setenv("SQLBUILD_SCHEDULER_TEST_STORE", database)
+    with serve(
+        installation,
+        authentication_arguments=(
+            "--config",
+            str(config),
+            "--password-origin",
+            "https://control.example.com",
+        ),
+    ) as url:
+        api: SnapshotApi = SnapshotApi(url=url, location_id=location, bearer=token)
+        snapshot: str = current_snapshot(api, "development")["record"]["snapshot_id"]
+        scheduler: Path = tmp_path / "scheduler.toml"
+        write_server_config(
+            scheduler,
+            {
+                "sandbox_workers": {
+                    "local": [
+                        {
+                            "location": "orders",
+                            "target": "development",
+                            "server_url": url,
+                            "slots": 1,
+                            "project_dir": str(folder),
+                            "executable": str(binary),
+                        }
+                    ]
+                }
+            },
+        )
+        with (
+            location_process(
+                [*location_args, "serve", "--server", url, *scope],
+                log,
+                tmp_path / "stdout",
+                env=location_env,
+            ) as process,
+            location_process(
+                [
+                    str(binary),
+                    "scheduler",
+                    "--database-env",
+                    "SQLBUILD_SCHEDULER_TEST_STORE",
+                    "--config",
+                    str(scheduler),
+                ],
+                tmp_path / "scheduler.log",
+                tmp_path / "scheduler.stdout",
+                env=environment({"HOME": str(tmp_path)}),
+            ),
+        ):
+            wait_for_log(process, log, "uploaded checkouts (artifact_store configured)")
+            deadline: float = time.monotonic() + 60
+            while not control_query(
+                database,
+                "SELECT request_id FROM sqb_calendar_results WHERE outcome='renewed' AND snapshot_id=?",
+                snapshot,
+            ):
+                assert process.poll() is None and time.monotonic() < deadline, log.read_text()
+                time.sleep(0.2)
+            assert current_snapshot(api, "development")["record"]["snapshot_id"] == snapshot
