@@ -7569,6 +7569,7 @@ dependencies = [
  "sqlbuild-discovery",
  "sqlbuild-render",
  "sqlbuild-sqltext",
+ "tempfile",
 ]
 
 [[package]]

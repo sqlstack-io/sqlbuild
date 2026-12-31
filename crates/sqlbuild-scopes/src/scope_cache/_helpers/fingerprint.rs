@@ -4,6 +4,7 @@ use dagnet_core::json::models::{JsonInteger, JsonValue};
 use dagnet_core::posix_path::main::posix_suffix::posix_suffix;
 use dagnet_discovery::models::ConfigValue;
 use dagnet_discovery::toml::main::load_toml::load_toml;
+use sqlbuild_config::project_files::main::project_document::project_document;
 
 use std::collections::HashSet;
 
@@ -15,7 +16,7 @@ use crate::scope_cache::constants::{
     LOCAL_CONFIG_FILENAME, LOCAL_CONFIG_KEYS, MACRO_SUFFIX, PROJECT_CONFIG_KEYS,
     RELATIONSHIP_ROOTS, SOURCE_SUFFIXES, TARGET_VARS_KEY, TARGETS_KEY, TOML_SUFFIX,
 };
-use crate::scope_cache::models::FingerprintInputs;
+use crate::scope_cache::models::{Fingerprint, FingerprintInputs};
 use crate::scope_index::constants::GLOBAL_ROLE_PARENT;
 
 /// A config value `json.dumps` cannot serialize.
@@ -140,6 +141,28 @@ pub(crate) fn config_bytes(name: &str, raw: &[u8]) -> Result<Vec<u8>, Unserializ
     canonical_json(&JsonValue::Object(relevant))
         .map(String::into_bytes)
         .map_err(|_| Unserializable)
+}
+
+/// Each present config file of `names` and the configuration folder, as hashed source records.
+pub(crate) fn config_records(
+    project_dir: &std::path::Path,
+    names: &[String],
+) -> Result<Vec<SourceRecord>, Fingerprint> {
+    let folder_files: Vec<String> = project_document(project_dir)
+        .map(|project| project.files)
+        .unwrap_or_default();
+    let mut records: Vec<SourceRecord> = Vec::new();
+    for name in names.iter().chain(&folder_files) {
+        let path = project_dir.join(name);
+        if !path.is_file() {
+            continue;
+        }
+        let raw: Vec<u8> = std::fs::read(&path).map_err(|_| Fingerprint::Unavailable)?;
+        let content: Vec<u8> =
+            config_bytes(name, &raw).map_err(|Unserializable| Fingerprint::Unserializable)?;
+        records.push(source_record(name, "config", &content));
+    }
+    Ok(records)
 }
 
 /// `(path, role, content hash)` of one hashed source.

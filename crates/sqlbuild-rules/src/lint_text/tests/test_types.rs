@@ -80,6 +80,7 @@ pub(super) struct FormatSettingsTestCase {
     pub(super) description: &'static str,
     pub(super) project_toml: &'static str,
     pub(super) local_toml: &'static str,
+    pub(super) folder_files: &'static [(&'static str, &'static str)],
     pub(super) expected_settings: crate::lint_text::models::FormatSettings,
 }
 

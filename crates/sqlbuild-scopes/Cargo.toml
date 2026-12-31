@@ -18,5 +18,8 @@ sqlbuild-discovery.workspace = true
 sqlbuild-render.workspace = true
 sqlbuild-sqltext.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true
