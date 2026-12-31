@@ -203,12 +203,13 @@ def test_given_a_newest_by_model_when_its_first_build_repeats_a_key_then_the_new
     [
         RepeatedKeyEdgeCaseE2ETestCase(
             description=(
-                "each order keeps its newest event, a later column breaking a tie, on a first "
-                "build and a full refresh"
+                "each order keeps its newest event, a later column breaking a tie, and the append "
+                "and replace_key models keep every event, on a first build and a full refresh"
             ),
             edge_case="repeated_keys",
             expected_status=((1, "shipped"), (2, "cancelled")),
             expected_sequence=((1, "shipped"), (2, "cancelled"), (3, "paid"), (None, "paid")),
+            expected_unkeyed_rows=(("order_events_appended", 9), ("order_events_replaced", 9)),
         ),
     ],
     ids=lambda case: case.description,
@@ -243,6 +244,19 @@ def test_given_the_repeated_keys_edge_case_when_building_then_each_key_keeps_its
                 )
             )
             == test_case.expected_sequence
+        ), output
+        assert (
+            tuple(
+                query_duckdb(
+                    db_path=db_path,
+                    sql=(
+                        "SELECT 'order_events_appended', count(*) FROM main.order_events_appended"
+                        " UNION ALL SELECT 'order_events_replaced', count(*)"
+                        " FROM main.order_events_replaced ORDER BY 1"
+                    ),
+                )
+            )
+            == test_case.expected_unkeyed_rows
         ), output
 
 
