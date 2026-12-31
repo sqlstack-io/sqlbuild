@@ -250,6 +250,42 @@ describe('HttpChangeFeed', () => {
 		expect(signals).toHaveLength(5);
 	});
 
+	it('holds signals while the tab is hidden and passes each channel on once when it is shown', () => {
+		let hidden = true;
+		let shown = () => {};
+		const changes = new HttpChangeFeed('', async () => true, { hidden: () => hidden, onShown: (run) => ((shown = run), () => {}) });
+		const signals: ChangedSignal[] = [];
+		changes.subscribe((signal) => signals.push(signal));
+		changes.follow(ORDERS);
+		const state = { last_build: null, last_outcome: null, definition_changed: false, checks: { total: 0, passing: 0, warning: 0, failing: 0 }, status: 'never_built', status_at: null };
+		const send = (notice: unknown) => latest().listeners.get('changed')!(new MessageEvent('changed', { data: JSON.stringify(notice) }));
+		const show = () => {
+			hidden = false;
+			shown();
+			hidden = true;
+			return signals.splice(0).map(({ channel, nodeStatus }) => ({ channel, ...(nodeStatus && { version: nodeStatus.version, previousVersion: nodeStatus.previousVersion, ...(nodeStatus.full ? { full: true } : { nodes: Object.keys(nodeStatus.states) }) }) }));
+		};
+		const nodes = `node_status:${ORDERS.locationId}`;
+		send({ topic: 'runs' });
+		send({ topic: 'node_status:development', version: 8, previous_version: 7, states: { 'model:orders': state } });
+		send({ topic: 'runs' });
+		send({ topic: 'node_status:development', version: 9, previous_version: 8, states: { 'model:customers': state } });
+		expect(signals).toEqual([]);
+		expect(show()).toEqual([{ channel: 'runs' }, { channel: nodes, version: 9, previousVersion: 7, nodes: ['model:orders', 'model:customers'] }]);
+		// A change missed between two held ones leaves no single change to apply, so the states are read again.
+		send({ topic: 'node_status:development', version: 10, previous_version: 9, states: { 'model:orders': state } });
+		send({ topic: 'node_status:development', version: 12, previous_version: 11, states: { 'model:customers': state } });
+		expect(show()).toEqual([{ channel: nodes, version: 12, previousVersion: 9, full: true }]);
+		send({ topic: 'runs' });
+		send({ topic: 'node_status:development' });
+		send({ topic: 'node_status:development', version: 13, previous_version: 12, states: { 'model:orders': state } });
+		expect(show()).toEqual([{ channel: 'runs' }, { channel: nodes }]);
+		send({ topic: 'runs' });
+		send({ topic: 'everything' });
+		expect(show()).toEqual([{ channel: 'all' }]);
+		expect(show()).toEqual([]);
+	});
+
 	it('passes on the node states a node_status notice carries, and none for one without', () => {
 		const { changes } = feed(async () => true);
 		const signals: ChangedSignal[] = [];

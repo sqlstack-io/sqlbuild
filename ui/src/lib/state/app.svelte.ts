@@ -1,4 +1,5 @@
 import { throttled } from './throttle';
+import { visibleInterval } from './visibility';
 import { browser } from '$app/environment';
 import { logout } from '$lib/api/http-client';
 import { MockApiClient } from '$lib/api/mock/mock-client';
@@ -185,7 +186,7 @@ class AppState {
 			this.#polling = true;
 			// Problems and sync reports come from time passing and location reports, so no change notice announces them.
 			// The poll's reload is spaced with the signals' reloads, so it never adds a read to a burst of them.
-			setInterval(() => {
+			visibleInterval(() => {
 				this.#platformEvents.request();
 				void this.#loadWarehouseSync();
 			}, POLL_MS);
