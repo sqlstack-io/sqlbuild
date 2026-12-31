@@ -3615,9 +3615,17 @@ class SnowflakeAdapter(
         return temporary_function_copy(target=target, statements=statements)
 
     def render_cursor_bound_literal(self, *, value: str, cursor_type: str | None) -> str:
+        """Render a bound Snowflake reads as the cursor column's own type. A timestamp without an
+        offset is a TIMESTAMP_NTZ, which a DATE column compares at midnight instead of reading the
+        bound as a date, and which TZ and LTZ columns read in the session time zone as they would
+        the text. A bound with an offset stays text, so TZ columns keep its instant."""
+
         if cursor_type == CursorKind.INTEGER:
             return value
-        return self._quote_sql_string(value)
+        literal: str = self._quote_sql_string(value)
+        if cursor_type == CursorKind.TIMESTAMP and _naive_timestamp(value):
+            return f"TO_TIMESTAMP_NTZ({literal})"
+        return literal
 
     def interrupt_connection(self, connection: Any) -> bool:
         """Abort the connection's running statements through Snowflake's cancel request."""
@@ -4976,3 +4984,12 @@ def _expired_before_reaching(
     """Whether `error` is an expired login that may run `sql` again on a new login."""
 
     return getattr(error, "errno", None) == EXPIRED_LOGIN_ERRNO and connection.reopenable(sql)
+
+
+def _naive_timestamp(value: str) -> bool:
+    """Whether `value` is an ISO date or timestamp without an offset."""
+
+    try:
+        return datetime.fromisoformat(value).tzinfo is None
+    except ValueError:
+        return False
