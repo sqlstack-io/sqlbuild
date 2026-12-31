@@ -156,6 +156,7 @@ async fn watch_location(
             };
             (watch, metadata, _) = settled;
         }
+        watch.calendar_snapshot = checkout.calendar_snapshot;
         published_generation = Some(*generation);
         watch.attempted = Some(watch.observed.clone());
     }

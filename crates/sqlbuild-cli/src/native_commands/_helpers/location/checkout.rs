@@ -101,6 +101,7 @@ pub(crate) async fn pin(
         environment,
         state_dir: options.project_dir.clone(),
         locations: Vec::new(),
+        calendar_snapshot: None,
     });
     Ok(pinned)
 }
@@ -141,6 +142,10 @@ pub(crate) async fn compile(
     }
     if let Some(active) = pinned.checkout.as_mut() {
         active.locations = locations;
+        active.calendar_snapshot = input
+            .documents
+            .contains_key("calendar_renewals")
+            .then_some(checkout.snapshot_id);
     }
     input.git_revision = checkout.source.commit.clone();
     input.git_dirty = checkout.source.dirty;

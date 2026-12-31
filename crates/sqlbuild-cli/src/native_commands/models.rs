@@ -160,6 +160,8 @@ pub(crate) struct PinnedCheckout {
     pub(crate) state_dir: PathBuf,
     pub(crate) environment: Option<(PathBuf, PathBuf)>,
     pub(crate) locations: Vec<WarehouseStateLocation>,
+    /// The uploaded snapshot whose calendar schedules this location renews; none when it has no calendar schedules or was not uploaded.
+    pub(crate) calendar_snapshot: Option<uuid::Uuid>,
 }
 
 /// A long-running location owns no control-store credentials or executable user objects.

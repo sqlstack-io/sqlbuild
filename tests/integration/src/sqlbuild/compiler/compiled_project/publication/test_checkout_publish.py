@@ -2,7 +2,9 @@
 
 import subprocess
 import sys
+import time
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import pytest
@@ -12,6 +14,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     SnapshotApi,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    control_database,
+    control_query,
     current_snapshot,
     location_process,
     queue_job_run,
@@ -27,13 +31,39 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.wheel.
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 
+CALENDAR_SCHEDULE: str = 'schedule = { calendar = "delivery_calendar", timezone = "UTC" }\n'
+
 
 @pytest.mark.parametrize(
     "test_case",
     [
         CheckoutPublishTestCase(
-            "two uploads survive a restart and a broken checkout", "development", 2
-        )
+            "a calendar job renews past its horizon on SQLite",
+            "development",
+            2,
+            CALENDAR_SCHEDULE,
+            True,
+            "sqlite",
+        ),
+        CheckoutPublishTestCase(
+            "a calendar job renews past its horizon on PostgreSQL",
+            "development",
+            2,
+            CALENDAR_SCHEDULE,
+            True,
+            "postgres",
+        ),
+        CheckoutPublishTestCase(
+            "a cron job on PostgreSQL",
+            "development",
+            2,
+            'schedule = { cron = "0 2 * * *", timezone = "UTC" }\n',
+            False,
+            "postgres",
+        ),
+        CheckoutPublishTestCase(
+            "an unused calendar on SQLite", "development", 2, "", False, "sqlite"
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -57,6 +87,15 @@ def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_
             "pyproject.toml": '[project]\nname = "orders"\nversion = "1.0"\nrequires-python = ">=3.12"\n',
             "sql/models/orders.sql": "MODEL (description 'Orders.');\nSELECT 1 AS order_id\n",
             "orchestration/jobs/orders_job.toml": 'name = "orders_job"\ndescription = "Build orders."\nselect = "orders"\n',
+            "orchestration/jobs/delivery_job.toml": 'name = "delivery_job"\ndescription = "Build orders at delivery times."\nselect = "orders"\n'
+            + test_case.schedule,
+            "orchestration/calendars/delivery_calendar.py": (
+                "from datetime import timedelta\n"
+                "from sqlbuild.orchestration import calendar\n"
+                "@calendar(name='delivery_calendar', description='Upcoming deliveries.', horizon='8s')\n"
+                "def delivery_calendar(window):\n"
+                "    return [window.start + timedelta(seconds=3)]\n"
+            ),
             ".env": "SQLBUILD_CONTROL_SERVER=http://invalid.example.com\n",
         },
     )
@@ -69,131 +108,147 @@ def test_given_an_upload_target_when_restarting_then_only_valid_uploads_advance_
             "sql/models/local.sql": "MODEL (description 'Local.');\nSELECT 2 AS local_id\n",
         },
     )
-    successful(administer(installation, ["create-user", "orders-admin"]))
-    location: str = successful(administer(installation, ["create-location", "orders"]))[
-        "location_id"
-    ]
-    token: str = successful(
-        administer(
-            installation, ["issue-location-token", location, "--expires-at", "2099-01-01T00:00:00Z"]
+    with control_database(test_case.backend) as database_url:
+        store: dict[str, str] = (
+            {"SQLBUILD_CONTROL_DATABASE_URL": database_url} if database_url else {}
         )
-    )["bearer"]
-    scope: list[str] = ["--location-id", location, "--target", target]
-    key: str = successful(
-        administer(
-            installation, ["create-service-account", "orders-upload", "--role", "publisher", *scope]
-        )
-    )["key"]
-    location_env: dict[str, str] = environment(
-        {"SQLBUILD_LOCATION_TOKEN": token, "HOME": str(tmp_path)}
-    )
-    with serve(
-        installation,
-        authentication_arguments=(
-            "--config",
-            str(config),
-            "--password-origin",
-            "https://control.example.com",
-        ),
-    ) as url:
-        api: SnapshotApi = SnapshotApi(url=url, location_id=location, bearer=token)
-        location_args: list[str] = [str(binary), "--project-dir", str(folder), "location"]
-        endpoint: list[str] = ["--server", url, *scope]
-        serving: list[str] = [*location_args, "serve", *endpoint]
+        database: str = database_url or f"sqlite://{tmp_path}/.sqlbuild/control.sqlite3"
 
-        def publish(*extra: str) -> subprocess.CompletedProcess[str]:
-            return subprocess.run(
-                [str(binary), "publish", "--location-id", location, *extra],
-                cwd=project,
-                env=environment({"SQLBUILD_API_KEY": key, "SQLBUILD_CONTROL_SERVER": url}),
-                capture_output=True,
-                text=True,
-                timeout=60,
-                check=False,
-            )
+        def admin(*arguments: str) -> dict[str, Any]:
+            return successful(administer(installation, list(arguments), extra_environment=store))
 
-        named: subprocess.CompletedProcess[str] = publish("--snapshot", "preview")
-        assert named.returncode != 0 and "--snapshot default" in named.stderr, named.stderr
-        scheduler: Path = tmp_path / "scheduler.toml"
-        scheduler_log: Path = tmp_path / "scheduler.log"
-        monkeypatch.setenv(
-            "SQLBUILD_SCHEDULER_TEST_STORE", f"sqlite://{tmp_path}/.sqlbuild/control.sqlite3"
+        _ = admin("create-user", "orders-admin")
+        location: str = admin("create-location", "orders")["location_id"]
+        token: str = admin(
+            "issue-location-token", location, "--expires-at", "2099-01-01T00:00:00Z"
+        )["bearer"]
+        scope: list[str] = ["--location-id", location, "--target", target]
+        key: str = admin("create-service-account", "orders-upload", "--role", "publisher", *scope)[
+            "key"
+        ]
+        location_env: dict[str, str] = environment(
+            {"SQLBUILD_LOCATION_TOKEN": token, "HOME": str(tmp_path)}
         )
-        write_server_config(
-            scheduler,
-            {
-                "launchers": {
-                    "local": [
-                        {
-                            "location": "orders",
-                            "target": target,
-                            "server_url": url,
-                            "max_workers": 1,
-                            "project_dir": str(folder),
-                            "executable": str(binary),
-                        }
-                    ]
-                }
-            },
-        )
-        with (
-            location_process(serving, log, tmp_path / "stdout", env=location_env) as process,
-            location_process(
-                [
-                    str(binary),
-                    "scheduler",
-                    "--database-env",
-                    "SQLBUILD_SCHEDULER_TEST_STORE",
-                    "--config",
-                    str(scheduler),
-                ],
-                scheduler_log,
-                tmp_path / "scheduler.stdout",
-                env=environment({"HOME": str(tmp_path)}),
-            ) as worker,
-        ):
+        with serve(
+            installation,
+            extra_environment=store,
+            authentication_arguments=(
+                "--config",
+                str(config),
+                "--password-origin",
+                "https://control.example.com",
+            ),
+        ) as url:
+            api: SnapshotApi = SnapshotApi(url=url, location_id=location, bearer=token)
+            location_args: list[str] = [str(binary), "--project-dir", str(folder), "location"]
+            endpoint: list[str] = ["--server", url, *scope]
+            serving: list[str] = [*location_args, "serve", *endpoint]
 
-            def run_orders() -> None:
-                run_id: str = queue_job_run(location, "orders_job")
-                run: dict[str, object] = wait_for_run(api, worker, scheduler_log, run_id=run_id)
-                assert run["status"] == "success", (run, scheduler_log.read_text())
-                assert (folder / "orders.db").is_file()
-                with duckdb.connect(str(folder / "orders.db"), read_only=True) as warehouse:
-                    assert warehouse.execute("SELECT order_id FROM orders").fetchall() == [(1,)]
+            def publish(*extra: str) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [str(binary), "publish", "--location-id", location, *extra],
+                    cwd=project,
+                    env=environment({"SQLBUILD_API_KEY": key, "SQLBUILD_CONTROL_SERVER": url}),
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    check=False,
+                )
 
-            first: subprocess.CompletedProcess[str] = publish()
-            assert first.returncode == 0, first.stderr + log.read_text()
-            _ = wait_for_generation(api, target, 1, process, log)
-            run_orders()
-            (archive,) = store.rglob("*.tar.zst")
-            written: int = archive.stat().st_mtime_ns
-            second: subprocess.CompletedProcess[str] = publish("--snapshot", "default")
-            assert second.returncode == 0, second.stderr + log.read_text()
-            assert archive.stat().st_mtime_ns == written
-            _ = wait_for_generation(api, target, test_case.expected_generation, process, log)
-            run_orders()
-            current: dict[str, object] = current_snapshot(api, target)["record"]
-        (folder / "sql/models/local.sql").write_text(
-            "MODEL (description 'Local.');\nSELECT 3 AS local_id\n"
-        )
-        with location_process(serving, log, tmp_path / "stdout", env=location_env):
-            (project / "sql/models/orders.sql").write_text(
-                "MODEL (description 'Orders.'); SELECT FROM"
+            named: subprocess.CompletedProcess[str] = publish("--snapshot", "preview")
+            assert named.returncode != 0 and "--snapshot default" in named.stderr, named.stderr
+            scheduler: Path = tmp_path / "scheduler.toml"
+            scheduler_log: Path = tmp_path / "scheduler.log"
+            monkeypatch.setenv("SQLBUILD_SCHEDULER_TEST_STORE", database)
+            write_server_config(
+                scheduler,
+                {
+                    "sandbox_workers": {
+                        "local": [
+                            {
+                                "location": "orders",
+                                "target": target,
+                                "server_url": url,
+                                "slots": 1,
+                                "project_dir": str(folder),
+                                "executable": str(binary),
+                            }
+                        ]
+                    }
+                },
             )
-            broken: subprocess.CompletedProcess[str] = publish()
-            assert broken.returncode != 0 and "Waiting for the location" in broken.stderr, (
-                broken.stderr
+            with (
+                location_process(serving, log, tmp_path / "stdout", env=location_env) as process,
+                location_process(
+                    [
+                        str(binary),
+                        "scheduler",
+                        "--database-env",
+                        "SQLBUILD_SCHEDULER_TEST_STORE",
+                        "--config",
+                        str(scheduler),
+                    ],
+                    scheduler_log,
+                    tmp_path / "scheduler.stdout",
+                    env=environment({"HOME": str(tmp_path)}),
+                ) as worker,
+            ):
+
+                def run_orders() -> None:
+                    run_id: str = queue_job_run(location, "orders_job")
+                    run: dict[str, object] = wait_for_run(api, worker, scheduler_log, run_id=run_id)
+                    assert run["status"] == "success", (run, scheduler_log.read_text())
+                    assert (folder / "orders.db").is_file()
+                    with duckdb.connect(str(folder / "orders.db"), read_only=True) as warehouse:
+                        assert warehouse.execute("SELECT order_id FROM orders").fetchall() == [(1,)]
+
+                first: subprocess.CompletedProcess[str] = publish()
+                assert first.returncode == 0, first.stderr + log.read_text()
+                uploaded: str = wait_for_generation(api, target, 1, process, log)["record"][
+                    "snapshot_id"
+                ]
+                deadline: float = time.monotonic() + 60
+                while test_case.renews_calendar and not control_query(
+                    database,
+                    "SELECT request_id FROM sqb_calendar_results WHERE outcome='renewed' AND snapshot_id=?",
+                    uploaded,
+                ):
+                    assert process.poll() is None and time.monotonic() < deadline, (
+                        log.read_text() + scheduler_log.read_text()
+                    )
+                    time.sleep(0.2)
+                run_orders()
+                (archive,) = store.rglob("*.tar.zst")
+                written: int = archive.stat().st_mtime_ns
+                second: subprocess.CompletedProcess[str] = publish("--snapshot", "default")
+                assert second.returncode == 0, second.stderr + log.read_text()
+                assert archive.stat().st_mtime_ns == written
+                _ = wait_for_generation(api, target, test_case.expected_generation, process, log)
+                run_orders()
+                current: dict[str, object] = current_snapshot(api, target)["record"]
+            (folder / "sql/models/local.sql").write_text(
+                "MODEL (description 'Local.');\nSELECT 3 AS local_id\n"
             )
-            direct: subprocess.CompletedProcess[str] = subprocess.run(
-                [*location_args, "publish", *endpoint, "--generation", "3"],
-                env=location_env,
-                capture_output=True,
-                text=True,
-                timeout=30,
-                check=False,
+            with location_process(serving, log, tmp_path / "stdout", env=location_env):
+                (project / "sql/models/orders.sql").write_text(
+                    "MODEL (description 'Orders.'); SELECT FROM"
+                )
+                broken: subprocess.CompletedProcess[str] = publish()
+                assert broken.returncode != 0 and "Waiting for the location" in broken.stderr, (
+                    broken.stderr
+                )
+                direct: subprocess.CompletedProcess[str] = subprocess.run(
+                    [*location_args, "publish", *endpoint, "--generation", "3"],
+                    env=location_env,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                )
+                assert direct.returncode != 0 and "sqb publish" in direct.stderr, direct.stderr
+                assert current_snapshot(api, target)["record"] == current, log.read_text()
+        with serve(installation, extra_environment=store) as url:
+            refused: subprocess.CompletedProcess[str] = publish()
+            assert refused.returncode != 0 and f"[targets.{target}]" in refused.stderr, (
+                refused.stderr
             )
-            assert direct.returncode != 0 and "sqb publish" in direct.stderr, direct.stderr
-            assert current_snapshot(api, target)["record"] == current, log.read_text()
-    with serve(installation) as url:
-        refused: subprocess.CompletedProcess[str] = publish()
-        assert refused.returncode != 0 and f"[targets.{target}]" in refused.stderr, refused.stderr

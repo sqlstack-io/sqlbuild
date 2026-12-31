@@ -1496,6 +1496,10 @@ class CheckoutPublishTestCase:
     description: str
     target: str
     expected_generation: int
+    # The scheduled job's `schedule` line, or empty when the project's calendar goes unused.
+    schedule: str
+    renews_calendar: bool
+    backend: str
 
 
 @dataclass(frozen=True)
