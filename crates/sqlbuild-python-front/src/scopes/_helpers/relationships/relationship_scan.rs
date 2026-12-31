@@ -2,6 +2,8 @@
 
 use pyo3::FromPyObject;
 use pyo3::prelude::{Bound, Py, PyResult, Python};
+use sqlbuild_cache::digest::main::content_digest::content_digest;
+use sqlbuild_cache::digest::types::ContentDigest;
 use sqlbuild_scopes::relationship_names::main::relationship_facts::relationship_facts;
 use sqlbuild_scopes::relationship_names::main::stored_expected_names::stored_expected_names;
 use sqlbuild_scopes::relationship_names::models::{
@@ -31,18 +33,14 @@ pub(crate) struct RelationshipScanSettings {
 }
 
 /// One file's store key: the key prefix, its path, then each block's SQL and mode.
-fn key_parts(settings: &RelationshipScanSettings, file: &TestFileRow) -> Vec<String> {
+fn scan_key(settings: &RelationshipScanSettings, file: &TestFileRow) -> ContentDigest {
     let (relative_path, blocks) = file;
-    let mut parts: Vec<String> = vec![
-        settings.scan_key.0.clone(),
-        settings.scan_key.1.clone(),
-        relative_path.clone(),
-    ];
+    let mut parts: Vec<&str> = vec![&settings.scan_key.0, &settings.scan_key.1, relative_path];
     for (_, sql, mode) in blocks {
-        parts.push(sql.clone());
-        parts.push(mode.clone());
+        parts.push(sql);
+        parts.push(mode);
     }
-    parts
+    content_digest(&parts)
 }
 
 /// Every fact and fault, after storing each file that scanned without a fault.
@@ -55,11 +53,16 @@ pub(crate) fn scanned_relationships(
     let store: Option<Bound<'_, SqlTestScanStore>> =
         settings.store.as_ref().map(|store| store.bind(py).clone());
     let mut stored: Vec<Option<Vec<Vec<String>>>> = Vec::with_capacity(files.len());
+    let mut keys = Vec::with_capacity(files.len());
     for file in files {
         stored.push(match &store {
-            Some(store) => store.get().decoded(key_parts(&settings, file), |value| {
-                stored_expected_names(value, file.1.len())
-            })?,
+            Some(store) => {
+                let key = scan_key(&settings, file);
+                keys.push(key);
+                store
+                    .get()
+                    .decoded(key, |value| stored_expected_names(value, file.1.len()))?
+            }
             None => None,
         });
     }
@@ -91,9 +94,7 @@ pub(crate) fn scanned_relationships(
         for (position, names) in &scan.scanned_files {
             let value: Vec<u8> = serde_json::to_vec(names)
                 .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
-            store
-                .get()
-                .stored(key_parts(&settings, &files[*position]), value)?;
+            store.get().stored(keys[*position], value)?;
         }
     }
     Ok(scan)

@@ -30,6 +30,8 @@ use sqlbuild_attachments::functions::main::table_function_partition_error::table
 use sqlbuild_attachments::test_parameters::main::parameter_references::parameter_references;
 use sqlbuild_attachments::test_targets::main::unknown_test_target::unknown_test_target;
 use sqlbuild_attachments::test_targets::models::{TargetCatalog, TestTargets};
+use sqlbuild_cache::digest::main::content_digest::content_digest;
+use sqlbuild_cache::digest::types::ContentDigest;
 use sqlbuild_render::macro_calls::main::macro_call_names::macro_call_names;
 use sqlbuild_sqltext::compiler::models::DeclarationReferenceStop;
 use sqlbuild_sqltext::sql_references::main::extract_sql_references::extract_sql_references;
@@ -668,32 +670,31 @@ impl<'py> TestScope<'_, 'py> {
             .as_ref()
             .map(|store| store.bind(py).clone());
         let mut results: Vec<Option<SqlTestClassification>> = tests.iter().map(|_| None).collect();
-        let mut missing: Vec<(Vec<String>, &Vec<usize>)> = Vec::new();
+        let mut missing: Vec<(Option<ContentDigest>, &Vec<usize>)> = Vec::new();
         for (label, indexes) in &files {
-            let mut parts: Vec<String> = vec![
-                self.settings.scan_key.0.clone(),
-                self.settings.scan_key.1.clone(),
-                (*label).to_owned(),
-            ];
+            let Some(store) = &store else {
+                missing.push((None, indexes));
+                continue;
+            };
+            let mut parts: Vec<&str> =
+                vec![&self.settings.scan_key.0, &self.settings.scan_key.1, label];
             let mut modes: Vec<&str> = Vec::with_capacity(indexes.len());
             for index in indexes {
-                parts.push(tests[*index].sql.clone());
-                parts.push(tests[*index].block.mode.clone());
+                parts.push(&tests[*index].sql);
+                parts.push(&tests[*index].block.mode);
                 modes.push(&tests[*index].block.mode);
             }
-            let stored: Option<Vec<SqlTestClassification>> = match &store {
-                Some(store) => store
-                    .get()
-                    .decoded(parts.clone(), |value| stored_sql_tests(value, &modes))?,
-                None => None,
-            };
+            let key = content_digest(&parts);
+            let stored = store
+                .get()
+                .decoded(key, |value| stored_sql_tests(value, &modes))?;
             match stored {
                 Some(stored) => {
                     for (index, classification) in indexes.iter().zip(stored) {
                         results[*index] = Some(classification);
                     }
                 }
-                None => missing.push((parts, indexes)),
+                None => missing.push((Some(key), indexes)),
             }
         }
         let mut pending: Vec<usize> = Vec::new();
@@ -721,7 +722,7 @@ impl<'py> TestScope<'_, 'py> {
             })?;
         let mut by_index: HashMap<usize, SqlTestClassification> =
             pending.into_iter().zip(classified).collect();
-        for (parts, indexes) in missing {
+        for (key, indexes) in missing {
             let mut items: Vec<SqlTestClassification> = Vec::with_capacity(indexes.len());
             for index in indexes {
                 items.push(
@@ -730,10 +731,10 @@ impl<'py> TestScope<'_, 'py> {
                         .ok_or_else(|| self.error("SQL test was not classified"))?,
                 );
             }
-            if let Some(store) = &store {
+            if let (Some(store), Some(key)) = (&store, key) {
                 let value: Vec<u8> =
                     serde_json::to_vec(&items).map_err(|error| self.error(&error.to_string()))?;
-                store.get().stored(parts, value)?;
+                store.get().stored(key, value)?;
             }
             for (index, item) in indexes.iter().zip(items) {
                 results[*index] = Some(item);

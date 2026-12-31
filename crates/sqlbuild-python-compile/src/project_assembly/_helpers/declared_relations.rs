@@ -31,7 +31,10 @@ const UNKNOWN_MEMBER: &str = "UNKNOWN";
 const NONE_TEXT: &str = "None";
 
 /// `(column, value)` pairs as a dict keeps them: each column once, at its first position, last value.
-pub(crate) fn dict_pairs(items: impl IntoIterator<Item = (String, String)>) -> Pairs {
+fn dict_pairs(items: impl ExactSizeIterator<Item = (String, String)>, distinct: usize) -> Pairs {
+    if items.len() == distinct {
+        return items.collect();
+    }
     let mut pairs: Pairs = Vec::new();
     let mut positions: HashMap<String, usize> = HashMap::new();
     for (column, value) in items {
@@ -79,19 +82,24 @@ impl Declared {
     ) -> PyResult<()> {
         let py: Python<'py> = name.py();
         let key: String = name.extract()?;
-        maps.0.set_item(name, column_types(py, columns, false)?)?;
+        let types = column_types(py, columns, false)?;
+        let distinct = types.len();
+        maps.0.set_item(name, types)?;
         self.shapes
             .types
-            .set(key.clone(), type_pairs(columns, false));
+            .set(key.clone(), type_pairs(columns, false, distinct));
         maps.1.set_item(name, column_nullability(py, columns)?)?;
-        let pairs: Pairs = dict_pairs(columns.iter().map(|column| {
-            let text: &str = if non_null(column) {
-                self.non_null_text
-            } else {
-                self.unknown_text
-            };
-            (column.name.clone(), text.to_owned())
-        }));
+        let pairs: Pairs = dict_pairs(
+            columns.iter().map(|column| {
+                let text: &str = if non_null(column) {
+                    self.non_null_text
+                } else {
+                    self.unknown_text
+                };
+                (column.name.clone(), text.to_owned())
+            }),
+            distinct,
+        );
         self.shapes.nullability.set(key, pairs);
         Ok(())
     }
@@ -103,25 +111,28 @@ impl Declared {
         name: &Bound<'py, PyAny>,
         (columns, exact): (&[SchemaColumnFact], bool),
     ) -> PyResult<()> {
-        maps.2
-            .set_item(name, column_types(name.py(), columns, exact)?)?;
+        let types = column_types(name.py(), columns, exact)?;
+        maps.2.set_item(name, &types)?;
         self.shapes
             .complete
-            .set(name.extract()?, type_pairs(columns, exact));
+            .set(name.extract()?, type_pairs(columns, exact, types.len()));
         Ok(())
     }
 }
 
 /// Each column's declared type text as `str` reads the declared types map.
-fn type_pairs(columns: &[SchemaColumnFact], exact: bool) -> Pairs {
-    dict_pairs(columns.iter().map(|column| {
-        let text: &str = match column.data_type.as_deref() {
-            Some(declared) if exact || !declared.is_empty() => declared,
-            None if exact => NONE_TEXT,
-            _ => UNKNOWN_TYPE,
-        };
-        (column.name.clone(), text.to_owned())
-    }))
+fn type_pairs(columns: &[SchemaColumnFact], exact: bool, distinct: usize) -> Pairs {
+    dict_pairs(
+        columns.iter().map(|column| {
+            let text: &str = match column.data_type.as_deref() {
+                Some(declared) if exact || !declared.is_empty() => declared,
+                None if exact => NONE_TEXT,
+                _ => UNKNOWN_TYPE,
+            };
+            (column.name.clone(), text.to_owned())
+        }),
+        distinct,
+    )
 }
 
 /// Whether a column is declared non-null: `nullable` false or a `not_null` audit.
@@ -264,11 +275,12 @@ pub(crate) fn declared_relations<'py>(
         }
         let name: Bound<'py, PyAny> =
             PyString::new(py, &table_function_name(&function)?).into_any();
-        maps.0.set_item(&name, column_types(py, &columns, true)?)?;
+        let types = column_types(py, &columns, true)?;
+        maps.0.set_item(&name, &types)?;
         declared
             .shapes
             .types
-            .set(name.extract()?, type_pairs(&columns, true));
+            .set(name.extract()?, type_pairs(&columns, true, types.len()));
         let unknown: Bound<'py, PyDict> = PyDict::new(py);
         for column in &columns {
             unknown.set_item(
@@ -284,6 +296,7 @@ pub(crate) fn declared_relations<'py>(
                 columns
                     .iter()
                     .map(|column| (column.name.clone(), unknown_text.to_owned())),
+                types.len(),
             ),
         );
         declared.complete(&maps, &name, (&columns, true))?;

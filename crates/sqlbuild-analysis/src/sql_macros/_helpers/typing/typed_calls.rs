@@ -256,6 +256,20 @@ pub(crate) fn markable_calls<'c>(
     let AnalysisRoute::Native(parse_dialect) = analysis_route(Some(dialect)) else {
         return Cow::Owned(Vec::new());
     };
+    if parse_dialect.name() == SNOWFLAKE_DIALECT {
+        let digest = content_digest(&[sql]);
+        if let Some(opening) = marker_memo().bare_relations.get(&digest).copied()
+            && calls.iter().all(|call| call.start > opening)
+        {
+            return Cow::Owned(
+                calls
+                    .iter()
+                    .filter(|call| !is_marked(sql, call))
+                    .cloned()
+                    .collect(),
+            );
+        }
+    }
     let key: MarkerKey = (dialect.to_owned(), sql.to_owned(), calls.to_vec());
     if let Some(kept) = marker_memo().calls.get(&key) {
         return Cow::Owned(kept.clone());
@@ -280,18 +294,6 @@ fn parsed_markable_calls(
     calls: &[TypedCall],
     (parse_dialect, marked): (&'static dyn NativeDialect, usize),
 ) -> Vec<TypedCall> {
-    if parse_dialect.name() == SNOWFLAKE_DIALECT {
-        let digest = content_digest(&[sql]);
-        if let Some(opening) = marker_memo().bare_relations.get(&digest).copied()
-            && calls.iter().all(|call| call.start > opening)
-        {
-            return calls
-                .iter()
-                .filter(|call| !is_marked(sql, call))
-                .cloned()
-                .collect();
-        }
-    }
     let parsed: Result<Parsed, ParserGap> = parse_dialect.parse(&typed_sql(sql, calls).0);
     if lowered_markers(&parsed) == Some(marked) {
         return calls.to_vec();

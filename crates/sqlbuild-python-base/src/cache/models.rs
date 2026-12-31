@@ -126,13 +126,12 @@ impl SqlTestScanStore {
 }
 
 impl SqlTestScanStore {
-    /// The stored value under `key_parts`, counted as a hit when `decode` accepts it.
+    /// The stored value under `key`, counted as a hit when `decode` accepts it.
     pub fn decoded<T>(
         &self,
-        key_parts: Vec<String>,
+        key: ContentDigest,
         decode: impl FnOnce(&[u8]) -> Option<T>,
     ) -> PyResult<Option<T>> {
-        let key: ContentDigest = content_digest(&key_parts);
         let decoded: Option<T> = self
             .store
             .lock()
@@ -148,9 +147,8 @@ impl SqlTestScanStore {
         Ok(decoded)
     }
 
-    /// Store one complete result under `key_parts`.
-    pub fn stored(&self, key_parts: Vec<String>, value: Vec<u8>) -> PyResult<()> {
-        let key: ContentDigest = content_digest(&key_parts);
+    /// Store one complete result under `key`.
+    pub fn stored(&self, key: ContentDigest, value: Vec<u8>) -> PyResult<()> {
         self.store.lock().map_err(poisoned)?.put(key, value);
         Ok(())
     }

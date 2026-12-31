@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use dagnet_core::json::models::JsonValue;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
+use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString, PyTuple, PyTupleMethods};
 use sqlbuild_analysis::compiled_project::main::merge_call_site_references::merge_call_site_references;
 use sqlbuild_analysis::compiled_project::models::SchemaColumnFact;
@@ -84,6 +85,8 @@ struct Definition<'a> {
     file: &'a AuditFileRow,
     block: &'a AuditBlockRow,
     builtin: bool,
+    /// SQL resolves declarations in the definition's scope, independent of the attachment owner.
+    declarations: PyOnceLock<Py<PyAny>>,
 }
 
 /// Every singular audit, then each owner's attached audits.
@@ -181,6 +184,7 @@ fn generic_definitions<'a>(
                 file,
                 block,
                 builtin: false,
+                declarations: PyOnceLock::new(),
             },
         );
     }
@@ -193,6 +197,7 @@ fn generic_definitions<'a>(
                     file: builtin,
                     block,
                     builtin: true,
+                    declarations: PyOnceLock::new(),
                 },
             );
         }
@@ -276,8 +281,13 @@ impl<'py> AuditScope<'_, 'py> {
             .bind(py)
             .call1((self.settings.singular_kind.bind(py), &audit_name))?;
         let label: String = format!("Audit '{audit_name}'");
-        let expanded: ExpandedAudit<'py> =
-            self.expanded(file, (sql_body, evidence_sql.as_deref()), &identity, &label)?;
+        let declarations = file_declarations(self.context, &file.file_path, &identity)?;
+        let expanded: ExpandedAudit<'py> = self.expanded(
+            file,
+            (sql_body, evidence_sql.as_deref()),
+            &declarations,
+            &label,
+        )?;
         let calls: Vec<(&str, &str)> = reference_calls(&expanded.references);
         self.checked_references(relative_path, &calls, None)?;
         let resources: SingularAuditResources = singular_audit_resources(&calls);
@@ -465,15 +475,19 @@ impl<'py> AuditScope<'_, 'py> {
             }
             AuditRendering::Rendered(rendered) => rendered,
         };
-        let identity: Bound<'py, PyAny> = self
-            .settings
-            .declaration_identity
-            .bind(py)
-            .call1((self.settings.audit_kind.bind(py), &definition_name))?;
+        let declarations = definition.declarations.get_or_try_init(py, || {
+            let identity = self
+                .settings
+                .declaration_identity
+                .bind(py)
+                .call1((self.settings.audit_kind.bind(py), &definition_name))?;
+            file_declarations(self.context, &definition.file.file_path, &identity)
+                .map(Bound::unbind)
+        })?;
         let expanded: ExpandedAudit<'py> = self.expanded(
             definition.file,
             (&rendered.sql_body, rendered.evidence_sql.as_deref()),
-            &identity,
+            declarations.bind(py),
             &format!("Audit '{definition_name}'"),
         )?;
         let calls: Vec<(&str, &str)> = reference_calls(&expanded.references);
@@ -544,7 +558,7 @@ impl<'py> AuditScope<'_, 'py> {
         &self,
         file: &AuditFileRow,
         sql: (&str, Option<&str>),
-        identity: &Bound<'py, PyAny>,
+        declarations: &Bound<'py, PyAny>,
         label: &str,
     ) -> PyResult<ExpandedAudit<'py>> {
         let AuditFileRow {
@@ -553,13 +567,12 @@ impl<'py> AuditScope<'_, 'py> {
             contents,
             ..
         } = file;
-        let declarations: Bound<'py, PyAny> = file_declarations(self.context, file_path, identity)?;
         let body: AuthoredExpansion<'py> =
-            expanded_authored_sql(self.context, (sql.0, file_path), &declarations)?;
+            expanded_authored_sql(self.context, (sql.0, file_path), declarations)?;
         let evidence: Option<AuthoredExpansion<'py>> = sql
             .1
             .map(|evidence| {
-                expanded_authored_sql(self.context, (evidence, file_path), &declarations)
+                expanded_authored_sql(self.context, (evidence, file_path), declarations)
             })
             .transpose()?;
         self.intrinsic_free(&body.sql, label)?;
