@@ -14,10 +14,13 @@ use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::json_value_to_python::json_value_to_python;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_plain_error::new_plain_error;
+use sqlbuild_python_base::records::main::fields::cached_value::cached_value;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
+use sqlbuild_python_base::records::main::fields::store_cached::store_cached;
 use sqlbuild_python_base::records::types::ErrorId;
 
+use crate::discovery::constants::COMPILE_ONLY_NODE;
 use crate::discovery::main::python_files::node_identity::node_identity;
 
 const ASSET_IDENTITY: (&str, bool) = ("ASSET", true);
@@ -126,7 +129,7 @@ fn placeholder_record<'py>(
     )
 }
 
-/// `template` renamed `name`, with `depends_on` and `discovered`, and its identity read again.
+/// Recompute the renamed asset's identity only when its template needs execution metadata.
 fn named_record<'py>(
     template: &Bound<'py, PyAny>,
     name: &str,
@@ -141,6 +144,10 @@ fn named_record<'py>(
             ("discovered", json_value_to_python(py, discovered)?),
         ],
     )?;
+    if matches!(template.cast(), Ok(value) if cached_value(value, COMPILE_ONLY_NODE)?.is_some()) {
+        store_cached(record.cast()?, COMPILE_ONLY_NODE, &py.None())?;
+        return Ok(record);
+    }
     let identity: Bound<'py, PyAny> =
         node_identity(py, ASSET_IDENTITY, &|field| native_field(&record, field))?;
     replaced(&record, &[("identity", identity)])

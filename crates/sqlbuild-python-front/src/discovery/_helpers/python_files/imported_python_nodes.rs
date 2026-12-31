@@ -1,7 +1,9 @@
 //! Decorated Python nodes, audit factories, hooks and materializations from imported modules.
 
+use crate::discovery::constants::COMPILE_ONLY_NODE;
 use crate::discovery::main::python_files::provider_by_name::provider_by_name;
 use crate::discovery::main::python_files::provider_usages::provider_usages;
+use sqlbuild_python_base::records::main::fields::store_cached::store_cached;
 use std::collections::HashMap;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
@@ -177,6 +179,9 @@ impl<'py> Buckets<'py> {
                 pairs.push(("identity", identity));
             }
             let record: Bound<'py, PyAny> = discovered(py, kind.record, &pairs)?;
+            if !self.include_identities {
+                store_cached(record.cast()?, COMPILE_ONLY_NODE, &py.None())?;
+            }
             if !for_each {
                 self.nodes[kind.bucket].push(record);
             } else {

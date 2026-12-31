@@ -1,0 +1,17 @@
+"""An asset with a placeholder until the project discovers its orders."""
+
+from sqlbuild.assets import asset
+from sqlbuild.discovery import Discovered, Item, discover
+from sqlbuild.refs import model
+
+
+@discover
+def order_items() -> Discovered:
+    """Select orders for export."""
+    return Discovered(items=[Item(id="first")])
+
+
+@asset(for_each=order_items, depends_on=model("orders"))
+def export_item(ctx):
+    """Export one order."""
+    return ctx.result(materialized=True)
