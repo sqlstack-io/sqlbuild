@@ -3615,10 +3615,7 @@ class SnowflakeAdapter(
         return temporary_function_copy(target=target, statements=statements)
 
     def render_cursor_bound_literal(self, *, value: str, cursor_type: str | None) -> str:
-        """Render a bound Snowflake reads as the cursor column's own type. A timestamp without an
-        offset is a TIMESTAMP_NTZ, which a DATE column compares at midnight instead of reading the
-        bound as a date, and which TZ and LTZ columns read in the session time zone as they would
-        the text. A bound with an offset stays text, so TZ columns keep its instant."""
+        """Render a cursor bound, naive timestamps as TIMESTAMP_NTZ so DATE columns keep the day."""
 
         if cursor_type == CursorKind.INTEGER:
             return value

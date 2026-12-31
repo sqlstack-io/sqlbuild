@@ -110,15 +110,7 @@ def test_given_a_cursor_column_when_building_incrementally_then_every_grain_load
 
     def loaded_ids() -> dict[str, tuple[int, ...]]:
         return {
-            grain: tuple(
-                int(str(row[0]))
-                for row in model_rows(
-                    adapter=test_case.adapter,
-                    project_dir=project_dir,
-                    model=f"orders_{grain}",
-                    order_by="id",
-                )
-            )
+            grain: _model_ids(adapter=test_case.adapter, project_dir=project_dir, grain=grain)
             for grain in GRAINS
         }
 
@@ -134,3 +126,12 @@ def test_given_a_cursor_column_when_building_incrementally_then_every_grain_load
     )
     assert later.returncode == 0, later.stdout + later.stderr
     assert loaded_ids() == dict.fromkeys(GRAINS, test_case.expected_later_ids)
+
+
+def _model_ids(*, adapter: str, project_dir: Path, grain: str) -> tuple[int, ...]:
+    """The ids the model built at `grain` holds, in order."""
+
+    rows = model_rows(
+        adapter=adapter, project_dir=project_dir, model=f"orders_{grain}", order_by="id"
+    )
+    return tuple(int(str(row[0])) for row in rows)
