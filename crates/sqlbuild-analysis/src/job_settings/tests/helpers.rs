@@ -15,7 +15,8 @@ use crate::job_settings::main::frozen_given_settings::frozen_given_settings;
 use crate::job_settings::main::given_setting_names::given_setting_names;
 use crate::job_settings::main::resolve_job_settings::resolve_job_settings;
 use crate::job_settings::models::{
-    DeclaredRun, JobRetry, JobSettingSpec, NodeConsumer, NodeJobSettings, SettingScope,
+    DeclaredRun, JobRetry, JobSettingSpec, NodeConsumer, NodeJobSettings, PythonNodeJobs,
+    SettingScope,
 };
 
 fn key(kind: &str, name: &str) -> ObjectKey {
@@ -289,7 +290,7 @@ fn settings_over(
     node_job_settings(
         &graph,
         (&texts(select), &texts(exclude)),
-        &declared,
+        (&declared, &PythonNodeJobs::default()),
         &token_nodes,
     )
 }
@@ -382,7 +383,13 @@ fn conflict_message(error: NodeJobSettingsError) -> String {
 pub(super) fn conflicts_on_a_node(name: &str) -> bool {
     let declared = jobs_setting(name, [Some(json!("first")), Some(json!("second")), None]);
     let model: ObjectKey = key("model", "orders");
-    node_values(&model, &["a_job".to_owned(), "b_job".to_owned()], &declared).is_err()
+    node_values(
+        &model,
+        &["a_job".to_owned(), "b_job".to_owned()],
+        &declared,
+        false,
+    )
+    .is_err()
 }
 
 /// The whole-run value of `name` when `a_job` and `b_job` set it to `values`.

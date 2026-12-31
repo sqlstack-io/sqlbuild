@@ -3,10 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use dagnet_discovery::graph::models::DependencyNode;
+use dagnet_project::orchestration_files::models::FilePosition;
 use dagnet_store::store::errors::ControlError;
 use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_analysis::python_selection::main::group_member_overlaps::group_member_overlaps;
-use sqlbuild_discovery::orchestration_files::models::{FilePosition, OrchestrationInventory};
+use sqlbuild_discovery::orchestration_files::models::OrchestrationInventory;
 use sqlbuild_orchestration::declarations::main::groups::group_waits::group_waits;
 
 use crate::graph::models::ProjectSelection;

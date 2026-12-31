@@ -8,7 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import JobRetryBuildE2ETestCase
+from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    JobRetryBuildE2ETestCase,
+    PythonJobRetryE2ETestCase,
+)
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_inline_project,
     run_sqb,
@@ -19,6 +22,9 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import duc
 _EDGE_CASES: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
 _RETRY_LINE: str = "Retry flaky_orders  attempt {} of 3 failed, retrying in 0s"
 _BOTH_TABLES: tuple[str, ...] = ("flaky_orders", "order_totals")
+_OWN_POLICY: str = (
+    "retry=RetryPolicy(max_attempts={}, initial_delay_seconds=0, retry_on=ValueError)"
+)
 
 
 @pytest.mark.parametrize(
@@ -134,3 +140,142 @@ def test_given_a_flaky_job_node_when_building_then_its_retry_policy_decides_the_
         tuple(table_exists(db_path=database, table_name=table) for table in _BOTH_TABLES)
         == test_case.expected_built
     ), output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PythonJobRetryE2ETestCase(
+            description="an asset without its own policy takes the job's retry",
+            command=("build", "--select", "job:flaky_export_job"),
+            policy="",
+            asset_failures=1,
+            check_failures=0,
+            check_mode="raise",
+            expected_exit_code=0,
+            expected_runs=(2, 1),
+        ),
+        PythonJobRetryE2ETestCase(
+            description="--no-job-settings leaves an asset without its own policy unretried",
+            command=("build", "--select", "job:flaky_export_job", "--no-job-settings"),
+            policy="",
+            asset_failures=1,
+            check_failures=0,
+            check_mode="raise",
+            expected_exit_code=1,
+            expected_runs=(1, 0),
+        ),
+        PythonJobRetryE2ETestCase(
+            description="an asset's own single attempt replaces the job's retry",
+            command=("build", "--select", "job:flaky_export_job"),
+            policy=_OWN_POLICY.format(1),
+            asset_failures=1,
+            check_failures=0,
+            check_mode="raise",
+            expected_exit_code=1,
+            expected_runs=(1, 0),
+        ),
+        PythonJobRetryE2ETestCase(
+            description="an asset's own policy retries it without the job's settings",
+            command=("build", "--select", "job:flaky_export_job", "--no-job-settings"),
+            policy=_OWN_POLICY.format(2),
+            asset_failures=1,
+            check_failures=0,
+            check_mode="raise",
+            expected_exit_code=0,
+            expected_runs=(2, 1),
+        ),
+        PythonJobRetryE2ETestCase(
+            description="a check that raises takes the job's retry",
+            command=("build", "--select", "job:flaky_export_job"),
+            policy="",
+            asset_failures=0,
+            check_failures=1,
+            check_mode="raise",
+            expected_exit_code=0,
+            expected_runs=(1, 2),
+        ),
+        PythonJobRetryE2ETestCase(
+            description="a check that reports a failure is not retried",
+            command=("build", "--select", "job:flaky_export_job"),
+            policy="",
+            asset_failures=0,
+            check_failures=1,
+            check_mode="fail",
+            expected_exit_code=1,
+            expected_runs=(1, 1),
+        ),
+        PythonJobRetryE2ETestCase(
+            description="two jobs retrying an asset differently conflict",
+            command=("plan", "--select", "job:flaky_export_job job:hourly_export_job"),
+            policy="",
+            asset_failures=0,
+            check_failures=0,
+            check_mode="raise",
+            expected_exit_code=1,
+            expected_runs=(0, 0),
+            expected_output=("flaky_export_job", "hourly_export_job", "[retry]"),
+        ),
+        PythonJobRetryE2ETestCase(
+            description="two jobs retrying an asset with its own policy still conflict on its check",
+            command=("plan", "--select", "job:flaky_export_job job:hourly_export_job"),
+            policy=_OWN_POLICY.format(1),
+            asset_failures=0,
+            check_failures=0,
+            check_mode="raise",
+            expected_exit_code=1,
+            expected_runs=(0, 0),
+            expected_output=("check:flaky_export_ready", "flaky_export_job", "hourly_export_job"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_flaky_python_node_in_a_retried_job_when_building_then_its_own_policy_or_the_job_decides(
+    test_case: PythonJobRetryE2ETestCase, tmp_path: Path
+) -> None:
+    asset_source: str = (
+        (_EDGE_CASES / "flaky_export_asset.py")
+        .read_text()
+        .replace(
+            "from sqlbuild.assets import asset\n",
+            "from sqlbuild.assets import asset\nfrom sqlbuild.retries import RetryPolicy\n",
+        )
+        .replace("@asset()", f"@asset({test_case.policy})")
+    )
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="flaky_export",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "flaky_export"\nadapter = "duckdb"\n\n'
+                '[connection]\ndatabase = "warehouse.duckdb"\n'
+            ),
+            "python/nodes/exports/flaky_export/asset.py": asset_source,
+            "python/nodes/exports/flaky_export/checks.py": (
+                _EDGE_CASES / "flaky_export_checks.py"
+            ).read_text(),
+            **duckshop_orchestration("python_job_retry"),
+        },
+    )
+    (tmp_path / "asset_failures").write_text(str(test_case.asset_failures))
+    (tmp_path / "check_failures").write_text(str(test_case.check_failures))
+    (tmp_path / "check_mode").write_text(test_case.check_mode)
+    (tmp_path / "asset_runs").write_text("0")
+    (tmp_path / "check_runs").write_text("0")
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", *test_case.command),
+        project_dir=project_dir,
+        env={"FLAKY_EXPORT_DIR": str(tmp_path)},
+    )
+
+    output: str = result.stdout + result.stderr
+    runs: tuple[int, int] = (
+        int((tmp_path / "asset_runs").read_text()),
+        int((tmp_path / "check_runs").read_text()),
+    )
+    assert (result.returncode, runs) == (test_case.expected_exit_code, test_case.expected_runs), (
+        output
+    )
+    for expected in test_case.expected_output:
+        assert expected in output, output

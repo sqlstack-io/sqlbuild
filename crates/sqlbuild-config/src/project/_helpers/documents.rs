@@ -11,12 +11,12 @@ use crate::project::_helpers::fields::{
 use crate::project::_helpers::help::{
     Setting, SettingValue, join_helps, setting_help, setting_note,
 };
-use crate::project::_helpers::keys::{Place, validate_allowed_keys};
+use crate::project::_helpers::keys::{Place, problem_failure, validate_allowed_keys};
 use crate::project::_helpers::sections::{
     load_changes, load_constants, load_control, load_cost, load_cursors, load_dbt, load_diff,
     load_dynamic, load_git, load_janitor, load_local_dbt, load_microbatches, load_migrations,
-    load_policy_flag, load_pools, load_review, load_scenario, load_semantic, load_settings,
-    load_snapshots, load_testing, setting_overrides,
+    load_policy_flag, load_review, load_scenario, load_semantic, load_settings, load_snapshots,
+    load_testing, setting_overrides,
 };
 use crate::project::_helpers::sinks::load_sinks;
 use crate::project::_helpers::targets::{
@@ -25,13 +25,13 @@ use crate::project::_helpers::targets::{
 use crate::project::_helpers::values::is_truthy;
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, ENV_FILE_KEY, EXTRA_PATHS_KEY, LOCAL_CONFIG_FILENAME,
-    PARENT_SEGMENT, POOLS_KEY, PROJECT_TOP_LEVEL_KEYS, QUERY_CHANGE_TRACKING_KEY,
+    LOCAL_EXTRA_KEYS, PARENT_SEGMENT, PROJECT_EXTRA_KEYS, QUERY_CHANGE_TRACKING_KEY,
     REQUIRE_SQL_ANALYSIS_KEY, SHARED_POLICY_SETTINGS, SQL_ANALYSIS_KEY,
 };
 use crate::project::errors::{ConfigFailure, FailureClass, LoadFailure, MessagePiece};
 use crate::project::models::{
     Built, ChangesConfig, ConfigFile, ConfigPaths, ControlConfig, DynamicConfig, GitConfig,
-    PoolLimits, ReviewConfig,
+    ReviewConfig,
 };
 use crate::project::types::{Entries, Fields, Loaded};
 use crate::recall::constants::RECALL_SECTION;
@@ -39,9 +39,11 @@ use crate::recall::main::recall_section::recall_section;
 use dagnet_discovery::errors::ConfigError;
 use dagnet_discovery::models::ConfigValue;
 use dagnet_discovery::toml::main::load_toml::load_toml;
+use dagnet_project::rules::constants::{LOCAL_KEYS, PROJECT_KEYS};
+use dagnet_project::rules::main::pool_limits::pool_limits as shared_pool_limits;
+use dagnet_project::rules::models::PoolLimits;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_core::constants::SETTINGS_SECTION;
-use std::collections::BTreeMap;
 use std::path::Path;
 
 const PROJECT_FILE: ConfigFile = ConfigFile::Project;
@@ -288,7 +290,7 @@ fn operations(payload: &Entries) -> Loaded<Fields> {
 fn top_level_keys(payload: &Entries) -> Loaded<()> {
     validate_allowed_keys(
         payload,
-        &PROJECT_TOP_LEVEL_KEYS,
+        &[PROJECT_KEYS, &PROJECT_EXTRA_KEYS].concat(),
         Place {
             file: PROJECT_FILE,
             label: "the top level",
@@ -385,6 +387,14 @@ fn local_settings(payload: Option<&ConfigValue>) -> Loaded<Fields> {
 }
 
 fn local_fields(payload: &Entries) -> Loaded<Fields> {
+    validate_allowed_keys(
+        payload,
+        &[LOCAL_KEYS, &LOCAL_EXTRA_KEYS].concat(),
+        Place {
+            file: LOCAL_FILE,
+            label: "the top level",
+        },
+    )?;
     if let Some(recall) = get(payload, RECALL_SECTION) {
         recall_section(recall, RECALL_SECTION)
             .map_err(|message| ConfigFailure::at(LOCAL_FILE, message))?;
@@ -482,49 +492,10 @@ fn project_section<T>(
     Ok(load(get(payload, section), PROJECT_FILE)?)
 }
 
-/// `[pools]` and each target's limits; a target may only change the limit of a declared pool.
+/// `[pools]` and each target's limits, checked by the shared project rules; a target may only change a declared pool.
 fn pool_limits(payload: &Entries) -> Loaded<PoolLimits> {
-    let declared = load_pools(get(payload, POOLS_KEY), (POOLS_KEY, PROJECT_FILE))?;
-    let targets = coerce_mapping(
-        get(payload, "targets"),
-        Place {
-            file: PROJECT_FILE,
-            label: "targets",
-        },
-    )?;
-    let mut limits = PoolLimits {
-        declared,
-        targets: BTreeMap::new(),
-    };
-    for (key, value) in targets {
-        let name = crate::project::_helpers::fields::key_name(key);
-        let table = format!("targets.{name}");
-        let mapping = coerce_mapping(
-            Some(value),
-            Place {
-                file: PROJECT_FILE,
-                label: &table,
-            },
-        )?;
-        let label = format!("{table}.{POOLS_KEY}");
-        let overrides = load_pools(get(mapping, POOLS_KEY), (&label, PROJECT_FILE))?;
-        if let Some(pool) = overrides
-            .keys()
-            .find(|pool| !limits.declared.contains_key(*pool))
-        {
-            return Err(ConfigFailure::at(
-                PROJECT_FILE,
-                format!("{label}.{pool} changes a pool [{POOLS_KEY}] does not declare"),
-            )
-            .with_help(format!(
-                "declare it first, such as [{POOLS_KEY}] {pool} = 1"
-            )));
-        }
-        let mut effective = limits.declared.clone();
-        effective.extend(overrides);
-        limits.targets.insert(name.to_owned(), effective);
-    }
-    Ok(limits)
+    shared_pool_limits(&ConfigValue::Map(payload.to_vec()))
+        .map_err(|problem| problem_failure(PROJECT_FILE, problem))
 }
 
 /// `[pools]` of `sqlbuild_project.toml` and every target's limits.

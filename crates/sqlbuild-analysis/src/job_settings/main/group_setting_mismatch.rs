@@ -2,7 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sqlbuild_discovery::orchestration_files::models::{JobGroupFile, OrchestrationInventory};
+use dagnet_project::orchestration_files::models::JobGroupFile;
+use sqlbuild_discovery::orchestration_files::models::OrchestrationInventory;
 
 use crate::job_settings::_helpers::build_job_settings::build_job_settings;
 use crate::job_settings::main::declared_runs::declared_runs;

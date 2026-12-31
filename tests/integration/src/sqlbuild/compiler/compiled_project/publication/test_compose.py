@@ -72,14 +72,6 @@ def test_given_packaged_services_when_redeployed_and_restarted_then_pinned_runs_
                 stack.docker("inspect", "--format", "{{.Image}}", worker).stdout.strip()
                 == first_image
             )
-            second: dict[str, Any] = stack.wait(
-                f"SELECT snapshot_id,image_id FROM sqb_snapshots WHERE image_id='{second_image}'"
-            )[0]
-            assert second["snapshot_id"] != first["snapshot_id"]
-            stack.wait(
-                f"SELECT run_id,status FROM sqb_runs WHERE run_id='{first['run_id']}' AND status='success'"
-            )
-
             # These are real Docker/credential/mount boundaries, without exposing their values.
             names: list[str] = json.loads(
                 stack.docker("inspect", "--format", "{{json .Config.Env}}", worker).stdout
@@ -102,6 +94,16 @@ def test_given_packaged_services_when_redeployed_and_restarted_then_pinned_runs_
                 ).stdout
             )
             assert set(networks) == {f"{stack.name}_workers"}
+            second: dict[str, Any] = stack.wait(
+                f"SELECT snapshot_id,image_id FROM sqb_snapshots WHERE image_id='{second_image}'"
+            )[0]
+            assert second["snapshot_id"] != first["snapshot_id"]
+            stack.wait(
+                f"SELECT run_id,status FROM sqb_runs WHERE run_id='{first['run_id']}' AND status='success'"
+            )
+            # The server removes a successful run's container once its ending is recorded.
+            stack.wait_removed(worker)
+
             assert (
                 stack.compose(
                     "exec",

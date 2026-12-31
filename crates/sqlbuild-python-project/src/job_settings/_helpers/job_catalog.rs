@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
+use dagnet_project::orchestration_files::models::RunFile;
 use dagnet_selector_syntax::selector::constants::JOBPATH_KIND;
 use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
 use dagnet_selector_syntax::selector::models::ParsedSelector;
@@ -16,9 +17,7 @@ use sqlbuild_analysis::job_settings::main::in_job_folder::in_job_folder;
 use sqlbuild_analysis::job_settings::models::DeclaredRun;
 use sqlbuild_cli::native_commands::main::effective_target::effective_target;
 use sqlbuild_core::thread_scope::main::with_thread_value::with_thread_value;
-use sqlbuild_discovery::orchestration_files::models::{
-    JobWorkFile, OrchestrationInventory, RunFile,
-};
+use sqlbuild_discovery::orchestration_files::models::{JobWorkFile, OrchestrationInventory};
 
 use crate::compiled_project::constants::JOB_SELECTOR_KINDS;
 use crate::compiled_project::constants::SELECTOR_INTERSECTION;

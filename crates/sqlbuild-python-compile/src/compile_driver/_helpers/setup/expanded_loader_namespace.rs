@@ -1,9 +1,9 @@
 //! A managed source's `database` and `schema` with project vars expanded and no context templates.
 
 use crate::compile_driver::_helpers::setup::targets::LOADER_NAMESPACE_LABEL;
+use dagnet_core::templates::models::TemplateOptions;
 use pyo3::prelude::{Bound, PyAny, PyResult};
 use pyo3::types::PyDict;
-use sqlbuild_model_config::templates::models::TemplateOptions;
 use sqlbuild_python_front::model_config::main::config::expanded_template_data::expanded_template_data;
 
 /// A managed source's `database` and `schema` with project vars expanded and no context templates.

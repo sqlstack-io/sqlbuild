@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::sync::LazyLock;
 
-use sqlbuild_model_config::templates::models::Scalar;
+use dagnet_core::templates::models::Scalar;
 
 use crate::assembly::project::_helpers::deps::audit_deps;
 use crate::assembly::project::_helpers::syntax::syntax_valid;

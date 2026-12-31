@@ -2,9 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sqlbuild_discovery::orchestration_files::models::{
-    FilePosition, JobWorkFile, OrchestrationInventory,
-};
+use dagnet_project::orchestration_files::models::FilePosition;
+use sqlbuild_discovery::orchestration_files::models::{JobWorkFile, OrchestrationInventory};
 
 use crate::project_snapshot::_helpers::snapshot::snapshot_declarations::declared_for;
 use crate::project_snapshot::constants::CLONE_NODE_KINDS;

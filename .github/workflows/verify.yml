@@ -596,10 +596,11 @@ jobs:
           toolchain: stable
       # Restores the native dependency builds that rust-cache.yml saves on main; workspace crates
       # always build from source. Verify never saves: a pull request or merge queue cache is
-      # visible only to its own ref. Jobs that run the same cargo builds share a key.
+      # visible only to its own ref. Jobs that run the same cargo builds share a key: these release
+      # builds are the ones `uv sync` makes for the Linux extension cache.
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: verify-checks
+          shared-key: verify-linux
           save-if: false
       - name: Install Python
         run: uv python install 3.12

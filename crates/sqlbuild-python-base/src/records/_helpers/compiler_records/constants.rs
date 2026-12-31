@@ -885,6 +885,7 @@ const R_COMPILE_PIPELINE_RESULT: RecordSpec = RecordSpec {
         FieldSpec::new("node_warehouses", FieldDefault::EmptyDict),
         FieldSpec::new("node_query_tags", FieldDefault::EmptyDict),
         FieldSpec::new("python_node_warehouses", FieldDefault::EmptyDict),
+        FieldSpec::new("python_node_retries", FieldDefault::EmptyDict),
         FieldSpec::new("compile_seconds", FieldDefault::None),
         FieldSpec::new("planning_seconds", FieldDefault::None),
     ],

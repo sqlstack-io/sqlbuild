@@ -382,6 +382,30 @@ impl dagnet_server::runs::types::RunHost for SqlRunHost {
         crate::runs::_helpers::lifecycle::retry_reads::retry_reads(store, source, failed).await
     }
 
+    /// The attempted assets whose own retry policy replaced their jobs' `[retry]`, as their snapshot published them.
+    async fn self_retried_nodes(
+        store: &dagnet_store::store::models::ControlStore,
+        source: &RunRequest,
+        attempted: &BTreeSet<String>,
+    ) -> Result<BTreeSet<String>, dagnet_store::store::errors::ControlError> {
+        let snapshot = crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes(
+            store,
+            source.snapshot_id,
+        )
+        .await?;
+        Ok(attempted
+            .iter()
+            .filter(|key| {
+                snapshot.get(key.as_str()).is_some_and(|node| {
+                    node.definition
+                        .get(crate::snapshots::constants::OWN_RETRY_FIELD)
+                        == Some(&serde_json::Value::Bool(true))
+                })
+            })
+            .cloned()
+            .collect())
+    }
+
     async fn blocked_nodes(
         store: &dagnet_store::store::models::ControlStore,
         snapshot_id: Uuid,

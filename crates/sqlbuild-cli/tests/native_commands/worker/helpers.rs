@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
@@ -455,6 +455,7 @@ pub(crate) fn launched_run(
         starts: 0,
         running: false,
         inspect_down: false,
+        name: None,
     }));
     let connection =
         rusqlite::Connection::open(control.directory.path().join(".sqlbuild/control.sqlite3"))
@@ -624,6 +625,52 @@ pub(crate) fn finish_launched_run(harness: &LaunchHarness) {
     );
     play_worker(harness);
     harness.docker.lock().expect("container API state").running = false;
+}
+
+/// Finish the run as its worker would, then see cleanup remove its container.
+pub(crate) fn finish_and_see_removed(harness: &LaunchHarness) {
+    finish_launched_run(harness);
+    assert!(
+        wait_until(harness, |harness| harness
+            .docker
+            .lock()
+            .expect("container API state")
+            .created
+            .is_none()),
+        "the finished run's container was never removed"
+    );
+}
+
+/// Once the run failed, see cleanup remove its container.
+pub(crate) fn see_failed_container_removed(harness: &LaunchHarness) {
+    assert!(
+        wait_until(harness, |harness| run_status(harness) == "failed"
+            && harness
+                .docker
+                .lock()
+                .expect("container API state")
+                .created
+                .is_none()),
+        "the failed run's container was never removed"
+    );
+}
+
+/// Once the run failed and the scheduler swept its finished containers, its container is still there.
+pub(crate) fn see_failed_container_kept(harness: &LaunchHarness) {
+    assert!(
+        wait_until(harness, |harness| run_status(harness) == "failed"),
+        "the run never failed"
+    );
+    std::thread::sleep(Duration::from_secs(3));
+    assert!(
+        harness
+            .docker
+            .lock()
+            .expect("container API state")
+            .created
+            .is_some(),
+        "the failed run's container was removed within its retention"
+    );
 }
 
 /// Run the created container's run as its worker would, whether or not the container runs.
@@ -914,6 +961,7 @@ fn fake_docker(docker: Arc<Mutex<FakeDocker>>) -> axum::Router {
     axum::Router::new()
         .route("/_ping", get(|| async { "OK" }))
         .route("/containers/orders-location/json", get(inspect_location))
+        .route("/containers/json", get(list_containers))
         .route("/containers/create", post(create_container))
         .route("/containers/{name}/start", post(start_container))
         .route("/containers/{name}/kill", post(kill_container))
@@ -937,16 +985,51 @@ async fn inspect_location(State(docker): State<Arc<Mutex<FakeDocker>>>) -> Respo
         .into_response()
 }
 
-async fn create_container(State(docker): State<Arc<Mutex<FakeDocker>>>, body: Bytes) -> Response {
+/// The worker container's ID, in the form cleanup accepts.
+const CONTAINER_ID: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
+
+/// What a create the API refuses says, as Docker does for an image it can't use.
+const REFUSED_CREATE: &str = "invalid reference format: repository name must be lowercase";
+
+async fn create_container(
+    State(docker): State<Arc<Mutex<FakeDocker>>>,
+    Query(query): Query<BTreeMap<String, String>>,
+    body: Bytes,
+) -> Response {
     let mut docker = docker.lock().expect("container API state");
+    docker.name.clone_from(&query.get("name").cloned());
     let status = take(&mut docker.create, 201);
     let kept = status == StatusCode::CONFLICT;
+    let refused = status.is_client_error() && !kept;
     docker.created = docker
         .created
         .take()
         .filter(|_| kept)
-        .or_else(|| serde_json::from_slice(&body).ok());
-    (status, axum::Json(json!({"Id": "orders-worker"}))).into_response()
+        .or_else(|| serde_json::from_slice(&body).ok())
+        .filter(|_| !refused);
+    let answer = [
+        json!({"Id": CONTAINER_ID}),
+        json!({"message": REFUSED_CREATE}),
+    ];
+    (status, axum::Json(answer[usize::from(refused)].clone())).into_response()
+}
+
+/// The worker's container once it ran and stopped, as cleanup lists finished containers; Docker may list an exit later than its wait answers, so callers allow for a late removal.
+async fn list_containers(State(docker): State<Arc<Mutex<FakeDocker>>>) -> axum::Json<Value> {
+    let docker = docker.lock().expect("container API state");
+    let exited = docker
+        .created
+        .as_ref()
+        .zip(docker.name.as_ref())
+        .filter(|_| docker.starts > 0 && !docker.running);
+    axum::Json(json!(exited.map_or_else(Vec::new, |(created, name)| vec![
+        json!({
+            "Id": CONTAINER_ID,
+            "Names": [format!("/{name}")],
+            "State": "exited",
+            "Labels": created["Labels"],
+        })
+    ])))
 }
 
 /// Remove the worker's container unless it runs.
