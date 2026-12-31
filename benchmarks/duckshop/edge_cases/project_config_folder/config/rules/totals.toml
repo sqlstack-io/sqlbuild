@@ -1,0 +1,4 @@
+[[rules.rule_ignores]]
+rules = ["SQBRTEST202"]
+paths = ["sql/models/order_totals.sql"]
+reason = "Order totals is covered by the edge case's end-to-end test."

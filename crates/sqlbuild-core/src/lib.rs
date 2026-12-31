@@ -54,6 +54,7 @@ pub mod scenario_command;
 
 pub mod seed_command;
 pub mod shell_text;
+pub mod slash_paths;
 pub mod terminal_events;
 pub mod test_command;
 pub mod thread_scope;

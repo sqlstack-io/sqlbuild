@@ -238,7 +238,8 @@ need to execute SQL against controlled data. Use an audit when the answer depend
 A finding contains a stable code, project-relative path, line, column, explanation, and remediation.
 This makes the same requirement usable in a terminal, JSON output, CI annotation, or agent workflow.
 
-Intentional departures remain explicit and live only in `sqlbuild_project.toml`. Exact and
+Intentional departures remain explicit and live only in the project's rules settings, in
+`sqlbuild_project.toml` or its [configuration folder](project-config-folder.md). Exact and
 relation-level exceptions and path- or resource-scoped ignores require a reason; exceptions are
 stale-checked so obsolete entries do not silently accumulate. There are no inline suppression
 comments, and mandatory compiler correctness cannot be excepted at all.

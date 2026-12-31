@@ -3196,3 +3196,13 @@ class ProjectConfigFolderRuleFindingE2ETestCase:
     rules_files: dict[str, str]
     expected_finding: str
     expected_location: str
+
+
+@dataclass(frozen=True)
+class ProjectConfigFolderEdgeCaseE2ETestCase:
+    """The DuckShop edge case split into its config folder, and a table its dev build writes."""
+
+    description: str
+    query: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    expected_prod_schema: str

@@ -1,5 +1,6 @@
 pub mod check_project_keys;
 pub mod explicit_references_help;
+pub mod invalid_toml_text;
 pub mod load_changes_config;
 pub mod load_control_config;
 pub mod load_dynamic_config;

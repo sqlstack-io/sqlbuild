@@ -4,17 +4,8 @@ use crate::project_files::constants::{CATEGORIES, CONFIG_DIR_KEY, TOML_EXTENSION
 use crate::project_files::models::CategoryFile;
 use dagnet_discovery::models::ConfigValue;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
+use sqlbuild_core::slash_paths::main::slash_relative_path::slash_relative_path;
 use std::path::{Component, Path, PathBuf};
-
-/// `path` relative to `root`, with `/` between its parts.
-pub(crate) fn relative_label(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root)
-        .unwrap_or(path)
-        .components()
-        .map(|part| part.as_os_str().to_string_lossy().into_owned())
-        .collect::<Vec<_>>()
-        .join("/")
-}
 
 fn outside_project() -> String {
     format!(
@@ -50,10 +41,10 @@ pub(crate) fn config_folder(
         return Err(format!(
             "{PROJECT_CONFIG_FILENAME} sets {CONFIG_DIR_KEY} = \"{text}\", but {} is not a \
              folder in the project; create it or remove {CONFIG_DIR_KEY}",
-            relative_label(root, &folder)
+            slash_relative_path(&folder, root)
         ));
     }
-    Ok(Some((relative_label(root, &folder), folder)))
+    Ok(Some((slash_relative_path(&folder, root), folder)))
 }
 
 fn sorted_entries(folder: &Path) -> Result<Vec<PathBuf>, String> {
@@ -92,7 +83,7 @@ fn unknown_category(root: &Path, path: &Path) -> String {
     format!(
         "{} is not a configuration category; the folder holds only {} (as a .toml file or a \
          folder), and every other section stays in {PROJECT_CONFIG_FILENAME}",
-        relative_label(root, path),
+        slash_relative_path(path, root),
         category_names()
     )
 }
@@ -109,12 +100,12 @@ fn toml_files_below(root: &Path, folder: &Path) -> Result<Vec<PathBuf>, String> 
             } else {
                 return Err(format!(
                     "{} is not a .toml file; a category folder holds only .toml files",
-                    relative_label(root, &path)
+                    slash_relative_path(&path, root)
                 ));
             }
         }
     }
-    files.sort_by_key(|path| relative_label(root, path));
+    files.sort_by_key(|path| slash_relative_path(path, root));
     Ok(files)
 }
 
@@ -139,8 +130,8 @@ pub(crate) fn category_files(root: &Path, folder: &Path) -> Result<Vec<CategoryF
         if let Some((_, other)) = found.iter().find(|(seen, _)| *seen == category) {
             return Err(format!(
                 "{} and {} both hold {category}; keep {category} in one of them",
-                relative_label(root, other),
-                relative_label(root, &path)
+                slash_relative_path(other, root),
+                slash_relative_path(&path, root)
             ));
         }
         found.push((category, path));
@@ -157,7 +148,7 @@ pub(crate) fn category_files(root: &Path, folder: &Path) -> Result<Vec<CategoryF
         };
         files.extend(paths.into_iter().map(|path| CategoryFile {
             category,
-            relative: relative_label(root, &path),
+            relative: slash_relative_path(&path, root),
             path,
         }));
     }

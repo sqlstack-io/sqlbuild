@@ -1,0 +1,7 @@
+name = "project_config_folder"
+adapter = "duckdb"
+default_target = "dev"
+config_dir = "config"
+
+[connection]
+database = "shop.duckdb"

@@ -1,5 +1,6 @@
 //! Read category files and keep each category in one place.
 
+use crate::project::main::invalid_toml_text::invalid_toml_text;
 use crate::project_files::_helpers::spans::{Lines, line_of, section_lines};
 use crate::project_files::constants::CATEGORIES;
 use crate::project_files::models::CategoryFile;
@@ -11,15 +12,7 @@ use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 const BYTE_ORDER_MARK: char = '\u{feff}';
 
 fn invalid_toml(file: &CategoryFile, error: &ConfigError) -> String {
-    let position = match (error.line, error.column) {
-        (Some(line), Some(column)) => format!(" (at line {line}, column {column})"),
-        (Some(line), None) => format!(" (at line {line})"),
-        _ => String::new(),
-    };
-    format!(
-        "{} contains invalid TOML: {}{position}",
-        file.relative, error.message
-    )
+    format!("{} {}", file.relative, invalid_toml_text(error))
 }
 
 /// `file`'s root table and the lines its sections start on.

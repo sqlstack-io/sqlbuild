@@ -585,7 +585,8 @@ fn shape_remediation(
 fn allowlist_step(rule: &RuleMetadata, domain: &str, qualifier: &str) -> String {
     format!(
         "If {qualifier} is an intentional, structural qualifier, allowlist it with a reason in \
-         {PROJECT_CONFIG_FILENAME}: [rules.rule_options.{}] {ALLOWED_QUALIFIERS_OPTION} = \
+         the project's rules settings ({PROJECT_CONFIG_FILENAME} or its config folder): \
+         [rules.rule_options.{}] {ALLOWED_QUALIFIERS_OPTION} = \
          [{{ domain = \"{domain}\", qualifier = \"{qualifier}\", reason = \"<why>\" }}]",
         rule.code
     )

@@ -29,6 +29,7 @@ use crate::project::constants::{
     REQUIRE_SQL_ANALYSIS_KEY, SHARED_POLICY_SETTINGS, SQL_ANALYSIS_KEY,
 };
 use crate::project::errors::{ConfigFailure, FailureClass, LoadFailure, MessagePiece};
+use crate::project::main::invalid_toml_text::invalid_toml_text;
 use crate::project::models::{
     Built, ChangesConfig, ConfigFile, ConfigPaths, ControlConfig, DynamicConfig, GitConfig,
     ReviewConfig,
@@ -59,15 +60,7 @@ pub(crate) fn path_of(paths: &ConfigPaths, file: ConfigFile) -> &Path {
 }
 
 fn invalid_toml(file: ConfigFile, error: &ConfigError) -> ConfigFailure {
-    let position = match (error.line, error.column) {
-        (Some(line), Some(column)) => format!(" (at line {line}, column {column})"),
-        (Some(line), None) => format!(" (at line {line})"),
-        _ => String::new(),
-    };
-    ConfigFailure::at(
-        file,
-        format!("contains invalid TOML: {}{position}", error.message),
-    )
+    ConfigFailure::at(file, invalid_toml_text(error))
 }
 
 /// `_load_toml_mapping`: the top-level table of a TOML file.

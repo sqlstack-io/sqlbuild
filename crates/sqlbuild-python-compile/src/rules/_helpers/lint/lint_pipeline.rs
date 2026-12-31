@@ -1,10 +1,10 @@
 //! The lint pipeline over native data: header rules, expanded bodies, native SQL lint and suppressions.
 
 use crate::rules::main::checking::header_violations::header_violations;
-use crate::rules::main::lint::project_relative_path::project_relative_path;
 use crate::rules::models::LintFile;
 use crate::rules::models::LintOutcome;
 use crate::rules::models::LintViolationRow;
+use sqlbuild_core::slash_paths::main::slash_relative_path::slash_relative_path;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -1022,7 +1022,7 @@ fn with_directive_findings(
 ) -> PyResult<Vec<LintViolationRow>> {
     let paths: Vec<String> = files
         .iter()
-        .map(|file| project_relative_path(&file.path, project_dir))
+        .map(|file| slash_relative_path(&file.path, project_dir))
         .collect();
     let sources: Vec<(&str, &str)> = paths
         .iter()

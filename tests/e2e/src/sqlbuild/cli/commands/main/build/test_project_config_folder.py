@@ -3,6 +3,7 @@ folder recompile, and refusals name the folder file and line."""
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ProjectConfigFolderE2ETestCase,
+    ProjectConfigFolderEdgeCaseE2ETestCase,
     ProjectConfigFolderEditE2ETestCase,
     ProjectConfigFolderFailureE2ETestCase,
     ProjectConfigFolderRuleFindingE2ETestCase,
@@ -23,7 +25,11 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     build_empty_input_test_project_files,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.rules.helpers import write_project_files
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    REPO_ROOT,
+    prepare_inline_project,
+    query_duckdb,
+)
 
 _HEAD: str = 'name = "shop"\nadapter = "duckdb"\ndefault_target = "dev"\n'
 _CONNECTION: str = '\n[connection]\ndatabase = "shop.duckdb"\n'
@@ -33,6 +39,7 @@ _DEFAULTS: str = '[defaults]\nmaterialized = "table"\n'
 _RULES: str = "[rules]\nselect = []\n"
 _ONE_FILE: str = f"{_HEAD}{_CONNECTION}\n{_DEV}\n{_PROD}\n{_DEFAULTS}\n{_RULES}"
 _SPLIT_HEAD: str = f'{_HEAD}config_dir = "config"\n{_CONNECTION}'
+_EDGE_CASE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/project_config_folder"
 _MODELS: dict[str, str] = {
     "sql/models/orders.sql": "MODEL (description 'Orders.');\n\nSELECT 1 AS id\n",
     "sql/models/order_totals.sql": (
@@ -250,3 +257,35 @@ def test_given_rules_in_the_config_folder_when_an_entry_is_stale_then_the_findin
     assert compiled.returncode == 1, compiled.stdout + compiled.stderr
     assert test_case.expected_finding in compiled.stdout, compiled.stdout + compiled.stderr
     assert test_case.expected_location in compiled.stdout, compiled.stdout + compiled.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ProjectConfigFolderEdgeCaseE2ETestCase(
+            description="targets in a subfolder, defaults in a file and rules ignores in two files",
+            query="SELECT total_amount FROM dev_shop.order_totals",
+            expected_rows=((25,),),
+            expected_prod_schema="prod_shop",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_the_duckshop_config_folder_edge_case_when_building_then_every_category_applies(
+    test_case: ProjectConfigFolderEdgeCaseE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = tmp_path / "project_config_folder"
+    shutil.copytree(_EDGE_CASE, project_dir)
+
+    built: subprocess.CompletedProcess[str] = sqb(project_dir, "build")
+    planned: subprocess.CompletedProcess[str] = sqb(
+        project_dir, "plan", "--target", "prod", "--json"
+    )
+
+    assert built.returncode == 0, built.stdout + built.stderr
+    assert (
+        tuple(query_duckdb(db_path=project_dir / "shop.duckdb", sql=test_case.query))
+        == test_case.expected_rows
+    ), built.stdout
+    assert planned.returncode == 0, planned.stdout + planned.stderr
+    assert test_case.expected_prod_schema in planned.stdout, planned.stdout
