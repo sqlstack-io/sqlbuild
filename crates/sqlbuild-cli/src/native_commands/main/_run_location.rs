@@ -93,10 +93,17 @@ pub(super) async fn run_location(
                                         Err(result) => return result,
                                     },
                                     prepared = prepared => {
-                                        if let Ok((pinned, _)) = prepared
-                                            && !publishing.get()
-                                        {
-                                            break pinned;
+                                        if let Ok((pinned, _)) = prepared {
+                                            drop(write_output(&[(
+                                                Stream::Stderr,
+                                                &format!(
+                                                    "Prepared checkout {} again.\n",
+                                                    record.snapshot_id
+                                                ),
+                                            )]));
+                                            if !publishing.get() {
+                                                break pinned;
+                                            }
                                         }
                                     }
                                 }

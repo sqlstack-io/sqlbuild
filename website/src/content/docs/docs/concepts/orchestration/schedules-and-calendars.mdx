@@ -61,6 +61,9 @@ Keep `sqb location serve` running to renew the calendar. With `horizon="1d"`, th
 one day of times at publication. When half a day remains, the scheduler asks for the next day.
 Renewal keeps the same project version. A watched folder publishes a new version when you edit the
 project. A one-off `sqb location publish` exits after publication and cannot answer renewal requests.
+On a target with [checkout uploads](/docs/cli/publish#configure-checkout-uploads), the location
+renews from the uploaded checkout without another `sqb publish`, and editing files on the machine
+that published it changes nothing until the next upload.
 
 - If the provider fails, the scheduler keeps the times it already has and retries. Once those times
   run out, the job waits. The next successful request covers the gap from the last window's end.

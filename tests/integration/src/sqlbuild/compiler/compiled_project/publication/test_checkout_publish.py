@@ -437,7 +437,6 @@ def test_given_a_folder_published_calendar_when_its_target_takes_uploads_then_th
         RecoveryUploadTestCase(
             "an upload committed while its answer is held past the live checkout's retry",
             "development",
-            45,
             3,
         )
     ],
@@ -520,7 +519,7 @@ def test_given_a_restarted_location_retrying_its_checkout_when_an_upload_commits
                 "MODEL (description 'Orders.');\nSELECT 1 AS order_id\n"
             )
             assert first.returncode == 0, first.stderr + log.read_text()
-            _ = wait_for_generation(api, target, 1, process, log)
+            live: str = wait_for_generation(api, target, 1, process, log)["record"]["snapshot_id"]
         # The restarted location can't prepare the live checkout until its bundle comes back.
         shutil.rmtree(tmp_path / ".sqlbuild/locations" / location)
         aside: Path = tmp_path / "aside"
@@ -532,20 +531,25 @@ def test_given_a_restarted_location_retrying_its_checkout_when_an_upload_commits
             bundle.rename(held)
         with location_process(serving, log, tmp_path / "stdout", env=location_env) as restarted:
             wait_for_log(restarted, log, "Retrying in 30 seconds or on the next upload")
-            retrying: float = time.monotonic()
             relay.stall("*/compiled")
             second: subprocess.CompletedProcess[str] = publish(
                 "MODEL (description 'Orders.');\nSELECT 2 AS order_id\n"
             )
             assert second.returncode == 0, second.stderr + log.read_text()
+            upload: str = current_snapshot(api, target)["record"]["snapshot_id"]
             for bundle, held in bundles.items():
                 held.rename(bundle)
-            time.sleep(max(0, retrying + test_case.held_seconds - time.monotonic()))
+            # The live checkout's retry succeeds while the server still holds the upload's answer.
+            retried: str = f"Prepared checkout {live} again."
+            wait_for_log(restarted, log, retried, timeout=90)
             relay.resume()
             third: subprocess.CompletedProcess[str] = publish(
                 "MODEL (description 'Orders.');\nSELECT 3 AS order_id\n"
             )
             assert third.returncode == 0, third.stderr + log.read_text()
+            text: str = log.read_text()
+            promoted: str = f"Published checkout {upload} as generation 2."
+            assert -1 < text.find(retried) < text.find(promoted), text
             assert (
                 current_snapshot(api, target)["record"]["generation"]
                 == test_case.expected_generation
