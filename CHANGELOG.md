@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.424.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.424.0...v0.424.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* load the newest day for DATE cursors at sub-day grain on Snowflake ([#2915](https://github.com/sqlstack-io/sqlbuild/issues/2915)) ([07d7f3c](https://github.com/sqlstack-io/sqlbuild/commit/07d7f3cc79d4117514d593ad3fcf8d30efa587c9))
+
 ## [0.424.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.423.0...v0.424.0) (2026-12-31)
 
 
