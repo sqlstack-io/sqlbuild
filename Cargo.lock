@@ -7040,6 +7040,7 @@ dependencies = [
  "dagnet-project",
  "sqlbuild-core",
  "tempfile",
+ "toml_edit",
 ]
 
 [[package]]

@@ -34,6 +34,7 @@ use crate::project::models::{
     ReviewConfig,
 };
 use crate::project::types::{Entries, Fields, Loaded};
+use crate::project_files::main::combined_project::combined_project;
 use crate::recall::constants::RECALL_SECTION;
 use crate::recall::main::recall_section::recall_section;
 use dagnet_discovery::errors::ConfigError;
@@ -90,7 +91,15 @@ pub(crate) fn load_toml_mapping(
     }
     let bytes = std::fs::read(path).map_err(|error| LoadFailure::Io(file, error))?;
     let text = String::from_utf8(bytes).map_err(|error| LoadFailure::Utf8(error.into_bytes()))?;
-    load_toml(&text).map_err(|error| LoadFailure::Config(invalid_toml(file, &error)))
+    let document =
+        load_toml(&text).map_err(|error| LoadFailure::Config(invalid_toml(file, &error)))?;
+    if file == ConfigFile::Local {
+        return Ok(document);
+    }
+    let root = path.parent().unwrap_or_else(|| Path::new("."));
+    combined_project(root, &text, document)
+        .map(|combined| combined.document)
+        .map_err(|message| LoadFailure::Config(ConfigFailure::plain(message)))
 }
 
 fn flag(built: &Built, name: &str) -> Option<bool> {

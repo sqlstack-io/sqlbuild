@@ -41,7 +41,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             expected_failure: failure_at(
                 ConfigFile::Project,
                 "the top level contains unknown key(s): require_sqlbuild_version. Allowed keys: \
-                 adapter, changes, connection, connections, constants, control, cost, cursors, dbt, \
+                 adapter, changes, config_dir, connection, connections, constants, control, cost, cursors, dbt, \
                  default_target, defaults, diff, dynamic, env_file, event_sinks, extra_paths, format, \
                  git, janitor, materialization_defaults, microbatches, migrations, name, path_defaults, \
                  pools, recall, references, review, rules, scenario, scopes, semantic, settings, \
@@ -56,7 +56,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             expected_failure: failure_at(
                 ConfigFile::Project,
                 "the top level contains unknown key(s): default_targt. Allowed keys: \
-                 adapter, changes, connection, connections, constants, control, cost, cursors, dbt, \
+                 adapter, changes, config_dir, connection, connections, constants, control, cost, cursors, dbt, \
                  default_target, defaults, diff, dynamic, env_file, event_sinks, extra_paths, format, \
                  git, janitor, materialization_defaults, microbatches, migrations, name, path_defaults, \
                  pools, recall, references, review, rules, scenario, scopes, semantic, settings, \
