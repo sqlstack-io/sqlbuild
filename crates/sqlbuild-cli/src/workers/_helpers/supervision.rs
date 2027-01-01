@@ -50,8 +50,12 @@ impl SupervisedRunProcess for ClaimedWorker {
         scope: SandboxWorkerScope<'_>,
         eligible: &BTreeSet<(Uuid, String)>,
     ) -> Result<(), ControlError> {
-        advance_groups::<SqlRunHost>(store, lease, (scope.pool_caps, dispatch(scope, eligible)))
-            .await?;
+        advance_groups::<SqlRunHost>(
+            store,
+            lease,
+            (scope.job_concurrency_caps, dispatch(scope, eligible)),
+        )
+        .await?;
         Ok(())
     }
     async fn next(
@@ -59,7 +63,13 @@ impl SupervisedRunProcess for ClaimedWorker {
         scope: SandboxWorkerScope<'_>,
         eligible: &BTreeSet<(Uuid, String)>,
     ) -> Result<Option<Self::Claim>, ControlError> {
-        claim_next_run::<SqlRunHost>(store, lease, scope.pool_caps, dispatch(scope, eligible)).await
+        claim_next_run::<SqlRunHost>(
+            store,
+            lease,
+            scope.job_concurrency_caps,
+            dispatch(scope, eligible),
+        )
+        .await
     }
     fn pending(claim: Self::Claim) -> Self {
         ClaimedWorker {

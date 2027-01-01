@@ -1,4 +1,4 @@
 name = "edge_inventory_job_group"
 description = "Complete inventory without reserving its child's product limit."
 jobs = ["edge_snapshot_inventory_job"]
-pools = { edge_inventory_limit = 1 }
+job_concurrency_limits = { edge_inventory_limit = 1 }

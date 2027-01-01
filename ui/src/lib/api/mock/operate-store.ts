@@ -89,7 +89,7 @@ import {
 	DECLARED_WAITS,
 	SNAPSHOT_GENERATION,
 	TRIGGER_DEFS,
-	poolUsesOf,
+	jobConcurrencyLimitUsesOf,
 	resolvedConcurrencyOf,
 	runConcurrencyOf,
 	createOperateFixtures,
@@ -1355,19 +1355,19 @@ export class MockOperate {
 			// Another run of the same job under way holds it back, as the server does for all but reruns.
 			const sameJob = holders.find((h) => h.run.jobKey === rec.run.jobKey && rec.run.jobKey && rec.run.origin !== 'rerun');
 			if (sameJob) waits.push({ kind: 'job_running', runId: sameJob.run.id });
-			const fullPools: string[] = [];
-			for (const [pool, amount] of Object.entries(rec.script.pools)) {
-				const inPool = holders.filter((h) => pool in h.script.pools);
-				const limit = serverLimitOf(pool);
-				const held = inPool.reduce((sum, h) => sum + h.script.pools[pool], 0);
+			const fullJobConcurrencyLimits: string[] = [];
+			for (const [jobConcurrencyLimit, amount] of Object.entries(rec.script.jobConcurrencyLimits)) {
+				const inJobConcurrencyLimit = holders.filter((h) => jobConcurrencyLimit in h.script.jobConcurrencyLimits);
+				const limit = serverLimitOf(jobConcurrencyLimit);
+				const held = inJobConcurrencyLimit.reduce((sum, h) => sum + h.script.jobConcurrencyLimits[jobConcurrencyLimit], 0);
 				if (held + Math.min(amount, limit) > limit) {
-					waits.push({ kind: 'pool_full', pool, holders: inPool.map((h) => h.run.id) });
-					fullPools.push(pool);
+					waits.push({ kind: 'job_concurrency_limit_full', jobConcurrencyLimit, holders: inJobConcurrencyLimit.map((h) => h.run.id) });
+					fullJobConcurrencyLimits.push(jobConcurrencyLimit);
 				}
 			}
-			for (const pool of fullPools) {
-				const first = ahead.find((a) => pool in a.script.pools);
-				if (first) waits.push({ kind: 'earlier_run', runId: first.run.id, pool });
+			for (const jobConcurrencyLimit of fullJobConcurrencyLimits) {
+				const first = ahead.find((a) => jobConcurrencyLimit in a.script.jobConcurrencyLimits);
+				if (first) waits.push({ kind: 'earlier_run', runId: first.run.id, jobConcurrencyLimit });
 			}
 			if (rec.run.parentRunId) {
 				const parent = this.#byId(rec.run.parentRunId);
@@ -1476,7 +1476,7 @@ export class MockOperate {
 				lastHeartbeatAt: null,
 				imageId: IMAGE_ID,
 				snapshotGeneration: SNAPSHOT_GENERATION,
-				pools: job?.pools ?? {}
+				jobConcurrencyLimits: job?.jobConcurrencyLimits ?? {}
 			}
 		};
 		this.#records.unshift(rec);
@@ -1715,7 +1715,7 @@ export class MockOperate {
 			resolvedNodes: resolved,
 			lastRun: view ? { id: view.id, status: view.status, startedAt: view.startedAt, endedAt: view.endedAt } : null,
 			triggerIds: TRIGGER_DEFS.filter((t) => t.jobKey === key).map((t) => triggerId(t.name)),
-			pools: poolUsesOf(job),
+			jobConcurrencyLimits: jobConcurrencyLimitUsesOf(job),
 			concurrency: runConcurrencyOf(job),
 			ignoreAuditFailures: job.ignoreAuditFailures ?? null,
 			work: job.work ?? { command: 'build', cloneFrom: null },

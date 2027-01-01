@@ -16,9 +16,9 @@ describe('folder selections', () => {
 	});
 
 	it('links to only the pooled nodes even when they share a folder', () => {
-		const nodes = [node('model:orders', 'sql/models/marts/orders.sql'), { ...node('model:items', 'sql/models/marts/items.sql'), jobPools: ['bulk'] }];
+		const nodes = [node('model:orders', 'sql/models/marts/orders.sql'), { ...node('model:items', 'sql/models/marts/items.sql'), jobConcurrencyLimits: ['bulk'] }];
 		const { by, byKey } = overviewGroups(nodes);
-		expect(by).toBe('Job pools');
+		expect(by).toBe('Job concurrency limits');
 		expect(folderSelections(nodes, byKey).get('bulk')).toBe('items');
 	});
 

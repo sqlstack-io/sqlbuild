@@ -2268,8 +2268,8 @@ def test_given_a_running_build_when_its_run_is_cancelled_then_it_ends_cancelled_
             warehouse_query="SELECT amount FROM orders UNION ALL SELECT amount FROM inventory ORDER BY amount",
             expected_status="success",
             expected_rows=[(11,), (23,)],
-            pools={"orders_limit": 2, "inventory_limit": 2},
-            launcher_settings={"pool_caps": {"orders_limit": 1, "inventory_limit": 1}},
+            job_concurrency_limits={"orders_limit": 2, "inventory_limit": 2},
+            launcher_settings={"job_concurrency_caps": {"orders_limit": 1, "inventory_limit": 1}},
             files={
                 "sql/models/inventory.sql": (
                     "MODEL (description 'Inventory.', materialized table);\nSELECT 23 AS amount\n"
@@ -2278,25 +2278,25 @@ def test_given_a_running_build_when_its_run_is_cancelled_then_it_ends_cancelled_
                     'name = "orders_job"\n'
                     'description = "Build orders."\n'
                     'select = "orders"\n'
-                    "pools = { inventory_limit = 1 }\n"
+                    "job_concurrency_limits = { inventory_limit = 1 }\n"
                 ),
                 "orchestration/jobs/inventory_job.toml": (
                     'name = "inventory_job"\n'
                     'description = "Build inventory."\n'
                     'select = "inventory"\n'
-                    "pools = { orders_limit = 1 }\n"
+                    "job_concurrency_limits = { orders_limit = 1 }\n"
                 ),
                 "orchestration/job_groups/annual_orders_job_group.toml": (
                     'name = "annual_orders_job_group"\n'
                     'description = "Orders group."\n'
                     'jobs = ["orders_job"]\n'
-                    "pools = { orders_limit = 1 }\n"
+                    "job_concurrency_limits = { orders_limit = 1 }\n"
                 ),
                 "orchestration/job_groups/annual_inventory_job_group.toml": (
                     'name = "annual_inventory_job_group"\n'
                     'description = "Inventory group."\n'
                     'jobs = ["inventory_job"]\n'
-                    "pools = { inventory_limit = 1 }\n"
+                    "job_concurrency_limits = { inventory_limit = 1 }\n"
                 ),
             },
             default_job_files={},

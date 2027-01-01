@@ -1,5 +1,5 @@
 {
-  "description": "A daily group whose two load jobs declare no pools but write a target on a local DuckDB file, which one process opens at a time. The group holds the file and its children use it one at a time; another target of the location on the same file, spelled the same after the location resolves it, waits for the group.",
+  "description": "A daily group whose two load jobs declare no job concurrency limits but write a target on a local DuckDB file, which one process opens at a time. The group holds the file and its children use it one at a time; another target of the location on the same file, spelled the same after the location resolves it, waits for the group.",
   "connection": {"adapter": "duckdb", "host": "/srv/orders/warehouse.duckdb", "auth_method": "none"},
   "jobs": {
     "load_customers": {"description": "Load customers", "selection": ["customers"]},

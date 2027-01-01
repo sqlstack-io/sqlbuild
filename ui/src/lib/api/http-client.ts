@@ -1,5 +1,5 @@
 import { csrfToken as cookieToken } from '@sqlstack/dagnet-ui/shell/session';
-import { withJobPools } from '@sqlstack/dagnet-ui/catalog/folders';
+import { withJobConcurrencyLimits } from '@sqlstack/dagnet-ui/catalog/folders';
 import { toPlatformHealth } from '@sqlstack/dagnet-ui/scheduler';
 import { toRunPage } from '@sqlstack/dagnet-ui/run-wire';
 import { schedulerEventType } from '@sqlstack/dagnet-ui/runs';
@@ -1412,11 +1412,11 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (isRefusalStatus(response.status)) listings.delete(scope.locationId);
 			throw new ApiError(errorText(error, response), response.status);
 		}
-		// Without a jobs read the nodes have no pools; one held empty list keeps a 304 answering with the held nodes.
+		// Without a jobs read the nodes have no job concurrency limits; one held empty list keeps a 304 answering with the held nodes.
 		const jobs = await listedJobs(scope).catch(() => NO_JOBS);
 		if (unchanged && jobs === held.jobs) return held.nodes;
 		const raw = unchanged ? held.raw : toCatalogNodes(data!);
-		const nodes = withJobPools(raw, jobs);
+		const nodes = withJobConcurrencyLimits(raw, jobs);
 		const etag = unchanged ? held.etag : response.headers.get('etag');
 		if (etag) listings.set(scope.locationId, { etag, raw, nodes, jobs });
 		else listings.delete(scope.locationId);

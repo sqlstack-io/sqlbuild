@@ -12,8 +12,8 @@ use dagnet_project::orchestration_files::models::{
     Positioned, RetryPolicy, ScheduleFile, ScheduleSource, StartBy, WaitFor,
 };
 
-const JOB_KEYS_HELP: &str = "supported keys: clone, description, exclude, janitor, name, overlap, \
-     owner, pools, resources, retry, schedule, select, settings, targets";
+const JOB_KEYS_HELP: &str = "supported keys: clone, description, exclude, janitor, job_concurrency_limits, \
+     name, overlap, owner, resources, retry, schedule, select, settings, targets";
 const DEPENDENCY_GROUP: &str = "name = \"nightly_job_group\"\ndescription = \"d\"\njobs = [\"orders_job\", \"partner_export_job\"]\n\n";
 
 const FULL_JOB: &str = r#"name = "orders_export_job"
@@ -23,7 +23,7 @@ exclude = "tag:slow"
 targets = ["production"]
 owner = "Orders team"
 overlap = "skip"
-pools = { warehouse = 2, supplier_api = 1 }
+job_concurrency_limits = { warehouse = 2, supplier_api = 1 }
 schedule = { calendar = "trading_days_calendar", timezone = "Europe/London", default_status = "paused" }
 
 [retry]
@@ -49,7 +49,7 @@ fn given_job_files_when_reading_then_types_every_field_and_keeps_positions() {
             expected_select: Some(written("python/nodes/orders/partner_export", 3, 10)),
             expected_exclude: Some("tag:slow"),
             expected_overlap: Overlap::Skip,
-            expected_pools: &[("supplier_api", 1), ("warehouse", 2)],
+            expected_job_concurrency_limits: &[("supplier_api", 1), ("warehouse", 2)],
             expected_retry: Some(RetryPolicy {
                 attempts: 3,
                 delay_seconds: 0,
@@ -75,7 +75,7 @@ fn given_job_files_when_reading_then_types_every_field_and_keeps_positions() {
             expected_select: Some(written("orders", 3, 10)),
             expected_exclude: None,
             expected_overlap: Overlap::Queue,
-            expected_pools: &[],
+            expected_job_concurrency_limits: &[],
             expected_retry: None,
             expected_schedule: None,
             expected_cpus: None,
@@ -89,7 +89,7 @@ fn given_job_files_when_reading_then_types_every_field_and_keeps_positions() {
             expected_select: Some(written("orders", 3, 10)),
             expected_exclude: None,
             expected_overlap: Overlap::Queue,
-            expected_pools: &[],
+            expected_job_concurrency_limits: &[],
             expected_retry: Some(RetryPolicy {
                 attempts: 3,
                 delay_seconds: 900,
@@ -106,7 +106,7 @@ fn given_job_files_when_reading_then_types_every_field_and_keeps_positions() {
             expected_select: Some(written("orders", 3, 10)),
             expected_exclude: None,
             expected_overlap: Overlap::Queue,
-            expected_pools: &[],
+            expected_job_concurrency_limits: &[],
             expected_retry: Some(RetryPolicy {
                 attempts: 3,
                 delay_seconds: 0,
@@ -133,7 +133,7 @@ fn given_job_files_when_reading_then_types_every_field_and_keeps_positions() {
             expected_select: Some(written("tag:daily", 3, 10)),
             expected_exclude: None,
             expected_overlap: Overlap::Queue,
-            expected_pools: &[],
+            expected_job_concurrency_limits: &[],
             expected_retry: None,
             expected_schedule: None,
             expected_cpus: None,
@@ -151,7 +151,7 @@ fn given_job_files_when_reading_then_types_every_field_and_keeps_positions() {
             expected_select: None,
             expected_exclude: None,
             expected_overlap: Overlap::Queue,
-            expected_pools: &[],
+            expected_job_concurrency_limits: &[],
             expected_retry: None,
             expected_schedule: None,
             expected_cpus: None,
@@ -188,11 +188,11 @@ fn given_job_files_when_reading_then_types_every_field_and_keeps_positions() {
         );
         assert_eq!(
             job.run
-                .pools
+                .job_concurrency_limits
                 .iter()
-                .map(|(pool, amount)| (pool.as_str(), *amount))
+                .map(|(job_concurrency_limit, amount)| (job_concurrency_limit.as_str(), *amount))
                 .collect::<Vec<_>>(),
-            test_case.expected_pools,
+            test_case.expected_job_concurrency_limits,
             "{}",
             test_case.description
         );
@@ -246,17 +246,17 @@ fn given_invalid_job_files_when_reading_then_reports_message_position_and_help()
             expected_help: Some(JOB_KEYS_HELP),
         },
         FileErrorTestCase {
-            description: "a pool amount of zero",
-            text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"orders\"\npools = { supplier_api = 0 }\n",
-            expected_message: "pools.supplier_api must take a whole number of slots from 1 to 10000, such as supplier_api = 1",
-            expected_position: at(4, 26),
+            description: "a job concurrency limit amount of zero",
+            text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"orders\"\njob_concurrency_limits = { supplier_api = 0 }\n",
+            expected_message: "job_concurrency_limits.supplier_api must take a whole number of slots from 1 to 10000, such as supplier_api = 1",
+            expected_position: at(4, 43),
             expected_help: None,
         },
         FileErrorTestCase {
-            description: "a pool written as a list",
-            text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"orders\"\npools = [\"supplier_api\"]\n",
+            description: "a job concurrency limit written as a list",
+            text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"orders\"\njob_concurrency_limits = [\"supplier_api\"]\n",
             expected_message: "invalid type: sequence, expected a map",
-            expected_position: at(4, 9),
+            expected_position: at(4, 26),
             expected_help: None,
         },
         FileErrorTestCase {

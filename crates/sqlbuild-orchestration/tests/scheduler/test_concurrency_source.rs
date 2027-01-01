@@ -42,7 +42,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::declarations::main::read_person_job::read_person_job;
-use dagnet_server::declarations::models::ServerPoolCaps;
+use dagnet_server::declarations::models::ServerJobConcurrencyCaps;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::scheduler::models::SchedulerState;
@@ -111,7 +111,7 @@ fn given_jobs_published_before_0004_when_migrating_then_plain_job_runs_work_and_
             store_old_documents(store, test_case.stored_source).await;
             let before =
                 request_job_run(store, (&operator(), None), &manual_run(location, "orders")).await;
-            let caps = ServerPoolCaps::default();
+            let caps = ServerJobConcurrencyCaps::default();
             let administrator = (&roles.context, credentials(&roles.administrator));
             let page_and_group = || async {
                 [

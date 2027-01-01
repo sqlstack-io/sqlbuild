@@ -8,13 +8,13 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::claim_helpers::claim_exactly;
 use crate::runs::tests::claim_helpers::slot_counts;
-use crate::runs::tests::helpers::pool_slots;
+use crate::runs::tests::helpers::job_concurrency_slots;
 use crate::runs::tests::helpers::{queue, request, snapshot};
-use crate::runs::tests::test_types::{PoolAmountTestCase, ProjectLimitTestCase};
+use crate::runs::tests::test_types::{JobConcurrencyLimitAmountTestCase, ProjectLimitTestCase};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use dagnet_server::declarations::models::PoolSlots;
+use dagnet_server::declarations::models::JobConcurrencySlots;
 
 #[test]
 fn given_a_project_limit_and_a_server_cap_when_claiming_then_each_location_runs_up_to_the_lower_of_them()
@@ -66,9 +66,9 @@ fn given_a_project_limit_and_a_server_cap_when_claiming_then_each_location_runs_
                     let id = u128::try_from(index * 10 + run_index + 1).expect("run id");
                     let mut input = request((location, published.snapshot_id), id, 0, &["orders"]);
                     input.write_set.clear();
-                    input.pools.insert(
+                    input.job_concurrency_limits.insert(
                         "warehouse".into(),
-                        PoolSlots {
+                        JobConcurrencySlots {
                             amount: NonZeroU32::MIN,
                             limit,
                         },
@@ -107,9 +107,10 @@ fn given_a_project_limit_and_a_server_cap_when_claiming_then_each_location_runs_
 }
 
 #[test]
-fn given_pool_amounts_when_claiming_then_a_run_takes_all_its_slots_at_once_or_none() {
+fn given_job_concurrency_limit_amounts_when_claiming_then_a_run_takes_all_its_slots_at_once_or_none()
+ {
     let test_cases = [
-        PoolAmountTestCase {
+        JobConcurrencyLimitAmountTestCase {
             description: "a run holding two of three slots leaves no room for another taking two",
             runs: &[
                 (1, 0, &[("supplier_api", 2, 3)]),
@@ -119,8 +120,8 @@ fn given_pool_amounts_when_claiming_then_a_run_takes_all_its_slots_at_once_or_no
             expected_claimed: &[1],
             expected_slots: &[("supplier_api", 2)],
         },
-        PoolAmountTestCase {
-            description: "a run using two pools waits when one is full, takes nothing of the other, and goes before later runs of it",
+        JobConcurrencyLimitAmountTestCase {
+            description: "a run using two job concurrency limits waits when one is full, takes nothing of the other, and goes before later runs of it",
             runs: &[
                 (1, 5, &[("warehouse", 1, 1)]),
                 (2, 0, &[("supplier_api", 1, 1), ("warehouse", 1, 1)]),
@@ -130,8 +131,8 @@ fn given_pool_amounts_when_claiming_then_a_run_takes_all_its_slots_at_once_or_no
             expected_claimed: &[1],
             expected_slots: &[("warehouse", 1)],
         },
-        PoolAmountTestCase {
-            description: "a server cap below a run's amount gives it the whole capped pool",
+        JobConcurrencyLimitAmountTestCase {
+            description: "a server cap below a run's amount gives it the whole capped job concurrency limit",
             runs: &[(1, 0, &[("supplier_api", 3, 3)])],
             caps: &[("supplier_api", 2)],
             expected_claimed: &[1],
@@ -155,7 +156,7 @@ fn given_pool_amounts_when_claiming_then_a_run_takes_all_its_slots_at_once_or_no
             let published = publish_snapshot(store, &snapshot(location))
                 .await
                 .expect("snapshot");
-            for (id, priority, pools) in test_case.runs {
+            for (id, priority, job_concurrency_limits) in test_case.runs {
                 let mut input = request(
                     (location, published.snapshot_id),
                     *id,
@@ -163,17 +164,23 @@ fn given_pool_amounts_when_claiming_then_a_run_takes_all_its_slots_at_once_or_no
                     &["orders"],
                 );
                 input.write_set.clear();
-                for (pool, amount, limit) in *pools {
-                    input
-                        .pools
-                        .insert((*pool).to_owned(), pool_slots(*amount, *limit));
+                for (job_concurrency_limit, amount, limit) in *job_concurrency_limits {
+                    input.job_concurrency_limits.insert(
+                        (*job_concurrency_limit).to_owned(),
+                        job_concurrency_slots(*amount, *limit),
+                    );
                 }
                 queue(store, &input).await;
             }
             let caps: BTreeMap<String, NonZeroU32> = test_case
                 .caps
                 .iter()
-                .map(|(pool, cap)| ((*pool).to_owned(), NonZeroU32::new(*cap).expect("cap")))
+                .map(|(job_concurrency_limit, cap)| {
+                    (
+                        (*job_concurrency_limit).to_owned(),
+                        NonZeroU32::new(*cap).expect("cap"),
+                    )
+                })
                 .collect();
 
             let claims =
@@ -193,7 +200,10 @@ fn given_pool_amounts_when_claiming_then_a_run_takes_all_its_slots_at_once_or_no
                 test_case
                     .expected_slots
                     .iter()
-                    .map(|(pool, count)| ((*pool).to_owned(), *count))
+                    .map(|(job_concurrency_limit, count)| (
+                        (*job_concurrency_limit).to_owned(),
+                        *count
+                    ))
                     .collect::<Vec<_>>(),
                 "{}: a run holds as many slots as it takes",
                 test_case.description

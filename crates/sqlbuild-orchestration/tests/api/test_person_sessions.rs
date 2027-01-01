@@ -101,7 +101,7 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                 &mut input.documents.get_mut("triggers").expect("triggers")["health_orders"];
             sensor.as_object_mut().expect("sensor").remove("when");
             sensor["function"] = json!("orders_ready");
-            input.documents.get_mut("jobs").expect("jobs")["orders"]["pools"] =
+            input.documents.get_mut("jobs").expect("jobs")["orders"]["job_concurrency_limits"] =
                 json!({"warehouse_heavy": {"amount": 2, "limit": 3}});
             input.documents.insert(
                 "groups".into(),
@@ -488,11 +488,11 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                         jobs.as_array().into_iter().flatten().cloned().collect();
                     let expected_jobs = [
                         json!({"job_key": "nightly", "kind": "job_group", "description": "Nightly orders",
-                            "selection": ["orders"], "pools": [], "concurrency": null, "resolved_concurrency": null, "snapshot_id": published.snapshot_id,
+                            "selection": ["orders"], "job_concurrency_limits": [], "concurrency": null, "resolved_concurrency": null, "snapshot_id": published.snapshot_id,
                             "select": null, "declared_at": null, "owner": null, "overlap": "queue", "on_failure": null,
                             "work": {"command": "build", "clone_from": null}}),
                         json!({"job_key": "orders", "kind": "job", "description": "Refresh orders",
-                            "selection": ["orders"], "pools": [{"pool": "warehouse_heavy", "amount": 2, "limit": 3, "cap": null, "server_limit": 3, "clamped": false, "shared_with": []}], "concurrency": null, "resolved_concurrency": null, "snapshot_id": published.snapshot_id,
+                            "selection": ["orders"], "job_concurrency_limits": [{"job_concurrency_limit": "warehouse_heavy", "amount": 2, "limit": 3, "cap": null, "server_limit": 3, "clamped": false, "shared_with": []}], "concurrency": null, "resolved_concurrency": null, "snapshot_id": published.snapshot_id,
                             "select": null, "declared_at": null, "owner": null, "overlap": "queue", "on_failure": null,
                             "work": {"command": "build", "clone_from": null}}),
                     ];

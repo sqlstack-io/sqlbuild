@@ -1,7 +1,7 @@
 import { shortName } from '$lib/build-area/labels';
 import type { components } from '$control/schema.d.ts';
 import type { Location, LocationHealth, PlatformEvent, Snapshot, WarehouseSync } from './types';
-import type { ConnectionDetails, ConnectionTest, EffectiveWarehouse, FailedDeploy, LocationDetail, LocationVerdictFact, MissingProviderSecrets, PoolCapWarning, LocationSummary, WarehouseConnection, WarehouseTableSync } from './types/platform';
+import type { ConnectionDetails, ConnectionTest, EffectiveWarehouse, FailedDeploy, LocationDetail, LocationVerdictFact, MissingProviderSecrets, JobConcurrencyCapWarning, LocationSummary, WarehouseConnection, WarehouseTableSync } from './types/platform';
 import { groupedCount } from '$lib/format/plural';
 import { instancesOf, LIVE_WINDOW_MS } from '@sqlstack/dagnet-ui/location-detail';
 
@@ -16,11 +16,11 @@ function latestOf<K extends Wire['LocationHealth']['kind']>(observations: Wire['
 
 /**
  * How many instances checked in within the live window, and the newest check-in. The server's own
- * pool-cap warning and failed-plan record are not check-ins. The target's health is the server's
+ * job concurrency cap warning and failed-plan record are not check-ins. The target's health is the server's
  * `state`; it is never worked out here.
  */
 export function checkInsOf(observations: Wire['LocationHealthObservation'][], now: number): { liveInstances: number; lastSeenAt: string | null } {
-	const reported = observations.filter((o) => o.report.health.kind !== 'pool_capped' && o.report.health.kind !== 'change_plan_failed');
+	const reported = observations.filter((o) => o.report.health.kind !== 'job_concurrency_limit_capped' && o.report.health.kind !== 'change_plan_failed');
 	const live = new Set(reported.filter((o) => now - Date.parse(o.received_at) <= LIVE_WINDOW_MS).map((o) => o.report.session_id));
 	const lastSeenAt = reported.reduce<string | null>((latest, o) => (!latest || o.received_at > latest ? o.received_at : latest), null);
 	return { liveInstances: live.size, lastSeenAt };
@@ -144,9 +144,9 @@ export function toLocationSummary(
 	};
 }
 
-/** The server's newest pool-cap warning: each job or group asking a pool for more than this server's cap. */
-export function poolCapWarningsOf(observations: Wire['LocationHealthObservation'][]): PoolCapWarning[] {
-	return (latestOf(observations, 'pool_capped')?.report.health.jobs ?? []).map((w) => ({ jobKey: w.job_key, kind: w.kind === 'job_group' ? 'job_group' : 'job', pool: w.pool, amount: w.amount, cap: w.cap, message: w.message }));
+/** The server's newest job concurrency cap warning: each job or group asking a job concurrency limit for more than this server's cap. */
+export function jobConcurrencyCapWarningsOf(observations: Wire['LocationHealthObservation'][]): JobConcurrencyCapWarning[] {
+	return (latestOf(observations, 'job_concurrency_limit_capped')?.report.health.jobs ?? []).map((w) => ({ jobKey: w.job_key, kind: w.kind === 'job_group' ? 'job_group' : 'job', jobConcurrencyLimit: w.job_concurrency_limit, amount: w.amount, cap: w.cap, message: w.message }));
 }
 
 /** Why a load failed: the location's error, or its rule findings as `sqb compile` prints them. */
@@ -179,7 +179,7 @@ export function toLocationDetail(location: Location, read: Wire['PersonLocationH
 		health,
 		failedDeploy: failedDeployOf(read),
 		lastLoadError: loadErrorOf(observations, health),
-		poolCapWarnings: poolCapWarningsOf(observations),
+		jobConcurrencyCapWarnings: jobConcurrencyCapWarningsOf(observations),
 		missingSecrets: missingSecretsOf(observations),
 		instances: instancesOf(observations, now),
 		target: { ...location.target, connectionSummary: connectionSummaryOf(published) },

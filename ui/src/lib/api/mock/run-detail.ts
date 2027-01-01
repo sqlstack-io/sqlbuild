@@ -70,8 +70,8 @@ export type RunScript = {
 	lastHeartbeatAt: number | null;
 	imageId: string;
 	snapshotGeneration: number;
-	/** Each pool the run takes, with how many of its slots. */
-	pools: Record<string, number>;
+	/** Each job concurrency limit the run takes, with how many of its slots. */
+	jobConcurrencyLimits: Record<string, number>;
 };
 
 export type RunRecord = { run: Run; script: RunScript };
@@ -458,7 +458,7 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 	fact('queued', queued, `Queued at priority ${run.priority}`);
 	if (run.launchedAt) {
 		const launched = Date.parse(run.launchedAt);
-		fact('claimed', launched - 300, Object.keys(script.pools).length ? `Reserved slots in pool ${Object.keys(script.pools).join(', ')}` : '');
+		fact('claimed', launched - 300, Object.keys(script.jobConcurrencyLimits).length ? `Reserved slots in job concurrency limit ${Object.keys(script.jobConcurrencyLimits).join(', ')}` : '');
 		if (waits.length) drafts.push({ producer: 'scheduler', type: 'node_waits', occurredAt: iso(launched - 300), invocationId: null, nodeKey: null, statementId: null, attempt: null, message: '', nodeWaits: waits });
 		fact('launched', launched, PROTO.test(run.id) ? (script.nodes.length ? 'Run process started (local)' : `Started ${run.childRunCount} member job runs in order`) : script.nodes.length ? `Container started from image ${script.imageId.slice(0, 19)}` : `Started ${run.childRunCount} child runs in order`);
 	}

@@ -2,4 +2,4 @@
 name = "annual_orders_job"
 description = "Build orders under a shared concurrency limit."
 select = "orders"
-pools = { orders_limit = 1 }
+job_concurrency_limits = { orders_limit = 1 }

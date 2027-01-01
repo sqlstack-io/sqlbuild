@@ -25,7 +25,7 @@ use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::api::models::DefaultRole;
-use dagnet_server::declarations::models::ServerPoolCaps;
+use dagnet_server::declarations::models::ServerJobConcurrencyCaps;
 use dagnet_server::platform::models::{LocationWorkPoll, LocationWorkScope};
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_store::store::models::Parameter;
@@ -198,7 +198,7 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
             let administrator = bootstrap_user(store, &audit, "orders-admin")
                 .await
                 .expect("administrator");
-            let caps = ServerPoolCaps::default();
+            let caps = ServerJobConcurrencyCaps::default();
             let shown_refusal = || async {
                 read_person_location_health(
                     store,

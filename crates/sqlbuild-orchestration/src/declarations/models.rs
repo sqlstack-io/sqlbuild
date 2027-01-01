@@ -16,7 +16,7 @@ use dagnet_store::store::errors::ControlError;
 
 use crate::declarations::types::JobDefinition;
 use dagnet_server::declarations::models::{
-    DeclarationSource, DeclaredAt, OnFailure, Overlap, PoolUse, ResolvedConcurrency,
+    DeclarationSource, DeclaredAt, JobConcurrencyLimitUse, OnFailure, Overlap, ResolvedConcurrency,
     TriggerDefinition,
 };
 use dagnet_server::scheduler::models::TriggerStatus;
@@ -192,8 +192,8 @@ pub struct JobRecord {
     pub kind: dagnet_server::runs::models::RunKind,
     pub description: String,
     pub selection: BTreeSet<String>,
-    /// Each pool the job takes, by pool name.
-    pub pools: Vec<PoolUse>,
+    /// Each job concurrency limit the job takes, by job concurrency limit name.
+    pub job_concurrency_limits: Vec<JobConcurrencyLimitUse>,
     /// The job's own `concurrency` setting, models building at once in a run; absent uses the project's.
     pub concurrency: Option<u64>,
     /// The job's own `ignore_audit_failures` setting; absent uses the target's, then the project's.
@@ -227,8 +227,8 @@ pub struct JobDetailRecord {
     pub description: String,
     pub snapshot_id: uuid::Uuid,
     pub selection: BTreeSet<String>,
-    /// Each pool the job takes, by pool name.
-    pub pools: Vec<PoolUse>,
+    /// Each job concurrency limit the job takes, by job concurrency limit name.
+    pub job_concurrency_limits: Vec<JobConcurrencyLimitUse>,
     /// The job's own `concurrency` setting, models building at once in a run; absent uses the project's.
     pub concurrency: Option<u64>,
     /// The job's own `ignore_audit_failures` setting; absent uses the target's, then the project's.

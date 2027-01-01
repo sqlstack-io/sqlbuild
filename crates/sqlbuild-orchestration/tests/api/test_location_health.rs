@@ -20,15 +20,15 @@ use reqwest::StatusCode;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::api::tests::helpers::{pool_capped, start_api, stop_api};
-use crate::api::tests::test_types::{LocationHealthTestCase, PoolCapHealthTestCase};
+use crate::api::tests::helpers::{job_concurrency_limit_capped, start_api, stop_api};
+use crate::api::tests::test_types::{JobConcurrencyCapHealthTestCase, LocationHealthTestCase};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::runs::tests::helpers::snapshot;
 use dagnet_api::tls::main::client_builder::client_builder;
-use dagnet_server::declarations::models::ServerPoolCaps;
+use dagnet_server::declarations::models::ServerJobConcurrencyCaps;
 
 #[test]
 fn given_scoped_location_observations_when_retried_or_read_then_history_and_authority_are_preserved()
@@ -215,7 +215,7 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
             let administrator = bootstrap_user(store, &audit, "orders-admin")
                 .await
                 .expect("administrator");
-            let no_caps = ServerPoolCaps::default();
+            let no_caps = ServerJobConcurrencyCaps::default();
             let person_read = |target: &'static str| {
                 read_person_location_health(
                     store,
@@ -346,10 +346,10 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
 }
 
 #[test]
-fn given_pool_amounts_above_this_servers_caps_when_reading_health_then_a_pool_capped_warning_lists_them()
+fn given_job_concurrency_limit_amounts_above_this_servers_caps_when_reading_health_then_a_job_concurrency_capped_warning_lists_them()
  {
     let test_cases = [
-        PoolCapHealthTestCase {
+        JobConcurrencyCapHealthTestCase {
             description: "a cap below a job's amount warns about that job only",
             caps: &[("warehouse_heavy", 1)],
             expected_warnings: &[(
@@ -357,11 +357,11 @@ fn given_pool_amounts_above_this_servers_caps_when_reading_health_then_a_pool_ca
                 "warehouse_heavy",
                 3,
                 1,
-                "job orders takes 3 of pool warehouse_heavy; this server caps it at 1, so it runs \
-                 alone in that pool",
+                "job orders takes 3 under job concurrency limit warehouse_heavy; this server caps it at 1, so it runs \
+                 alone under that limit",
             )],
         },
-        PoolCapHealthTestCase {
+        JobConcurrencyCapHealthTestCase {
             description: "a cap below a group's amount names it a job group",
             caps: &[("supplier_api", 1)],
             expected_warnings: &[(
@@ -369,16 +369,16 @@ fn given_pool_amounts_above_this_servers_caps_when_reading_health_then_a_pool_ca
                 "supplier_api",
                 2,
                 1,
-                "job group nightly_group takes 2 of pool supplier_api; this server caps it at 1, \
-                 so it runs alone in that pool",
+                "job group nightly_group takes 2 under job concurrency limit supplier_api; this server caps it at 1, \
+                 so it runs alone under that limit",
             )],
         },
-        PoolCapHealthTestCase {
+        JobConcurrencyCapHealthTestCase {
             description: "a cap at or above every amount warns about nothing",
             caps: &[("warehouse_heavy", 3), ("supplier_api", 2)],
             expected_warnings: &[],
         },
-        PoolCapHealthTestCase {
+        JobConcurrencyCapHealthTestCase {
             description: "an uncapped server warns about nothing",
             caps: &[],
             expected_warnings: &[],
@@ -399,16 +399,16 @@ fn given_pool_amounts_above_this_servers_caps_when_reading_health_then_a_pool_ca
                 "jobs".into(),
                 json!({
                     "orders": {"description": "Build orders", "selection": ["orders"],
-                        "pools": {"warehouse_heavy": {"amount": 3, "limit": 4}}},
+                        "job_concurrency_limits": {"warehouse_heavy": {"amount": 3, "limit": 4}}},
                     "customers": {"description": "Build customers", "selection": ["customers"],
-                        "pools": {"warehouse_heavy": {"amount": 1, "limit": 4}}},
+                        "job_concurrency_limits": {"warehouse_heavy": {"amount": 1, "limit": 4}}},
                 }),
             );
             input.documents.insert(
                 "groups".into(),
                 json!({"nightly_group": {"description": "Everything nightly",
                     "selection": ["customers", "orders"],
-                    "pools": {"supplier_api": {"amount": 2, "limit": 2}},
+                    "job_concurrency_limits": {"supplier_api": {"amount": 2, "limit": 2}},
                     "jobs": {"customers": [], "orders": []}}}),
             );
             let published = publish_snapshot(store, &input).await.expect("publish");
@@ -421,15 +421,15 @@ fn given_pool_amounts_above_this_servers_caps_when_reading_health_then_a_pool_ca
             let administrator = bootstrap_user(store, &audit, "orders-admin")
                 .await
                 .expect("administrator");
-            let caps = ServerPoolCaps {
+            let caps = ServerJobConcurrencyCaps {
                 sandbox_workers: [(
                     (location_id, "development".to_owned()),
                     test_case
                         .caps
                         .iter()
-                        .map(|(pool, cap)| {
+                        .map(|(job_concurrency_limit, cap)| {
                             (
-                                (*pool).to_owned(),
+                                (*job_concurrency_limit).to_owned(),
                                 std::num::NonZeroU32::new(*cap).expect("cap"),
                             )
                         })
@@ -452,7 +452,7 @@ fn given_pool_amounts_above_this_servers_caps_when_reading_health_then_a_pool_ca
             .expect("health")
             .observations;
 
-            let capped = pool_capped(&observations);
+            let capped = job_concurrency_limit_capped(&observations);
             assert!(
                 capped
                     .iter()
@@ -466,7 +466,7 @@ fn given_pool_amounts_above_this_servers_caps_when_reading_health_then_a_pool_ca
                 .map(|(_, _, warning)| {
                     (
                         warning.job_key,
-                        warning.pool,
+                        warning.job_concurrency_limit,
                         warning.amount,
                         warning.cap,
                         warning.message,
@@ -478,9 +478,9 @@ fn given_pool_amounts_above_this_servers_caps_when_reading_health_then_a_pool_ca
                 test_case
                     .expected_warnings
                     .iter()
-                    .map(|(job, pool, amount, cap, message)| (
+                    .map(|(job, job_concurrency_limit, amount, cap, message)| (
                         (*job).to_owned(),
-                        (*pool).to_owned(),
+                        (*job_concurrency_limit).to_owned(),
                         *amount,
                         *cap,
                         (*message).to_owned()
@@ -497,7 +497,7 @@ fn given_pool_amounts_above_this_servers_caps_when_reading_health_then_a_pool_ca
                         event_id: Uuid::now_v7(),
                         session_id: Uuid::now_v7(),
                         target: "development".into(),
-                        health: LocationHealth::PoolCapped {
+                        health: LocationHealth::JobConcurrencyLimitCapped {
                             generation: 1,
                             jobs: Vec::new(),
                         },

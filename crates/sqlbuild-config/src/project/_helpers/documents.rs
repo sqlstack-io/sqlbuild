@@ -40,8 +40,8 @@ use dagnet_discovery::errors::ConfigError;
 use dagnet_discovery::models::ConfigValue;
 use dagnet_discovery::toml::main::load_toml::load_toml;
 use dagnet_project::rules::constants::{LOCAL_KEYS, PROJECT_KEYS};
-use dagnet_project::rules::main::pool_limits::pool_limits as shared_pool_limits;
-use dagnet_project::rules::models::PoolLimits;
+use dagnet_project::rules::main::job_concurrency_limits::job_concurrency_limits as shared_job_concurrency_limits;
+use dagnet_project::rules::models::JobConcurrencyLimits;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_core::constants::SETTINGS_SECTION;
 use std::path::Path;
@@ -310,7 +310,7 @@ fn project_fields(payload: &Entries) -> Loaded<Fields> {
     load_control(get(payload, "control"), PROJECT_FILE)?;
     load_changes(get(payload, "changes"), PROJECT_FILE)?;
     load_semantic(get(payload, "semantic"), PROJECT_FILE)?;
-    pool_limits(payload)?;
+    job_concurrency_limits(payload)?;
     let mut fields = identity(payload)?;
     fields.extend(sections(payload)?);
     fields.push(("targets", targets(payload)?));
@@ -492,17 +492,19 @@ fn project_section<T>(
     Ok(load(get(payload, section), PROJECT_FILE)?)
 }
 
-/// `[pools]` and each target's limits, checked by the shared project rules; a target may only change a declared pool.
-fn pool_limits(payload: &Entries) -> Loaded<PoolLimits> {
-    shared_pool_limits(&ConfigValue::Map(payload.to_vec()))
+/// `[job_concurrency_limits]` and each target's limits, checked by the shared project rules; a target may only change a declared job_concurrency_limit.
+fn job_concurrency_limits(payload: &Entries) -> Loaded<JobConcurrencyLimits> {
+    shared_job_concurrency_limits(&ConfigValue::Map(payload.to_vec()))
         .map_err(|problem| problem_failure(PROJECT_FILE, problem))
 }
 
-/// `[pools]` of `sqlbuild_project.toml` and every target's limits.
-pub(crate) fn pool_limits_config(paths: &ConfigPaths) -> Result<PoolLimits, LoadFailure> {
+/// `[job_concurrency_limits]` of `sqlbuild_project.toml` and every target's limits.
+pub(crate) fn job_concurrency_limits_config(
+    paths: &ConfigPaths,
+) -> Result<JobConcurrencyLimits, LoadFailure> {
     let file = PROJECT_FILE;
     let table = load_toml_mapping(paths, file)?;
-    Ok(pool_limits(table.as_map().unwrap_or_default())?)
+    Ok(job_concurrency_limits(table.as_map().unwrap_or_default())?)
 }
 
 /// `[git]` of `sqlbuild_project.toml`.

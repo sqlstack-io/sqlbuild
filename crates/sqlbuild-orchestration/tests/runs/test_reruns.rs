@@ -93,13 +93,13 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                 .expect("inventory model")
                 .definition["deps"] = json!(["products"]);
             input.documents.insert("jobs".into(), json!({
-                "staging": {"description": "Stage orders", "selection": ["orders", "customers"], "pools": {"warehouse": {"amount": 1, "limit": 100}}, "settings": {"vars": {"batch": 23}}},
-                "marts": {"description": "Build inventory", "selection": ["inventory"], "pools": {"inventory_limit": {"amount": 1, "limit": 100}}},
+                "staging": {"description": "Stage orders", "selection": ["orders", "customers"], "job_concurrency_limits": {"warehouse": {"amount": 1, "limit": 100}}, "settings": {"vars": {"batch": 23}}},
+                "marts": {"description": "Build inventory", "selection": ["inventory"], "job_concurrency_limits": {"inventory_limit": {"amount": 1, "limit": 100}}},
                 "completed": {"description": "Build products and shipments", "selection": ["products", "shipments"]}
             }));
             input.documents.insert("groups".into(), json!({"daily_orders": {
                 "description": "Build daily orders", "selection": ["customers", "orders", "inventory", "products", "shipments"],
-                "pools": {"warehouse": {"amount": 1, "limit": 100}}, "jobs": {"staging": [], "marts": ["completed"], "completed": ["staging"]},
+                "job_concurrency_limits": {"warehouse": {"amount": 1, "limit": 100}}, "jobs": {"staging": [], "marts": ["completed"], "completed": ["staging"]},
                 "pin_version": true
             }}));
             let published = publish_snapshot(store, &input).await.expect("publish");

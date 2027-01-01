@@ -35,7 +35,7 @@ use dagnet_server::acknowledgements::models::{
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::declarations::main::list_person_jobs::list_person_jobs;
 use dagnet_server::declarations::main::list_person_triggers::list_person_triggers;
-use dagnet_server::declarations::models::ServerPoolCaps;
+use dagnet_server::declarations::models::ServerJobConcurrencyCaps;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
 use dagnet_server::runs::main::person::list_person_node_changes::list_person_node_changes;
@@ -523,7 +523,7 @@ pub(crate) async fn timeline(
         store,
         person,
         (location, target),
-        (DefaultRole::None, &ServerPoolCaps::default()),
+        (DefaultRole::None, &ServerJobConcurrencyCaps::default()),
     )
     .await
     .expect("jobs");
