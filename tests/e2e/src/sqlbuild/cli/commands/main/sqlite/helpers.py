@@ -210,6 +210,15 @@ def model_rows(
     return _ROW_READERS[adapter](project_dir, model, order_by)
 
 
+def grain_model_ids(*, adapter: str, project_dir: Path, grain: str) -> tuple[int, ...]:
+    """The ids the `orders_<grain>` model holds, in order."""
+
+    rows: tuple[tuple[object, ...], ...] = model_rows(
+        adapter=adapter, project_dir=project_dir, model=f"orders_{grain}", order_by="id"
+    )
+    return tuple(int(str(row[0])) for row in rows)
+
+
 def _sqlite_model_rows(
     project_dir: Path, model: str, order_by: str
 ) -> tuple[tuple[object, ...], ...]:

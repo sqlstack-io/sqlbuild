@@ -39,7 +39,8 @@ from tests.unit.src.sqlbuild.compiler.planner._helpers.sql_test_assembly.helpers
             cursor_end=None,
             expected_sql=(
                 "SELECT order_date FROM orders WHERE order_date >= "
-                "'1900-01-01 00:00:00' AND order_date < '2999-12-31 00:00:00'"
+                "TO_TIMESTAMP_NTZ('1900-01-01 00:00:00') AND order_date < "
+                "TO_TIMESTAMP_NTZ('2999-12-31 00:00:00')"
             ),
         ),
         CursorWindowRenderingTestCase(

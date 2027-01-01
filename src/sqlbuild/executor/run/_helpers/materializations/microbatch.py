@@ -2983,11 +2983,12 @@ def _stage_microbatch_delta(
         sqlbuild_phase="batch",
         sqlbuild_window=window_text,
     )
-    batch_sql: str = _substitute_sentinels(
+    batch_sql: str = substitute_cursor_sentinels(
         cursor_format=context.entry.cursor_format,
         sql=context.entry.resolved_sql,
-        batch_start=batch.start,
-        batch_end=batch.end,
+        bounds=CursorBounds(start=batch.start, end=batch.end),
+        adapter=context.adapter,
+        cursor_type=context.entry.cursor_type,
     )
     try:
         with diagnostics_context(
@@ -3801,22 +3802,6 @@ def _format_batch_window_for_display(*, batch: BatchWindow, entry: ModelPlanEntr
         cursor_grain=entry.cursor_grain,
     )
     return f"{start}..{end}"
-
-
-def _substitute_sentinels(
-    *,
-    sql: str,
-    batch_start: CursorScalar,
-    cursor_format: str | None,
-    batch_end: CursorScalar,
-) -> str:
-    """Replace microbatch cursor sentinels with concrete batch bounds."""
-
-    return substitute_cursor_sentinels(
-        cursor_format=cursor_format,
-        sql=sql,
-        bounds=CursorBounds(start=batch_start, end=batch_end),
-    )
 
 
 def _validate_cursor_output_columns(

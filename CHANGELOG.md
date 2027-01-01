@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.424.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.424.2...v0.424.3) (2027-01-01)
+
+
+### Performance Improvements
+
+* prepare pure SQL macro expansions on compile workers ([#2916](https://github.com/sqlstack-io/sqlbuild/issues/2916)) ([838b4b6](https://github.com/sqlstack-io/sqlbuild/commit/838b4b63ec25eb09811af16f6fda53f19e52dfb7))
+
+## [0.424.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.424.1...v0.424.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* load every row on Snowflake when a cursor input is built in the same run ([#2919](https://github.com/sqlstack-io/sqlbuild/issues/2919)) ([3fd0a3e](https://github.com/sqlstack-io/sqlbuild/commit/3fd0a3e4e79a5819088f0b0343185584acb46f80))
+
+## [0.424.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.424.0...v0.424.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* load the newest day for DATE cursors at sub-day grain on Snowflake ([#2915](https://github.com/sqlstack-io/sqlbuild/issues/2915)) ([07d7f3c](https://github.com/sqlstack-io/sqlbuild/commit/07d7f3cc79d4117514d593ad3fcf8d30efa587c9))
+
+## [0.424.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.423.0...v0.424.0) (2026-12-31)
+
+
+### Features
+
+* run loads on SQLLoad 0.126.0, with [settings] on_sub_millisecond ([#2910](https://github.com/sqlstack-io/sqlbuild/issues/2910)) ([3a356bf](https://github.com/sqlstack-io/sqlbuild/commit/3a356bf5fc04c8180ea9c02a0ba1357a65b305c6))
+
+
+### Performance Improvements
+
+* avoid repeated discovery and analysis work and parallelize artifact checks ([#2912](https://github.com/sqlstack-io/sqlbuild/issues/2912)) ([aef235b](https://github.com/sqlstack-io/sqlbuild/commit/aef235bec0e577a3cd1ffb77087053b246b9f6ca))
+
 ## [0.423.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.422.0...v0.423.0) (2026-12-31)
 
 
