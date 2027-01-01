@@ -23,6 +23,7 @@ fn event_kinds(mapping: &Entries, place: Place<'_>) -> Loaded<Built> {
             place.file,
             format!("{}.event_kinds must be a list of strings", place.label),
         )
+        .within(&["event_kinds"])
     };
     let ConfigValue::List(items) = value else {
         return Err(invalid());
@@ -50,7 +51,8 @@ fn event_kinds(mapping: &Entries, place: Place<'_>) -> Loaded<Built> {
                 place.label,
                 unknown.join(", ")
             ),
-        ));
+        )
+        .within(&["event_kinds"]));
     }
     Ok(Built::FrozenSet(kinds))
 }
@@ -68,7 +70,8 @@ fn min_severity(mapping: &Entries, place: Place<'_>) -> Loaded<Built> {
                 place.label,
                 EVENT_EXPORT_SEVERITIES.join(", ")
             ),
-        )),
+        )
+        .within(&["min_severity"])),
     }
 }
 
@@ -88,10 +91,10 @@ fn named_filters(config: &Entries, file: ConfigFile) -> Loaded<Built> {
         None => &[][..],
         Some(ConfigValue::Map(entries)) => entries.as_slice(),
         Some(_) => {
-            return Err(ConfigFailure::at(
-                file,
-                "event_sinks.lifecycle.named must be a mapping",
-            ));
+            return Err(
+                ConfigFailure::at(file, "event_sinks.lifecycle.named must be a mapping")
+                    .within(&["named"]),
+            );
         }
     };
     let mut loaded: Vec<(String, Built)> = Vec::new();
@@ -101,14 +104,15 @@ fn named_filters(config: &Entries, file: ConfigFile) -> Loaded<Built> {
             return Err(ConfigFailure::at(
                 file,
                 "event_sinks.lifecycle.named contains an invalid name",
-            ));
+            )
+            .within(&["named"]));
         }
         let label = format!("event_sinks.lifecycle.named.{name}");
         let ConfigValue::Map(entries) = value else {
-            return Err(ConfigFailure::at(
-                file,
-                format!("{label} must be a mapping"),
-            ));
+            return Err(
+                ConfigFailure::at(file, format!("{label} must be a mapping"))
+                    .within(&["named", name]),
+            );
         };
         loaded.push((
             name.to_owned(),
@@ -118,7 +122,8 @@ fn named_filters(config: &Entries, file: ConfigFile) -> Loaded<Built> {
                     file,
                     label: &label,
                 },
-            )?,
+            )
+            .map_err(|failure| failure.within(&["named", name]))?,
         ));
     }
     Ok(Built::Dict(loaded))
@@ -139,6 +144,7 @@ fn shutdown_timeout(config: &Entries, file: ConfigFile) -> Loaded<(Built, Built)
                  '10m' such as '30s'"
             ),
         )
+        .within(&[SHUTDOWN_TIMEOUT_KEY])
     };
     let ConfigValue::String(text) = value else {
         return Err(invalid());
@@ -205,6 +211,10 @@ pub(crate) fn load_sinks(payload: Option<&ConfigValue>, file: ConfigFile) -> Loa
     )?;
     Ok(object(
         "SinksConfig",
-        vec![("lifecycle", lifecycle(get(mapping, "lifecycle"), file)?)],
+        vec![(
+            "lifecycle",
+            lifecycle(get(mapping, "lifecycle"), file)
+                .map_err(|failure| failure.within(&["lifecycle"]))?,
+        )],
     ))
 }

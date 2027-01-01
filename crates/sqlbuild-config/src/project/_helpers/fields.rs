@@ -65,6 +65,7 @@ pub(crate) fn optional_str(mapping: &Entries, key: &str) -> Loaded<Option<String
         ConfigFailure::plain(format!(
             "Expected '{key}' to be a non-empty string when provided"
         ))
+        .within(&[key])
     })
 }
 
@@ -75,7 +76,8 @@ pub(crate) fn optional_text_allowing_empty(mapping: &Entries, key: &str) -> Load
         Some(ConfigValue::String(text)) => Ok(text_or_none(Some(text.clone()))),
         Some(_) => Err(ConfigFailure::plain(format!(
             "Expected '{key}' to be a string when provided"
-        ))),
+        ))
+        .within(&[key])),
     }
 }
 
@@ -91,9 +93,9 @@ pub(crate) fn text_or_none(value: Option<String>) -> Built {
 
 /// `_require_str`.
 pub(crate) fn require_str(mapping: &Entries, key: &str, file: ConfigFile) -> Loaded<String> {
-    get(mapping, key)
-        .and_then(non_empty)
-        .ok_or_else(|| ConfigFailure::at(file, format!("must define non-empty string '{key}'")))
+    get(mapping, key).and_then(non_empty).ok_or_else(|| {
+        ConfigFailure::at(file, format!("must define non-empty string '{key}'")).within(&[key])
+    })
 }
 
 /// `_optional_mapping`: the authored mapping, or an empty one.
@@ -103,12 +105,13 @@ pub(crate) fn optional_mapping(mapping: &Entries, key: &str) -> Loaded<ConfigVal
         Some(value @ ConfigValue::Map(_)) => Ok(value.clone()),
         Some(_) => Err(ConfigFailure::plain(format!(
             "Expected '{key}' to be a mapping when provided"
-        ))),
+        ))
+        .within(&[key])),
     }
 }
 
 fn expected(key: &str, kind: &str) -> ConfigFailure {
-    ConfigFailure::plain(format!("Expected '{key}' to be {kind} when provided"))
+    ConfigFailure::plain(format!("Expected '{key}' to be {kind} when provided")).within(&[key])
 }
 
 /// `_optional_nullable_bool`.
@@ -172,7 +175,8 @@ pub(crate) fn optional_non_negative_int(
     if value.as_ref().is_some_and(|number| int_below(number, 0)) {
         return Err(ConfigFailure::plain(format!(
             "Expected '{key}' to be zero or greater when provided"
-        )));
+        ))
+        .within(&[key]));
     }
     Ok(value)
 }
@@ -217,7 +221,8 @@ pub(crate) fn optional_choice(
         Some(ConfigValue::String(_)) => Err(ConfigFailure::plain(format!(
             "Expected '{key}' to be one of: {}",
             choices.join(", ")
-        ))),
+        ))
+        .within(&[key])),
         Some(_) => Err(expected(key, "a string")),
     }
 }
@@ -235,7 +240,8 @@ pub(crate) fn optional_contract_policy(
         }
         Some(ConfigValue::String(_)) => Err(ConfigFailure::plain(
             "Expected 'contract' to be one of: enforced, none",
-        )),
+        )
+        .within(&[key])),
         Some(_) => Err(expected(key, "a string")),
     }
 }
@@ -280,7 +286,7 @@ pub(crate) fn variable_values(payload: Option<&ConfigValue>, file: ConfigFile) -
         .iter()
         .map(|(key, value)| {
             let name: &str = key_name(key);
-            undated(name, value, file)?;
+            undated(name, value, file).map_err(|failure| failure.within(&[name]))?;
             Ok((name.to_owned(), Built::Value(value.clone())))
         })
         .collect::<Loaded<Vec<_>>>()
@@ -355,7 +361,8 @@ pub(crate) fn project_variables(
     let mut declarations: Vec<(String, Built)> = Vec::new();
     for (key, value) in mapping {
         let name: &str = key_name(key);
-        let (default, declaration) = declaration(name, value, file)?;
+        let (default, declaration) =
+            declaration(name, value, file).map_err(|failure| failure.within(&[name]))?;
         if let Some(default) = default {
             values.push((name.to_owned(), Built::Value(default)));
         }
@@ -376,10 +383,9 @@ fn optional_text(
     match get(fields, key) {
         None => Ok(None),
         Some(ConfigValue::String(text)) => Ok(Some(text.clone())),
-        Some(_) => Err(ConfigFailure::at(
-            file,
-            format!("{label} {key} must be a string"),
-        )),
+        Some(_) => {
+            Err(ConfigFailure::at(file, format!("{label} {key} must be a string")).within(&[key]))
+        }
     }
 }
 
@@ -406,12 +412,14 @@ fn allowed_values(
         Some(ConfigValue::List(items)) if items.is_empty() => Err(ConfigFailure::at(
             file,
             format!("{label} allowed must list at least one value"),
-        )),
+        )
+        .within(&["allowed"])),
         Some(ConfigValue::List(items)) if scalars(items) => Ok(Some(items.clone())),
         Some(_) => Err(ConfigFailure::at(
             file,
             format!("{label} allowed must be a list of text, numbers or booleans"),
-        )),
+        )
+        .within(&["allowed"])),
     }
 }
 
@@ -437,7 +445,7 @@ fn declaration(
     )?;
     let default: Option<ConfigValue> = get(fields, "default").cloned();
     if let Some(default) = &default {
-        undated(name, default, file)?;
+        undated(name, default, file).map_err(|failure| failure.within(&["default"]))?;
     }
     let description: Option<String> = optional_text(fields, "description", &label, file)?;
     let allowed: Option<Vec<ConfigValue>> = allowed_values(fields, &label, file)?;
@@ -451,7 +459,8 @@ fn declaration(
                 shown(default),
                 allowed.iter().map(shown).collect::<Vec<_>>().join(", ")
             ),
-        ));
+        )
+        .within(&["default"]));
     }
     let declared: Built = Built::Dict(vec![
         (

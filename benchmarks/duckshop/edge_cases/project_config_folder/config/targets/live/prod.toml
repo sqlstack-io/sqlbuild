@@ -1,0 +1,2 @@
+[targets.prod]
+schema = "prod_shop"

@@ -409,8 +409,9 @@ pub(crate) const REFERENCES_SECTION: &str = "references";
 pub(crate) const ENFORCE_EXPLICIT_KEY: &str = "enforce_explicit";
 pub(crate) const MICROBATCH_CONCURRENCY_PURPOSE: &str = "to run microbatches concurrently";
 /// The keys `sqlbuild_project.toml` may set at its top level besides the shared project keys. `rules`, `format` and `skills` are read by the rules engine, the formatter and `sqb skills`.
-pub(crate) const PROJECT_EXTRA_KEYS: [&str; 29] = [
+pub(crate) const PROJECT_EXTRA_KEYS: [&str; 30] = [
     "adapter",
+    "config_dir",
     "connection",
     "connections",
     "defaults",

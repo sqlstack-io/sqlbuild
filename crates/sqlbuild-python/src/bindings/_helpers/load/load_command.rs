@@ -42,7 +42,7 @@ fn load_kinds(discovered: &Bound<'_, PyAny>) -> PyResult<LoadKinds> {
     };
     for file in native_field(discovered, "source_files")?.try_iter()? {
         let file: Bound<'_, PyAny> = file?;
-        kinds.loads |= !native_field(&file, "load")?.is_none();
+        kinds.loads |= native_field(&file, "loads")?.is_truthy()?;
         kinds.sources |= native_field(&file, "source_entries")?.is_truthy()?;
     }
     Ok(kinds)

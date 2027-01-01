@@ -72,6 +72,16 @@ class SnapshotPublicationTestCase:
 
 
 @dataclass(frozen=True)
+class ConfigFolderPublicationTestCase:
+    """A project whose connection and target live only in its `config/` folder."""
+
+    description: str
+    folder_files: dict[str, str]
+    expected_host_suffix: str
+    expected_nodes: frozenset[str]
+
+
+@dataclass(frozen=True)
 class DatabaseFileSpellingTestCase:
     """A second spelling of the development target's DuckDB file, maybe through the `alias` link."""
 

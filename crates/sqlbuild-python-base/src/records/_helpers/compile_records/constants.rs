@@ -850,7 +850,7 @@ const R_DISCOVERED_SOURCE_FILE: RecordSpec = RecordSpec {
         FieldSpec::required("relative_path"),
         FieldSpec::required("contents"),
         FieldSpec::required("source_entries"),
-        FieldSpec::new("load", FieldDefault::None),
+        FieldSpec::new("loads", FieldDefault::EmptyTuple),
     ],
 };
 const R_COMPILED_LOAD: RecordSpec = RecordSpec {
@@ -870,10 +870,11 @@ const R_COMPILED_LOAD: RecordSpec = RecordSpec {
 };
 const R_DISCOVERED_LOAD: RecordSpec = RecordSpec {
     name: "DiscoveredLoad",
-    doc: "A sources file's load: a SQLLoad source under SQLBuild's name, settings as authored.",
+    doc: "A sources file's load: a SQLLoad source under SQLBuild's name, with its file's defaults.",
     fields: &[
         FieldSpec::required("name"),
         FieldSpec::required("settings"),
+        FieldSpec::new("position", FieldDefault::None),
         FieldSpec::new("depends_on", FieldDefault::EmptyTuple),
     ],
 };

@@ -33,8 +33,7 @@ _PROJECT_TOML: str = (
     'description = "orders"\nallowed = "7, 14"\n\n'
     '[vars.flags]\ndefault = { full = true, regions = ["eu"] }\n'
 )
-_PROJECT_REJECTION: str = "sqlbuild_project.toml variable 'lookback_days' can't be a date or time"
-_LOCAL_REJECTION: str = "sqlbuild_local.toml variable 'lookback_days' can't be a date or time"
+_REJECTION: str = "variable 'lookback_days' can't be a date or time"
 _MODEL_SQL: str = (
     'MODEL (description "Orders.", materialized table);\n\n'
     "SELECT @@lookback_days AS lookback_days, @@rate AS rate, '@@default' AS fallback, "
@@ -104,37 +103,37 @@ def test_given_typed_variables_when_building_then_each_layer_sets_the_value(
             description="a project date",
             project_toml_tail="\n[vars]\nlookback_days = 2026-12-14\n",
             local_toml="",
-            expected_message=_PROJECT_REJECTION,
+            expected_message=f"sqlbuild_project.toml:12 {_REJECTION}",
         ),
         RejectedVariableValueCliTestCase(
             description="a project date-time inside a list",
             project_toml_tail="\n[vars]\nlookback_days = [2026-12-14T08:00:00Z]\n",
             local_toml="",
-            expected_message=_PROJECT_REJECTION,
+            expected_message=f"sqlbuild_project.toml:12 {_REJECTION}",
         ),
         RejectedVariableValueCliTestCase(
             description="a project declaration's date default",
             project_toml_tail="\n[vars.lookback_days]\ndefault = 2026-12-14\n",
             local_toml="",
-            expected_message=_PROJECT_REJECTION,
+            expected_message=f"sqlbuild_project.toml:12 {_REJECTION}",
         ),
         RejectedVariableValueCliTestCase(
             description="a project target time",
             project_toml_tail="\n[targets.dev.vars]\nlookback_days = 08:00:00\n",
             local_toml="",
-            expected_message=_PROJECT_REJECTION,
+            expected_message=f"sqlbuild_project.toml:12 {_REJECTION}",
         ),
         RejectedVariableValueCliTestCase(
             description="a local date",
             project_toml_tail="",
             local_toml="[vars]\nlookback_days = 2026-12-14\n",
-            expected_message=_LOCAL_REJECTION,
+            expected_message=f"sqlbuild_local.toml:2 {_REJECTION}",
         ),
         RejectedVariableValueCliTestCase(
             description="a local target date inside a table",
             project_toml_tail="",
             local_toml="[targets.dev.vars.lookback_days]\nsince = 2026-12-14\n",
-            expected_message=_LOCAL_REJECTION,
+            expected_message=f"sqlbuild_local.toml:1 {_REJECTION}",
         ),
     ],
     ids=lambda case: case.description,

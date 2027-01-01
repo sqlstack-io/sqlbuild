@@ -34,9 +34,8 @@ Online: https://sqlbuild.com/docs/concepts/project-configuration/
 - sqlbuild_local.toml
 
 Every key in `sqlbuild_project.toml` (committed) and `sqlbuild_local.toml` (gitignored per-developer
-overrides). For a guided walkthrough, see [Set up a project](../project-setup.md).
-
-Macro, constant, and enum visibility is determined by folder placement rather than TOML; see [Declaration Scopes](declaration-scopes.md).
+overrides). For a guided walkthrough, see [Set up a project](../project-setup.md). Macro, constant,
+and enum visibility is determined by folder placement rather than TOML; see [Declaration Scopes](declaration-scopes.md).
 
 ## sqlbuild_project.toml
 
@@ -77,8 +76,9 @@ materialized = "view"
 | `adapter` | Yes | `duckdb`, `motherduck`, `snowflake`, `bigquery`, `databricks`, `postgres`, `sqlite`, `sqlserver`, or `clickhouse` ([Adapters](adapters.md)) |
 | `default_target` | No | Default target name when none is selected ([Selecting a target](#selecting-a-target)) |
 | `env_file` | No | Provider settings/secrets file loaded at startup (default `.env`; `""` disables; see [Env file](#env-file)) |
+| `config_dir` | No | Folder holding connections, targets, defaults or rules split out of this file ([Configuration folder](project-config-folder.md)) |
 | `extra_paths` | No | Additional allowed paths at the top level or directly inside `sql/` or `python/` ([Project layout](#project-layout)) |
-| Any other key | — | Must be a section such as `[settings]`, `[targets]`, `[rules]` or `[format]`; a key SQLBuild doesn't read fails with `D001`, which names it |
+| Any other key | — | Must be a section such as `[settings]`, `[targets]`, `[rules]` or `[format]`; a key SQLBuild doesn't read fails with `D001`, which names it with its file and line |
 
 ### Named connections
 
@@ -597,7 +597,7 @@ Warehouse code lives under `sql/` and imported Python under `python/`:
 - Unknown top-level entries or unknown entries directly inside `sql/` or `python/` fail compilation
   with `D018` unless listed in `extra_paths = ["docs/", "sql/notes/"]` or ignored by `.gitignore`.
   Standard files (`README.md`, dotfiles, `target/`, `logs/`, local `.duckdb`/`.sqlite*` files,
-  Python lockfiles/manifests, `env_file` files, and `sqb dev` state) are allowed automatically.
+  Python lockfiles/manifests, `env_file` files, `config_dir` and `sqb dev` state) are allowed.
 - Python modules are allowed only under `python/`, `rules/`, `orchestration/`, `sql/hooks/python/`,
   `sql/functions/python/`, `sql/macros/`, `sql/enums/`, `sql/constants/`, and scoped `_macros/`,
   `_enums/`, `_constants/` folders (`D016` elsewhere). See

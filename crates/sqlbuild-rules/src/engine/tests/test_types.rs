@@ -22,6 +22,16 @@ pub(crate) struct GraphRuleTestCase {
     pub(crate) expected_message_fragments: &'static [&'static str],
 }
 
+pub(crate) struct StaleSettingsTimingTestCase {
+    pub(crate) description: &'static str,
+    /// Project files written before evaluating, by path relative to the project root.
+    pub(crate) files: Vec<(&'static str, String)>,
+    pub(crate) expected_fault_count: usize,
+    /// The file and line of the last stale entry's finding.
+    pub(crate) expected_last_location: (&'static str, u64),
+    pub(crate) expected_at_most: std::time::Duration,
+}
+
 pub(crate) struct DynamicPivotEvaluationTestCase {
     pub(crate) description: &'static str,
     pub(crate) expected_faults: Value,

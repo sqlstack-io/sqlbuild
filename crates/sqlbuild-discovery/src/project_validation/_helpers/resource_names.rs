@@ -50,7 +50,7 @@ fn declarations<'a>(facts: &'a ProjectFacts, seeds: &'a [NamedPath]) -> Vec<Decl
         }
     }
     for file in &facts.sources {
-        if let Some(name) = &file.load {
+        for name in &file.loads {
             declared.push(DeclaredName {
                 name,
                 kind: "load",

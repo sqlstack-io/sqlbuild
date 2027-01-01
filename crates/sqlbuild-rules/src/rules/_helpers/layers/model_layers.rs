@@ -9,10 +9,13 @@ use crate::constants::{
 };
 use crate::models::{EvaluateRequest, Fault, Model, RuleMetadata, RulesConfig};
 use crate::rules::_helpers::dispatch::evaluation::{parse_name, path_fault};
+use crate::rules::_helpers::dispatch::settings::{setting_fault, written_settings};
 use crate::rules::models::{FaultCollector, ProjectEvaluationRequest};
 use dagnet_core::text::main::glob_match::glob_match;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 
+const RULES_KEY: &str = "rules";
+const GRAPH_EDGE_EXCEPTIONS_KEY: &str = "graph_edge_exceptions";
 const NO_CANONICAL_LAYER_FOLDER: &str = "no canonical layer folder";
 /// Where an intermediate model that replaces a published one lives.
 const INTERMEDIATE_FOLDER: &str = "intermediate/enriched";
@@ -93,19 +96,33 @@ pub(crate) fn internal_forward_refs(
             ));
         }
     }
-    for exception in configured.difference(&used) {
-        faults.push(Fault {
-            unevaluated: false,
-            code: rule.code.clone(),
-            path: PROJECT_CONFIG_FILENAME.into(),
-            line: 1,
-            column: 1,
-            message: format!(
+    let request = evaluation.request;
+    let stale: Vec<&(String, String)> = configured.difference(&used).collect();
+    if stale.is_empty() {
+        return;
+    }
+    let mut positions: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+    for (index, entry) in request.config.graph_edge_exceptions.iter().enumerate() {
+        positions
+            .entry((entry.consumer.as_str(), entry.dependency.as_str()))
+            .or_insert(index);
+    }
+    let project = written_settings(&request.project_dir);
+    for exception in stale {
+        let index: String = positions
+            .get(&(exception.0.as_str(), exception.1.as_str()))
+            .copied()
+            .unwrap_or_default()
+            .to_string();
+        faults.push(setting_fault(
+            (project.as_ref(), rule),
+            &[RULES_KEY, GRAPH_EDGE_EXCEPTIONS_KEY, &index],
+            format!(
                 "graph edge exception is stale: {} -> {}",
                 exception.0, exception.1
             ),
-            remediation: "Remove the stale graph_edge_exceptions entry.".into(),
-        });
+            "Remove the stale graph_edge_exceptions entry.".into(),
+        ));
     }
 }
 
@@ -577,7 +594,8 @@ fn shape_remediation(
 fn allowlist_step(rule: &RuleMetadata, domain: &str, qualifier: &str) -> String {
     format!(
         "If {qualifier} is an intentional, structural qualifier, allowlist it with a reason in \
-         {PROJECT_CONFIG_FILENAME}: [rules.rule_options.{}] {ALLOWED_QUALIFIERS_OPTION} = \
+         the project's rules settings ({PROJECT_CONFIG_FILENAME} or its config folder): \
+         [rules.rule_options.{}] {ALLOWED_QUALIFIERS_OPTION} = \
          [{{ domain = \"{domain}\", qualifier = \"{qualifier}\", reason = \"<why>\" }}]",
         rule.code
     )

@@ -13,6 +13,7 @@ dagnet-core.workspace = true
 dagnet-project.workspace = true
 chrono.workspace = true
 sqlbuild-core.workspace = true
+toml_edit.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

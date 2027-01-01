@@ -1,8 +1,8 @@
 //! Interpolation sentinels, inline directive findings and fixture-null candidates over lint models.
 
-use crate::rules::main::lint::project_relative_path::project_relative_path;
 use crate::rules::main::lint::relative_parts::relative_parts;
 use crate::rules::main::lint::unsafe_fault::unsafe_fault;
+use sqlbuild_core::slash_paths::main::slash_relative_path::slash_relative_path;
 use std::path::PathBuf;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
@@ -97,7 +97,7 @@ pub(crate) fn reject_lint_suppressions<'py>(
     let mut relative: Vec<String> = Vec::new();
     let mut contents: Vec<String> = Vec::new();
     for (path, text) in contents_by_path.iter() {
-        relative.push(project_relative_path(
+        relative.push(slash_relative_path(
             &path.extract::<PathBuf>()?,
             &project_dir,
         ));

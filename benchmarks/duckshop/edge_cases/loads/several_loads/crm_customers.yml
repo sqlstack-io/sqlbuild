@@ -1,0 +1,12 @@
+load_defaults:
+  kind: files
+  connection: landing
+  format: csv
+  write_strategy: append
+loads:
+  - name: customers
+    path: customers/
+    table_name: shop__customers
+sources:
+  - name: shop__customers
+    description: Customers.

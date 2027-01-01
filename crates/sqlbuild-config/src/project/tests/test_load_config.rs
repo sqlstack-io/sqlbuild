@@ -1,4 +1,3 @@
-use crate::project::errors::ConfigFailure;
 use crate::project::main::load_changes_config::load_changes_config;
 use crate::project::main::load_control_config::load_control_config;
 use crate::project::main::load_dynamic_config::load_dynamic_config;
@@ -7,12 +6,14 @@ use crate::project::main::load_pool_limits::load_pool_limits;
 use crate::project::main::load_review_config::load_review_config;
 use crate::project::models::ConfigFile;
 use crate::project::models::{ChangesConfig, ControlConfig, DynamicConfig, ReviewConfig};
-use crate::project::tests::helpers::{failure_at, first_failure, project_directory};
+use crate::project::tests::helpers::{
+    failure_at, first_failure, first_refusal, folder_project, project_directory,
+};
 use crate::project::tests::test_types::{
     ChangesConfigTestCase, ControlConfigTestCase, DynamicConfigErrorTestCase,
-    DynamicConfigTestCase, EnvFileConfigErrorTestCase, GitBaseRefTestCase, PoolsErrorTestCase,
-    PoolsTestCase, ProjectAcceptedTestCase, ProjectFailureTestCase, ReviewConfigErrorTestCase,
-    ReviewConfigTestCase, TargetControlTestCase,
+    DynamicConfigTestCase, EnvFileConfigErrorTestCase, FolderFailureTestCase, GitBaseRefTestCase,
+    PoolsErrorTestCase, PoolsTestCase, ProjectAcceptedTestCase, ProjectFailureTestCase,
+    ReviewConfigErrorTestCase, ReviewConfigTestCase, TargetControlTestCase,
 };
 
 const PROJECT: &str = "name = 'orders'\nadapter = 'duckdb'\n";
@@ -39,9 +40,9 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: "name = 'orders'\nadapter = 'duckdb'\nrequire_sqlbuild_version = '>=999.0.0'\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 3),
                 "the top level contains unknown key(s): require_sqlbuild_version. Allowed keys: \
-                 adapter, changes, connection, connections, constants, control, cost, cursors, dbt, \
+                 adapter, changes, config_dir, connection, connections, constants, control, cost, cursors, dbt, \
                  default_target, defaults, diff, dynamic, env_file, event_sinks, extra_paths, format, \
                  git, janitor, materialization_defaults, microbatches, migrations, name, path_defaults, \
                  pools, recall, references, review, rules, scenario, scopes, semantic, settings, \
@@ -54,9 +55,9 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: "name = 'orders'\nadapter = 'duckdb'\ndefault_targt = 'dev'\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 3),
                 "the top level contains unknown key(s): default_targt. Allowed keys: \
-                 adapter, changes, connection, connections, constants, control, cost, cursors, dbt, \
+                 adapter, changes, config_dir, connection, connections, constants, control, cost, cursors, dbt, \
                  default_target, defaults, diff, dynamic, env_file, event_sinks, extra_paths, format, \
                  git, janitor, materialization_defaults, microbatches, migrations, name, path_defaults, \
                  pools, recall, references, review, rules, scenario, scopes, semantic, settings, \
@@ -76,7 +77,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: "name = 'orders'\nadapter = 'duckdb'\n[settings]\ncancel_grace = '0s'\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 4),
                 "settings.cancel_grace must be a positive fixed duration such as '60s' or '5m'",
                 None,
             ),
@@ -86,7 +87,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: PROJECT,
             local: "[targets.dev.execution_limits]\ncancel_grace = '1 month'\n",
             expected_failure: failure_at(
-                ConfigFile::Local,
+                (ConfigFile::Local, 2),
                 "targets.dev.execution_limits.cancel_grace must be a positive fixed duration \
                  such as '60s' or '5m'",
                 None,
@@ -98,7 +99,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
                       test_timeout = 'soon'\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 4),
                 "targets.dev.execution_limits.test_timeout must be a positive fixed duration such \
                  as '30s' or '10m', or 'disabled'",
                 None,
@@ -108,17 +109,21 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             description: "a blank catalog connection is rejected",
             project: "name = 'orders'\nadapter = 'duckdb'\n[targets.dev]\ncatalog_connection = ' '\n",
             local: "",
-            expected_failure: Some(ConfigFailure::plain(
+            expected_failure: failure_at(
+                (ConfigFile::Project, 4),
                 "Expected 'catalog_connection' to be a non-empty string when provided",
-            )),
+                None,
+            ),
         },
         ProjectFailureTestCase {
             description: "a catalog connection must be a name, not credential overrides",
             project: "name = 'orders'\nadapter = 'duckdb'\n",
             local: "[targets.dev]\ncatalog_connection = { user = 'catalog-reader' }\n",
-            expected_failure: Some(ConfigFailure::plain(
+            expected_failure: failure_at(
+                (ConfigFile::Local, 2),
                 "Expected 'catalog_connection' to be a non-empty string when provided",
-            )),
+                None,
+            ),
         },
         ProjectFailureTestCase {
             description: "a target may plan from its synced state",
@@ -130,17 +135,21 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             description: "plan_from names only live or synced_state",
             project: "name = 'orders'\nadapter = 'duckdb'\n[targets.dev]\nplan_from = 'cache'\n",
             local: "",
-            expected_failure: Some(ConfigFailure::plain(
+            expected_failure: failure_at(
+                (ConfigFile::Project, 4),
                 "Expected 'plan_from' to be one of: live, synced_state",
-            )),
+                None,
+            ),
         },
         ProjectFailureTestCase {
             description: "a local target's plan_from names only live or synced_state",
             project: "name = 'orders'\nadapter = 'duckdb'\n",
             local: "[targets.dev]\nplan_from = 'cache'\n",
-            expected_failure: Some(ConfigFailure::plain(
+            expected_failure: failure_at(
+                (ConfigFile::Local, 2),
                 "Expected 'plan_from' to be one of: live, synced_state",
-            )),
+                None,
+            ),
         },
         ProjectFailureTestCase {
             description: "a target may keep its dynamic models paused between builds",
@@ -152,9 +161,11 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             description: "pause_dynamic is a boolean",
             project: "name = 'orders'\nadapter = 'snowflake'\n[targets.dev]\npause_dynamic = 'yes'\n",
             local: "",
-            expected_failure: Some(ConfigFailure::plain(
+            expected_failure: failure_at(
+                (ConfigFile::Project, 4),
                 "Expected 'pause_dynamic' to be a boolean when provided",
-            )),
+                None,
+            ),
         },
         ProjectFailureTestCase {
             description: "a project may switch Python table functions to pandas frames",
@@ -166,34 +177,38 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             description: "a function frame library is polars or pandas",
             project: "name = 'orders'\nadapter = 'snowflake'\n[defaults]\nfunction_dataframe = 'arrow'\n",
             local: "",
-            expected_failure: Some(ConfigFailure::plain(
+            expected_failure: failure_at(
+                (ConfigFile::Project, 4),
                 "Expected 'function_dataframe' to be one of: polars, pandas",
-            )),
+                None,
+            ),
         },
         ProjectFailureTestCase {
             description: "an invalid dynamic section fails the project load",
             project: "name = 'orders'\nadapter = 'snowflake'\n[dynamic]\nheartbeat_grace = 'soon'\n",
             local: "",
-            expected_failure: Some(ConfigFailure::at(
-                ConfigFile::Project,
+            expected_failure: failure_at(
+                (ConfigFile::Project, 4),
                 "dynamic.heartbeat_grace must be a fixed duration such as 30m or 2h",
-            )),
+                None,
+            ),
         },
         ProjectFailureTestCase {
             description: "a grace no longer than the heartbeat interval would expire every build",
             project: "name = 'orders'\nadapter = 'snowflake'\n[dynamic]\nheartbeat_grace = '1m'\n",
             local: "",
-            expected_failure: Some(ConfigFailure::at(
-                ConfigFile::Project,
+            expected_failure: failure_at(
+                (ConfigFile::Project, 4),
                 "dynamic.heartbeat_grace must be longer than 1m: a build writes a heartbeat every minute, so a shorter grace expires builds that are still running",
-            )),
+                None,
+            ),
         },
         ProjectFailureTestCase {
             description: "an unknown key suggests the nearest supported key",
             project: "name = 'orders'\nadapter = 'duckdb'\n[scopes]\nenforce_placment = true\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 4),
                 "scopes contains unknown key(s): enforce_placment. Allowed keys: enforce_placement",
                 Some("did you mean 'enforce_placement'?"),
             ),
@@ -204,7 +219,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
                       [janitor]\nenabled = true\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 5),
                 "[janitor] delete_tracked_only = true requires query change tracking; \
                  sqlbuild_project.toml sets [settings] query_change_tracking = false",
                 Some(
@@ -225,7 +240,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: "name = 'orders'\nadapter = 'duckdb'\n[janitor]\nin_use_window = '1mo'\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 4),
                 "janitor.in_use_window must be a positive fixed duration such as '7d'",
                 None,
             ),
@@ -235,7 +250,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: "name = 'orders'\nadapter = 'duckdb'\n[janitor]\nin_use_window = 7\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 4),
                 "janitor.in_use_window must be a positive fixed duration such as '7d'",
                 None,
             ),
@@ -251,7 +266,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: "name = 'orders'\nadapter = 'duckdb'\n[git]\nbase_ref = ''\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 4),
                 "git.base_ref must be a non-empty git ref such as 'origin/main'",
                 None,
             ),
@@ -261,7 +276,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: "name = 'orders'\nadapter = 'duckdb'\n[git]\nbase_rf = 'origin/main'\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 4),
                 "git contains unknown key(s): base_rf. Allowed keys: base_ref, since_include",
                 Some("did you mean 'base_ref'?"),
             ),
@@ -271,7 +286,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: "name = 'orders'\nadapter = 'duckdb'\n[git]\nsince_include = ['config', '../shared']\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 4),
                 "git.since_include must list paths relative to the repository root, such as 'config'; got '../shared'",
                 None,
             ),
@@ -281,7 +296,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: "name = 'orders'\nadapter = 'duckdb'\n[git]\nsince_include = ['/etc/config']\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 4),
                 "git.since_include must list paths relative to the repository root, such as 'config'; got '/etc/config'",
                 None,
             ),
@@ -291,7 +306,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: "name = 'orders'\nadapter = 'duckdb'\n[git]\nsince_include = 'config'\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 4),
                 "git.since_include must be a list of strings",
                 None,
             ),
@@ -301,7 +316,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: "name = 'orders'\nadapter = 'duckdb'\n[event_sinks.lifecycle]\nshutdown_timeout = '601s'\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 4),
                 "event_sinks.lifecycle.shutdown_timeout must be a fixed duration from '0s' to '10m' such as '30s'",
                 None,
             ),
@@ -311,7 +326,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: PROJECT,
             local: "[settings]\nrequire_sql_analysis = true\n",
             expected_failure: failure_at(
-                ConfigFile::Local,
+                (ConfigFile::Local, 2),
                 "cannot set [settings] require_sql_analysis; it is a shared project policy that \
                  only sqlbuild_project.toml can set",
                 Some(
@@ -326,7 +341,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: PROJECT,
             local: "[settings]\nallow_warehouse_round_trips = true\n",
             expected_failure: failure_at(
-                ConfigFile::Local,
+                (ConfigFile::Local, 2),
                 "cannot set [settings] allow_warehouse_round_trips; it is a shared project policy \
                  that only sqlbuild_project.toml can set",
                 Some(
@@ -341,7 +356,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: PROJECT,
             local: "[settings]\nauto_widen = true\n",
             expected_failure: failure_at(
-                ConfigFile::Local,
+                (ConfigFile::Local, 2),
                 "cannot set [settings] auto_widen; it is a shared project policy that only \
                  sqlbuild_project.toml can set",
                 Some(
@@ -356,7 +371,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: PROJECT,
             local: "[settings]\non_sub_millisecond = \"truncate\"\n",
             expected_failure: failure_at(
-                ConfigFile::Local,
+                (ConfigFile::Local, 2),
                 "cannot set [settings] on_sub_millisecond; it is a shared project policy that only \
                  sqlbuild_project.toml can set",
                 Some(
@@ -371,7 +386,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: PROJECT,
             local: "[settings]\nwarehouse_comments = false\n",
             expected_failure: failure_at(
-                ConfigFile::Local,
+                (ConfigFile::Local, 2),
                 "cannot set [settings] warehouse_comments; it is a shared project policy that \
                  only sqlbuild_project.toml can set",
                 Some(
@@ -386,7 +401,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: PROJECT,
             local: "[settings]\nrequire_descriptions = false\n",
             expected_failure: failure_at(
-                ConfigFile::Local,
+                (ConfigFile::Local, 2),
                 "cannot set [settings] require_descriptions; it is a shared project policy that \
                  only sqlbuild_project.toml can set",
                 Some(
@@ -400,17 +415,21 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             description: "a non-boolean require_descriptions is rejected",
             project: "name = 'orders'\nadapter = 'duckdb'\n[settings]\nrequire_descriptions = 'no'\n",
             local: "",
-            expected_failure: Some(ConfigFailure::plain(
+            expected_failure: failure_at(
+                (ConfigFile::Project, 4),
                 "Expected 'require_descriptions' to be a boolean when provided",
-            )),
+                None,
+            ),
         },
         ProjectFailureTestCase {
             description: "a non-boolean warehouse_comments is rejected",
             project: "name = 'orders'\nadapter = 'duckdb'\n[settings]\nwarehouse_comments = 'no'\n",
             local: "",
-            expected_failure: Some(ConfigFailure::plain(
+            expected_failure: failure_at(
+                (ConfigFile::Project, 4),
                 "Expected 'warehouse_comments' to be a boolean when provided",
-            )),
+                None,
+            ),
         },
         ProjectFailureTestCase {
             description: "a preserved target names one default schema for SQLBuild's own tables",
@@ -425,7 +444,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
                       default_schema = 'preserve'\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 5),
                 "targets.dev.default_schema must name one schema; it can't be \"preserve\" or \
                  read ${CTX:...}",
                 None,
@@ -436,7 +455,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: PROJECT,
             local: "[targets.dev]\ndefault_schema = 'ops_${CTX:model.name}'\n",
             expected_failure: failure_at(
-                ConfigFile::Local,
+                (ConfigFile::Local, 2),
                 "targets.dev.default_schema must name one schema; it can't be \"preserve\" or \
                  read ${CTX:...}",
                 None,
@@ -447,7 +466,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             project: "name = 'orders'\nadapter = 'duckdb'\n[path_defaults.staging]\n[path_defaults.' staging ']\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 4),
                 "path_defaults defines both ' staging ' and another key that normalize to \
                  'staging'. Use only the canonical model-relative form without a leading \
                  'sql/models/' prefix.",
@@ -459,7 +478,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
     for test_case in test_cases {
         let (_directory, paths) = project_directory(test_case.project, test_case.local);
 
-        let failure = first_failure(&paths);
+        let failure = first_refusal(&paths);
 
         assert_eq!(
             failure, test_case.expected_failure,
@@ -1204,7 +1223,7 @@ fn given_target_sinks_when_loading_then_only_valid_sink_tables_load() {
                       enabled = false\nconnection = 'clickhouse_ci'\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 3),
                 "targets.ci.sinks.serving sets enabled = false and connection; a sink switched \
                  off on a target takes no other key, so drop connection or enabled = false",
                 None,
@@ -1215,7 +1234,7 @@ fn given_target_sinks_when_loading_then_only_valid_sink_tables_load() {
             project: PROJECT,
             local: "[targets.dev.sinks.serving]\nloader_schema = 'default'\nenabled = false\n",
             expected_failure: failure_at(
-                ConfigFile::Local,
+                (ConfigFile::Local, 1),
                 "targets.dev.sinks.serving sets enabled = false and loader_schema; a sink \
                  switched off on a target takes no other key, so drop loader_schema or \
                  enabled = false",
@@ -1228,7 +1247,7 @@ fn given_target_sinks_when_loading_then_only_valid_sink_tables_load() {
                       enabled = 'no'\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 4),
                 "targets.ci.sinks.serving.enabled must be true or false",
                 None,
             ),
@@ -1238,7 +1257,7 @@ fn given_target_sinks_when_loading_then_only_valid_sink_tables_load() {
             project: "name = 'orders'\nadapter = 'duckdb'\n[targets.ci.sinks]\nserving = 1\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 4),
                 "targets.ci.sinks.serving must be a mapping",
                 None,
             ),
@@ -1249,7 +1268,7 @@ fn given_target_sinks_when_loading_then_only_valid_sink_tables_load() {
                       enabled = false\n",
             local: "",
             expected_failure: failure_at(
-                ConfigFile::Project,
+                (ConfigFile::Project, 3),
                 "targets.ci.sinks names \"a.b\"; a sink name is a letter or underscore \
                  followed by letters, digits or underscores",
                 None,
@@ -1260,7 +1279,7 @@ fn given_target_sinks_when_loading_then_only_valid_sink_tables_load() {
     for test_case in test_cases {
         let (_directory, paths) = project_directory(test_case.project, test_case.local);
 
-        let failure = first_failure(&paths);
+        let failure = first_refusal(&paths);
 
         assert_eq!(
             failure, test_case.expected_failure,
@@ -1317,6 +1336,62 @@ fn given_target_control_when_loading_then_only_a_project_http_consent_loads() {
             matched,
             test_case.expected_fragment.map(|_| true),
             "{}: {failure:?}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_rejected_setting_of_a_split_project_when_loading_then_the_message_names_where_it_is_written()
+ {
+    let test_cases = [
+        FolderFailureTestCase {
+            description: "a target key written in a folder file",
+            project: "name = 'orders'\nadapter = 'duckdb'\nconfig_dir = 'config'\n",
+            folder_files: &[(
+                "config/targets/dev.toml",
+                "\n\n[targets.dev]\nconcurrency = 0\n",
+            )],
+            expected_message: "config/targets/dev.toml:4 targets.dev.concurrency must be an integer >= 1",
+        },
+        FolderFailureTestCase {
+            description: "a path default written in a folder file",
+            project: "name = 'orders'\nadapter = 'duckdb'\nconfig_dir = 'config'\n",
+            folder_files: &[(
+                "config/defaults.toml",
+                "[path_defaults.marts]\ntags = 'daily'\n",
+            )],
+            expected_message: "config/defaults.toml:2 path_defaults['marts'].tags must be a list",
+        },
+        FolderFailureTestCase {
+            description: "a defaults list written in a folder file",
+            project: "name = 'orders'\nadapter = 'duckdb'\nconfig_dir = 'config'\n",
+            folder_files: &[("config/defaults.toml", "[defaults]\ntags = 'nightly'\n")],
+            expected_message: "config/defaults.toml:2 defaults.tags must be a list of strings",
+        },
+        FolderFailureTestCase {
+            description: "a connection name written in a folder file",
+            project: "name = 'orders'\nadapter = 'duckdb'\nconfig_dir = 'config'\n",
+            folder_files: &[("config/connections.toml", "[connections]\nwarehouse = 1\n")],
+            expected_message: "config/connections.toml:2 connections.warehouse must be a mapping",
+        },
+        FolderFailureTestCase {
+            description: "a top-level key of the project file keeps the project file",
+            project: "name = 'orders'\nadapter = 'duckdb'\nconfig_dir = 'config'\nbogus = 1\n",
+            folder_files: &[("config/targets.toml", "[targets.dev]\n")],
+            expected_message: "sqlbuild_project.toml:4 the top level contains unknown key(s): bogus",
+        },
+    ];
+
+    for test_case in test_cases {
+        let (_directory, paths) = folder_project(test_case.project, test_case.folder_files);
+
+        let failure = first_failure(&paths).expect(test_case.description);
+
+        let message = failure.render(|_| "sqlbuild_project.toml".to_owned());
+        assert!(
+            message.starts_with(test_case.expected_message),
+            "{}: {message}",
             test_case.description
         );
     }

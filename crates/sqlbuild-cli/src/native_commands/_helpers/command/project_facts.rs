@@ -101,6 +101,15 @@ pub(crate) fn development_config(
     Ok((target, adapter))
 }
 
+/// The `file.toml:line` a placed rejection leads with, and the rest of its message.
+fn placed_origin(message: &str) -> Option<(&str, &str)> {
+    let (origin, rest) = message.split_once(' ')?;
+    let (file, line) = origin.rsplit_once(':')?;
+    let placed =
+        file.ends_with(".toml") && !line.is_empty() && line.bytes().all(|b| b.is_ascii_digit());
+    placed.then_some((origin, rest))
+}
+
 /// A configuration file the loader rejected, with its message and help in full.
 fn load_problem(paths: &ConfigPaths, failure: LoadFailure) -> Box<Problem> {
     let name = |file: ConfigFile| -> String {
@@ -123,15 +132,17 @@ fn load_problem(paths: &ConfigPaths, failure: LoadFailure) -> Box<Problem> {
     };
     Box::new(match failure {
         LoadFailure::Config(failure) => {
-            let title: String = failure
-                .message
-                .iter()
-                .find_map(|piece| match piece {
-                    MessagePiece::File(file) => Some(name(*file)),
-                    MessagePiece::Text(_) => None,
-                })
-                .unwrap_or_else(|| "configuration".to_owned());
-            let why: String = failure.render(|_| String::new()).trim().to_owned();
+            let named: Option<String> = failure.message.iter().find_map(|piece| match piece {
+                MessagePiece::File(file) => Some(name(*file)),
+                MessagePiece::Text(_) => None,
+            });
+            let placed: String = failure.render(name).trim().to_owned();
+            let rendered: String = failure.render(|_| String::new()).trim().to_owned();
+            let (title, why): (String, String) = match (placed_origin(&placed), named) {
+                (Some((origin, rest)), _) => (origin.to_owned(), rest.trim().to_owned()),
+                (None, Some(title)) => (title, rendered),
+                (None, None) => ("configuration".to_owned(), rendered),
+            };
             Problem {
                 code: CONFIG_ERROR_CODE.to_owned(),
                 fix: failure

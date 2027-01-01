@@ -66,6 +66,33 @@ _COMPILE: tuple[str, ...] = ("--no-color", "compile", "--json", "--no-cache")
             ),
         ),
         RequireSqlAnalysisCase(
+            description="a path_defaults opt-out in the config folder is reported at its folder entry",
+            repo_files=(
+                (
+                    "sqlbuild_project.toml",
+                    f'# marts defaults live in config/defaults.toml\nconfig_dir = "config"\n'
+                    f"{REQUIRE_SQL_ANALYSIS_PROJECT}",
+                ),
+                (
+                    "config/defaults.toml",
+                    '[path_defaults."marts_archive"]\nsql_analysis = true\n\n'
+                    '[path_defaults."marts"]\nsql_analysis = false\n',
+                ),
+                ("sql/models/marts/order_epochs.sql", PATH_DEFAULT_MODEL),
+                (
+                    "sql/models/marts_archive/order_archive.sql",
+                    "MODEL (description 'Archived orders.');\n\nSELECT 1 AS order_id\n",
+                ),
+            ),
+            command=_COMPILE,
+            expected_returncode=1,
+            expected_diagnostics=(("P009", "config/defaults.toml", 5),),
+            expected_text_fragments=(
+                "remove `sql_analysis = false` from this [path_defaults] entry and fix the "
+                "findings it was hiding: 1 type mismatch",
+            ),
+        ),
+        RequireSqlAnalysisCase(
             description="an opt-out on SQL the parser rejects is accepted",
             repo_files=(
                 ("sqlbuild_project.toml", REQUIRE_SQL_ANALYSIS_PROJECT),

@@ -271,6 +271,10 @@
 				"slug": "docs/concepts/project-configuration"
 			},
 			{
+				"label": "Configuration folder",
+				"slug": "docs/concepts/project-config-folder"
+			},
+			{
 				"label": "MODEL() fields",
 				"slug": "docs/concepts/models/configuration"
 			},

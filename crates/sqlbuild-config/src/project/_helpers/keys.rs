@@ -44,8 +44,10 @@ pub(crate) fn validate_allowed_keys(
     allowed: &[&str],
     place: Place<'_>,
 ) -> Result<(), ConfigFailure> {
-    check_keys(mapping, allowed, place.label)
-        .map_err(|problem| problem_failure(place.file, problem))
+    check_keys(mapping, allowed, place.label).map_err(|problem| {
+        let unknown: Vec<&str> = unknown_keys(mapping, allowed);
+        problem_failure(place.file, problem).within(&unknown[..unknown.len().min(1)])
+    })
 }
 
 /// A shared project rule's `problem` as a failure in `file`.
@@ -76,5 +78,6 @@ pub(crate) fn reject_unknown_mapping_keys(
             unknown.join(", ")
         ),
     )
-    .with_help(unsupported_keys_help(&unknown, allowed)))
+    .with_help(unsupported_keys_help(&unknown, allowed))
+    .within(&unknown[..1]))
 }

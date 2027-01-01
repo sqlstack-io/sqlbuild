@@ -23,39 +23,40 @@ pub fn reject_invalid_loads(
     let mut check: Option<LoadCheck> = None;
     for file in source_files.try_iter()? {
         let file: Bound<'_, PyAny> = file?;
-        let load: Bound<'_, PyAny> = native_field(&file, "load")?;
-        if load.is_none() {
-            continue;
+        for load in native_field(&file, "loads")?.try_iter()? {
+            let load: Bound<'_, PyAny> = load?;
+            let shown: String = native_field(&file, "file_path")?.str()?.to_string();
+            let checking: &LoadCheck = match &mut check {
+                Some(checking) => checking,
+                empty => empty.insert(
+                    load_check(config)?
+                        .map_err(|message| fail(format!("{shown} load: {message}")))?,
+                ),
+            };
+            let declaration: LoadDeclaration = declaration(&file, &load)?;
+            let Err(problem) = check_load(checking, &declaration) else {
+                if let Some(message) = declaration.sources.iter().find_map(|source| {
+                    declared_type_problem(
+                        checking,
+                        (&format!("source '{}'", source.name), &source.columns),
+                        |mismatch| format!("`type: {}`", mismatch.declare),
+                    )
+                }) {
+                    return Err(fail(format!("{shown}: {message}")));
+                }
+                continue;
+            };
+            let contents: String = native_field(&file, "contents")?.extract()?;
+            let position: Option<usize> = native_field(&load, "position")?.extract()?;
+            let line: String = match yaml_line(&contents, (position, &problem.path)) {
+                Ok(Some(line)) => format!(":{line}"),
+                Ok(None) | Err(_) => String::new(),
+            };
+            return Err(fail(format!(
+                "{shown}{line} load '{}': {}",
+                declaration.name, problem.message
+            )));
         }
-        let shown: String = native_field(&file, "file_path")?.str()?.to_string();
-        let checking: &LoadCheck = match &mut check {
-            Some(checking) => checking,
-            empty => empty.insert(
-                load_check(config)?.map_err(|message| fail(format!("{shown} load: {message}")))?,
-            ),
-        };
-        let declaration: LoadDeclaration = declaration(&file, &load)?;
-        let Err(problem) = check_load(checking, &declaration) else {
-            if let Some(message) = declaration.sources.iter().find_map(|source| {
-                declared_type_problem(
-                    checking,
-                    (&format!("source '{}'", source.name), &source.columns),
-                    |mismatch| format!("`type: {}`", mismatch.declare),
-                )
-            }) {
-                return Err(fail(format!("{shown}: {message}")));
-            }
-            continue;
-        };
-        let contents: String = native_field(&file, "contents")?.extract()?;
-        let line: String = match yaml_line(&contents, &problem.path) {
-            Ok(Some(line)) => format!(":{line}"),
-            Ok(None) | Err(_) => String::new(),
-        };
-        return Err(fail(format!(
-            "{shown}{line} load '{}': {}",
-            declaration.name, problem.message
-        )));
     }
     Ok(())
 }

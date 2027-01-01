@@ -61,10 +61,9 @@ pub(crate) fn load_connections(
     for (key, value) in mapping {
         let name = key_name(key);
         if str::trim(name).is_empty() {
-            return Err(ConfigFailure::at(
-                file,
-                format!("{label} contains an empty name"),
-            ));
+            return Err(
+                ConfigFailure::at(file, format!("{label} contains an empty name")).within(&[name]),
+            );
         }
         let label = format!("{label}.{name}");
         let entries = coerce_mapping(
@@ -73,7 +72,8 @@ pub(crate) fn load_connections(
                 file,
                 label: &label,
             },
-        )?;
+        )
+        .map_err(|failure| failure.within(&[name]))?;
         loaded.push((
             name.to_owned(),
             Built::Value(ConfigValue::Map(entries.to_vec())),
@@ -98,7 +98,8 @@ pub(crate) fn load_model_sinks(
                     "{label} names {name:?}; a sink name is a letter or underscore followed by \
                      letters, digits or underscores"
                 ),
-            ));
+            )
+            .within(&[name]));
         }
         let label = format!("{label}.{name}");
         let entries = coerce_mapping(
@@ -107,7 +108,8 @@ pub(crate) fn load_model_sinks(
                 file,
                 label: &label,
             },
-        )?;
+        )
+        .map_err(|failure| failure.within(&[name]))?;
         match get(entries, SINK_ENABLED_KEY) {
             None | Some(ConfigValue::Bool(true)) => {}
             Some(ConfigValue::Bool(false)) => {
@@ -123,14 +125,16 @@ pub(crate) fn load_model_sinks(
                             key_name(other),
                             key_name(other)
                         ),
-                    ));
+                    )
+                    .within(&[name]));
                 }
             }
             Some(_) => {
                 return Err(ConfigFailure::at(
                     file,
                     format!("{label}.{SINK_ENABLED_KEY} must be true or false"),
-                ));
+                )
+                .within(&[name, SINK_ENABLED_KEY]));
             }
         }
         loaded.push((
@@ -143,9 +147,9 @@ pub(crate) fn load_model_sinks(
 
 /// The connections one file's `[recall]` and targets' `recall` tables name, which stay SQLBuild connections.
 pub(crate) fn recall_connections(payload: &Entries, file: ConfigFile) -> Loaded<Built> {
-    let mut sections: Vec<(String, &ConfigValue)> = Vec::new();
+    let mut sections: Vec<(String, [&str; 3], &ConfigValue)> = Vec::new();
     if let Some(recall) = get(payload, RECALL_SECTION) {
-        sections.push((RECALL_SECTION.to_owned(), recall));
+        sections.push((RECALL_SECTION.to_owned(), [RECALL_SECTION, "", ""], recall));
     }
     for (name, target) in get(payload, "targets")
         .and_then(ConfigValue::as_map)
@@ -157,14 +161,16 @@ pub(crate) fn recall_connections(payload: &Entries, file: ConfigFile) -> Loaded<
         {
             sections.push((
                 format!("targets.{}.{RECALL_SECTION}", key_name(name)),
+                ["targets", key_name(name), RECALL_SECTION],
                 recall,
             ));
         }
     }
     let mut names: Vec<String> = Vec::new();
-    for (label, recall) in sections {
-        let section =
-            recall_section(recall, &label).map_err(|message| ConfigFailure::at(file, message))?;
+    for (label, key, recall) in sections {
+        let key: Vec<&str> = key.into_iter().filter(|part| !part.is_empty()).collect();
+        let section = recall_section(recall, &label)
+            .map_err(|message| ConfigFailure::at(file, message).within(&key))?;
         for name in [section.write_connection, section.read_connection]
             .into_iter()
             .flatten()
@@ -185,10 +191,10 @@ fn execution_limits(payload: Option<&ConfigValue>, label: &str, file: ConfigFile
         .as_ref()
         .is_some_and(|number| int_below(number, 1))
     {
-        return Err(ConfigFailure::at(
-            file,
-            format!("{label}.max_models must be >= 1"),
-        ));
+        return Err(
+            ConfigFailure::at(file, format!("{label}.max_models must be >= 1"))
+                .within(&["max_models"]),
+        );
     }
     let max_duration = optional_str(mapping, "max_duration")?;
     let seconds = match max_duration.as_deref() {
@@ -199,7 +205,8 @@ fn execution_limits(payload: Option<&ConfigValue>, label: &str, file: ConfigFile
                 return Err(ConfigFailure::at(
                     file,
                     format!("{label}.max_duration must be a positive fixed duration such as '30m'"),
-                ));
+                )
+                .within(&["max_duration"]));
             }
         },
     };
@@ -241,6 +248,7 @@ fn target_concurrency(mapping: &Entries, target: TargetPlace<'_>) -> Loaded<Buil
                 target.name
             ),
         )
+        .within(&[CONCURRENCY_KEY])
     };
     let value = optional_strict_int(mapping, CONCURRENCY_KEY).map_err(|_| invalid())?;
     if value.as_ref().is_some_and(|number| int_below(number, 1)) {
@@ -263,7 +271,8 @@ fn target_connection(mapping: &Entries, target: TargetPlace<'_>) -> Loaded<(Buil
                 "targets.{}.connection must be a non-empty string or mapping",
                 target.name
             ),
-        )),
+        )
+        .within(&["connection"])),
     }
 }
 
@@ -276,8 +285,9 @@ fn retention_by_materialization(mapping: &Entries, target: TargetPlace<'_>) -> L
         file: target.file,
         label: &label,
     };
-    let retention = coerce_mapping(Some(payload), place)?;
-    validate_allowed_keys(retention, &RETENTION_MATERIALIZATIONS, place)?;
+    let in_retention = |failure: ConfigFailure| failure.within(&["time_travel_retention"]);
+    let retention = coerce_mapping(Some(payload), place).map_err(in_retention)?;
+    validate_allowed_keys(retention, &RETENTION_MATERIALIZATIONS, place).map_err(in_retention)?;
     let mut loaded: Vec<(String, Built)> = Vec::new();
     for materialization in RETENTION_MATERIALIZATIONS {
         let field_label = format!("{label}.{materialization}");
@@ -289,7 +299,8 @@ fn retention_by_materialization(mapping: &Entries, target: TargetPlace<'_>) -> L
                 allow_inherit: false,
             },
             target.file,
-        )?;
+        )
+        .map_err(in_retention)?;
         if policy != none() {
             loaded.push((materialization.to_owned(), policy));
         }
@@ -330,7 +341,8 @@ fn target_policies(mapping: &Entries, target: TargetPlace<'_>) -> Loaded<Fields>
                     "targets.{}.{key} must be 'deny', 'require_confirmation', or 'allow'",
                     target.name
                 ),
-            )),
+            )
+            .within(&[key])),
         })
         .collect()
 }
@@ -369,7 +381,7 @@ fn target_diff(payload: Option<&ConfigValue>, target: TargetPlace<'_>) -> Loaded
                 format!(
                     "{label}.{MAX_FULL_ROWS_KEY} must be an integer >= 1 or '{UNLIMITED_DIFF_FULL_ROWS}'"
                 ),
-            ));
+            ).within(&[MAX_FULL_ROWS_KEY]));
         }
     };
     Ok(object("TargetDiffConfig", vec![("max_full_rows", rows)]))
@@ -396,7 +408,7 @@ fn target_warehouses(payload: Option<&ConfigValue>, target: TargetPlace<'_>) -> 
                 return Err(ConfigFailure::at(
                     target.file,
                     format!("{label} names {name:?}; a warehouse name is a letter or underscore followed by letters, digits or underscores"),
-                ));
+                ).within(&[name]));
             }
             match value {
                 ConfigValue::String(text) if !str::trim(text).is_empty() => Ok((
@@ -406,7 +418,7 @@ fn target_warehouses(payload: Option<&ConfigValue>, target: TargetPlace<'_>) -> 
                 _ => Err(ConfigFailure::at(
                     target.file,
                     format!("{label}.{name} must be a non-empty warehouse"),
-                )),
+                ).within(&[name])),
             }
         })
         .collect::<Loaded<Vec<_>>>()
@@ -429,7 +441,7 @@ fn group_warehouses(mapping: &Entries, target: TargetPlace<'_>) -> Loaded<Fields
                     "targets.{}.{key} must name a warehouse from [targets.{}.warehouses], such as \"large\"",
                     target.name, target.name
                 ),
-            )),
+            ).within(&[key])),
         })
         .collect()
 }
@@ -445,14 +457,16 @@ fn validate_target_keys(mapping: &Entries, target: TargetPlace<'_>) -> Result<()
         return Err(ConfigFailure::at(
             target.file,
             format!("{label}.{POOLS_KEY} is project policy; set it in sqlbuild_project.toml"),
-        ));
+        )
+        .within(&[POOLS_KEY]));
     }
     for key in [ENV_FILE_KEY, ALLOW_MISSING_SECRETS_KEY] {
         if matches!(target.file, ConfigFile::Local) && get(mapping, key).is_some() {
             return Err(ConfigFailure::at(
                 target.file,
                 format!("{label}.{key} is project configuration; set it in sqlbuild_project.toml"),
-            ));
+            )
+            .within(&[key]));
         }
     }
     if let Some(ConfigValue::String(default_schema)) = get(mapping, DEFAULT_SCHEMA_KEY)
@@ -464,11 +478,12 @@ fn validate_target_keys(mapping: &Entries, target: TargetPlace<'_>) -> Result<()
                 "{label}.{DEFAULT_SCHEMA_KEY} must name one schema; it can't be \"preserve\" \
                  or read ${{CTX:...}}"
             ),
-        ));
+        )
+        .within(&[DEFAULT_SCHEMA_KEY]));
     }
     if let Some(recall) = get(mapping, RECALL_SECTION) {
         recall_section(recall, &format!("{label}.{RECALL_SECTION}"))
-            .map_err(|message| ConfigFailure::at(target.file, message))?;
+            .map_err(|message| ConfigFailure::at(target.file, message).within(&[RECALL_SECTION]))?;
     }
     if let Some(control) = get(mapping, TARGET_CONTROL_KEY) {
         target_control(control, target)?;
@@ -483,10 +498,11 @@ fn target_control(control: &ConfigValue, target: TargetPlace<'_>) -> Result<(), 
         return Err(ConfigFailure::at(
             target.file,
             format!("{label} is project configuration; set it in sqlbuild_project.toml"),
-        ));
+        )
+        .within(&[TARGET_CONTROL_KEY]));
     }
     check_control(control, Some(target.name))
-        .map_err(|problem| problem_failure(target.file, problem))
+        .map_err(|problem| problem_failure(target.file, problem).within(&[TARGET_CONTROL_KEY]))
 }
 
 fn clone_mapping<'a>(mapping: &'a Entries, target: TargetPlace<'_>) -> Loaded<&'a Entries> {
@@ -495,8 +511,9 @@ fn clone_mapping<'a>(mapping: &'a Entries, target: TargetPlace<'_>) -> Loaded<&'
         file: target.file,
         label: &label,
     };
-    let clone = coerce_mapping(get(mapping, "clone"), place)?;
-    validate_allowed_keys(clone, &CLONE_KEYS, place)?;
+    let in_clone = |failure: ConfigFailure| failure.within(&["clone"]);
+    let clone = coerce_mapping(get(mapping, "clone"), place).map_err(in_clone)?;
+    validate_allowed_keys(clone, &CLONE_KEYS, place).map_err(in_clone)?;
     Ok(clone)
 }
 
@@ -564,40 +581,52 @@ fn local_target(payload: &ConfigValue, target: TargetPlace<'_>) -> Loaded<Fields
     validate_target_keys(mapping, target)?;
     let clone = clone_mapping(mapping, target)?;
     let limits_label = format!("targets.{}.execution_limits", target.name);
-    let limits = execution_limits(get(mapping, "execution_limits"), &limits_label, target.file)?;
+    let limits = execution_limits(get(mapping, "execution_limits"), &limits_label, target.file)
+        .map_err(|failure| failure.within(&["execution_limits"]))?;
     let (connection, connection_name) = target_connection(mapping, target)?;
     let mut fields: Fields = vec![
         ("connection", connection),
         ("connection_name", connection_name),
-        ("vars", variable_values(get(mapping, "vars"), target.file)?),
+        (
+            "vars",
+            variable_values(get(mapping, "vars"), target.file)
+                .map_err(|failure| failure.within(&["vars"]))?,
+        ),
         (
             "connections",
             load_connections(
                 get(mapping, "connections"),
                 (target.file, &format!("{label}.connections")),
-            )?,
+            )
+            .map_err(|failure| failure.within(&["connections"]))?,
         ),
         (
             MODEL_SINKS_KEY,
             load_model_sinks(
                 get(mapping, MODEL_SINKS_KEY),
                 (target.file, &format!("{label}.{MODEL_SINKS_KEY}")),
-            )?,
+            )
+            .map_err(|failure| failure.within(&[MODEL_SINKS_KEY]))?,
         ),
     ];
     fields.extend(text_fields(mapping)?);
     fields.extend(retention_fields(mapping, target)?);
     fields.push(("execution_limits", limits));
-    fields.push(("diff", target_diff(get(mapping, "diff"), target)?));
+    fields.push((
+        "diff",
+        target_diff(get(mapping, "diff"), target).map_err(|failure| failure.within(&["diff"]))?,
+    ));
     fields.push((
         "warehouses",
-        target_warehouses(get(mapping, "warehouses"), target)?,
+        target_warehouses(get(mapping, "warehouses"), target)
+            .map_err(|failure| failure.within(&["warehouses"]))?,
     ));
     fields.extend(group_warehouses(mapping, target)?);
     let clone_fields: Fields = CLONE_KEYS
         .into_iter()
         .map(|key| keyed(key, optional_nullable_bool(clone, key).map(bool_or_none)))
-        .collect::<Loaded<Fields>>()?;
+        .collect::<Loaded<Fields>>()
+        .map_err(|failure| failure.within(&["clone"]))?;
     fields.push(("clone", object("LocalClonePolicy", clone_fields)));
     fields.push(("concurrency", target_concurrency(mapping, target)?));
     for key in [TEST_RUN_ON_KEY, SCENARIO_RUN_ON_KEY] {
@@ -639,13 +668,16 @@ fn local_target(payload: &ConfigValue, target: TargetPlace<'_>) -> Loaded<Fields
         if matches!(target.file, ConfigFile::Local) {
             text_or_none(None)
         } else {
-            Built::Tuple(string_sequence(
-                get(mapping, ALLOW_MISSING_SECRETS_KEY),
-                Place {
-                    file: target.file,
-                    label: &allowed_label,
-                },
-            )?)
+            Built::Tuple(
+                string_sequence(
+                    get(mapping, ALLOW_MISSING_SECRETS_KEY),
+                    Place {
+                        file: target.file,
+                        label: &allowed_label,
+                    },
+                )
+                .map_err(|failure| failure.within(&[ALLOW_MISSING_SECRETS_KEY]))?,
+            )
         },
     ));
     Ok(fields)
@@ -682,7 +714,8 @@ pub(crate) fn load_target_fields(
             let name = key_name(key);
             keyed(
                 name.to_owned(),
-                local_target(value, TargetPlace { name, file }),
+                local_target(value, TargetPlace { name, file })
+                    .map_err(|failure| failure.within(&[name])),
             )
         })
         .collect()

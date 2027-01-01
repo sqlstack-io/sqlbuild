@@ -5,7 +5,22 @@ use std::path::Path;
 use dagnet_discovery::models::ConfigValue;
 use dagnet_discovery::toml::main::load_toml::load_toml;
 
+use sqlbuild_config::project_files::main::project_document::project_document;
+
+use crate::settings::constants::PROJECT_FILE_NAME;
 use crate::settings::errors::SettingsError;
+
+/// The project document with its configuration folder joined in, `None` when the project file does not exist.
+pub(crate) fn read_project_document(
+    project_dir: &Path,
+) -> Result<Option<ConfigValue>, SettingsError> {
+    if !project_dir.join(PROJECT_FILE_NAME).is_file() {
+        return Ok(None);
+    }
+    project_document(project_dir)
+        .map(|combined| Some(combined.document))
+        .map_err(SettingsError::new)
+}
 
 /// The root table of a TOML file, `None` when it does not exist.
 pub(crate) fn read_document(path: &Path) -> Result<Option<ConfigValue>, SettingsError> {

@@ -53,12 +53,16 @@ fn validate_change_policies(
         if matches!(value, ConfigValue::String(text) if text.contains(TEMPLATE_OPEN_TOKEN)) {
             continue;
         }
-        if let Some(problem) = change_policy_problem(key, value)? {
-            return Err(
-                ConfigFailure::at(file, format!("[{section}] {problem}")).with_help(
-                    change_policy_toml_help(key, PROJECT_CONFIG_FILENAME, section),
-                ),
-            );
+        let problem =
+            change_policy_problem(key, value).map_err(|failure| failure.within(&[key]))?;
+        if let Some(problem) = problem {
+            return Err(ConfigFailure::at(file, format!("[{section}] {problem}"))
+                .with_help(change_policy_toml_help(
+                    key,
+                    PROJECT_CONFIG_FILENAME,
+                    section,
+                ))
+                .within(&[key]));
         }
     }
     Ok(())
@@ -116,7 +120,9 @@ fn cursor_fields(mapping: &Entries) -> Loaded<Fields> {
 
 fn sequences(mapping: &Entries, file: ConfigFile) -> Loaded<[Built; 3]> {
     let load = |key: &str, label: &str| {
-        string_sequence(get(mapping, key), place(file, label)).map(Built::Tuple)
+        string_sequence(get(mapping, key), place(file, label))
+            .map(Built::Tuple)
+            .map_err(|failure| failure.within(&[key]))
     };
     Ok([
         load(
@@ -133,9 +139,9 @@ fn column_names(mapping: &Entries, key: &str, file: ConfigFile) -> Loaded<Built>
     match get(mapping, key) {
         None => Ok(none()),
         Some(name @ ConfigValue::String(_)) => Ok(Built::Value(name.clone())),
-        payload => {
-            string_sequence(payload, place(file, &format!("defaults.{key}"))).map(Built::Tuple)
-        }
+        payload => string_sequence(payload, place(file, &format!("defaults.{key}")))
+            .map(Built::Tuple)
+            .map_err(|failure| failure.within(&[key])),
     }
 }
 
@@ -291,13 +297,15 @@ fn validate_path_default_tags(
                 Err(ConfigFailure::at(
                     file,
                     format!("path_defaults['{path_key}'].tags entries must be strings"),
-                ))
+                )
+                .within(&["tags"]))
             }
         }
         Some(_) => Err(ConfigFailure::at(
             file,
             format!("path_defaults['{path_key}'].tags must be a list"),
-        )),
+        )
+        .within(&["tags"])),
     }
 }
 
@@ -322,8 +330,10 @@ pub(crate) fn load_path_defaults(payload: Option<&ConfigValue>, file: ConfigFile
     let mut loaded: Vec<(String, Built)> = Vec::new();
     for (key, value) in mapping {
         let path_key = key_name(key);
-        let entry = path_default_entry(path_key, value, file)?;
-        let normalized = normalize_path_key(path_key, file)?;
+        let entry = path_default_entry(path_key, value, file)
+            .map_err(|failure| failure.within(&[path_key]))?;
+        let normalized =
+            normalize_path_key(path_key, file).map_err(|failure| failure.within(&[path_key]))?;
         if loaded.iter().any(|(existing, _)| *existing == normalized) {
             return Err(ConfigFailure::at(
                 file,
@@ -332,7 +342,8 @@ pub(crate) fn load_path_defaults(payload: Option<&ConfigValue>, file: ConfigFile
                      '{normalized}'. Use only the canonical model-relative form without a \
                      leading 'sql/models/' prefix."
                 ),
-            ));
+            )
+            .within(&[path_key]));
         }
         loaded.push((normalized, Built::Value(ConfigValue::Map(entry.to_vec()))));
     }
@@ -373,7 +384,8 @@ pub(crate) fn optional_retention_policy(
         return Err(ConfigFailure::at(
             file,
             format!("{label} must be a whole-day string like '7d'"),
-        ));
+        )
+        .within(&[field.key]));
     };
     if field.allow_inherit && text == INHERIT_VALUE {
         return Ok(none());
@@ -396,7 +408,8 @@ pub(crate) fn optional_retention_policy(
                     " or 'disabled'"
                 }
             ),
-        )),
+        )
+        .within(&[field.key])),
     }
 }
 
@@ -425,7 +438,8 @@ pub(crate) fn optional_table_type(
                     ""
                 }
             ),
-        )),
+        )
+        .within(&[field.key])),
     }
 }
 
@@ -486,7 +500,8 @@ pub(crate) fn load_materialization_defaults(
         .map(|materialization| {
             keyed(
                 materialization,
-                materialization_defaults(mapping, materialization, file),
+                materialization_defaults(mapping, materialization, file)
+                    .map_err(|failure| failure.within(&[materialization])),
             )
         })
         .collect::<Loaded<Fields>>()?;

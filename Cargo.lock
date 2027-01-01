@@ -7040,6 +7040,7 @@ dependencies = [
  "dagnet-project",
  "sqlbuild-core",
  "tempfile",
+ "toml_edit",
 ]
 
 [[package]]
@@ -7543,6 +7544,7 @@ dependencies = [
  "sqlbuild-analysis",
  "sqlbuild-attachments",
  "sqlbuild-cache",
+ "sqlbuild-config",
  "sqlbuild-core",
  "sqlbuild-discovery",
  "sqlbuild-scopes",
@@ -7567,6 +7569,7 @@ dependencies = [
  "sqlbuild-discovery",
  "sqlbuild-render",
  "sqlbuild-sqltext",
+ "tempfile",
 ]
 
 [[package]]

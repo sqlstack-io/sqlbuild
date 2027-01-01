@@ -15172,13 +15172,18 @@ class ConstantDeclaration(NativeRecord):
     def scalar_type(self) -> str: ...
 
 class DiscoveredLoad(NativeRecord):
-    """A sources file's load: a SQLLoad source under SQLBuild's name, settings as authored."""
+    """A sources file's load: a SQLLoad source under SQLBuild's name, with its file's defaults."""
 
     name: str
     settings: dict[str, object]
+    position: int | None
     depends_on: tuple[str, ...]
     def __init__(
-        self, name: str, settings: dict[str, object], depends_on: tuple[str, ...] = ()
+        self,
+        name: str,
+        settings: dict[str, object],
+        position: int | None = None,
+        depends_on: tuple[str, ...] = (),
     ) -> None: ...
 
 class CompiledLoad(NativeRecord):
@@ -15213,14 +15218,14 @@ class DiscoveredSourceFile(NativeRecord):
     relative_path: Path
     contents: str
     source_entries: tuple[SourceEntry, ...]
-    load: DiscoveredLoad | None
+    loads: tuple[DiscoveredLoad, ...]
     def __init__(
         self,
         file_path: Path,
         relative_path: Path,
         contents: str,
         source_entries: tuple[SourceEntry, ...],
-        load: DiscoveredLoad | None = ...,
+        loads: tuple[DiscoveredLoad, ...] = ...,
     ) -> None: ...
 
 class DiscoveredSqlTestFile(NativeRecord):

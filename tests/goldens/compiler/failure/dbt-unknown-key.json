@@ -8,7 +8,7 @@
      "phase": "compile",
      "severity": "error",
      "code": "D001",
-     "message": "<project>/sqlbuild_project.toml dbt contains unknown key(s): manifest. Allowed keys: profiles_dir, project_dir, target, target_path, vars",
+     "message": "<project>/sqlbuild_project.toml:9 dbt contains unknown key(s): manifest. Allowed keys: profiles_dir, project_dir, target, target_path, vars",
      "help": "supported keys: profiles_dir, project_dir, target, target_path, vars"
     }
    ]
