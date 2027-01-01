@@ -3114,7 +3114,9 @@ OPTIONAL_SQL_ANALYSIS_PROJECT: str = 'name = "orders"\nadapter = "duckdb"\n'
 SQLSERVER_REQUIRE_SQL_ANALYSIS_PROJECT: str = (
     'name = "orders"\nadapter = "sqlserver"\ndefault_target = "dev"\n\n'
     '[targets.dev]\ndatabase = "warehouse"\nschema = "analytics"\n\n'
-    "[settings]\nrequire_sql_analysis = true\n"
+    "[settings]\nrequire_sql_analysis = true\n\n"
+    # A selected SQL Rule parses the model, so its L007 shows the stub was analysed.
+    '[rules]\nselect = ["SQLCLEAN001"]\n'
 )
 SQLSERVER_EVENTS_SOURCE: str = (
     "sources:\n  - name: raw_events\n    description: Event feed.\n    columns:\n"
