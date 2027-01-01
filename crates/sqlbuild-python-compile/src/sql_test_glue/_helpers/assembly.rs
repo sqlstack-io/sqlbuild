@@ -4,11 +4,16 @@ use pyo3::PyErr;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_analysis::compiler::main::sql_test_assembly::assemble_sql_test_batch;
+use sqlbuild_analysis::compiler::models::PreparedTestQueries;
 use sqlbuild_analysis::compiler::models::{
     AssembledSqlTestFacts, SqlTestAssemblyBatch, SqlTestAssemblyFailure, SqlTestAssemblyModel,
     SqlTestAssemblyModelPayload, SqlTestAssemblyOutcome, SqlTestAssemblyPayload,
     SqlTestAssemblyReference, SqlTestAssemblyTest, SqlTestCte, SqlTestParameterValue,
 };
+use sqlbuild_python_base::native_threads::main::pooled::pooled;
+use sqlbuild_python_base::native_threads::main::spawned::spawned;
+use std::collections::HashSet;
+use std::sync::Arc;
 
 use sqlbuild_core::panics::main::native_failure::native_failure;
 
@@ -21,6 +26,7 @@ use sqlbuild_python_base::types::CompilerDetach;
 use sqlbuild_python_front::sqltext::models::LexicalSyntaxInput;
 use sqlbuild_python_project::compiled_views::models::NativeModelInput;
 
+const MAX_PREPARED_QUERY_BYTES: usize = 48 * 1024 * 1024;
 const MACRO_TOKEN: char = '@';
 const INPUT_FAILURE: &str = "input";
 const INTERNAL_FAILURE: &str = "internal";
@@ -63,7 +69,64 @@ pub(crate) fn assemble_compiled_sql_tests(
     let outcomes = py
         .compiler_detach(|| Ok(assemble_sql_test_batch(&batch)))
         .map_err(value_error)?;
-    Ok(outcomes.into_iter().map(assembly_row).collect())
+    let rows: Vec<_> = outcomes.into_iter().map(assembly_row).collect();
+    prepare_test_queries(&request.model_inputs, &batch, &rows);
+    Ok(rows)
+}
+
+/// A panic leaves the affected OnceLock empty for normal planning to retry.
+fn prepare_test_queries(
+    inputs: &[Bound<'_, PyAny>],
+    batch: &SqlTestAssemblyBatch,
+    rows: &[AssemblyRow],
+) {
+    let Some(first) = inputs.first() else { return };
+    let Ok(first) = first.cast::<NativeModelInput>() else {
+        return;
+    };
+    let targets: HashSet<_> = rows
+        .iter()
+        .filter_map(|(facts, _)| facts.as_ref())
+        .flat_map(|facts| &facts.target_model_names)
+        .collect();
+    if targets.is_empty() {
+        return;
+    }
+    let Some(dialect) = batch.sql_analysis_dialect.as_deref() else {
+        return;
+    };
+    let Some(facts) = PreparedTestQueries::new(dialect, &batch.lexical_syntax).map(Arc::new) else {
+        return;
+    };
+    let queries = first.get().read_with_owner(first.py(), |owner, _| {
+        let mut remaining = MAX_PREPARED_QUERY_BYTES;
+        let mut queries: Vec<Arc<str>> = Vec::new();
+        for model in owner.inputs() {
+            if model.sql_validation_enabled
+                && targets.contains(&model.name)
+                && model.query_sql.len() <= remaining
+            {
+                remaining -= model.query_sql.len();
+                queries.push(Arc::clone(&model.query_sql));
+            }
+        }
+        if !queries.is_empty()
+            && let Ok(mut slot) = owner.test_queries.lock()
+        {
+            *slot = Some(Arc::clone(&facts));
+            return Ok(queries);
+        }
+        Ok(Vec::new())
+    });
+    if let Ok(queries) = queries
+        && !queries.is_empty()
+    {
+        spawned(move || {
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                pooled(&queries, |sql| facts.prepare(sql));
+            }));
+        });
+    }
 }
 
 fn assembly_model(model: &Bound<'_, PyAny>) -> PyResult<SqlTestAssemblyModel> {

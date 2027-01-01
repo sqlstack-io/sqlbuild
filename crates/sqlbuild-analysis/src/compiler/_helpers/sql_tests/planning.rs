@@ -8,7 +8,7 @@ use crate::compiler::constants::{
 use crate::compiler::main::compile_workers::compile_workers;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::convert::Infallible;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
@@ -100,8 +100,7 @@ struct ProjectContext {
     parser: &'static dyn NativeDialect,
     rejects_nested_with: bool,
     max_real_models: Option<usize>,
-    /// Each model query's reserved CTE name, since every test reading the model checks it.
-    reserved_ctes: Arc<Mutex<HashMap<String, Option<String>>>>,
+
     /// Each seed's file mock, for a test that reads the seed without mocking it.
     seed_files: Arc<SeedFileMocks>,
 }
@@ -172,12 +171,14 @@ pub(crate) struct AnalysisTemplate {
     pub(crate) marker_calls: Arc<[(String, String)]>,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct AnalysisTemplateCache {
+    pub(crate) reserved: ParseFacts<Option<String>>,
     queries: ParseFacts<Option<AnalysisTemplate>>,
     statements: ParseFacts<Option<Arc<ParsedTemplate>>>,
 }
 
+#[derive(Debug)]
 struct ParsedTemplate {
     names: HashSet<String>,
     markers: Vec<RelationMarker>,
@@ -554,6 +555,15 @@ pub(crate) fn plan_batch(request: SqlTestPlanBatch) -> Result<SqlTestPlanBatchOu
     };
     let rejects_nested_with =
         SliceDialect::new(request.sql_analysis_dialect.as_deref()).rejects_nested_with();
+    let analysis_templates = request
+        .prepared
+        .filter(|facts| {
+            facts.dialect == request.sql_analysis_dialect.as_deref().unwrap_or_default()
+                && facts.patterns.lexical == request.lexical_syntax
+                && request.sql_analysis_enabled
+        })
+        .map(|facts| Arc::clone(&facts.templates))
+        .unwrap_or_default();
     let context = ProjectContext {
         seed_files: Arc::new(SeedFileMocks::new(
             request.seeds,
@@ -585,12 +595,11 @@ pub(crate) fn plan_batch(request: SqlTestPlanBatch) -> Result<SqlTestPlanBatchOu
             .unwrap_or_else(|| "generic".to_string()),
         set_difference_operator: request.set_difference_operator,
         requires_derived_table_aliases: request.requires_derived_table_aliases,
-        analysis_templates: Arc::default(),
+        analysis_templates,
         patterns: SqlTestPatterns::new(request.lexical_syntax)?,
         parser,
         rejects_nested_with,
         max_real_models: request.max_unit_test_real_models,
-        reserved_ctes: Arc::new(Mutex::new(HashMap::new())),
     };
     let workers = request.workers.clamp(1, compile_workers());
     let pool = rayon::ThreadPoolBuilder::new()
@@ -599,6 +608,7 @@ pub(crate) fn plan_batch(request: SqlTestPlanBatch) -> Result<SqlTestPlanBatchOu
         .build()
         .map_err(|error| error.to_string())?;
     let batch_start = Instant::now();
+    let names = crate::compiler::_helpers::sql_tests::rendering::RenderedNames::default();
     let responses: Vec<Result<(SqlTestPlan, u128, u128), String>> = pool.install(|| {
         request
             .tests
@@ -609,8 +619,9 @@ pub(crate) fn plan_batch(request: SqlTestPlanBatch) -> Result<SqlTestPlanBatchOu
                 let mut planned = plan_test(test, &context)?;
                 let planning_ns = planning_start.elapsed().as_nanos();
                 let rendering_start = Instant::now();
-                let rendered = (render_sql || context.rejects_nested_with)
-                    .then(|| render_comparison_sql(&planned.request));
+                let rendered = (render_sql || context.rejects_nested_with).then(|| {
+                    render_comparison_sql(&planned.request, Some((parser.name(), &names)))
+                });
                 let sql = match rendered {
                     Some(Ok(sql)) => render_sql.then_some(sql),
                     Some(Err(message)) => {
@@ -755,27 +766,16 @@ fn plan_direct_test(
 
 impl ProjectContext {
     fn reserved_cte_name(&self, query_sql: &str) -> Option<String> {
-        let cached: Option<Option<String>> = self
-            .reserved_ctes
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(query_sql)
-            .cloned();
-        if let Some(name) = cached {
-            return name;
-        }
-        let name: Option<String> =
-            reserved_cte_name(query_sql, SliceDialect::new(Some(&self.dialect)));
-        self.reserved_ctes
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(query_sql.to_owned(), name.clone());
-        name
+        self.analysis_templates
+            .reserved
+            .read(self.parser.name(), query_sql, || {
+                reserved_cte_name(query_sql, SliceDialect::new(Some(&self.dialect)))
+            })
     }
 }
 
 /// The first CTE a model defines under a name reserved for generated test-query CTEs.
-fn reserved_cte_name(query_sql: &str, dialect: SliceDialect) -> Option<String> {
+pub(crate) fn reserved_cte_name(query_sql: &str, dialect: SliceDialect) -> Option<String> {
     let reserved = MOCK_CTE_PREFIXES.iter().copied().chain([
         HELPER_PREFIX,
         EXPECTED_PREFIX,

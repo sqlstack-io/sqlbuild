@@ -622,6 +622,7 @@ pub struct DeclarationPy<'py>(
 #[pyclass(module = "sqlbuild._native")]
 #[derive(Debug, Default)]
 pub struct NativeCompiledProject {
+    pub test_queries: Mutex<Option<Arc<sqlbuild_analysis::compiler::models::PreparedTestQueries>>>,
     pub(crate) project: CompiledProject<PyProjectHost>,
     /// The Python classes model input views project their attributes with.
     pub(crate) input_classes: Option<Py<PyAny>>,

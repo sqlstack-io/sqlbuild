@@ -6,6 +6,7 @@ use crate::compiler::_helpers::sql_tests::rendering::sql_test_parser;
 use crate::compiler::main::sql_test_chains::resolve_sql_test_chains;
 use crate::compiler::main::sql_test_glue::plan_sql_test_batch;
 use crate::compiler::main::sql_test_plan_errors::sql_test_plan_error_messages;
+use crate::compiler::models::PreparedTestQueries;
 use crate::compiler::models::{SqlTestPlan, SqlTestPlanBatch, SqlTestPlanWarning};
 use crate::compiler::tests::helpers::{
     chain_resolution_orders_unmocked_models, concurrent_requests_initialize_shared_template_once,
@@ -271,8 +272,15 @@ fn given_typed_requests_when_planning_then_plans_and_chains_equal_the_json_entry
         request["sqlAnalysisDialect"] = json!(test_case.dialect);
         request["renderSql"] = json!(test_case.render_sql);
         request["includePlan"] = json!(!test_case.render_sql);
-        let typed = plan_sql_test_batch(serde_json::from_value(request.clone()).expect("typed"))
-            .expect("typed plans");
+        let mut batch: SqlTestPlanBatch = serde_json::from_value(request.clone()).expect("typed");
+        let prepared =
+            PreparedTestQueries::new(test_case.dialect.expect("dialect"), &batch.lexical_syntax)
+                .expect("parser");
+        prepared.prepare(&batch.models[0].query_sql);
+        // The effective second model differs from its original text after an override.
+        prepared.prepare("SELECT * FROM __ref(\"other_orders\")");
+        batch.prepared = Some(std::sync::Arc::new(prepared));
+        let typed = plan_sql_test_batch(batch).expect("typed plans");
         let typed: Value = without_timings(serde_json::to_value(&typed).expect("serializable"));
         let json: Value = without_timings(
             serde_json::from_str(&plan_and_render_json(&request.to_string()).expect("plans"))

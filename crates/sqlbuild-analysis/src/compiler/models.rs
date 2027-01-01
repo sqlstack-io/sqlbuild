@@ -1,4 +1,10 @@
+use crate::compiler::_helpers::sql_tests::cte_slices::SliceDialect;
+use crate::compiler::_helpers::sql_tests::planning::{
+    AnalysisTemplateCache, SqlTestPatterns, analysis_template, reserved_cte_name,
+};
+use crate::compiler::_helpers::sql_tests::rendering::sql_test_parser;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
@@ -9,10 +15,45 @@ pub struct SqlTestFixtureFacts {
     pub empty_fixture_marker: bool,
 }
 
+/// Pure test facts scoped to one project and one set of lexical rules.
+#[derive(Debug)]
+pub struct PreparedTestQueries {
+    pub(crate) dialect: String,
+    pub(crate) patterns: SqlTestPatterns,
+    pub(crate) templates: Arc<AnalysisTemplateCache>,
+}
+
+impl PreparedTestQueries {
+    /// Keep lexical settings with the facts so a different planning profile always misses.
+    pub fn new(dialect: &str, lexical: &LexicalSyntax) -> Option<Self> {
+        sql_test_parser(Some(dialect))?;
+        let Ok(patterns) = SqlTestPatterns::new(lexical.clone()) else {
+            return None;
+        };
+        Some(Self {
+            dialect: dialect.to_owned(),
+            patterns,
+            templates: Arc::default(),
+        })
+    }
+
+    /// Populate only text-derived facts. Overrides and fixture substitutions are resolved later.
+    pub fn prepare(&self, sql: &str) {
+        if let Some(parser) = sql_test_parser(Some(&self.dialect)) {
+            self.templates.reserved.read(parser.name(), sql, || {
+                reserved_cte_name(sql, SliceDialect::new(Some(&self.dialect)))
+            });
+            analysis_template(sql, (parser, &self.patterns), &self.templates);
+        }
+    }
+}
+
 /// One batch of SQL tests to plan against the project's models and functions.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SqlTestPlanBatch {
+    #[serde(skip)]
+    pub prepared: Option<Arc<PreparedTestQueries>>,
     pub models: Vec<SqlTestPlanModel>,
     #[serde(default)]
     pub functions: Vec<SqlTestPlanFunction>,
