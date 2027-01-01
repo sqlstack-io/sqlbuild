@@ -3139,11 +3139,11 @@ class StoppedRetryE2ETestCase:
 
 @dataclass(frozen=True)
 class ReleasedIdentityE2ETestCase:
-    """Test case for one node kind's version identity as a released SQLBuild stored it."""
+    """The released-identities project laid out as `project_file` plus `config_files`."""
 
     description: str
-    node: str
-    expected_version_hash: str
+    project_file: str
+    config_files: dict[str, str]
 
 
 @dataclass(frozen=True)
