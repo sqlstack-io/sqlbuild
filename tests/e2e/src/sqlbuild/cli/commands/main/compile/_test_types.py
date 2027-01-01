@@ -1896,6 +1896,16 @@ class JobConcurrencyLimitNameTestCase:
 
 
 @dataclass(frozen=True)
+class JobContainerLimitsTestCase:
+    """A job file's container limits table, and what `sqb compile` says of it."""
+
+    description: str
+    job_table: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class LocationWorkerServeTestCase:
     """`sqb location serve`'s refusal, and `sqb location-worker --help` listing `serve`."""
 
