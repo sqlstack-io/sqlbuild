@@ -1301,10 +1301,6 @@ path = "src/sqlbuild/adapters/sqlserver/classes/sqlserver_adapter.py"
 reason = "The SQL Server adapter intentionally keeps overrideable backend behavior on one class."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-planner/src/planner_phases/_helpers/outputs/identities.rs", "crates/sqlbuild-python-planner/src/planner_warehouse/_helpers/sources/source_deferral.rs"]
-reason = "detect_stale_warning_changes_of and build_source_read_map are Python entry points that read their own keyword arguments and pass them to their own planner function; only the keyword-reading wrapper shape is alike."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-analysis/src/sql_macros/_helpers/rendering/expansion.rs", "crates/sqlbuild-recall/src/clickhouse/_helpers/literals.rs"]
 reason = "Each escapes a string for its own target: JSON for the web UI, a Python literal and a ClickHouse literal. The selector crate has no dependencies so it builds to WebAssembly, and cannot use sqlbuild-core's JSON emitter."
 

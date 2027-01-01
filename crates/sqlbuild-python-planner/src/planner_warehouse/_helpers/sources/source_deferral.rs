@@ -271,14 +271,18 @@ pub(crate) fn build_source_read_map<'py>(
             &["read_source_names"],
         ),
     )?;
+    let project = &args.value("project")?;
+    let source_map = args.value("source_map")?.cast_into::<PyDict>()?;
+    let selected_keys = &args.value("selected_keys")?;
+    let project_config = &args.value("project_config")?;
+    let local_config = &args.value("local_config")?;
+    let defer_sources_to = &args.value("defer_sources_to")?;
+    let read_source_names = &args.value("read_source_names")?;
     source_read_map(
-        (&args.value("project")?, &args.value("selected_keys")?),
-        &args.value("source_map")?.cast_into::<PyDict>()?,
-        (&args.value("project_config")?, &args.value("local_config")?),
-        (
-            &args.value("defer_sources_to")?,
-            &args.value("read_source_names")?,
-        ),
+        (project, selected_keys),
+        &source_map,
+        (project_config, local_config),
+        (defer_sources_to, read_source_names),
     )
 }
 
