@@ -161,7 +161,7 @@ pub(crate) fn configured<T>(
     load(&files.native).or_else(|failure| Err(load_error(project_dir.py(), &failure, &files)?))
 }
 
-/// `[job_concurrency_limits]` of `project_dir` and each target's job concurrency limit limits.
+/// `[job_concurrency_limits]` of `project_dir` and each target's job concurrency limits.
 pub(crate) fn project_job_concurrency_limits(
     py: Python<'_>,
     project_dir: &Bound<'_, PyAny>,

@@ -108,7 +108,7 @@ pub(super) fn with_file(
     files
 }
 
-/// Job concurrency limit limits: the declared ones, and each target's.
+/// Job concurrency limits: the declared ones, and each target's.
 pub(super) fn limits(
     declared: &[(&str, u32)],
     targets: &[(&str, &[(&str, u32)])],

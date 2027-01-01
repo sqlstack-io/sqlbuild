@@ -93,7 +93,7 @@ export type LocationDetail = {
 	/** The target's warehouse names and the warehouse each means, such as `large` for `LARGE_WH`; empty without session warehouses. */
 	warehouseNames: Record<string, string>;
 	connectionTest: ConnectionTest | null;
-	/** Jobs and groups this server's job concurrency caps make run alone in a jobConcurrencyLimit: the server's own warning, not a check-in. */
+	/** Jobs and groups this server's job concurrency caps make run alone in a job concurrency limit: the server's own warning, not a check-in. */
 	jobConcurrencyCapWarnings: JobConcurrencyCapWarning[];
 	/** Providers the location's environment leaves required secrets unset for, from its newest publication. */
 	missingSecrets: MissingProviderSecrets[];
@@ -121,7 +121,7 @@ export type MissingProviderSecrets = {
 	allowed: boolean;
 };
 
-/** A job or group asking a job concurrency limit for more than this server's cap, so it takes the whole jobConcurrencyLimit. */
+/** A job or group asking a job concurrency limit for more than this server's cap, so it takes the whole job concurrency limit. */
 export type JobConcurrencyCapWarning = { jobKey: string; kind: 'job' | 'job_group'; jobConcurrencyLimit: string; amount: number; cap: number; message: string };
 
 export type LocationSummary = Pick<LocationDetail, 'id' | 'name' | 'failedDeploy' | 'target' | 'snapshot' | 'connectionTest' | 'verdict'> & {

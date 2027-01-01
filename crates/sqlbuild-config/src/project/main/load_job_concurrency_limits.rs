@@ -1,4 +1,4 @@
-//! Read `[job_concurrency_limits]` and each target's job concurrency limit limits from `sqlbuild_project.toml`.
+//! Read `[job_concurrency_limits]` and each target's job concurrency limits from `sqlbuild_project.toml`.
 
 use crate::project::errors::LoadFailure;
 use crate::project::models::ConfigPaths;

@@ -570,7 +570,7 @@ fn project_section<T>(
     })
 }
 
-/// `[job_concurrency_limits]` and each target's limits, checked by the shared project rules; a target may only change a declared job_concurrency_limit.
+/// `[job_concurrency_limits]` and each target's limits, checked by the shared project rules; a target may only change a declared job concurrency limit.
 fn job_concurrency_limits(payload: &Entries) -> Loaded<JobConcurrencyLimits> {
     shared_job_concurrency_limits(&ConfigValue::Map(payload.to_vec())).map_err(|problem| {
         let path: String = problem.path.clone();

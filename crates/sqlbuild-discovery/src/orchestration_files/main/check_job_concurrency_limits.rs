@@ -8,7 +8,7 @@ use crate::orchestration_files::models::{OrchestrationFailure, OrchestrationInve
 use dagnet_project::orchestration_files::errors::FileError;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 
-/// The first job or job group taking an undeclared job_concurrency_limit, or more slots than a target it runs in allows.
+/// The first job or job group taking an undeclared job concurrency limit, or more slots than a target it runs in allows.
 pub fn check_job_concurrency_limits(
     inventory: &OrchestrationInventory,
     limits: &JobConcurrencyLimits,
