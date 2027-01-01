@@ -2,11 +2,13 @@
 
 use std::collections::HashMap;
 
+use crate::sql_macros::_helpers::typing::typed_calls::checked_with_list;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use sqlbabel_semantics::lineage::models::{Nullability, SchemaColumn};
 use sqlbabel_semantics::lineage::types::LineageSchema;
 use sqlbabel_syntax::Expression;
 
+use crate::analysis_route::constants::SNOWFLAKE_DIALECT;
 use crate::analysis_route::main::analysis_route::analysis_route;
 use crate::analysis_route::models::{AnalysisInput, AnalysisRoute, NativeAnalysis, ParseFacts};
 use crate::analysis_route::types::NativeDialect;
@@ -186,6 +188,39 @@ fn prefix_end(text: &str, names: &HashMap<String, usize>) -> usize {
         .unwrap_or(0)
 }
 
+/// Require a whole WITH list whose string and comment boundaries are unambiguous in Snowflake.
+fn checked_list(sql: &str, parts: &QueryParts) -> bool {
+    let prefix = &sql[..parts.main];
+    if prefix.contains(['\\', '$'])
+        || prefix.contains("//")
+        || prefix.contains("--")
+        || prefix.contains("/*")
+    {
+        return false;
+    }
+    if !sql[parts.main..]
+        .get(..6)
+        .is_some_and(|word| word.eq_ignore_ascii_case("SELECT"))
+    {
+        return false;
+    }
+    let mut previous = 0;
+    for cte in &parts.ctes {
+        let separator = if previous == 0 { "WITH" } else { "," };
+        if !sql[previous..cte.definition.0]
+            .trim()
+            .eq_ignore_ascii_case(separator)
+        {
+            return false;
+        }
+        previous = cte.definition.1;
+    }
+    if !sql[previous..parts.main].trim().is_empty() {
+        return false;
+    }
+    checked_with_list(sql, parts.ctes.len())
+}
+
 /// Only truncate a valid WITH list whose definitions can refer solely backwards.
 fn prefix_index(
     sql: &str,
@@ -214,6 +249,9 @@ fn prefix_index(
     let AnalysisRoute::Native(parser) = analysis_route(Some(dialect)) else {
         return None;
     };
+    if parser.name() == SNOWFLAKE_DIALECT && checked_list(sql, parts) {
+        return Some(names);
+    }
     let prefix = with_prefix(sql, parts, parts.ctes.len());
     let query = format!("{prefix}SELECT 1");
     prefixes.read(parser.name(), &query, || match parser.read_whole(&query) {

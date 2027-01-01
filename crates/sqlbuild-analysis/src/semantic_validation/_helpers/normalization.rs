@@ -47,19 +47,27 @@ static SIMPLE_KEY: LazyLock<Result<Regex, String>> = LazyLock::new(|| {
 #[derive(Clone)]
 pub(super) struct MappedSql {
     pub(super) sql: String,
+    /// Empty for text-only callers. A source map always includes the end offset.
     pub(super) offsets: Vec<usize>,
 }
 
 impl MappedSql {
-    pub(super) fn new(sql: &str) -> Self {
+    fn new(sql: &str, mapped: bool) -> Self {
         Self {
             sql: sql.to_owned(),
-            offsets: (0..=sql.chars().count()).collect(),
+            offsets: if mapped {
+                (0..=sql.chars().count()).collect()
+            } else {
+                Vec::new()
+            },
         }
     }
 
     /// The text from byte `start` to `end`, with `cursor` counting characters along `self.sql`.
     fn slice(&self, cursor: &mut CharCursor, start: usize, end: usize) -> Self {
+        if self.offsets.is_empty() {
+            return Self::new(&self.sql[start..end], false);
+        }
         let first: usize = cursor.at(&self.sql, start);
         let last: usize = cursor.at(&self.sql, end);
         Self {
@@ -69,13 +77,13 @@ impl MappedSql {
     }
 
     /// The source offset of the character at byte `byte`.
-    fn anchor(&self, cursor: &mut CharCursor, byte: usize) -> usize {
-        self.offsets[cursor.at(&self.sql, byte)]
+    fn anchor(&self, cursor: &mut CharCursor, byte: usize) -> Option<usize> {
+        (!self.offsets.is_empty()).then(|| self.offsets[cursor.at(&self.sql, byte)])
     }
 
-    fn generated(text: String, anchor: usize) -> Self {
+    fn generated(text: String, anchor: Option<usize>) -> Self {
         Self {
-            offsets: vec![anchor; text.chars().count() + 1],
+            offsets: anchor.map_or_else(Vec::new, |value| vec![value; text.chars().count() + 1]),
             sql: text,
         }
     }
@@ -132,8 +140,8 @@ fn quoted_relation_name(name: MappedSql, dialect: &str) -> MappedSql {
         "postgres" | "postgresql" => name.sql.to_ascii_lowercase(),
         _ => name.sql.clone(),
     };
-    let start: usize = name.offsets.first().copied().unwrap_or_default();
-    let end: usize = name.offsets.last().copied().unwrap_or(start);
+    let start = name.offsets.first().copied();
+    let end = name.offsets.last().copied();
     let mut quoted: MappedSql = MappedSql::generated(quote.to_owned(), start);
     quoted.append(MappedSql {
         sql: folded,
@@ -144,12 +152,12 @@ fn quoted_relation_name(name: MappedSql, dialect: &str) -> MappedSql {
 }
 
 pub(super) fn normalize(
-    sql: &str,
+    (sql, mapped): (&str, bool),
     dialect: &str,
     (stubs, placeholders): (&HashMap<String, String>, &HashMap<String, String>),
     udf_prefix: &str,
 ) -> Result<MappedSql, String> {
-    let mut result = MappedSql::new(sql);
+    let mut result = MappedSql::new(sql, mapped);
     let mut edits: Vec<Edit> = Vec::new();
     let mut cursor: CharCursor = CharCursor::default();
     for captures in REFERENCES
@@ -250,7 +258,13 @@ pub(crate) fn normalize_analysis_sql(
     stubs: HashMap<String, String>,
     placeholders: HashMap<String, String>,
 ) -> Result<String, String> {
-    normalize(sql, dialect, (&stubs, &placeholders), UDF_NAME_PREFIX).map(|mapped| mapped.sql)
+    normalize(
+        (sql, false),
+        dialect,
+        (&stubs, &placeholders),
+        UDF_NAME_PREFIX,
+    )
+    .map(|mapped| mapped.sql)
 }
 
 /// Analysis SQL as a native parser reads it, stubs under `stub_prefix` and `relations` renamed.
@@ -260,7 +274,7 @@ pub(crate) fn normalize_native_sql(
     stub_prefix: &str,
     relations: &HashMap<String, String>,
 ) -> Result<String, String> {
-    native_mapped(sql, dialect, stub_prefix, relations).map(|mapped| mapped.sql)
+    native_mapped((sql, false), dialect, stub_prefix, relations).map(|mapped| mapped.sql)
 }
 
 /// [`normalize_native_sql`] with placeholder defaults filled, and each character's source in `sql`.
@@ -270,12 +284,12 @@ pub(crate) fn normalize_native_sql_mapped(
     stub_prefix: &str,
     placeholders: &[(String, String)],
 ) -> Result<(String, Vec<usize>), String> {
-    let native: MappedSql = native_mapped(sql, dialect, stub_prefix, &HashMap::new())?;
+    let native: MappedSql = native_mapped((sql, true), dialect, stub_prefix, &HashMap::new())?;
     let mut cursor: CharCursor = CharCursor::default();
     let edits: Vec<Edit> = placeholder_default_edits(&native.sql, placeholders)
         .into_iter()
         .map(|(start, end, default)| {
-            let anchor: usize = native.anchor(&mut cursor, start);
+            let anchor = native.anchor(&mut cursor, start);
             (start, end, MappedSql::generated(default.to_owned(), anchor))
         })
         .collect();
@@ -284,14 +298,14 @@ pub(crate) fn normalize_native_sql_mapped(
 }
 
 fn native_mapped(
-    sql: &str,
+    input: (&str, bool),
     dialect: &str,
     stub_prefix: &str,
     relations: &HashMap<String, String>,
 ) -> Result<MappedSql, String> {
     let none: HashMap<String, String> = HashMap::new();
     let udf_prefix: String = format!("{stub_prefix}udf_");
-    let normalized: MappedSql = normalize(sql, dialect, (relations, &none), &udf_prefix)?;
+    let normalized: MappedSql = normalize(input, dialect, (relations, &none), &udf_prefix)?;
     let stubs: &Regex = NATIVE_STUBS.as_ref()?;
     let non_code = OnceCell::new();
     let mut edits: Vec<Edit> = Vec::new();
@@ -317,7 +331,7 @@ fn native_mapped(
             (None, Some(parameter)) => format!("'{HOOK_PARAMETER_PREFIX}{}'", parameter.as_str()),
             (None, None) => continue,
         };
-        let anchor: usize = normalized.anchor(&mut cursor, whole.start());
+        let anchor = normalized.anchor(&mut cursor, whole.start());
         edits.push((
             whole.start(),
             whole.end(),
@@ -331,7 +345,7 @@ pub(crate) fn normalize_dialect_sql_mapped(
     sql: &str,
     dialect: &str,
 ) -> Result<(String, Vec<usize>), String> {
-    let input = MappedSql::new(sql);
+    let input = MappedSql::new(sql, true);
     if !dialect.eq_ignore_ascii_case("snowflake") {
         return Ok((input.sql, input.offsets));
     }
@@ -342,7 +356,7 @@ pub(crate) fn normalize_dialect_sql(sql: &str, dialect: &str) -> Result<String, 
     if !dialect.eq_ignore_ascii_case("snowflake") {
         return Ok(sql.to_owned());
     }
-    normalize_variant(MappedSql::new(sql)).map(|mapped| mapped.sql)
+    normalize_variant(MappedSql::new(sql, false)).map(|mapped| mapped.sql)
 }
 
 fn skip_non_code(sql: &str, index: usize) -> Result<Option<usize>, String> {

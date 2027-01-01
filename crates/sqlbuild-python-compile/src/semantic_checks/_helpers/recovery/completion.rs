@@ -40,8 +40,20 @@ pub(crate) fn completed_diagnostics<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = classes.py();
     let models: Vec<Bound<'py, PyAny>> = items(&native_field(project, "models")?)?;
-    let ids: Bound<'py, PyDict> = diagnostic_ids(project, &models)?;
     let diagnostics: Vec<Bound<'py, PyAny>> = items(&native_field(project, "diagnostics")?)?;
+    if diagnostics.is_empty() {
+        let mut rejected = false;
+        for model in &models {
+            if !native_field(model, "rejected_sql_analysis_opt_out")?.is_none() {
+                rejected = true;
+                break;
+            }
+        }
+        if !rejected {
+            return Ok(project.clone());
+        }
+    }
+    let ids: Bound<'py, PyDict> = diagnostic_ids(project, &models)?;
     let mut recovers: bool = false;
     for item in &diagnostics {
         if native_field(item, "code")?.eq(RECOVERED_CODE)? {
