@@ -318,9 +318,32 @@ impl NativeModelLoop {
             }
             _ => None,
         };
+        let frozen = sqlbuild_python_front::render::models::FrozenMacros::read(
+            classes.macros.loaded_macros.bind(py),
+            host.get(),
+            &self.syntax,
+        );
+        /// Bound speculative SQL and its expansions even when the first model is slow.
+        const LOOKAHEAD: usize = 128;
+        let mut rows = models.into_iter().map(|row| {
+            let pending = match (&frozen, &row.scan) {
+                (Ok(Some(snapshot)), Some((refs, None))) => {
+                    snapshot.submit(refs, &row.paths.name, &row.interpolation.sql)
+                }
+                _ => None,
+            };
+            (row, pending)
+        });
+        let mut window: std::collections::VecDeque<_> = std::collections::VecDeque::new();
+        if matches!(frozen, Ok(Some(_))) {
+            window.extend(rows.by_ref().take(LOOKAHEAD));
+        }
         let mut gaps: GapQueue = GapQueue::new(parsed);
         let attached: PyResult<()> = (|| -> PyResult<()> {
-            for row in models {
+            while let Some((row, pending)) = window.pop_front().or_else(|| rows.next()) {
+                if !window.is_empty() {
+                    window.extend(rows.next());
+                }
                 let ModelFileTexts {
                     name,
                     relative_path,
@@ -344,6 +367,7 @@ impl NativeModelLoop {
                     row.header.as_ref(),
                 )?;
                 let model: LoopModel<'_, 'py> = LoopModel {
+                    prepared: pending.and_then(|job| job.recv().unwrap_or_default()),
                     row: &row,
                     config,
                     visible: &visible,
@@ -549,6 +573,7 @@ impl NativeModelLoop {
         gaps: &mut GapQueue,
     ) -> PyResult<FinishedModel<'py>> {
         let LoopModel {
+            prepared,
             row,
             config,
             visible,
@@ -607,6 +632,7 @@ impl NativeModelLoop {
                 rendering: context.host.get(),
                 compile_error: &context.classes.compile_error,
                 sql_macros: Some(SqlMacroSource {
+                    prepared: prepared.as_ref(),
                     loaded_macros: Some(context.classes.macros.loaded_macros.bind(py).as_any()),
                     origin: Some(SqlCallOrigin {
                         relative_path,

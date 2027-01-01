@@ -67,6 +67,8 @@ use sqlbuild_analysis::sql_macros::constants::BARE_MACRO_CALL_CODE;
 use sqlbuild_analysis::sql_macros::constants::MIXED_KIND_CODE;
 use sqlbuild_analysis::sql_macros::models::SqlMacroCheck;
 use sqlbuild_analysis::sql_macros::models::TypedCall;
+use sqlbuild_analysis::sql_macros::models::{ExpandedText, SqlMacroDefinition};
+use sqlbuild_cache::digest::types::ContentDigest;
 use sqlbuild_discovery::model_files::models::HeaderColumnTypes;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -83,6 +85,7 @@ use sqlbuild_render::macro_calls::models::MacroSpliceSpan;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 /// Authored SQL expanded through vars, declarations and macros, with each pass's spans.
 #[derive(Debug)]
@@ -952,9 +955,31 @@ pub struct SqlCallOrigin<'a> {
     pub query: &'a str,
 }
 
+/// SQL definitions that workers can expand without touching Python.
+#[derive(Debug)]
+pub struct FrozenMacros {
+    pub(crate) definitions: HashMap<String, (Arc<SqlMacroDefinition>, Arc<str>)>,
+    pub(crate) adapter: String,
+    pub(crate) dialect: Option<String>,
+    pub(crate) syntax: LexicalSyntax,
+}
+
+/// A tentative expansion and the inputs and effects needed for ordered adoption.
+#[derive(Debug)]
+pub struct PreparedCalls {
+    pub(crate) digest: ContentDigest,
+    pub(crate) frozen: Arc<FrozenMacros>,
+    pub(crate) owner: String,
+    pub(crate) starts: Vec<usize>,
+    pub(crate) replacements: Vec<ExpandedText>,
+    pub(crate) uses: Vec<(Option<String>, String)>,
+    pub(crate) checks: Vec<(SqlMacroCheck, (usize, usize))>,
+}
+
 /// What SQL macro calls in one declaration pass read beyond the declaration context.
 #[derive(Clone, Copy)]
 pub struct SqlMacroSource<'a, 'py> {
+    pub prepared: Option<&'a PreparedCalls>,
     /// Every loaded macro by name, for unscoped compiles whose context holds none.
     pub loaded_macros: Option<&'a Bound<'py, PyAny>>,
     pub origin: Option<SqlCallOrigin<'a>>,

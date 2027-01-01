@@ -2,6 +2,7 @@
 
 use crate::render::models::SqlCallOrigin;
 use crate::render::models::SqlMacroSource;
+use sqlbuild_cache::digest::main::content_digest::content_digest;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -83,15 +84,12 @@ pub(crate) fn is_sql_macro_reference(kind: u8) -> bool {
     kind == SQL_MACRO_REFERENCE_KIND
 }
 
-/// The replacement text, with its expression macro calls, of each SQL macro call at `starts`.
-pub(crate) fn expanded_sql_macro_calls<'py>(
-    request: &DeclarationExpansion<'_, 'py>,
+/// Map scanned character offsets to the parser's byte-indexed calls.
+pub(super) fn calls_at<'a>(
+    sql: &str,
+    calls: &'a [SqlMacroCall],
     starts: &[usize],
-) -> PyResult<(Vec<ExpandedText>, SqlMacroFacts<'py>)> {
-    let sql: &str = request.sql;
-    let syntax: Option<&LexicalSyntax> = request.sql_macros.and_then(|source| source.syntax);
-    let calls: Vec<SqlMacroCall> =
-        sql_macro_calls(sql, syntax).map_err(|error| macro_error(request, &error))?;
+) -> Vec<&'a SqlMacroCall> {
     let mut byte = 0;
     let mut character = 0;
     let by_char: HashMap<usize, &SqlMacroCall> = calls
@@ -102,7 +100,21 @@ pub(crate) fn expanded_sql_macro_calls<'py>(
             (character, call)
         })
         .collect();
+    starts
+        .iter()
+        .map_while(|start| by_char.get(start).copied())
+        .collect()
+}
+
+/// The replacement text, with its expression macro calls, of each SQL macro call at `starts`.
+pub(crate) fn expanded_sql_macro_calls<'py>(
+    request: &DeclarationExpansion<'_, 'py>,
+    starts: &[usize],
+) -> PyResult<(Vec<ExpandedText>, SqlMacroFacts<'py>)> {
+    let sql: &str = request.sql;
+    let syntax: Option<&LexicalSyntax> = request.sql_macros.and_then(|source| source.syntax);
     let source: SqlMacroSource<'_, 'py> = request.sql_macros.unwrap_or(SqlMacroSource {
+        prepared: None,
         loaded_macros: None,
         origin: None,
         scopes: None,
@@ -119,16 +131,45 @@ pub(crate) fn expanded_sql_macro_calls<'py>(
         analysis_dialect: request.rendering.analysis_dialect(request.context.py())?,
     };
     let owner: String = owner_label(request)?;
+    if let Some(job) = source.prepared
+        && job.owner == owner
+        && job.starts == starts
+        && syntax == Some(&job.frozen.syntax)
+        && job.digest == content_digest(&[sql])
+        && host.adapter == job.frozen.adapter
+        && host.analysis_dialect == job.frozen.dialect
+    {
+        let mut valid = true;
+        for (parent, name) in &job.uses {
+            let resolved = match parent {
+                Some(path) => host.loaded_from_macro(name, path),
+                None => host.loaded(name),
+            };
+            if !matches!(resolved,Ok((Some(ref value),_)) if job.frozen.matches(name,value).unwrap_or(false))
+            {
+                valid = false;
+                break;
+            }
+        }
+        if valid {
+            for (_, name) in &job.uses {
+                host.record_use(name)?;
+            }
+            for (check, call) in &job.checks {
+                host.record_check(check.clone(), *call);
+            }
+            return Ok((job.replacements.clone(), host.facts.into_inner()));
+        }
+    }
+    let calls: Vec<SqlMacroCall> =
+        sql_macro_calls(sql, syntax).map_err(|error| macro_error(request, &error))?;
     let context = TextContext {
         text: sql,
         scope: &SqlMacroScope::Caller,
         stack: &[],
         owner: &owner,
     };
-    let read: Vec<&SqlMacroCall> = starts
-        .iter()
-        .map_while(|start| by_char.get(start).copied())
-        .collect();
+    let read = calls_at(sql, &calls, starts);
     let replacements: Vec<ExpandedText> = match expand_sql_macro_calls(&host, &context, &read) {
         Ok(replacements) => replacements,
         Err((_, ExpansionFailure::Host(error))) => return Err(error),

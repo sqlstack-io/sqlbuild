@@ -1,0 +1,5 @@
+name = "orders"
+adapter = "duckdb"
+
+[scopes]
+enforce_placement = false

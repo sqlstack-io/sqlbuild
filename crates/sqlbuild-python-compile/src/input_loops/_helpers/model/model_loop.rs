@@ -122,6 +122,7 @@ pub(crate) struct VisibleDeclarations<'py> {
 
 /// What the model loop knows about a model before finishing it.
 pub(crate) struct LoopModel<'a, 'py> {
+    pub(crate) prepared: Option<sqlbuild_python_front::render::models::PreparedCalls>,
     pub(crate) row: &'a ModelLoopRow,
     pub(crate) config: Bound<'py, PyAny>,
     pub(crate) visible: &'a VisibleDeclarations<'py>,

@@ -218,6 +218,7 @@ def test_given_layered_diamonds_when_running_dag_json_then_lists_each_node_and_e
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.endswith("}\n")
     payload: dict[str, list[dict[str, object]]] = json.loads(result.stdout)
     node_ids: list[str] = [str(node["id"]) for node in payload["nodes"]]
     edge_pairs: list[tuple[str, str]] = [

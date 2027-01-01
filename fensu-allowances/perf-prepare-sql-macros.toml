@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 7
+reason = "Stream DAG JSON in bounded text chunks without splitting UTF-8 characters or copying the whole document for the newline."

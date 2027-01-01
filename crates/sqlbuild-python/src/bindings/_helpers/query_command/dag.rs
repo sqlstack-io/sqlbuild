@@ -4,6 +4,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyDict;
 use sqlbuild_core::query_command::main::render_dag_summary::render_dag_summary;
+use sqlbuild_python_base::build_progress::main::terminal::write::write;
 use sqlbuild_python_base::python_entry;
 
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
@@ -67,19 +68,25 @@ pub(crate) fn run_dag_command<'py>(
             .extract::<String>()?,
         Some(&python_graph),
     )?;
-    let rendered: String = if json_output {
-        format!("{dag_json}\n")
-    } else {
-        let document: serde_json::Value = serde_json::from_str(&dag_json)
-            .map_err(|error| PyValueError::new_err(error.to_string()))?;
-        render_dag_summary((
-            array_length(&document, "nodes")?,
-            array_length(&document, "edges")?,
-            array_length(&document, "checks")?,
-        ))
-    };
-    py.import("sys")?
-        .getattr("stdout")?
-        .call_method1("write", (rendered,))?;
+    let stdout = py.import("sys")?.getattr("stdout")?;
+    if json_output {
+        const CHUNK: usize = 64 * 1024;
+        let mut remaining = dag_json.as_str();
+        while !remaining.is_empty() {
+            let (chunk, rest) = remaining.split_at(remaining.floor_char_boundary(CHUNK));
+            write(&stdout, chunk)?;
+            remaining = rest;
+        }
+        write(&stdout, "\n")?;
+        return Ok(0);
+    }
+    let document: serde_json::Value = serde_json::from_str(&dag_json)
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    let rendered = render_dag_summary((
+        array_length(&document, "nodes")?,
+        array_length(&document, "edges")?,
+        array_length(&document, "checks")?,
+    ));
+    write(&stdout, &rendered)?;
     Ok(0)
 }
