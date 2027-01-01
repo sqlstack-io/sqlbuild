@@ -8,12 +8,12 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyString};
 
+use dagnet_planner::planner_identity::main::expected_graph_identity_hashes::expected_graph_identity_hashes;
+use dagnet_planner::planner_identity::main::graph_write_identity_hashes::graph_write_identity_hashes;
+use dagnet_planner::planner_identity::models::{GraphKey, IdentityGraph, IdentityNode};
 use sqlbuild_analysis::planner_identity::constants::{
     MODEL_RESOURCE, SEED_RESOURCE, SOURCE_RESOURCE, TABLE_FN_RESOURCE, UDF_RESOURCE,
 };
-use sqlbuild_analysis::planner_identity::main::expected_graph_identity_hashes::expected_graph_identity_hashes;
-use sqlbuild_analysis::planner_identity::main::graph_write_identity_hashes::graph_write_identity_hashes;
-use sqlbuild_analysis::planner_identity::models::{GraphKey, IdentityGraph, IdentityNode};
 use sqlbuild_core::fingerprint_identity::main::model_local_identity_hash::model_local_identity_hash;
 
 use crate::planner_identity::_helpers::metadata::function_local_hashes;
