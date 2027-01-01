@@ -195,6 +195,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [sqb dbt](cli/dbt.md) (`cli/dbt`) - Coordinate dbt and SQLBuild projects.
 - [sqb server](cli/server.md) (`cli/server`) - Run the control server, scheduler, and direct control-database administration commands.
 - [sqb location](cli/location.md) (`cli/location`) - Run a code location that publishes a project to the server, and check its health.
+- [sqb publish](cli/publish.md) (`cli/publish`) - Deploy the current checkout as a target's default snapshot.
 - [sqb dev](cli/dev.md) (`cli/dev`) - Run the server, scheduler and a reloading code location for one project on your machine.
 - [sqb login and logout](cli/login.md) (`cli/login`) - Authorize a bounded CLI session through your server's browser sign-in.
 - [sqb runs and logs](cli/runs.md) (`cli/runs`) - Find a server run, see what failed, and read or follow its output from the terminal.

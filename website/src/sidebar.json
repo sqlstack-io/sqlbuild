@@ -348,6 +348,7 @@
 				"items": [
 					"docs/cli/server",
 					"docs/cli/location",
+					"docs/cli/publish",
 					"docs/cli/dev",
 					"docs/cli/login",
 					"docs/cli/runs",

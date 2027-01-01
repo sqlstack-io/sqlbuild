@@ -223,7 +223,7 @@ pub(crate) const RELEASED_COMPONENTS: [Component<'static>; 2] = [
     },
     Component {
         migrations: &[],
-        ..COMPONENTS[1]
+        ..COMPONENTS[2]
     },
 ];
 

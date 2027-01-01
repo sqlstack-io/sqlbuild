@@ -26,7 +26,7 @@ import threading
 import time
 import tomllib
 from bisect import bisect_right
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
 from contextlib import (
     AbstractContextManager,
@@ -1057,6 +1057,10 @@ def control_database(backend: str) -> AbstractContextManager[str | None]:
     return databases[backend]()
 
 
+# A request line's path, without its query.
+_REQUEST_PATH: re.Pattern[bytes] = re.compile(
+    rb"(?:GET|POST|PUT|DELETE) (/[^ ?]*)[^ ]* HTTP/1\.1\r\n"
+)
 # A worker's request line: the part of its run's API path after the run ID.
 _RUN_REQUEST: re.Pattern[bytes] = re.compile(
     rb"(?:GET|POST) /api/runs/[0-9a-f-]+/([a-z/]+) HTTP/1\.1\r\n"
@@ -1072,6 +1076,13 @@ class ControlRelay:
         address: list[str] = upstream.removeprefix("http://").split(":")
         self.upstream: tuple[str, int] = (address[0], int(address[1]))
         self.requests: Counter[str] = Counter()
+        # Every request's path, and the statuses to answer a path's next requests with.
+        self.paths: Counter[str] = Counter()
+        self.answers: defaultdict[str, list[int]] = defaultdict(list)
+        # Path patterns from whose first matching request on the relay holds every answer.
+        self.stalls: list[str] = []
+        self._answers_flow: threading.Event = threading.Event()
+        self._answers_flow.set()
         self.calendar_edits: list[Path] = []
         # When the test last took the relay down.
         self.down_since: datetime = datetime.now(UTC)
@@ -1089,6 +1100,22 @@ class ControlRelay:
     def server_url(self) -> str:
         """The control server itself, which a test reads while the relay is down."""
         return f"http://{self.upstream[0]}:{self.upstream[1]}"
+
+    def answer(self, path: str, status: int) -> None:
+        """Answer the next request for `path` with `status` instead of relaying it."""
+        with self._lock:
+            self.answers[path].append(status)
+
+    def stall(self, pattern: str) -> None:
+        """From the first request whose path matches `pattern`, relay requests but hold every answer
+        until `resume`, as a server that committed a request and then stopped answering."""
+        with self._lock:
+            self.stalls.append(pattern)
+
+    def resume(self) -> None:
+        with self._lock:
+            self.stalls.clear()
+        self._answers_flow.set()
 
     def down(self) -> None:
         with self._lock:
@@ -1124,8 +1151,9 @@ class ControlRelay:
     def _count(self, source: socket.socket, target: socket.socket) -> None:
         """Relay a worker's requests, counting each one's path."""
         pending: bytes = b""
+        reply: bytes = b""
         try:
-            while data := source.recv(65536):
+            while (data := source.recv(65536)) and not (reply := self._reply(data)):
                 pending += data
                 end: int = 0
                 for request in _RUN_REQUEST.finditer(pending):
@@ -1134,11 +1162,31 @@ class ControlRelay:
                     end = request.end()
                 pending = pending[end:][-512:]
                 target.sendall(data)
+            source.sendall(reply)
         except OSError:
             pass
         finally:
             source.close()
             target.close()
+
+    def _reply(self, data: bytes) -> bytes:
+        """Count each request in `data` by its path, and the answer to send instead of relaying
+        it, which is empty unless a test set one for one of those paths."""
+        statuses: list[int] = []
+        with self._lock:
+            for request in _REQUEST_PATH.finditer(data):
+                path: str = request.group(1).decode()
+                self.paths[path] += 1
+                for pattern in self.stalls:
+                    for _ in fnmatch.filter([path], pattern):
+                        self._answers_flow.clear()
+                statuses += self.answers[path][:1]
+                del self.answers[path][:1]
+        return b"".join(
+            f"HTTP/1.1 {status} Relay\r\ncontent-type: application/json\r\n"
+            "content-length: 2\r\nconnection: close\r\n\r\n{}".encode()
+            for status in statuses[-1:]
+        )
 
     def _pump(self, source: socket.socket, target: socket.socket) -> None:
         """Relay the server's answers."""
@@ -1153,6 +1201,7 @@ class ControlRelay:
                         )
                     self.calendar_edits.clear()
                 pending = pending[-10:]
+                self._answers_flow.wait()
                 target.sendall(data)
         except OSError:
             pass

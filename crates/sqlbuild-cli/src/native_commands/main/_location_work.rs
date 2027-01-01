@@ -38,11 +38,20 @@ pub(crate) async fn run_location_work(
     tokio::pin!(stopped);
     let deadline = lease_deadline(claim.lease_expires_at);
     let pings: Option<WorkProgressPings> = work_progress(client, &claim, session_id);
-    if matches!(claim.request.work, LocationWork::Republish { .. }) {
+    let republish = matches!(claim.request.work, LocationWork::Republish { .. });
+    if republish && options.checkout.is_none() {
         return Ok(republish_turn(&claim, deadline, pings));
     }
     let mut files: Vec<PathBuf> = Vec::new();
-    let outcome = if generation == Some(claim.generation)
+    let outcome = if republish {
+        LocationWorkOutcome::PublishFailed {
+            generation: claim.generation,
+            error: format!(
+                "Target {} has artifact_store configured. Use `sqb publish`.",
+                options.target
+            ),
+        }
+    } else if generation == Some(claim.generation)
         && files_unchanged(&options.project_dir, watched, &[])
     {
         let mut shutting_down = false;

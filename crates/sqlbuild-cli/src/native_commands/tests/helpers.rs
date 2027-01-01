@@ -97,6 +97,7 @@ pub(super) fn one_location() -> Vec<WarehouseStateLocation> {
 /// A location in `directory` served by an unreachable server.
 pub(super) fn location_options(directory: &Path) -> LocationServe {
     LocationServe {
+        checkout: None,
         project_dir: directory.to_path_buf(),
         server_url: "http://127.0.0.1:1".into(),
         location_id: Uuid::nil(),

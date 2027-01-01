@@ -218,6 +218,13 @@ class ComposeStack:
             self.docker(
                 "build", "--file", str(dockerfile), "--tag", f"{self.name}:{version}", str(project)
             )
+            # A location installs each uploaded checkout's locked dependencies with uv.
+            assert (
+                "uv "
+                in self.docker(
+                    "run", "--rm", "--entrypoint", "uv", f"{self.name}:{version}", "--version"
+                ).stdout
+            ), "a project image built on the runtime stage keeps uv"
             images.append(
                 self.docker(
                     "image", "inspect", "--format", "{{.Id}}", f"{self.name}:{version}"

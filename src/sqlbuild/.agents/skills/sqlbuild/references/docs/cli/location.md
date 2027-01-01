@@ -12,15 +12,15 @@ Online: https://sqlbuild.com/docs/cli/location/
 - Provide settings and secrets
 - Republish
 
-Run a code location: it compiles the project in its own Python environment, publishes it to the
-server, and publishes again when the project changes:
+Run a code location to compile and publish snapshots to the server. It watches the project folder
+unless the server configures the target for [checkout uploads](publish.md).
 
 ```bash
 export SQLBUILD_LOCATION_TOKEN=...
 sqb location serve --server https://control.example.com --location-id "$LOCATION_ID" --target production
 ```
 
-With a separate `sqb server`, keep a SQLite control database and a local
+The location prints its mode and the reason at startup. On a folder target, keep a SQLite control database and a local
 [output folder](../concepts/orchestration/server.md#keep-run-output) outside the project or under
 the project's `.sqlbuild` folder. Otherwise the location treats their writes as project edits.
 
@@ -140,7 +140,7 @@ again and reconnects once.
 
 ## Republish
 
-Ask a served location to compile and publish again, for example after a deploy of a system its
+On a folder target, ask a served location to compile and publish again, for example after a deploy of a system its
 [discover functions](../concepts/python-nodes/discovered-nodes.md) read from. Every discover
 function runs, as with `r` in `sqb dev`.
 

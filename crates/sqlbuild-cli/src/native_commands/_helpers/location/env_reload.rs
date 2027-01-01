@@ -32,7 +32,11 @@ pub(crate) fn effective_environment() -> Vec<(OsString, OsString)> {
 
 /// Re-read the env file, keeping the last good read with a warning; an interpreter compares `effective_environment` with the one it started with.
 pub(crate) fn reload_env_file(options: &LocationServe) {
-    match load_env_file(&options.project_dir, Some(&options.target)) {
+    let root = options
+        .checkout
+        .as_ref()
+        .map_or(&options.project_dir, |checkout| &checkout.state_dir);
+    match load_env_file(root, Some(&options.target)) {
         Ok(Some(load)) => {
             let before: Vec<(OsString, OsString)> = effective_environment();
             let differing_before: Vec<String> = env_file_marker()

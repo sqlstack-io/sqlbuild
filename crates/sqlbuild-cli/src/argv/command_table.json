@@ -182,6 +182,24 @@
      }
     },
     {
+     "name": "publish",
+     "parser": {
+      "prog": "sqb publish",
+      "description": "Publish this checkout as the default snapshot and wait for the location to compile it.",
+      "groups": [{"title": "positional arguments"}, {"title": "options"}],
+      "actions": [
+       {"shared": "help"},
+       {"kind": "store", "options": ["--server"], "dest": "location_server_url", "help": "control API origin; SQLBUILD_API_KEY requires this or SQLBUILD_CONTROL_SERVER", "group": 1},
+       {"kind": "store", "options": ["--location-id"], "dest": "location_id", "help": "registered location name or UUID", "group": 1},
+       {"kind": "store", "options": ["--target"], "dest": "target", "help": "configured project target to compile (default: the project's default target)", "group": 1},
+       {"kind": "store", "options": ["--snapshot"], "dest": "snapshot", "help": "snapshot to publish (only default is available)", "group": 1},
+       {"kind": "store", "options": ["--project-dir", "--sqb-project-dir"], "dest": "project_dir", "default": {"suppress": true}, "help": "SQLBuild project directory (default: the current directory)", "group": 1},
+       {"shared": "login_no_browser"},
+       {"shared": "allow_http_login"}
+      ]
+     }
+    },
+    {
      "name": "location",
      "parser": {
       "prog": "sqb location",
@@ -970,7 +988,7 @@
           "name": "create-service-account",
           "parser": {
            "prog": "sqb admin create-service-account",
-           "description": "Add a service account with a built-in role everywhere and print its API key once, alone on stdout; store it now, it isn't shown again. Only the key's hash is kept.",
+           "description": "Add a service account and print its API key once, alone on stdout; store it now, it isn't shown again. Only the key's hash is kept.",
            "groups": [
             {
              "title": "positional arguments"
@@ -1000,12 +1018,15 @@
               "viewer",
               "operator",
               "developer",
-              "admin"
+              "admin",
+              "publisher"
              ],
              "required": true,
-             "help": "built-in role everywhere",
+             "help": "built-in role everywhere or publisher for one location and target",
              "group": 1
             },
+            {"kind": "store", "options": ["--location-id"], "dest": "publish_location", "help": "location UUID for a publish-only key", "group": 1},
+            {"kind": "store", "options": ["--target"], "dest": "publish_target", "help": "target for a publish-only key", "group": 1},
             {
              "kind": "store",
              "options": [

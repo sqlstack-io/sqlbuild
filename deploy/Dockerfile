@@ -10,7 +10,9 @@ COPY dist/*.whl /wheels/
 RUN python -m pip install --no-cache-dir /wheels/*.whl && rm -rf /wheels
 
 FROM install-${SQLBUILD_SOURCE} AS runtime
-RUN useradd --uid 10001 --create-home sqlbuild \
+# A location installs each uploaded checkout's locked dependencies with uv.
+RUN python -m pip install --no-cache-dir uv==0.12.9 \
+    && useradd --uid 10001 --create-home sqlbuild \
     && mkdir -p /project/target /project/logs /warehouse \
     && chown sqlbuild:sqlbuild /project /project/target /project/logs /warehouse
 ENV PYTHONUNBUFFERED=1

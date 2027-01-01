@@ -41,6 +41,13 @@ pub struct RetentionPolicies {
     pub run_output: Option<(dagnet_server::run_output::models::OutputStore, u16)>,
 }
 
+/// One verified upload, still pending or already bound to a generation.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Checkout {
+    pub snapshot_id: Uuid,
+    pub source: dagnet_store::snapshots::models::Source,
+}
+
 /// One pooled outbound connection; the location never receives a store handle.
 #[derive(Clone, Debug)]
 pub struct LocationWorkClient {

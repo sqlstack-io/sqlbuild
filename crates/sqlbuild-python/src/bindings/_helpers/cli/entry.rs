@@ -858,6 +858,33 @@ fn parsed_invocation<'py>(
         };
     }
     let mut namespace: Bound<'py, PyDict> = namespace_of(&args)?;
+    if let Ok(payload) = std::env::var(sqlbuild_cli::launcher::constants::WORKER_CHECKOUT)
+        && namespace
+            .get_item("location_command")?
+            .is_some_and(|action| action.eq("execute").unwrap_or(false))
+    {
+        crate::bindings::_helpers::native_host::publication::start_worker(
+            &namespace,
+            argv.extract()?,
+            &payload,
+        )?;
+    }
+    if namespace.get_item("command")?.is_some_and(|command| {
+        command
+            .eq(sqlbuild_cli::launcher::constants::PUBLISH_COMMAND)
+            .unwrap_or(false)
+    }) {
+        return match crate::bindings::_helpers::native_host::publication::publish(&namespace) {
+            Ok(()) => exit(py, 0),
+            Err(error) if error.is_instance_of::<pyo3::exceptions::PyKeyboardInterrupt>(py) => {
+                Err(error)
+            }
+            Err(error) => {
+                write_stderr(py, &format!("Publication failed: {}\n", error.value(py)))?;
+                exit(py, 1)
+            }
+        };
+    }
     let mut argv: Bound<'py, PyAny> = argv.clone();
     let typed: Option<Vec<String>> = match argv.extract() {
         Ok(typed) => Some(typed),

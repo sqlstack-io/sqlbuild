@@ -1492,6 +1492,44 @@ class WaitingRepublishTestCase:
 
 
 @dataclass(frozen=True)
+class CheckoutPublishTestCase:
+    description: str
+    target: str
+    expected_generation: int
+    # The scheduled job's `schedule` line, or empty when the project's calendar goes unused.
+    schedule: str
+    renews_calendar: bool
+    backend: str
+
+
+@dataclass(frozen=True)
+class PublishRoleTestCase:
+    """A project role granting `snapshot.publish` on development only, on one control store."""
+
+    description: str
+    backend: str
+    expected_refusal: str
+    expected_key_refusal: str
+
+
+@dataclass(frozen=True)
+class FolderCalendarRenewalTestCase:
+    description: str
+    target: str
+    generation: int
+    # The calendar result the location records for the folder-published snapshot.
+    expected_outcome: str
+
+
+@dataclass(frozen=True)
+class RecoveryUploadTestCase:
+    description: str
+    target: str
+    # The generation the next upload gets once the location serves the held one.
+    expected_generation: int
+
+
+@dataclass(frozen=True)
 class KeyedRepublishTestCase:
     description: str
     role: str

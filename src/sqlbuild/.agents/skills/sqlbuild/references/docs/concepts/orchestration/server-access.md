@@ -89,6 +89,7 @@ sqb admin create-service-account orders-deploy --role developer --description "R
 
 | Command | Effect |
 | --- | --- |
+| `sqb admin create-service-account NAME --role publisher --location-id UUID --target prod` | Prints a key that can only [publish the default snapshot](../../cli/publish.md) for that location and target |
 | `sqb admin create-service-account NAME --role ROLE` | Creates an account (`viewer`, `operator`, `developer`, or `admin`) and prints its key (or import one with `--key-from-env VAR`) |
 | `sqb admin rotate-service-account NAME` | Issues a new key; optional `--overlap-minutes` (up to `1440`) keeps the previous key working |
 | `sqb admin disable-service-account NAME` / `enable-service-account NAME` | Revokes or restores the account's keys |
@@ -127,8 +128,40 @@ permissions = ["view.evidence"]
   [start from a run's settings](../selectors.md#starting-from-the-runs-settings): it
   returns the run's variable values to anyone with `view`, so a local rerun can repeat them.
 - `trigger.toggle` and `sensor.reset_cursor` require permission on every node the schedule's job
-  writes (or every node of the target for sensors). `location.republish` covers republishing.
+  writes (or every node of the target for sensors).
+- `snapshot.publish` lets a person approve an uploaded checkout from [`sqb publish`](../../cli/publish.md)
+  on the location and target the role is assigned for. Only Admin has it by default; see
+  [Let developers publish to a development target](#let-developers-publish-to-a-development-target).
+  `location.republish` lets a person republish the location's code without granting permission to
+  upload a checkout.
 - `data.preview` covers [previewing a model's rows](../../cli/preview.md#previewing-through-a-server)
   on a location and target. Developer and admin roles have it, because each preview uses warehouse
   time.
 - Assign a project role via `POST /api/admin/roles` using the role key. Grants add up across roles.
+
+### Let developers publish to a development target
+
+Define a role that grants `snapshot.publish`, publish it with the project, then assign it on the
+development target only:
+
+```toml
+[roles.development_publisher]
+description = "Publish development checkouts"
+
+[[roles.development_publisher.grants]]
+nodes = ["sql/models"]
+permissions = ["snapshot.publish"]
+```
+
+```json
+{"principal_id": "PERSON_UUID", "role": "development_publisher", "location_id": "LOCATION_UUID", "target": "development"}
+```
+
+A person holding this role approves `sqb publish --target development`. Approving the same
+checkout for `production` is refused with `missing snapshot.publish permission for this target`.
+
+- The grant counts only when its selector matches at least one node in the target's current
+  snapshot. The first publish to a new target needs an admin or a publisher key.
+- CI can't approve a checkout. Give a pipeline a
+  [publisher key](#service-accounts) created for one location and target; the server refuses it
+  on any other target.

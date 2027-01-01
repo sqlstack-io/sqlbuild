@@ -27,7 +27,7 @@ use dagnet_commands::argv::models::{Namespace, Stream};
 use dagnet_commands::roles::main::control_roles::control_roles;
 use dagnet_commands::roles::main::start_standby::start_standby;
 use dagnet_commands::roles::main::supervise_control_roles::supervise_control_roles;
-use dagnet_commands::server_config::main::read_server_config::read_server_config;
+use dagnet_commands::server_config::main::read_publication_config::read_publication_config;
 use sqlbuild_orchestration::api::main::serve_standby::serve_standby;
 use sqlbuild_orchestration::snapshots::main::cache::snapshot_cache_summaries::snapshot_cache_summaries;
 
@@ -36,7 +36,7 @@ pub(crate) async fn run_control(
     namespace: &Namespace,
     standalone: bool,
 ) -> Result<(), ControlError> {
-    let mut config = read_server_config(namespace)?;
+    let mut config = read_publication_config(namespace)?;
     config.server.cli_session_minutes = None;
     let address = control_address(namespace, standalone, &config.server)?;
     let (authentication, mut facts) = control_api_settings(namespace, standalone, &config)?;

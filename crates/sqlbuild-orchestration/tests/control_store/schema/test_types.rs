@@ -153,16 +153,16 @@ pub(crate) struct ShippedMigrationFilesTestCase {
 pub(crate) struct SchemaComponentsTestCase {
     pub(crate) description: &'static str,
     pub(crate) dialect: &'static StoreDialect,
-    pub(crate) expected_components: [&'static str; 2],
+    pub(crate) expected_components: [&'static str; 3],
     /// How many versions past the history each component ends at, in `expected_components` order.
-    pub(crate) expected_versions_past_history: [i64; 2],
+    pub(crate) expected_versions_past_history: [i64; 3],
 }
 
 pub(crate) struct ComponentMigrationTestCase {
     pub(crate) description: &'static str,
     pub(crate) dialect: &'static StoreDialect,
     /// How many versions past the history each component ends at: core, then sqlbuild.
-    pub(crate) expected_versions_past_history: [i64; 2],
+    pub(crate) expected_versions_past_history: [i64; 3],
 }
 
 pub(crate) struct DeliveredDecisionsIndexTestCase {

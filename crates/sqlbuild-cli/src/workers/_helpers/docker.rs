@@ -1,5 +1,7 @@
 //! Bind the host's container identity, job resources and invocation to the launcher.
-use crate::workers::_helpers::invocation::{arguments, environment, excluded};
+use crate::workers::_helpers::invocation::{
+    arguments, checkout_environment, environment, excluded,
+};
 use crate::workers::constants::{CLAIM_LABEL, DOCKER_IDENTITY};
 use dagnet_server::runs::models::RunKind;
 use dagnet_server::sandbox_workers::models::{
@@ -37,13 +39,17 @@ pub(super) async fn launch(
             .map_err(LaunchFailure::Failed)?,
         _ => None,
     };
+    let checkout = checkout_environment(store, claim)
+        .await
+        .map_err(LaunchFailure::Failed)?;
     child
         .launch(
             location,
             arguments(&SandboxWorker::Docker(location).scope(), claim),
-            (environment(claim, bearer), |name: &str| {
-                excluded(name, control_variable)
-            }),
+            (
+                environment(claim, bearer).into_iter().chain(checkout),
+                |name: &str| excluded(name, control_variable),
+            ),
             resources.unwrap_or_default(),
         )
         .await

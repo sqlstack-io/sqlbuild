@@ -280,6 +280,37 @@ fn same_schema(
     left.schema.eq_ignore_ascii_case(&right.schema) && database(left) == database(right)
 }
 
+pub(super) fn checked_snapshot<'py>(
+    py: Python<'py>,
+    arguments: &KeywordArguments<'py>,
+) -> PyResult<Result<(CompiledSnapshot<'py>, ProjectAdapter<'py>), LocationRuleFailure>> {
+    let directory = arguments
+        .value("project_dir")?
+        .extract::<std::path::PathBuf>()?;
+    let input = metadata(py, arguments, &directory)?;
+    let ((mut snapshot, blocked, compiled), project) = compile_location(py, arguments, &input)?;
+    checked_contracts(
+        &field(&compiled, "project")?,
+        &project.adapter,
+        (
+            &new_record_with(
+                py,
+                RecordId::CompilePipelineOptions,
+                &[("selected_target", arguments.value("selected_target")?)],
+            )?,
+            &py.None().into_bound(py),
+        ),
+    )?;
+    if let Some(failure) = load_rules(py, arguments, (&project, &compiled))? {
+        return Ok(Err(failure));
+    }
+    snapshot.input = add_connection(
+        snapshot.input,
+        (&project, &arguments.value("selected_target")?),
+    )?;
+    Ok(Ok(((snapshot, blocked, compiled), project)))
+}
+
 pub(super) fn publish_location<'py>(
     py: Python<'py>,
     (arguments, serving_startup): (&KeywordArguments<'py>, Option<bool>),
@@ -301,54 +332,14 @@ pub(super) fn publish_location<'py>(
             "SQLBUILD_LOCATION_TOKEN must not be blank",
         ));
     }
-    let directory = arguments
-        .value("project_dir")?
-        .extract::<std::path::PathBuf>()?;
-    let input = metadata(py, arguments, &directory)?;
-    let ((mut snapshot, _, compiled), project) = compile_location(py, arguments, &input)?;
-    checked_contracts(
-        &field(&compiled, "project")?,
-        &project.adapter,
-        (
-            &new_record_with(
-                py,
-                RecordId::CompilePipelineOptions,
-                &[("selected_target", arguments.value("selected_target")?)],
-            )?,
-            &py.None().into_bound(py),
-        ),
-    )?;
-    if let Some(failure) = load_rules(py, arguments, (&project, &compiled))? {
-        return Ok(Err(failure));
-    }
-    snapshot.input = add_connection(
-        snapshot.input,
-        (&project, &arguments.value("selected_target")?),
-    )?;
+    let ((snapshot, _, compiled), project) = match checked_snapshot(py, arguments)? {
+        Ok(checked) => checked,
+        Err(failure) => return Ok(Err(failure)),
+    };
+    let input = &snapshot.input;
     let database_files: Vec<String> =
         target_database_files(&project, &arguments.value("selected_target")?)?;
-    let mut locations: BTreeSet<_> = snapshot
-        .input
-        .nodes
-        .values()
-        .filter_map(|node| {
-            let destination = &node.definition["destination"];
-            Some(WarehouseStateLocation {
-                database: destination["database"].as_str().map(str::to_owned),
-                schema: destination["schema"].as_str()?.to_owned(),
-            })
-        })
-        .collect();
-    let target_database: Option<String> =
-        field(&field(&compiled, "project")?, "effective_target_database")?.extract()?;
-    for own in own_tables_locations(&project, &compiled)? {
-        if !locations
-            .iter()
-            .any(|node| same_schema(node, &own, target_database.as_deref()))
-        {
-            locations.insert(own);
-        }
-    }
+    let locations = state_locations(&snapshot, &project, &compiled)?;
     let renew_calendars = snapshot.input.documents.contains_key("calendar_renewals");
     let allowed: Vec<String> = target_allowed_missing_secrets(
         &field(&project.discovered, "project_config")?,
@@ -419,7 +410,7 @@ pub(super) fn publish_location<'py>(
         PublishedGeneration {
             record,
             renew_calendars,
-            state_locations: locations.into_iter().collect(),
+            state_locations: locations,
             missing_secrets,
             secrets_needed_by,
         },
@@ -552,4 +543,26 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         ],
     )?;
     Ok(())
+}
+
+pub(super) fn state_locations<'py>(
+    snapshot: &NativeOrchestrationSnapshot,
+    project: &ProjectAdapter<'py>,
+    compiled: &Bound<'py, PyAny>,
+) -> PyResult<Vec<WarehouseStateLocation>> {
+    let mut locations =
+        sqlbuild_orchestration::snapshots::main::reads::state_destinations::state_destinations(
+            &snapshot.input.nodes,
+        );
+    let target_database: Option<String> =
+        field(&field(compiled, "project")?, "effective_target_database")?.extract()?;
+    for own in own_tables_locations(project, compiled)? {
+        if !locations
+            .iter()
+            .any(|node| same_schema(node, &own, target_database.as_deref()))
+        {
+            locations.insert(own);
+        }
+    }
+    Ok(locations.into_iter().collect())
 }

@@ -99,6 +99,16 @@ const SQLITE_CHECKSUMS: &[(&str, i64, &str)] = &[
         "ff14dab4e109f795f48da7d6c53cd62caf26def9c8d066c4c647364b27b98a17",
     ),
     (
+        "publications",
+        36,
+        "bd6bac2be2782622bf5dc804c7882adba318b2fb6da0e2c87f37bed7af26fc77",
+    ),
+    (
+        "publications",
+        37,
+        "dadc6f838e596a3005ff9e25287d4e19156b4e81c091d2d18d7183da2b2c3dd2",
+    ),
+    (
         "sqlbuild",
         34,
         "00c4a5cd5044988b1e35bd1ff146bf8f42c0e3c8ea86eb08d52717fd50bf2506",
@@ -171,6 +181,16 @@ const POSTGRES_CHECKSUMS: &[(&str, i64, &str)] = &[
         "core",
         43,
         "ff14dab4e109f795f48da7d6c53cd62caf26def9c8d066c4c647364b27b98a17",
+    ),
+    (
+        "publications",
+        36,
+        "bd6bac2be2782622bf5dc804c7882adba318b2fb6da0e2c87f37bed7af26fc77",
+    ),
+    (
+        "publications",
+        37,
+        "dadc6f838e596a3005ff9e25287d4e19156b4e81c091d2d18d7183da2b2c3dd2",
     ),
     (
         "sqlbuild",

@@ -2,6 +2,7 @@ pub(crate) mod api_standby;
 pub(crate) mod api_start;
 pub(crate) mod calendars;
 pub(crate) mod changed_build;
+pub(crate) mod checkout;
 pub(crate) mod compile_turn;
 pub(crate) mod compiler_discovery;
 pub(crate) mod compiler_publish;

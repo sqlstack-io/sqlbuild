@@ -19,6 +19,7 @@ pub(crate) async fn publish_snapshot_with_defaults(
     store: &ControlStore,
     input: &SnapshotInput,
     pause_new_triggers: bool,
+    publication: Option<Uuid>,
 ) -> Result<SnapshotRecord, ControlError> {
     let definitions = snapshot_definitions(input)?;
     let prepared: PreparedSnapshot = prepare_snapshot(input, &input.documents)?;
@@ -29,8 +30,31 @@ pub(crate) async fn publish_snapshot_with_defaults(
         &prepared,
     )
     .await?;
+    if let Some(id) = publication {
+        let target = dagnet_store::snapshots::models::Target {
+            location_id: input.location_id,
+            target: input.target.clone(),
+            allow_named_snapshots: false,
+        };
+        let source;
+        (transaction, source) =
+            dagnet_store::snapshots::main::record_publication::record_publication(
+                transaction,
+                (&target, dagnet_store::snapshots::constants::DEFAULT, id),
+                Ok(input.generation),
+            )
+            .await?;
+        if input.git_revision != source.commit
+            || input.git_dirty != source.dirty
+            || input.git_author.is_some()
+        {
+            return Err(ControlError::Invalid(
+                "Checkout provenance does not match the pending publication".into(),
+            ));
+        }
+    }
     let record = SnapshotRecord {
-        snapshot_id: Uuid::now_v7(),
+        snapshot_id: publication.unwrap_or_else(Uuid::now_v7),
         location_id: input.location_id,
         target: input.target.clone(),
         generation: input.generation,
@@ -54,6 +78,7 @@ pub(crate) async fn publish_snapshot_with_defaults(
         .changes
         .insert(Change::Snapshot(input.location_id, input.target.clone()));
     commit(transaction).await?;
+    super::_warm_snapshot_nodes::warm_snapshot_nodes(store, record.snapshot_id);
     Ok(record)
 }
 

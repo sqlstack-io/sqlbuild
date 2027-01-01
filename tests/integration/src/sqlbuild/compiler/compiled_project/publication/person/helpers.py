@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -423,3 +424,31 @@ def assert_build_syncs_coalesce(
         ).fetchall()
     assert queued == [(requester,)], "build syncs join the person's pending request"
     _ = build(unconfigured)
+
+
+PUBLICATION_LINK: re.Pattern[str] = re.compile(r"#publish:(\S+)")
+
+
+def publication_code(process: Popen[bytes], log: Path) -> str:
+    """The browser code `sqb publish` prints for a person to approve its checkout."""
+    deadline: float = time.monotonic() + 60
+    while PUBLICATION_LINK.search(log.read_text()) is None:
+        assert process.poll() is None and time.monotonic() < deadline, log.read_text()
+        time.sleep(0.1)
+    link: re.Match[str] | None = PUBLICATION_LINK.search(log.read_text())
+    assert link is not None
+    return link[1]
+
+
+def proxy_request(origin: str, username: str, path: str, body: Any) -> tuple[int, str]:
+    """A trusted proxy's request for `username`: its status code, and any refusal's reason."""
+    request: Request = Request(
+        origin + path,
+        data=json.dumps(body).encode(),
+        headers={"Origin": origin, "Content-Type": "application/json", "X-SQB-User": username},
+    )
+    try:
+        with urlopen(request, timeout=5) as response:
+            return response.status, response.read().decode()
+    except HTTPError as refused:
+        return refused.code, json.load(refused)["error"].split("; decision ")[0]

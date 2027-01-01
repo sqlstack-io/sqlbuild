@@ -1,55 +1,19 @@
 //! Coalesce source edits and retain the last good publication across isolated compiler failures.
-
-use dagnet_server::platform::models::LocationWorkScope;
-use dagnet_server::recall_delivery::main::run_recall_deliveries::run_recall_deliveries;
-
-use std::future::Future;
-use std::path::Path;
-
-use futures_util::future::try_join_all;
-
-use dagnet_server::platform::models::LocationWorkPoll;
-use dagnet_store::store::errors::ControlError;
-use sqlbuild_cache::project_snapshot::models::PathStamp;
-use sqlbuild_orchestration::platform::main::work::connect_location_work::connect_location_work;
-use sqlbuild_orchestration::platform::models::LocationWorkClient;
-use sqlbuild_orchestration::warehouse_metadata::models::WarehouseStateLocation;
-use tokio::sync::{mpsc, watch};
-use tokio::time::Instant;
-use uuid::Uuid;
-
-use crate::native_commands::_helpers::command::paths::{
-    exclude_location_databases, location_watch, observe_location_inputs,
+use crate::native_commands::_helpers::location::{
+    execution::report_location_health, held_copy::remove_stale_copies,
 };
-use dagnet_commands::terminal::main::write_output::write_output;
-
-use crate::native_commands::_helpers::location::compile_turn::compile_turn;
-use crate::native_commands::_helpers::location::execution::apply_dev_controls;
-use crate::native_commands::_helpers::location::execution::next_turn;
-use crate::native_commands::_helpers::location::held_copy::{
-    HELD_COPY, release_copy, remove_stale_copies,
-};
-use crate::native_commands::_helpers::location::plan_compiler::run_plan_compiler;
-use crate::native_commands::_helpers::location::plan_runtimes::{PLAN_RUNTIMES, hold_runtimes};
-use crate::native_commands::_helpers::location::plan_slots::{
-    follow_plan_wakes, poll_counted, run_plan_slot, share_plan_inputs,
-};
-use crate::native_commands::_helpers::location::republish::start_republish;
-use crate::native_commands::_helpers::location::sync_report::report_recovery;
-use crate::native_commands::_helpers::location::work::next_work_check;
-use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
-use crate::native_commands::main::_location_changed_build::report_changed_build;
-use crate::native_commands::main::_location_compiler::run_location_compiler;
-use crate::native_commands::main::_location_metadata::sync_location_metadata;
-use crate::native_commands::main::_location_work::run_location_work;
-use crate::native_commands::models::RecallDeliveries;
-use crate::native_commands::models::{
-    LocationMetadataSync, LocationRuntimeRequest, LocationServe, LocationWatch, LocationWorkTurn,
-    PlanSlotClaims,
-};
-use crate::native_commands::types::{PlanInputsSender, WorkPolling};
+use crate::native_commands::main::_serve_generation::serve_generation;
+use crate::native_commands::models::LocationServe;
+use dagnet_api::api::errors::ClientError;
 use dagnet_commands::argv::models::Stream;
+use dagnet_commands::location::main::location_heartbeats::location_heartbeats;
 use dagnet_commands::roles::main::shutdown_signal::shutdown_signal;
+use dagnet_commands::terminal::main::write_output::write_output;
+use dagnet_core::redaction::main::redact_error_text::redact_error_text;
+use dagnet_store::store::errors::ControlError;
+use sqlbuild_orchestration::platform::main::work::connect_location_work::connect_location_work;
+use std::path::Path;
+use uuid::Uuid;
 
 pub(super) async fn run_location(
     options: LocationServe,
@@ -60,254 +24,142 @@ pub(super) async fn run_location(
     let session_id = Uuid::now_v7();
     let client = connect_location_work((&options.server_url, bearer), options.location_id)
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    let poll = LocationWorkPoll {
-        session_id,
-        target: options.target.clone(),
-        scope: LocationWorkScope::Work,
-        held: Vec::new(),
+    let uploads = !options.dev_events
+        && tokio::select! {
+            result = shutdown_signal() => return result,
+            uploads = retried(|| client.uploads(&options.target)) => uploads?,
+        };
+    let mode = if uploads {
+        "uploaded checkouts (artifact_store configured)"
+    } else {
+        "watching project inputs (artifact_store not configured)"
     };
-    let (requests, receiver) = mpsc::channel(1);
-    let (inputs, slot_inputs) = watch::channel(None);
-    let mut runtimes: Vec<mpsc::Sender<LocationRuntimeRequest>> = Vec::new();
-    let mut planned: Vec<mpsc::Receiver<LocationRuntimeRequest>> = Vec::new();
-    for _ in 0..options.plan_slots {
-        let (runtime, requested) = mpsc::channel(1);
-        runtimes.push(runtime);
-        planned.push(requested);
-    }
-    let held = hold_runtimes(&PLAN_RUNTIMES, runtimes);
-    let claims = PlanSlotClaims::default();
-    let slot_poll = LocationWorkPoll {
-        scope: LocationWorkScope::Plans,
-        ..poll.clone()
-    };
-    let (republisher, controls) = dev_controls(options.dev_events);
-    let serving = async {
-        let _held = held;
-        tokio::select! {
-            result = watch_location(&options, script, (bearer, &client, (&poll, &claims.polling)), ((requests, &inputs), controls, &republisher)) => result,
-            result = try_join_all((0..options.plan_slots).map(|_| run_plan_slot(
-                (&options, script, &PLAN_RUNTIMES),
-                (&client, &slot_poll, &claims),
-                slot_inputs.clone(),
-            ))) => result.map(drop),
-            result = follow_plan_wakes(&client, &options.target, &claims) => result,
-            result = location_heartbeats(|| report_location_health(&options, bearer, session_id, sqlbuild_orchestration::platform::models::LocationHealth::Heartbeat {})) => result,
-            result = async {
-                let mut deliveries = RecallDeliveries { options: &options, script, bearer, session_id };
-                run_recall_deliveries(&mut deliveries, options.recall_delivery_seconds).await;
-                Ok(())
-            } => result,
-        }
-    };
-    let (serving, compiler, planners) =
-        tokio::join!(
-            serving,
-            run_location_compiler(
-                &options,
-                script,
-                receiver,
-                (&republisher, (bearer, session_id))
-            ),
-            try_join_all(planned.into_iter().map(|planned| run_plan_compiler(
-                (&options, script),
-                (planned, slot_inputs.clone())
-            )))
-        );
-    release_copy(&HELD_COPY);
-    serving.and(compiler).and(planners.map(drop))
-}
-
-async fn watch_location(
-    options: &LocationServe,
-    script: &Path,
-    (bearer, client, (poll, polling)): (
-        &str,
-        &LocationWorkClient,
-        (&LocationWorkPoll, &tokio::sync::Mutex<WorkRefusals>),
-    ),
-    ((requests, inputs), mut controls, republisher): (
-        (mpsc::Sender<LocationRuntimeRequest>, &PlanInputsSender),
-        watch::Receiver<DevControlState>,
-        &watch::Sender<DevControlState>,
-    ),
-) -> Result<(), ControlError> {
-    let mut watch = location_watch(&options.project_dir);
-    let mut recompiles: u64 = 0;
-    let mut compiled_inputs: Option<Vec<PathStamp>> = None;
-    let mut deferred_sync: Option<(Vec<WarehouseStateLocation>, i64)> = None;
-    let mut work_at = Instant::now() + LOCATION_WORK_IDLE_POLL;
-    let mut published_generation = None;
-    let mut metadata = None;
-    let mut clock = location_clock();
-    let stopped = shutdown_signal();
-    tokio::pin!(stopped);
     drop(write_output(&[(
         Stream::Stderr,
-        "Starting code location; watching project inputs...\n",
+        &format!("Starting code location for {}: {mode}...\n", options.target),
     )]));
+    if !uploads {
+        return serve_generation(options, script, bearer, (client, session_id)).await;
+    }
+    use crate::native_commands::_helpers::location::checkout::{compile, next_upload, pin};
+    let active = tokio::select! {
+        result = shutdown_signal() => return result,
+        active = retried(|| client.active_checkout(&options.target)) => active?,
+    };
+    let publishing = std::cell::Cell::new(false);
+    let (serving, polling, publishing) = (&options, &client, &publishing);
+    let waiting = |generation: i64| async move {
+        tokio::select! {
+            result = shutdown_signal() => Err(result),
+            result = location_heartbeats(|| report_location_health(serving, bearer, session_id, sqlbuild_orchestration::platform::models::LocationHealth::Heartbeat {})) => Err(result),
+            next = next_upload(serving, script, polling, (generation, publishing)) => Ok(next),
+        }
+    };
+    let mut active = match active {
+        Some((record, source, locations)) => {
+            let checkout =
+                source.map(
+                    |source| sqlbuild_orchestration::platform::models::Checkout {
+                        snapshot_id: record.snapshot_id,
+                        source,
+                    },
+                );
+            match checkout {
+                Some(checkout) => {
+                    match compile(&options, script, &checkout, record.generation).await {
+                        Ok((pinned, _)) => pinned,
+                        Err(error) => {
+                            drop(write_output(&[(
+                                Stream::Stderr,
+                                &format!(
+                                    "Checkout {} can't be served: {}. Retrying in 30 seconds or on the next upload.\n",
+                                    record.snapshot_id,
+                                    redact_error_text(&error.to_string())
+                                ),
+                            )]));
+                            let upload = waiting(record.generation + 1);
+                            tokio::pin!(upload);
+                            loop {
+                                let prepared = async {
+                                    tokio::time::sleep(
+                                        crate::native_commands::constants::CHECKOUT_PREPARE_RETRY,
+                                    )
+                                    .await;
+                                    compile(&options, script, &checkout, record.generation).await
+                                };
+                                tokio::select! {
+                                    waited = &mut upload => break match waited {
+                                        Ok(next) => next?,
+                                        Err(result) => return result,
+                                    },
+                                    prepared = prepared => {
+                                        if let Ok((pinned, _)) = prepared {
+                                            drop(write_output(&[(
+                                                Stream::Stderr,
+                                                &format!(
+                                                    "Prepared checkout {} again.\n",
+                                                    record.snapshot_id
+                                                ),
+                                            )]));
+                                            if !publishing.get() {
+                                                break pinned;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                None => {
+                    let mut pinned = pin(&options, script, record.generation, None).await?;
+                    if let Some(active) = pinned.checkout.as_mut() {
+                        active.locations = locations;
+                        active.calendar_snapshot = Some(record.snapshot_id);
+                    }
+                    pinned
+                }
+            }
+        }
+        None => match waiting(1).await {
+            Ok(first) => first?,
+            Err(result) => return result,
+        },
+    };
     loop {
-        if let Some(result) = next_turn(
-            &mut clock,
-            (published_generation, &watch, &metadata),
-            stopped.as_mut(),
-        )
-        .await
-        {
-            return result;
-        }
-        let Some(applied) = apply_dev_controls(
-            (options, script, (bearer, poll.session_id)),
-            (*controls.borrow_and_update(), recompiles),
-            (watch, metadata, deferred_sync),
-            stopped.as_mut(),
-        )
-        .await?
-        else {
-            return Ok(());
+        let generation = active
+            .checkout
+            .as_ref()
+            .and_then(|checkout| checkout.generation.checked_add(1))
+            .ok_or_else(|| ControlError::Invalid("No next generation available".into()))?;
+        active = tokio::select! {
+            result = serve_generation(active, script, bearer, (client.clone(), session_id)) => return result,
+            next = next_upload(&options, script, &client, (generation, publishing)) => next?,
         };
-        (recompiles, (watch, metadata, deferred_sync)) = applied;
-        let ready;
-        (watch, ready) = observe_location_inputs(&options.project_dir, watch);
-        let current: bool = !ready && watch.attempted.as_ref() == Some(&watch.observed);
-        share_plan_inputs(inputs, published_generation.filter(|_| current), &watch);
-        if !ready {
-            let connected: bool = controls.borrow().warehouse == Some(true);
-            let Some(idle) = poll_location(
-                (options, script, (&requests, connected)),
-                (client, (poll, polling), (published_generation, republisher)),
-                (watch, work_at, metadata),
-                stopped.as_mut(),
-            )
-            .await?
-            else {
-                return Ok(());
-            };
-            (watch, work_at, metadata) = idle;
-            continue;
-        }
-        let Some(turn) = compile_turn(
-            ((options, script), (bearer, client, poll), &requests),
-            ((watch, metadata, deferred_sync), compiled_inputs),
-            (&mut controls, stopped.as_mut()),
-        )
-        .await?
-        else {
-            return Ok(());
-        };
-        (
-            ((watch, metadata, deferred_sync), compiled_inputs),
-            published_generation,
-        ) = turn;
     }
 }
 
-/// Named work and metadata share one idle turn; what changed is planned after a sync completes.
-async fn poll_location(
-    (options, script, (runtime, connected)): (
-        &LocationServe,
-        &Path,
-        (&mpsc::Sender<LocationRuntimeRequest>, bool),
-    ),
-    (client, (poll, polling), (generation, republisher)): WorkPolling<'_>,
-    (mut watch, mut work_at, mut metadata): (LocationWatch, Instant, Option<LocationMetadataSync>),
-    stopped: impl Future<Output = Result<(), ControlError>>,
-) -> Result<Option<(LocationWatch, Instant, Option<LocationMetadataSync>)>, ControlError> {
-    tokio::pin!(stopped);
-    let current: bool = watch.attempted.as_ref() == Some(&watch.observed);
-    if current {
-        if Instant::now() >= work_at {
-            if let (Some(snapshot), Some(_)) = (watch.calendar_snapshot, generation) {
-                tokio::select! {
-                    result = &mut stopped => { result?; return Ok(None); },
-                    () = crate::native_commands::_helpers::location::calendars::renew_calendar((options, script), (client, poll.session_id), snapshot) => {},
-                }
-            }
-            let poll = LocationWorkPoll {
-                scope: match generation {
-                    Some(_) => LocationWorkScope::Work,
-                    None => LocationWorkScope::RepublishOnly,
-                },
-                ..poll.clone()
-            };
-            let (claim, refusals) = tokio::select! {
-                result = &mut stopped => { result?; return Ok(None); },
-                polled = poll_counted(client, &poll, polling) => polled?,
-            };
-            watch.refusals = refusals;
-            let turn = match claim {
-                Some(claim) => {
-                    let Some(turn) = run_location_work(
-                        (options, script, (runtime, connected)),
-                        (
-                            client,
-                            poll.session_id,
-                            (
-                                &watch.rules,
-                                (&watch.local_files, &watch.output_folders),
-                                &watch.observed.0,
-                            ),
+/// `read`'s answer, asked again each second while the server is unreachable or answers with a failure a retry can fix.
+async fn retried<T, F: Future<Output = Result<T, ClientError>>>(
+    read: impl Fn() -> F,
+) -> Result<T, ControlError> {
+    let mut reported = false;
+    loop {
+        match read().await {
+            Ok(answer) => return Ok(answer),
+            Err(error) if error.retryable() => {
+                if !std::mem::replace(&mut reported, true) {
+                    drop(write_output(&[(
+                        Stream::Stderr,
+                        &format!(
+                            "Waiting for the control server: {}\n",
+                            redact_error_text(&error.to_string())
                         ),
-                        (claim, generation, &mut watch.refusals),
-                        stopped.as_mut(),
-                    )
-                    .await?
-                    else {
-                        return Ok(None);
-                    };
-                    turn
+                    )]));
                 }
-                None => LocationWorkTurn::default(),
-            };
-            work_at = next_work_check(&turn, Instant::now());
-            watch = start_republish(republisher, turn.republish, watch);
-            watch = exclude_location_databases(&options.project_dir, turn.files, watch);
-            if turn.sync
-                && let Some(state) = metadata.as_mut()
-            {
-                state.request_sync();
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             }
-        }
-        if generation.is_some()
-            && let Some(state) = metadata.take()
-        {
-            let syncing = !state.idle;
-            metadata = sync_location_metadata(
-                state,
-                (options, script, &watch),
-                (client, poll),
-                stopped.as_mut(),
-            )
-            .await?;
-            let Some(state) = metadata.as_mut() else {
-                return Ok(None);
-            };
-            let unsynced: bool = state.locations.is_empty();
-            let completed: bool = syncing && state.idle && !state.halted;
-            report_recovery(state, completed);
-            if (completed || unsynced) && state.take_replan() {
-                let Some(reported) = report_changed_build(
-                    (options, runtime, &watch),
-                    (client, poll.session_id, state.generation),
-                    stopped.as_mut(),
-                )
-                .await?
-                else {
-                    return Ok(None);
-                };
-                if !unsynced {
-                    state.planned(reported);
-                }
-            }
+            Err(error) => return Err(ControlError::Invalid(error.to_string())),
         }
     }
-    Ok(Some((watch, work_at, metadata)))
 }
-use crate::native_commands::_helpers::location::execution::report_location_health;
-use dagnet_commands::location::main::{
-    dev_controls::dev_controls, location_clock::location_clock,
-    location_heartbeats::location_heartbeats,
-};
-use dagnet_commands::location::models::DevControlState;
-
-use dagnet_commands::location::models::WorkRefusals;

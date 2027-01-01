@@ -55,6 +55,7 @@ async fn call_sensor(
     (location_id, event, timeout_seconds): (Uuid, Option<&SensorEvent>, u32),
 ) -> Result<Option<SensorFunctionOutcome>, ControlError> {
     let options = LocationServe {
+        checkout: None,
         project_dir: trial.project_dir.clone(),
         server_url: match &trial.source {
             EventSource::Server { origin, .. } => origin.clone(),

@@ -24,7 +24,8 @@ project roles.
 
 `server.toml` is read once at start-up; restart the server after editing it. CLI flags override the
 file, and an unknown section or key stops the server at start-up. Keep secrets in environment
-variables rather than in `server.toml`.
+variables rather than in `server.toml`. To deploy with `sqb publish`, set a target's
+[`artifact_store`](../../cli/publish.md#configure-checkout-uploads).
 
 On Linux with glibc, `sqb server` and the server in `sqb dev` use at most two allocation arenas
 by default to reduce memory retained after large requests. To choose another limit, set

@@ -1,7 +1,10 @@
 //! Both launchers hand off the same scoped invocation and exclude privileged credentials.
 
+use crate::launcher::constants::WORKER_CHECKOUT;
 use crate::native_commands::constants::DEFAULT_CONTROL_DATABASE_VARIABLE;
 use dagnet_commands::server_config::constants::CONTROL_URL_FILE_SUFFIX;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 use sqlbuild_core::process_environment::constants::INVOCATION_CONTEXT_ENV;
 use sqlbuild_core::process_environment::constants::RUN_TOKEN_VARIABLE;
 use sqlbuild_orchestration::platform::constants::PLATFORM_WEBHOOK_VARIABLE;
@@ -47,6 +50,29 @@ pub(in crate::workers) fn excluded(name: &str, control_variable: &str) -> bool {
             "SQLBUILD_CONTROL_DATABASE_URL" | "SQLBUILD_LOCATION_TOKEN" | "SQLBUILD_RUN_TOKEN"
         )
         || name == INVOCATION_CONTEXT_ENV
+        || name == WORKER_CHECKOUT
+}
+
+pub(super) async fn checkout_environment(
+    store: &ControlStore,
+    claim: &RunClaim,
+) -> Result<Option<(&'static str, String)>, ControlError> {
+    let request = &claim.request;
+    let source = dagnet_store::snapshots::main::default_source::default_source(
+        store,
+        (request.location_id, &request.target, request.snapshot_id),
+    )
+    .await?;
+    let Some(source) = source else {
+        return Ok(None);
+    };
+    let checkout = sqlbuild_orchestration::platform::models::Checkout {
+        snapshot_id: request.snapshot_id,
+        source,
+    };
+    let payload = serde_json::to_string(&checkout)
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    Ok(Some((WORKER_CHECKOUT, payload)))
 }
 
 pub(in crate::workers) fn environment(

@@ -107,14 +107,16 @@ impl ClaimedWorker {
         .await?;
         let local_command = match location {
             SandboxWorker::Local(location) => {
-                match started_copy(store, location, claim).await.and_then(|copy| {
-                    prepare_spawn(
-                        (location, copy.as_deref()),
-                        claim,
-                        &credential.bearer,
-                        control_variable,
-                    )
-                }) {
+                match started_copy(store, location, claim)
+                    .await
+                    .and_then(|(copy, checkout)| {
+                        prepare_spawn(
+                            (location, copy.as_deref(), checkout),
+                            claim,
+                            &credential.bearer,
+                            control_variable,
+                        )
+                    }) {
                     Ok(command) => Some(command),
                     Err(error) => {
                         worker.launch_failure = Some("local_preparation_failed");
@@ -215,7 +217,11 @@ impl ClaimedWorker {
 }
 /// The worker holds its claim's ownership before it runs any code; other platforms never adopt. It leads its own process group, so a terminal's Ctrl+C reaches the server, not the worker, and stopping the worker stops everything it started.
 fn prepare_spawn(
-    (location, copy): (&LocalSandboxWorker, Option<&Path>),
+    (location, copy, checkout): (
+        &LocalSandboxWorker,
+        Option<&Path>,
+        Option<(&'static str, String)>,
+    ),
     claim: &RunClaim,
     bearer: &str,
     control_variable: &str,
@@ -236,24 +242,32 @@ fn prepare_spawn(
         )
         .envs(environment(claim, bearer))
         .envs(location.written.iter().cloned())
+        .env_remove(crate::launcher::constants::WORKER_CHECKOUT)
+        .envs(checkout)
         .envs(copy.map(|_| (PROJECT_STATE_DIR_VARIABLE, &location.project_dir)));
     LocalSpawn::prepare(command, &location.claim(claim.claim_id, WORKER_NAMES))
 }
 
-/// The copy of the claim's snapshot when the location has published a newer one since, or none to start from the project itself.
+/// An upload always uses its verified checkout, even when it is still current.
 async fn started_copy(
     store: &ControlStore,
     location: &LocalSandboxWorker,
     claim: &RunClaim,
-) -> Result<Option<PathBuf>, ControlError> {
+) -> Result<(Option<PathBuf>, Option<(&'static str, String)>), ControlError> {
     let request = &claim.request;
+    if let Some(checkout) = super::invocation::checkout_environment(store, claim).await? {
+        return Ok((None, Some(checkout)));
+    }
     let current = current_snapshot_record(store, request.location_id, &request.target).await?;
     if current.is_none_or(|current| current.snapshot_id == request.snapshot_id) {
-        return Ok(None);
+        return Ok((None, None));
     }
-    Ok(snapshot_copy(
-        &location.project_dir.join(SNAPSHOT_FILES_DIRECTORY),
-        (request.location_id, request.snapshot_id),
+    Ok((
+        snapshot_copy(
+            &location.project_dir.join(SNAPSHOT_FILES_DIRECTORY),
+            (request.location_id, request.snapshot_id),
+        ),
+        None,
     ))
 }
 

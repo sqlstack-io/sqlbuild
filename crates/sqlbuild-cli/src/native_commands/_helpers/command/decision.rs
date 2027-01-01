@@ -139,6 +139,7 @@ pub(crate) fn control_api_settings(
                 scheduler_enabled(namespace, standalone, &config.server),
             ),
             output: None,
+            publication_targets: default_targets(config)?,
             audit,
             statistics,
             snapshots,
@@ -379,4 +380,19 @@ fn anonymous_run_reads(
                 .permissions
                 .contains(&RunReadPermission::ViewEvidence),
     })
+}
+
+fn default_targets(
+    config: &ServerConfig,
+) -> Result<dagnet_server::api::types::PublicationTargets, ControlError> {
+    let targets = config.targets.clone().unwrap_or_default();
+    if targets
+        .values()
+        .any(|settings| settings.allow_named_snapshots)
+    {
+        return Err(ControlError::Invalid(
+            "Named snapshots are not available for SQLBuild yet".into(),
+        ));
+    }
+    dagnet_server::api::main::transport::publication_targets::publication_targets(targets)
 }
