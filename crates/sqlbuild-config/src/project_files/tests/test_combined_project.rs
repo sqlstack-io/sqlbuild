@@ -1,4 +1,8 @@
+#[cfg(unix)]
+use crate::project_files::tests::helpers::project_with_links;
 use crate::project_files::tests::helpers::{combine, project_with};
+#[cfg(unix)]
+use crate::project_files::tests::test_types::CombineLinkTestCase;
 use crate::project_files::tests::test_types::{CombineFailureTestCase, CombineTestCase};
 use dagnet_discovery::toml::main::load_toml::load_toml;
 
@@ -81,6 +85,35 @@ fn given_a_project_when_combining_then_the_document_matches_one_project_file() {
                 ),
                 (&["rules", "severity"], Some(("config/rules/main.toml", 2))),
                 (&["name"], None),
+            ],
+        },
+        CombineTestCase {
+            description: "an inline list and a list of tables join with each item's line",
+            files: &[
+                ("sqlbuild_project.toml", PROJECT),
+                (
+                    "config/rules/a.toml",
+                    "[rules]\nrule_ignores = [\n  { rule = \"A\" },\n  { rule = \"B\" },\n]\n",
+                ),
+                (
+                    "config/rules/b.toml",
+                    "\n[[rules.rule_ignores]]\nrule = \"C\"\n",
+                ),
+            ],
+            expected_document: "name = \"shop\"\nadapter = \"duckdb\"\nconfig_dir = \"config\"\n\n\
+                                [[rules.rule_ignores]]\nrule = \"A\"\n\n\
+                                [[rules.rule_ignores]]\nrule = \"B\"\n\n\
+                                [[rules.rule_ignores]]\nrule = \"C\"\n",
+            expected_files: &["config/rules/a.toml", "config/rules/b.toml"],
+            expected_origins: &[
+                (
+                    &["rules", "rule_ignores", "1", "rule"],
+                    Some(("config/rules/a.toml", 4)),
+                ),
+                (
+                    &["rules", "rule_ignores", "2"],
+                    Some(("config/rules/b.toml", 2)),
+                ),
             ],
         },
     ];
@@ -211,6 +244,36 @@ fn given_a_misplaced_or_repeated_setting_when_combining_then_the_error_names_its
             expected_message: "config/connections.toml contains invalid TOML: ",
         },
         CombineFailureTestCase {
+            description: "a joined rules list that another file sets to a value",
+            files: &[
+                ("sqlbuild_project.toml", PROJECT),
+                (
+                    "config/rules/a.toml",
+                    "[[rules.rule_ignores]]\nrule = \"A\"\n",
+                ),
+                ("config/rules/b.toml", "[rules]\nrule_ignores = \"all\"\n"),
+            ],
+            expected_message: "config/rules/b.toml:2 sets rules.rule_ignores to a value that is \
+                               not a list, and config/rules/a.toml:1 lists it; rules.rule_ignores \
+                               is a list of tables in every file",
+        },
+        CombineFailureTestCase {
+            description: "a value that a later file lists",
+            files: &[
+                ("sqlbuild_project.toml", PROJECT),
+                (
+                    "config/rules/a.toml",
+                    "[rules]\nrule_exceptions = \"none\"\n",
+                ),
+                (
+                    "config/rules/b.toml",
+                    "[[rules.rule_exceptions]]\nrule = \"A\"\n",
+                ),
+            ],
+            expected_message: "config/rules/a.toml:2 sets rules.rule_exceptions to a value that \
+                               is not a list, and config/rules/b.toml:1 lists it",
+        },
+        CombineFailureTestCase {
             description: "a file that is not TOML in a category folder",
             files: &[
                 ("sqlbuild_project.toml", PROJECT),
@@ -223,6 +286,42 @@ fn given_a_misplaced_or_repeated_setting_when_combining_then_the_error_names_its
 
     for test_case in test_cases {
         let directory = project_with(test_case.files);
+
+        let message = combine(&directory).expect_err(test_case.description);
+
+        assert!(
+            message.starts_with(test_case.expected_message),
+            "{}: {message}",
+            test_case.description
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn given_a_linked_folder_when_combining_then_it_is_refused() {
+    let test_cases = [
+        CombineLinkTestCase {
+            description: "config_dir links outside the project",
+            files: &[("sqlbuild_project.toml", PROJECT)],
+            links: &[("config", "..")],
+            expected_message: "sqlbuild_project.toml sets config_dir to a path outside the \
+                               project; config_dir must be a relative path inside the project folder",
+        },
+        CombineLinkTestCase {
+            description: "a category folder links back to itself",
+            files: &[
+                ("sqlbuild_project.toml", PROJECT),
+                ("config/targets/dev.toml", "[targets.dev]\n"),
+            ],
+            links: &[("config/targets/again", ".")],
+            expected_message: "config/targets/again links to another folder; a category folder \
+                               holds only .toml files and folders",
+        },
+    ];
+
+    for test_case in test_cases {
+        let directory = project_with_links(test_case.files, test_case.links);
 
         let message = combine(&directory).expect_err(test_case.description);
 

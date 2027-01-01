@@ -19,3 +19,5 @@ pub(crate) const JOINED_RULE_LISTS: [&str; 3] =
     ["rule_ignores", "rule_exceptions", "graph_edge_exceptions"];
 /// The extension of a category file.
 pub(crate) const TOML_EXTENSION: &str = "toml";
+/// What a refusal adds after the project file when a folder file may have written the setting.
+pub(crate) const FOLDER_NOTE: &str = " or its config folder";

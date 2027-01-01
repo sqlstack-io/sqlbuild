@@ -9,7 +9,7 @@ use crate::query_facts::main::parse_fixture::parse_fixture;
 use crate::query_facts::main::stub_call::stub_call;
 use crate::query_facts::models::{CallKind, ParsedFixture};
 use crate::rules::_helpers::dispatch::evaluation::{path_fault, rules_unavailable};
-use crate::rules::_helpers::dispatch::settings::setting_fault;
+use crate::rules::_helpers::dispatch::settings::{setting_fault, written_settings};
 use crate::rules::models::ProjectEvaluationRequest;
 use serde::{Deserialize, Serialize};
 use sqlbabel_syntax::Expression;
@@ -719,28 +719,37 @@ fn empty_input_only_faults(
             ));
         }
     }
-    for entry in &allowed {
-        if !tests.iter().any(|test| test_named(test, entry)) {
-            faults.push(setting_fault(
-                (&request.project_dir, rule),
-                &[
-                    "rules",
-                    "rule_options",
-                    EMPTY_INPUT_RULE_CODE,
-                    ALLOWED_TESTS_OPTION,
-                ],
-                format!("stale {ALLOWED_TESTS_OPTION} entry {entry:?} names no existing SQL test"),
-                format!(
-                    "Remove {entry:?} from [rules.rule_options.{EMPTY_INPUT_RULE_CODE}] {ALLOWED_TESTS_OPTION}, or correct it to the name of an existing test."
-                ),
-            ));
-        }
+    let stale: Vec<&String> = allowed
+        .iter()
+        .filter(|entry| !names_a_test(entry, tests))
+        .collect();
+    let project = (!stale.is_empty())
+        .then(|| written_settings(&request.project_dir))
+        .flatten();
+    for entry in stale {
+        faults.push(setting_fault(
+            (project.as_ref(), rule),
+            &[
+                "rules",
+                "rule_options",
+                EMPTY_INPUT_RULE_CODE,
+                ALLOWED_TESTS_OPTION,
+            ],
+            format!("stale {ALLOWED_TESTS_OPTION} entry {entry:?} names no existing SQL test"),
+            format!(
+                "Remove {entry:?} from [rules.rule_options.{EMPTY_INPUT_RULE_CODE}] {ALLOWED_TESTS_OPTION}, or correct it to the name of an existing test."
+            ),
+        ));
     }
     faults
 }
 
 fn allowed_tests(config: &RulesConfig) -> Vec<String> {
     config.rule_option_strings(EMPTY_INPUT_RULE_CODE, ALLOWED_TESTS_OPTION)
+}
+
+fn names_a_test(entry: &str, tests: &[&SqlTestFact]) -> bool {
+    tests.iter().any(|test| test_named(test, entry))
 }
 
 fn is_allowlisted(test: &SqlTestFact, allowed: &[String]) -> bool {

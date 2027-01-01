@@ -57,7 +57,8 @@ Every other section, such as `[settings]`, `[vars]` or `[git]`, stays in `sqlbui
 - Within a category folder, each setting lives in one file. Splitting targets across files works:
   `targets/dev.toml` sets `[targets.dev]` and `targets/prod.toml` sets `[targets.prod]`.
 - The `[rules]` lists `rule_ignores`, `rule_exceptions` and `graph_edge_exceptions` are the
-  exception: every rules file can add entries, and SQLBuild joins them in path order.
+  exception: every rules file can add entries, and SQLBuild joins them in path order. Each file
+  writes them as a list of tables or an inline list.
 
 ```toml
 # config/rules/exceptions.toml
@@ -79,15 +80,21 @@ Every refusal names the file and line to fix:
 | `config/notes.toml is not a configuration category; …` | Rename it to a category or move its sections back to `sqlbuild_project.toml` |
 | `config/targets.toml and config/targets both hold targets; keep targets in one of them` | Keep the file or the folder |
 | `sqlbuild_project.toml sets config_dir = "config", but config is not a folder in the project; …` | Create the folder or remove `config_dir` |
+| `config/rules/b.toml:2 sets rules.rule_ignores to a value that is not a list, and config/rules/a.toml:1 lists it; …` | Write the entries as a list in every file |
+| `config/targets/again links to another folder; …` | Replace the link with the folder's files |
 
-A rules setting that fails validation, such as an exception without a reason, is reported at the
-folder file and line that set it, for example
+A setting that fails validation is reported at the folder file and line that set it, for example
+`config/targets/dev.toml:2 targets.dev contains unknown key(s): shcema` or
 `config/rules/exceptions.toml:1: rules.rule_exceptions.reason must be a non-empty value`.
 
 ## Details
 
-- `config_dir` is a relative path inside the project folder. SQLBuild allows the folder at the
-  project's top level without listing it in `extra_paths`.
+- `config_dir` is a relative path inside the project folder, and a link can't take it outside.
+  SQLBuild allows the folder at the project's top level without listing it in `extra_paths`.
+- Every command reads the joined configuration, including Recall's connections and the
+  snapshot `sqb location publish` sends.
+- `sqb mv` and `sqb rename` don't rewrite settings that name a model, in the folder or in
+  `sqlbuild_project.toml`; update those by hand.
 - `sqlbuild_local.toml` overrides apply on top of the joined configuration, as for a single file.
 - Rule findings about a stale setting, such as an unused `graph_edge_exceptions` entry, point to
   the folder file and line that wrote it.

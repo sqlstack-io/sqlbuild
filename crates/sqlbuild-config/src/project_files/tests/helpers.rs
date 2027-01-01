@@ -24,3 +24,13 @@ pub(super) fn combine(directory: &TempDir) -> Result<CombinedProject, String> {
         load_toml(&text).expect("project TOML"),
     )
 }
+
+/// A project folder holding `files` and each symbolic link in `links`, by its path and target.
+#[cfg(unix)]
+pub(super) fn project_with_links(files: &[(&str, &str)], links: &[(&str, &str)]) -> TempDir {
+    let directory = project_with(files);
+    for (link, target) in links {
+        std::os::unix::fs::symlink(target, directory.path().join(link)).expect("link created");
+    }
+    directory
+}

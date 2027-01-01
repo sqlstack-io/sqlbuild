@@ -12,6 +12,9 @@ use crate::semantic_checks::models::{OptOutDiagnostic, SemanticFailure};
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_core::constants::SETTINGS_SECTION;
 
+/// The suffix of the configuration files a path default is written in: the project file or a configuration folder file; a model's own opt-out is in its SQL.
+const TOML_SUFFIX: &str = ".toml";
+
 static FINDING_PATTERNS: LazyLock<Result<Regex, String>> = LazyLock::new(|| {
     let alternatives: Vec<String> = FINDING_KINDS
         .iter()
@@ -27,7 +30,7 @@ pub(crate) fn opt_out_diagnostic(
     location_file: Option<&str>,
     hidden_codes: &[&str],
 ) -> Result<OptOutDiagnostic, SemanticFailure> {
-    let path_default = location_file == Some(PROJECT_CONFIG_FILENAME);
+    let path_default = location_file.is_some_and(|file| file.ends_with(TOML_SUFFIX));
     let (message, note, help) = unneeded_opt_out("model", name, path_default, hidden_codes)?;
     Ok(OptOutDiagnostic {
         model,

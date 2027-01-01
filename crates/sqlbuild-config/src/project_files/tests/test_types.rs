@@ -14,3 +14,11 @@ pub(crate) struct CombineFailureTestCase {
     pub(crate) files: &'static [(&'static str, &'static str)],
     pub(crate) expected_message: &'static str,
 }
+
+pub(crate) struct CombineLinkTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) files: &'static [(&'static str, &'static str)],
+    /// Each link's path relative to the root and the target it points at.
+    pub(crate) links: &'static [(&'static str, &'static str)],
+    pub(crate) expected_message: &'static str,
+}

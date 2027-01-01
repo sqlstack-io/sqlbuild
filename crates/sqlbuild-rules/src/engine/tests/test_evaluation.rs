@@ -1610,3 +1610,75 @@ fn given_a_model_whose_analysis_was_skipped_when_building_rules_rows_then_its_ru
     }
     Ok(())
 }
+
+#[test]
+fn given_thousands_of_stale_edge_exceptions_when_evaluating_then_findings_are_placed_quickly()
+-> Result<(), String> {
+    install_test_identity();
+    const COUNT: usize = 2000;
+    let (exceptions, folder_toml) = helpers::stale_edge_exceptions(COUNT);
+    let project_head = "name = \"shop\"\nadapter = \"duckdb\"\n".to_owned();
+    let test_cases = [
+        test_types::StaleSettingsTimingTestCase {
+            description: "exceptions in the project file",
+            files: vec![("sqlbuild_project.toml", project_head.clone())],
+            expected_fault_count: COUNT,
+            expected_last_location: ("sqlbuild_project.toml", 1),
+            expected_at_most: std::time::Duration::from_secs(2),
+        },
+        test_types::StaleSettingsTimingTestCase {
+            description: "exceptions in a rules folder file",
+            files: vec![
+                (
+                    "sqlbuild_project.toml",
+                    format!("{project_head}config_dir = \"config\"\n"),
+                ),
+                ("config/rules/exceptions.toml", folder_toml),
+            ],
+            expected_fault_count: COUNT,
+            expected_last_location: ("config/rules/exceptions.toml", 4 * (COUNT as u64 - 1) + 1),
+            expected_at_most: std::time::Duration::from_secs(2),
+        },
+    ];
+    for test_case in test_cases {
+        let project_dir = TempDir::new().map_err(|error| error.to_string())?;
+        helpers::write_files(project_dir.path(), &test_case.files)?;
+        let config = json!({
+            "select": ["SQBRGRAPH101"],
+            "graph_edge_exceptions": exceptions,
+            "cache": {"enabled": false}
+        });
+        let request = helpers::request(&project_dir, &config);
+
+        let started = std::time::Instant::now();
+        let result: Value =
+            serde_json::from_str(&evaluate_json(&request)?).map_err(|error| error.to_string())?;
+        let elapsed = started.elapsed();
+
+        let faults = result["faults"]
+            .as_array()
+            .ok_or("faults must be an array")?;
+        let last = faults.last().ok_or("a stale finding")?;
+        assert_eq!(
+            faults.len(),
+            test_case.expected_fault_count,
+            "{}",
+            test_case.description
+        );
+        assert_eq!(
+            (
+                last["path"].as_str().unwrap_or_default(),
+                last["line"].as_u64().unwrap_or_default()
+            ),
+            test_case.expected_last_location,
+            "{}",
+            test_case.description
+        );
+        assert!(
+            elapsed <= test_case.expected_at_most,
+            "{}: {elapsed:?}",
+            test_case.description
+        );
+    }
+    Ok(())
+}

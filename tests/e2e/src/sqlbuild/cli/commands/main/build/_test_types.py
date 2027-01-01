@@ -3199,6 +3199,15 @@ class ProjectConfigFolderRuleFindingE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ProjectConfigFolderRecallE2ETestCase:
+    """A project whose Recall connection is defined only in `config/connections.toml`."""
+
+    description: str
+    connections_file: str
+    expected_store: str
+
+
+@dataclass(frozen=True)
 class ProjectConfigFolderEdgeCaseE2ETestCase:
     """The DuckShop edge case split into its config folder, and a table its dev build writes."""
 

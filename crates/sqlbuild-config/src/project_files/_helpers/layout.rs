@@ -44,6 +44,12 @@ pub(crate) fn config_folder(
             slash_relative_path(&folder, root)
         ));
     }
+    let (Ok(resolved), Ok(resolved_root)) = (folder.canonicalize(), root.canonicalize()) else {
+        return Err(outside_project());
+    };
+    if !resolved.starts_with(resolved_root) {
+        return Err(outside_project());
+    }
     Ok(Some((slash_relative_path(&folder, root), folder)))
 }
 
@@ -93,7 +99,13 @@ fn toml_files_below(root: &Path, folder: &Path) -> Result<Vec<PathBuf>, String> 
     let mut pending: Vec<PathBuf> = vec![folder.to_path_buf()];
     while let Some(current) = pending.pop() {
         for path in sorted_entries(&current)? {
-            if path.is_dir() {
+            if path.is_symlink() && path.is_dir() {
+                return Err(format!(
+                    "{} links to another folder; a category folder holds only .toml files and \
+                     folders",
+                    slash_relative_path(&path, root)
+                ));
+            } else if path.is_dir() {
                 pending.push(path);
             } else if path.extension().is_some_and(|ext| ext == TOML_EXTENSION) {
                 files.push(path);

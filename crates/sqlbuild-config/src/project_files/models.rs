@@ -29,17 +29,10 @@ pub struct CombinedProject {
 impl CombinedProject {
     /// Where the longest recorded prefix of `path` was written, if a folder file wrote it.
     pub fn origin_of(&self, path: &[&str]) -> Option<&ConfigOrigin> {
-        self.origins
-            .iter()
-            .filter(|(key, _)| {
-                key.len() <= path.len()
-                    && key
-                        .iter()
-                        .map(String::as_str)
-                        .eq(path.iter().copied().take(key.len()))
-            })
-            .max_by_key(|(key, _)| key.len())
-            .map(|(_, origin)| origin)
+        let key: Vec<String> = path.iter().map(|part| (*part).to_owned()).collect();
+        (1..=key.len())
+            .rev()
+            .find_map(|length| self.origins.get(&key[..length]))
     }
 }
 

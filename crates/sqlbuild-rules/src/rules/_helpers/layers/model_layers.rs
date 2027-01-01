@@ -9,7 +9,7 @@ use crate::constants::{
 };
 use crate::models::{EvaluateRequest, Fault, Model, RuleMetadata, RulesConfig};
 use crate::rules::_helpers::dispatch::evaluation::{parse_name, path_fault};
-use crate::rules::_helpers::dispatch::settings::setting_fault;
+use crate::rules::_helpers::dispatch::settings::{setting_fault, written_settings};
 use crate::rules::models::{FaultCollector, ProjectEvaluationRequest};
 use dagnet_core::text::main::glob_match::glob_match;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
@@ -97,16 +97,25 @@ pub(crate) fn internal_forward_refs(
         }
     }
     let request = evaluation.request;
-    for exception in configured.difference(&used) {
-        let index: String = request
-            .config
-            .graph_edge_exceptions
-            .iter()
-            .position(|entry| entry.consumer == exception.0 && entry.dependency == exception.1)
+    let stale: Vec<&(String, String)> = configured.difference(&used).collect();
+    if stale.is_empty() {
+        return;
+    }
+    let mut positions: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+    for (index, entry) in request.config.graph_edge_exceptions.iter().enumerate() {
+        positions
+            .entry((entry.consumer.as_str(), entry.dependency.as_str()))
+            .or_insert(index);
+    }
+    let project = written_settings(&request.project_dir);
+    for exception in stale {
+        let index: String = positions
+            .get(&(exception.0.as_str(), exception.1.as_str()))
+            .copied()
             .unwrap_or_default()
             .to_string();
         faults.push(setting_fault(
-            (&request.project_dir, rule),
+            (project.as_ref(), rule),
             &[RULES_KEY, GRAPH_EDGE_EXCEPTIONS_KEY, &index],
             format!(
                 "graph edge exception is stale: {} -> {}",

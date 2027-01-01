@@ -6,11 +6,14 @@ use crate::project_files::models::{CategoryFile, ConfigOrigin};
 use crate::project_files::types::{Origins, Section};
 use dagnet_discovery::models::ConfigValue;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
+use std::collections::HashMap;
 
 /// The folder's sections and where each entry came from, as files join them.
 pub(crate) struct Joined<'a> {
     pub(crate) sections: Vec<Section>,
     pub(crate) origins: Origins,
+    /// Each joined `[rules]` list and the first file that lists it.
+    pub(crate) lists: HashMap<String, ConfigOrigin>,
     pub(crate) folder: &'a str,
 }
 
@@ -90,30 +93,47 @@ fn origin(file: &CategoryFile, lines: &Lines, path: &[&str]) -> ConfigOrigin {
     }
 }
 
+fn mixed_list(key: &str, value_at: &ConfigOrigin, list_at: &ConfigOrigin) -> String {
+    format!(
+        "{} sets {RULES_SECTION}.{key} to a value that is not a list, and {} lists it; \
+         {RULES_SECTION}.{key} is a list of tables in every file",
+        value_at.label(),
+        list_at.label()
+    )
+}
+
 fn join_list<'a>(
     joined: Joined<'a>,
     (file, lines): Parsed<'_>,
     key: &str,
     items: &[ConfigValue],
-) -> Joined<'a> {
+) -> Result<Joined<'a>, String> {
+    let here = origin(file, lines, &[RULES_SECTION, key]);
+    let entry_key: Vec<String> = vec![RULES_SECTION.to_owned(), key.to_owned()];
+    if let Some(value_at) = joined.origins.get(&entry_key) {
+        return Err(mixed_list(key, value_at, &here));
+    }
     let (sections, start) = with_list_items(joined.sections, key, items);
     let mut origins = joined.origins;
     for index in 0..items.len() {
         let local = index.to_string();
-        origins.push((
+        origins.insert(
             vec![
                 RULES_SECTION.to_owned(),
                 key.to_owned(),
                 (start + index).to_string(),
             ],
             origin(file, lines, &[RULES_SECTION, key, &local]),
-        ));
+        );
     }
-    Joined {
+    let mut lists = joined.lists;
+    lists.entry(key.to_owned()).or_insert(here);
+    Ok(Joined {
         sections,
         origins,
+        lists,
         folder: joined.folder,
-    }
+    })
 }
 
 fn duplicate(path: &[&str], first: &ConfigOrigin, again: &ConfigOrigin) -> String {
@@ -131,19 +151,17 @@ fn join_entry<'a>(
     section: &str,
     (key, value): (&str, &ConfigValue),
 ) -> Result<Joined<'a>, String> {
-    if let ConfigValue::List(items) = value
-        && section == RULES_SECTION
-        && JOINED_RULE_LISTS.contains(&key)
-    {
-        return Ok(join_list(joined, parsed, key, items));
+    let joined_list = section == RULES_SECTION && JOINED_RULE_LISTS.contains(&key);
+    if let (ConfigValue::List(items), true) = (value, joined_list) {
+        return join_list(joined, parsed, key, items);
     }
     let (file, lines) = parsed;
     let here = origin(file, lines, &[section, key]);
-    if let Some((_, first)) = joined
-        .origins
-        .iter()
-        .find(|(path, _)| path.iter().map(String::as_str).eq([section, key]))
-    {
+    if let Some(list_at) = joined.lists.get(key).filter(|_| joined_list) {
+        return Err(mixed_list(key, &here, list_at));
+    }
+    let entry_key: Vec<String> = vec![section.to_owned(), key.to_owned()];
+    if let Some(first) = joined.origins.get(&entry_key) {
         return Err(duplicate(&[section, key], first, &here));
     }
     let sections = with_entry(
@@ -152,10 +170,11 @@ fn join_entry<'a>(
         (ConfigValue::String(key.to_owned()), value.clone()),
     );
     let mut origins = joined.origins;
-    origins.push((vec![section.to_owned(), key.to_owned()], here));
+    origins.insert(entry_key, here);
     Ok(Joined {
         sections,
         origins,
+        lists: joined.lists,
         folder: joined.folder,
     })
 }

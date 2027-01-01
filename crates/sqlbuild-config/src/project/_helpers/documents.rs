@@ -36,6 +36,9 @@ use crate::project::models::{
 };
 use crate::project::types::{Entries, Fields, Loaded};
 use crate::project_files::main::combined_project::combined_project;
+use crate::project_files::main::placed_failure::placed_failure;
+use crate::project_files::models::CombinedProject;
+use crate::project_files::types::Origins;
 use crate::recall::constants::RECALL_SECTION;
 use crate::recall::main::recall_section::recall_section;
 use dagnet_discovery::errors::ConfigError;
@@ -63,11 +66,11 @@ fn invalid_toml(file: ConfigFile, error: &ConfigError) -> ConfigFailure {
     ConfigFailure::at(file, invalid_toml_text(error))
 }
 
-/// `_load_toml_mapping`: the top-level table of a TOML file.
+/// `_load_toml_mapping`: the top-level table of a TOML file, with the project's configuration folder joined in.
 pub(crate) fn load_toml_mapping(
     paths: &ConfigPaths,
     file: ConfigFile,
-) -> Result<ConfigValue, LoadFailure> {
+) -> Result<CombinedProject, LoadFailure> {
     let path = path_of(paths, file);
     if !path.exists() {
         return Err(LoadFailure::Config(ConfigFailure {
@@ -87,11 +90,14 @@ pub(crate) fn load_toml_mapping(
     let document =
         load_toml(&text).map_err(|error| LoadFailure::Config(invalid_toml(file, &error)))?;
     if file == ConfigFile::Local {
-        return Ok(document);
+        return Ok(CombinedProject {
+            document,
+            origins: Origins::new(),
+            files: Vec::new(),
+        });
     }
     let root = path.parent().unwrap_or_else(|| Path::new("."));
     combined_project(root, &text, document)
-        .map(|combined| combined.document)
         .map_err(|message| LoadFailure::Config(ConfigFailure::plain(message)))
 }
 
@@ -334,10 +340,10 @@ fn project_fields(payload: &Entries) -> Loaded<Fields> {
 
 /// `load_project_config`: the validated `ProjectConfig`.
 pub(crate) fn project_config(paths: &ConfigPaths) -> Result<Built, LoadFailure> {
-    let file = PROJECT_FILE;
-    let table = load_toml_mapping(paths, file)?;
-    let payload = table.as_map().unwrap_or_default();
-    Ok(object("ProjectConfig", project_fields(payload)?))
+    Ok(object(
+        "ProjectConfig",
+        checked_project(paths, project_fields)?,
+    ))
 }
 
 fn shared_policy_failure(key: &str, value: &ConfigValue) -> ConfigFailure {
@@ -438,7 +444,7 @@ pub(crate) fn local_config(paths: &ConfigPaths) -> Result<Built, LoadFailure> {
     if !path_of(paths, file).exists() {
         return Ok(object("LocalConfig", Vec::new()));
     }
-    let table = load_toml_mapping(paths, file)?;
+    let table = load_toml_mapping(paths, file)?.document;
     let payload = table.as_map().unwrap_or_default();
     Ok(object("LocalConfig", local_fields(payload)?))
 }
@@ -482,16 +488,23 @@ pub(crate) fn local_sql_analysis_failure(flags: (bool, bool, bool)) -> Option<Co
     )
 }
 
+/// `check` over the joined project document, its rejection placed where the setting was written.
+fn checked_project<T>(
+    paths: &ConfigPaths,
+    check: impl FnOnce(&Entries) -> Loaded<T>,
+) -> Result<T, LoadFailure> {
+    let project = load_toml_mapping(paths, PROJECT_FILE)?;
+    let payload = project.document.as_map().unwrap_or_default();
+    Ok(check(payload).map_err(|failure| placed_failure(&project, failure))?)
+}
+
 /// One section of `sqlbuild_project.toml`, validated as project loading validates it.
 fn project_section<T>(
     paths: &ConfigPaths,
     section: &str,
     load: fn(Option<&ConfigValue>, ConfigFile) -> Loaded<T>,
 ) -> Result<T, LoadFailure> {
-    let file = PROJECT_FILE;
-    let table = load_toml_mapping(paths, file)?;
-    let payload = table.as_map().unwrap_or_default();
-    Ok(load(get(payload, section), PROJECT_FILE)?)
+    checked_project(paths, |payload| load(get(payload, section), PROJECT_FILE))
 }
 
 /// `[pools]` and each target's limits, checked by the shared project rules; a target may only change a declared pool.
@@ -502,9 +515,7 @@ fn pool_limits(payload: &Entries) -> Loaded<PoolLimits> {
 
 /// `[pools]` of `sqlbuild_project.toml` and every target's limits.
 pub(crate) fn pool_limits_config(paths: &ConfigPaths) -> Result<PoolLimits, LoadFailure> {
-    let file = PROJECT_FILE;
-    let table = load_toml_mapping(paths, file)?;
-    Ok(pool_limits(table.as_map().unwrap_or_default())?)
+    checked_project(paths, pool_limits)
 }
 
 /// `[git]` of `sqlbuild_project.toml`.
@@ -514,8 +525,7 @@ pub(crate) fn git_config(paths: &ConfigPaths) -> Result<GitConfig, LoadFailure> 
 
 /// Refuse unknown top-level keys of `sqlbuild_project.toml` without loading its sections.
 pub(crate) fn project_top_level_keys(paths: &ConfigPaths) -> Result<(), LoadFailure> {
-    let table = load_toml_mapping(paths, PROJECT_FILE)?;
-    Ok(top_level_keys(table.as_map().unwrap_or_default())?)
+    checked_project(paths, top_level_keys)
 }
 
 /// `[control]` of `sqlbuild_project.toml`.

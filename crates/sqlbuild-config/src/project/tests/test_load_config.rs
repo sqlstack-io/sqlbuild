@@ -7,12 +7,14 @@ use crate::project::main::load_pool_limits::load_pool_limits;
 use crate::project::main::load_review_config::load_review_config;
 use crate::project::models::ConfigFile;
 use crate::project::models::{ChangesConfig, ControlConfig, DynamicConfig, ReviewConfig};
-use crate::project::tests::helpers::{failure_at, first_failure, project_directory};
+use crate::project::tests::helpers::{
+    failure_at, first_failure, folder_project, project_directory,
+};
 use crate::project::tests::test_types::{
     ChangesConfigTestCase, ControlConfigTestCase, DynamicConfigErrorTestCase,
-    DynamicConfigTestCase, EnvFileConfigErrorTestCase, GitBaseRefTestCase, PoolsErrorTestCase,
-    PoolsTestCase, ProjectAcceptedTestCase, ProjectFailureTestCase, ReviewConfigErrorTestCase,
-    ReviewConfigTestCase, TargetControlTestCase,
+    DynamicConfigTestCase, EnvFileConfigErrorTestCase, FolderFailureTestCase, GitBaseRefTestCase,
+    PoolsErrorTestCase, PoolsTestCase, ProjectAcceptedTestCase, ProjectFailureTestCase,
+    ReviewConfigErrorTestCase, ReviewConfigTestCase, TargetControlTestCase,
 };
 
 const PROJECT: &str = "name = 'orders'\nadapter = 'duckdb'\n";
@@ -1317,6 +1319,50 @@ fn given_target_control_when_loading_then_only_a_project_http_consent_loads() {
             matched,
             test_case.expected_fragment.map(|_| true),
             "{}: {failure:?}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_rejected_setting_of_a_split_project_when_loading_then_the_message_names_where_it_is_written()
+ {
+    let test_cases = [
+        FolderFailureTestCase {
+            description: "a target key written in a folder file",
+            project: "name = 'orders'\nadapter = 'duckdb'\nconfig_dir = 'config'\n",
+            folder_files: &[(
+                "config/targets/dev.toml",
+                "\n\n[targets.dev]\nconcurrency = 0\n",
+            )],
+            expected_message: "config/targets/dev.toml:3 targets.dev.concurrency must be an integer >= 1",
+        },
+        FolderFailureTestCase {
+            description: "a path default written in a folder file, named by index",
+            project: "name = 'orders'\nadapter = 'duckdb'\nconfig_dir = 'config'\n",
+            folder_files: &[(
+                "config/defaults.toml",
+                "[path_defaults.marts]\ntags = 'daily'\n",
+            )],
+            expected_message: "config/defaults.toml:1 path_defaults['marts'].tags must be a list",
+        },
+        FolderFailureTestCase {
+            description: "a top-level key of the project file keeps the project file",
+            project: "name = 'orders'\nadapter = 'duckdb'\nconfig_dir = 'config'\nbogus = 1\n",
+            folder_files: &[("config/targets.toml", "[targets.dev]\n")],
+            expected_message: "sqlbuild_project.toml the top level contains unknown key(s): bogus",
+        },
+    ];
+
+    for test_case in test_cases {
+        let (_directory, paths) = folder_project(test_case.project, test_case.folder_files);
+
+        let failure = first_failure(&paths).expect(test_case.description);
+
+        let message = failure.render(|_| "sqlbuild_project.toml".to_owned());
+        assert!(
+            message.starts_with(test_case.expected_message),
+            "{}: {message}",
             test_case.description
         );
     }

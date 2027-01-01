@@ -4,7 +4,9 @@ use crate::project_files::_helpers::files::{parsed_file, reject_two_places};
 use crate::project_files::_helpers::layout::{category_files, config_folder};
 use crate::project_files::_helpers::merge::{Joined, join_file};
 use crate::project_files::models::CombinedProject;
+use crate::project_files::types::Origins;
 use dagnet_discovery::models::ConfigValue;
+use std::collections::HashMap;
 use std::path::Path;
 
 /// `project`, read from `project_text` in `root`, with every section of its `config_dir` folder joined in.
@@ -16,7 +18,7 @@ pub fn combined_project(
     let Some((folder, folder_path)) = config_folder(root, &project)? else {
         return Ok(CombinedProject {
             document: project,
-            origins: Vec::new(),
+            origins: Origins::new(),
             files: Vec::new(),
         });
     };
@@ -24,7 +26,8 @@ pub fn combined_project(
     reject_two_places((&project, project_text), &files, &folder)?;
     let mut joined = Joined {
         sections: Vec::new(),
-        origins: Vec::new(),
+        origins: Origins::new(),
+        lists: HashMap::new(),
         folder: &folder,
     };
     for file in &files {

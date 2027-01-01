@@ -93,6 +93,7 @@ use sqlbuild_attachments::cursor_intrinsics::main::validated_model_intrinsics::v
 use sqlbuild_attachments::cursor_intrinsics::models::IntrinsicModel;
 use sqlbuild_attachments::functions::models::KnownResources;
 use sqlbuild_attachments::test_targets::models::TargetCatalog;
+use sqlbuild_config::project_files::models::CombinedProject;
 use sqlbuild_discovery::model_files::models::HeaderFacts;
 use sqlbuild_project::models::ReferenceRow;
 use sqlbuild_python_base::boundary::main::compiler_error::compiler_error;
@@ -204,6 +205,8 @@ pub struct NativeModelLoop {
     pub(crate) loop_classes: Py<PyDict>,
     /// Models whose render waits for a relation's inferred columns.
     pub(crate) held: std::sync::Mutex<HeldModels>,
+    /// The project joined with its configuration folder, read once when an opt-out is first located.
+    pub(crate) written_config: std::sync::OnceLock<Option<CombinedProject>>,
 }
 
 impl std::fmt::Debug for NativeModelLoop {
@@ -251,6 +254,7 @@ impl NativeModelLoop {
             contract_classes,
             loop_classes,
             held: std::sync::Mutex::new(HeldModels::default()),
+            written_config: std::sync::OnceLock::new(),
         })
     }
 }

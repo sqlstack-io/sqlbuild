@@ -14,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ProjectConfigFolderEdgeCaseE2ETestCase,
     ProjectConfigFolderEditE2ETestCase,
     ProjectConfigFolderFailureE2ETestCase,
+    ProjectConfigFolderRecallE2ETestCase,
     ProjectConfigFolderRuleFindingE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
@@ -172,6 +173,16 @@ def test_given_a_split_project_when_a_folder_file_changes_then_the_next_compile_
             ),
         ),
         ProjectConfigFolderFailureE2ETestCase(
+            description="an unknown target key in a folder file",
+            project_file=f"{_SPLIT_HEAD}\n{_RULES}",
+            folder_files={
+                "config/targets/dev.toml": '\n[targets.dev]\nschema = "dev"\nshcema = "x"\n'
+            },
+            expected_message=(
+                "error[D001]: config/targets/dev.toml:2 targets.dev contains unknown key(s): shcema"
+            ),
+        ),
+        ProjectConfigFolderFailureE2ETestCase(
             description="a rule exception without a reason in a rules folder",
             project_file=f"{_SPLIT_HEAD}\n{_DEV}",
             folder_files={
@@ -289,3 +300,37 @@ def test_given_the_duckshop_config_folder_edge_case_when_building_then_every_cat
     ), built.stdout
     assert planned.returncode == 0, planned.stdout + planned.stderr
     assert test_case.expected_prod_schema in planned.stdout, planned.stdout
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ProjectConfigFolderRecallE2ETestCase(
+            description="the Recall connection in a connections folder file",
+            connections_file='[connections.history]\nadapter = "sqlite"\npath = "logs/history.sqlite3"\n',
+            expected_store="logs/history.sqlite3",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_recall_connection_in_the_config_folder_when_building_then_recall_writes_to_it(
+    test_case: ProjectConfigFolderRecallE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="shop",
+        repo_files={
+            "sqlbuild_project.toml": (
+                f"{_SPLIT_HEAD}\n{_DEV}\n{_RULES}\n"
+                '[recall]\nwrite_connection = "history"\nread_connection = "history"\n'
+            ),
+            "config/connections.toml": test_case.connections_file,
+            **_MODELS,
+        },
+    )
+
+    built: subprocess.CompletedProcess[str] = sqb(project_dir, "build")
+
+    assert built.returncode == 0, built.stdout + built.stderr
+    assert (project_dir / test_case.expected_store).is_file(), built.stdout + built.stderr
+    assert not (project_dir / "logs/recall.sqlite3").exists(), test_case.description

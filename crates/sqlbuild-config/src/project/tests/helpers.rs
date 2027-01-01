@@ -42,3 +42,14 @@ pub(super) fn failure_at(
         class: FailureClass::ProjectConfig,
     })
 }
+
+/// A project directory like `project_directory`, with each of `files` written below it.
+pub(super) fn folder_project(project: &str, files: &[(&str, &str)]) -> (TempDir, ConfigPaths) {
+    let (directory, paths) = project_directory(project, "");
+    for (path, text) in files {
+        let full = directory.path().join(path);
+        std::fs::create_dir_all(full.parent().expect("a parent folder")).expect("folders");
+        std::fs::write(full, text).expect("folder file");
+    }
+    (directory, paths)
+}
