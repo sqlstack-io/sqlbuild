@@ -544,3 +544,12 @@ def snowflake_table_grants(*, schema_name: str, name: str) -> tuple[tuple[str, s
         sql=f"SHOW GRANTS ON TABLE {relation_name(schema_name=schema_name, name=name)}",
     )
     return tuple(sorted((str(row[1]), str(row[4]), str(row[5])) for row in rows))
+
+
+def grain_model_ids(*, schema_name: str, grain: str) -> tuple[int, ...]:
+    """The ids the `orders_<grain>` model holds, in order."""
+
+    rows: tuple[tuple[object, ...], ...] = fetch_snowflake_rows(
+        schema_name=schema_name, sql=f"SELECT id FROM {schema_name}.orders_{grain} ORDER BY id"
+    )
+    return tuple(int(str(row[0])) for row in rows)

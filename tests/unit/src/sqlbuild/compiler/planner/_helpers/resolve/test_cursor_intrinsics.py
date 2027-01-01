@@ -167,7 +167,7 @@ def test_given_cursor_interval_when_resolving_then_renders_expected_sql(
             full_refresh=True,
             full_rebuild_cause=None,
             expected_sql=(
-                "SELECT '0001-01-01 00:00:00' /* (unbounded) */ AS batch_start, '9999-12-31 23:59:59.999999' /* (unbounded) */ AS batch_end"
+                "SELECT TO_TIMESTAMP_NTZ('0001-01-01 00:00:00') /* (unbounded) */ AS batch_start, TO_TIMESTAMP_NTZ('9999-12-31 23:59:59.999999') /* (unbounded) */ AS batch_end"
             ),
         ),
         FullBuildIntrinsicTestCase(
