@@ -5,7 +5,7 @@ use crate::semantic_checks::_helpers::recovery::completion::completed_diagnostic
 use crate::semantic_checks::_helpers::recovery::type_recovery::StageShared;
 use crate::semantic_checks::_helpers::recovery::type_recovery::items;
 use crate::semantic_checks::_helpers::recovery::type_recovery::recovered_types;
-use crate::semantic_checks::_helpers::session::metadata::metadata_diagnostics;
+use crate::semantic_checks::_helpers::session::metadata::{ReferenceCheck, metadata_diagnostics};
 use crate::semantic_checks::_helpers::session::stage::project_catalog;
 use crate::semantic_checks::_helpers::session::stage::session_fact_models;
 use crate::semantic_checks::_helpers::session::stage_objects::StageClasses;
@@ -21,6 +21,7 @@ use sqlbuild_python_project::compiled_views::main::project::record_with::record_
 /// The completed project; an internal failure raises `NativeCompilerError`.
 pub fn completed_semantic_project<'py>(
     stage: SemanticCompletion<'py>,
+    references: ReferenceCheck<'_, 'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let SemanticCompletion {
         project,
@@ -46,7 +47,7 @@ pub fn completed_semantic_project<'py>(
     let metadata: Vec<Bound<'py, PyAny>> = metadata_diagnostics(
         &classes,
         (&recovered, &profile),
-        resource_sql_analysis,
+        (resource_sql_analysis, references),
         &catalog.inner,
     )?;
     let mut diagnostics: Vec<Bound<'py, PyAny>> = items(&native_field(&recovered, "diagnostics")?)?;

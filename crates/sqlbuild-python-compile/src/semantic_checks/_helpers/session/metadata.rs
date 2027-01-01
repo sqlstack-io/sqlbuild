@@ -50,6 +50,9 @@ const METADATA_CONFIG_KEYS: [&str; 5] = [
 const ENFORCED_CONTRACT: &str = "enforced";
 const REF_FIXTURE_PREFIX: &str = "__ref__";
 
+/// Reference reporting on the caller while native resource SQL binds.
+pub(crate) type ReferenceCheck<'a, 'py> = Option<&'a dyn Fn(&Bound<'py, PyAny>)>;
+
 /// `[(relation, [(column, value)])]` in Python's order.
 pub(crate) type ShapeRows = Vec<(String, Vec<(String, String)>)>;
 /// `(key, names)` pairs in Python's order.
@@ -57,7 +60,6 @@ type NamesRow = (String, Vec<String>);
 
 /// The relations the metadata request reads, kept for building its diagnostics.
 struct MetadataInputs<'py> {
-    shapes: Bound<'py, PyAny>,
     models: Vec<Bound<'py, PyAny>>,
     sources: Vec<Bound<'py, PyAny>>,
     tests: Vec<Bound<'py, PyAny>>,
@@ -67,7 +69,7 @@ struct MetadataInputs<'py> {
 pub(crate) fn metadata_diagnostics<'py>(
     classes: &StageClasses<'py>,
     (project, profile): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    resource_sql_analysis: bool,
+    (resource_sql_analysis, references): (bool, ReferenceCheck<'_, 'py>),
     catalog: &validation::ProjectCatalog,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py: Python<'py> = classes.py();
@@ -134,7 +136,7 @@ pub(crate) fn metadata_diagnostics<'py>(
     }
     if resource_sql_analysis {
         let resource: Bound<'py, PyAny> =
-            resource_sql_diagnostics(project, &inputs.shapes, profile)?;
+            resource_sql_diagnostics(project, request.shapes, profile, references)?;
         diagnostics.extend(items(&resource)?);
     }
     Ok(diagnostics)
@@ -205,7 +207,6 @@ fn metadata_request<'py>(
         scenarios: metadata_scenarios,
     };
     let inputs = MetadataInputs {
-        shapes,
         models,
         sources,
         tests,

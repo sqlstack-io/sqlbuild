@@ -28,9 +28,33 @@ struct MarkerMemo {
     calls: HashMap<MarkerKey, Vec<TypedCall>>,
     /// Snowflake calls proven to occupy a table position by the unmarked syntax check.
     bare_relations: HashMap<ContentDigest, usize>,
+    with_lists: HashMap<ContentDigest, usize>,
 }
 
 static MARKER_MEMO: LazyLock<Mutex<MarkerMemo>> = LazyLock::new(Default::default);
+
+/// Only a whole Snowflake SELECT proves the syntax of its non-recursive WITH list.
+pub(crate) fn remember_with_list(sql: &str, statement: &Expression) {
+    let Expression::Select(select) = statement else {
+        return;
+    };
+    let Some(with) = select.with.as_ref().filter(|with| !with.recursive) else {
+        return;
+    };
+    let key = content_digest(&[sql]);
+    let mut memo = marker_memo();
+    let lists = &mut memo.with_lists;
+    if lists.len() >= MARKER_MEMO_ENTRIES * 2 {
+        lists.clear();
+    }
+    lists.insert(key, with.ctes.len());
+}
+
+/// Whether an exact query parse proved a WITH list of this size.
+pub(super) fn checked_with_list(sql: &str, count: usize) -> bool {
+    let key = content_digest(&[sql]);
+    marker_memo().with_lists.get(&key) == Some(&count)
+}
 
 /// Only the unchanged prefix maps directly from the normalized tree to the original query.
 pub(crate) fn remember_bare_relation(sql: &str, analysed: &str, statement: &Expression) {

@@ -6,7 +6,7 @@ pub mod expand_sql_macro_calls;
 pub mod marker_free_text;
 pub mod moved_typed_calls;
 pub mod parse_sql_macro;
-pub(crate) mod remember_bare_relation;
+pub(crate) mod remember_query;
 pub mod render_inline_collection;
 pub mod spliced_typed_calls;
 pub mod sql_macro_body_form;
