@@ -33,7 +33,7 @@ def orders_failed_sensor(ctx: SensorContext[RunEvent], team_chat):
 ```
 
 Parameters other than `ctx` inject project [providers](../python-nodes/providers.md) by
-name. Sensors run in the code location (`sqb location serve` or `sqb dev`).
+name. Sensors run in the code location (`sqb location-worker serve` or `sqb dev`).
 
 ## Conditions (`when`)
 

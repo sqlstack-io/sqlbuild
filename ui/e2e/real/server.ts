@@ -450,29 +450,29 @@ export class RealServer {
 
 	private startLocation(): void {
 		const { serverUrl, token, env } = this.locationArgs!;
-		this.locationChild = this.start('location', SQB, ['location', 'serve', '--server', serverUrl, '--location-id', this.locationId, '--target', TARGET], this.dir, {
+		this.locationChild = this.start('location', SQB, ['location-worker', 'serve', '--server', serverUrl, '--location-id', this.locationId, '--target', TARGET], this.dir, {
 			...env,
 			SQLBUILD_LOCATION_TOKEN: token
 		});
 	}
 
-	/** Stops `sqb location serve`, as a crashed or switched-off location host would. */
+	/** Stops `sqb location-worker serve`, as a crashed or switched-off location host would. */
 	async stopLocation(): Promise<void> {
 		await this.stop(this.locationChild);
 		this.locationChild = null;
 	}
 
-	/** Starts `sqb location serve` again with the same token. */
+	/** Starts `sqb location-worker serve` again with the same token. */
 	resumeLocation(): void {
 		this.startLocation();
 	}
 
-	/** Pauses `sqb location serve` where it is, so it takes no work and reports nothing; unlike a restart, `thawLocation` carries on without publishing again. */
+	/** Pauses `sqb location-worker serve` where it is, so it takes no work and reports nothing; unlike a restart, `thawLocation` carries on without publishing again. */
 	freezeLocation(): void {
 		this.locationChild!.kill('SIGSTOP');
 	}
 
-	/** Lets a frozen `sqb location serve` carry on. */
+	/** Lets a frozen `sqb location-worker serve` carry on. */
 	thawLocation(): void {
 		this.locationChild!.kill('SIGCONT');
 	}

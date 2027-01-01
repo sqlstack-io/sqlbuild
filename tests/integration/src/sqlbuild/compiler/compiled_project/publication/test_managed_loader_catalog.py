@@ -84,7 +84,7 @@ def test_given_a_managed_loader_when_a_person_reads_the_catalog_then_its_source_
                 str(Path(sys.executable).with_name("sqb")),
                 "--project-dir",
                 str(project),
-                "location",
+                "location-worker",
                 "serve",
                 "--server",
                 api.url,

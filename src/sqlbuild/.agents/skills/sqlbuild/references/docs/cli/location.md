@@ -17,7 +17,7 @@ server, and publishes again when the project changes:
 
 ```bash
 export SQLBUILD_LOCATION_TOKEN=...
-sqb location serve --server https://control.example.com --location-id "$LOCATION_ID" --target production
+sqb location-worker serve --server https://control.example.com --location-id "$LOCATION_ID" --target production
 ```
 
 With a separate `sqb server`, keep a SQLite control database and a local

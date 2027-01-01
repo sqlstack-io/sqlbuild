@@ -59,11 +59,11 @@ pub struct ControlConfig {
     pub server: Option<String>,
     /// Name of the location whose warehouse copy a signed-in `sqb build` refreshes.
     pub location: Option<String>,
-    /// Seconds between safety syncs of `sqb location serve`; `Some(0)` turns them off.
+    /// Seconds between safety syncs of `sqb location-worker serve`; `Some(0)` turns them off.
     pub sync_at_least_every_seconds: Option<u64>,
-    /// Seconds `sqb location serve` waits after a failed warehouse read before its first retry; later retries wait twice as long.
+    /// Seconds `sqb location-worker serve` waits after a failed warehouse read before its first retry; later retries wait twice as long.
     pub sync_retry_after_seconds: Option<u64>,
-    /// How many plans `sqb location serve` runs at once, each in its own interpreter.
+    /// How many plans `sqb location-worker serve` runs at once, each in its own interpreter.
     pub plan_slots: Option<u32>,
 }
 

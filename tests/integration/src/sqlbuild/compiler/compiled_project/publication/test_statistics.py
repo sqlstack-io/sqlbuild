@@ -84,7 +84,7 @@ def test_given_relation_dropped_during_sampling_when_read_fails_then_catalog_can
                 str(Path(sys.executable).with_name("sqb")),
                 "--project-dir",
                 str(project),
-                "location",
+                "location-worker",
                 "serve",
                 "--server",
                 api.url,

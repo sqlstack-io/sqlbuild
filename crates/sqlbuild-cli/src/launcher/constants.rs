@@ -24,4 +24,11 @@ pub const ALLOCATOR_PURGE_DELAY: (&str, &str) = ("MIMALLOC_PURGE_DELAY", "100");
 /// Exit code when the Python CLI cannot be started.
 pub const HANDOFF_FAILURE_EXIT_CODE: i32 = 1;
 /// Commands given their server directly that resolve it, its location, target and plain-HTTP consent as DagNet's sign-in commands do before they run.
-pub const SERVER_COMMANDS: [&str; 5] = ["runs", "logs", "location", "control", "login"];
+pub const SERVER_COMMANDS: [&str; 6] = [
+    "runs",
+    "logs",
+    "location",
+    "location-worker",
+    "control",
+    "login",
+];

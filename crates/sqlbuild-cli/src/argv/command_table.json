@@ -201,8 +201,8 @@
         "options": [],
         "dest": "location_command",
         "required": true,
-        "choices": ["publish", "serve", "health", "republish", "runtime", "execute"],
-        "help": "publish one snapshot, watch and reload, check health (exits 1 when the location is down or its last load failed), ask a served location to republish, or run the supervisor's stdio compiler",
+        "choices": ["publish", "health", "republish", "runtime", "execute"],
+        "help": "publish one snapshot, check health (exits 1 when the location is down or its last load failed), ask a served location to republish, or run the supervisor's stdio compiler",
         "group": 0
        },
        {
@@ -235,7 +235,7 @@
         "options": ["--generation"],
         "dest": "location_generation",
         "type": "int",
-        "help": "required for publish; serve derives the next generation from the server",
+        "help": "required for publish",
         "group": 1
        },
        {
@@ -243,13 +243,6 @@
         "options": ["--image-id"],
         "dest": "location_image_id",
         "help": "immutable deployment image identity to pin for run processes",
-        "group": 1
-       },
-       {
-        "kind": "store",
-        "options": ["--sync-at-least-every"],
-        "dest": "location_sync_at_least_every",
-        "help": "for serve, sync the warehouse at least this often, such as 30m; 0 or off turns it off",
         "group": 1
        },
        {
@@ -306,6 +299,80 @@
         "options": ["--claim-id"],
         "dest": "location_claim_id",
         "help": "active claim UUID for execute",
+        "group": 1
+       },
+       {
+        "kind": "store",
+        "options": ["--project-dir", "--sqb-project-dir"],
+        "dest": "project_dir",
+        "default": {"suppress": true},
+        "help": "SQLBuild project directory (default: the current directory)",
+        "group": 1
+       }
+      ]
+     }
+    },
+    {
+     "name": "location-worker",
+     "parser": {
+      "prog": "sqb location-worker",
+      "description": "Serve a code location: publish its snapshot, reload when the project changes, and run the plans and runs the control server sends it. Uses SQLBUILD_LOCATION_TOKEN for scoped HTTP access, never the control database. Progress goes to stderr.",
+      "groups": [
+       {
+        "title": "positional arguments"
+       },
+       {
+        "title": "options"
+       }
+      ],
+      "actions": [
+       {"shared": "help"},
+       {
+        "kind": "store",
+        "options": [],
+        "dest": "location_command",
+        "required": true,
+        "choices": ["serve"],
+        "help": "publish, watch and reload, and take work until stopped",
+        "group": 0
+       },
+       {
+        "kind": "store",
+        "options": ["--server"],
+        "dest": "location_server_url",
+        "required": true,
+        "help": "control API HTTP or HTTPS origin, without credentials",
+        "group": 1
+       },
+       {"shared": "allow_http_login"},
+       {
+        "kind": "store",
+        "options": ["--location-id"],
+        "dest": "location_id",
+        "required": true,
+        "help": "registered location UUID",
+        "group": 1
+       },
+       {
+        "kind": "store",
+        "options": ["--target"],
+        "dest": "target",
+        "required": true,
+        "help": "configured project target to compile",
+        "group": 1
+       },
+       {
+        "kind": "store",
+        "options": ["--image-id"],
+        "dest": "location_image_id",
+        "help": "immutable deployment image identity to pin for run processes",
+        "group": 1
+       },
+       {
+        "kind": "store",
+        "options": ["--sync-at-least-every"],
+        "dest": "location_sync_at_least_every",
+        "help": "sync the warehouse at least this often, such as 30m; 0 or off turns it off",
         "group": 1
        },
        {
@@ -7211,6 +7278,11 @@
      "dest": "location",
      "metavar": "location",
      "help": "compile and publish code-location snapshots over HTTP"
+    },
+    {
+     "dest": "location-worker",
+     "metavar": "location-worker",
+     "help": "serve a code location and run the work the control server sends it"
     },
     {
      "dest": "admin",

@@ -44,11 +44,14 @@ pub(crate) fn parse_native_invocation(arguments: &[OsString]) -> Result<NativePa
     );
     if needs_python_width
         && !outcome.parsed.as_ref().is_ok_and(|namespace| {
-            text(namespace, "command").as_deref() == Some("location")
-                && matches!(
+            match text(namespace, "command").as_deref() {
+                Some("location-worker") => true,
+                Some("location") => matches!(
                     text(namespace, "location_command").as_deref(),
-                    Some("serve" | "health" | "republish")
-                )
+                    Some("health" | "republish")
+                ),
+                _ => false,
+            }
         })
     {
         return Err(PythonNeeded::Arguments);

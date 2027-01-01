@@ -290,7 +290,7 @@ pub(super) fn publish_location<'py>(
         .is_some_and(|action| action != PUBLISH_ACTION)
     {
         return Err(PyValueError::new_err(
-            "location serve must run through the native sqb executable",
+            "sqb location-worker serve must run through the native sqb executable",
         ));
     }
     let bearer = std::env::var("SQLBUILD_LOCATION_TOKEN").map_err(|_| {

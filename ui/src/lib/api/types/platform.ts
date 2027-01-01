@@ -62,7 +62,7 @@ export type ConnectionTest = {
 	durationMs: number;
 	/**
 	 * `publish` when the location ran it after publishing a snapshot; `startup` when the location ran it on
-	 * starting (`sqb dev` or `sqb location serve`); `manual` for Test connection.
+	 * starting (`sqb dev` or `sqb location-worker serve`); `manual` for Test connection.
 	 */
 	trigger: 'publish' | 'startup' | 'manual';
 	by: Principal | null;

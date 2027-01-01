@@ -153,7 +153,7 @@ pub(in crate::runs) async fn request_plan_in(
     let count = |name: &str| rows.first().and_then(|row| row[name].as_i64()).unwrap_or(0);
     if count("live") == 0 {
         return Err(ControlError::Invalid(format!(
-            "no sqb location serve has reported for {target} in the last {LOCATION_SILENCE_SECONDS} seconds; start it and plan again"
+            "no sqb location-worker serve has reported for {target} in the last {LOCATION_SILENCE_SECONDS} seconds; start it and plan again"
         )));
     }
     let (transaction, refusal) = load_failure_refusal(transaction, (location_id, target)).await?;

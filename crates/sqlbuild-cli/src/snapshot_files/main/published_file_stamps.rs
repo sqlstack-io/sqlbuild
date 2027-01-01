@@ -1,4 +1,4 @@
-//! The files `sqb location publish` keeps, as `sqb location serve` does.
+//! The files `sqb location publish` keeps, as `sqb location-worker serve` does.
 
 use std::path::Path;
 

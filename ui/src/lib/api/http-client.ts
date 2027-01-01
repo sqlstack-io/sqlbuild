@@ -854,7 +854,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 					return { plan, error: null, requestId };
 				}
 				if (data.progress) options.onProgress?.({ step: data.progress.step ?? null, elapsedSeconds: data.progress.elapsed_seconds });
-				if (Date.parse(data.expires_at) <= Date.now()) return { plan: null, error: 'The location did not plan the command in time; check that sqb location serve is running' };
+				if (Date.parse(data.expires_at) <= Date.now()) return { plan: null, error: 'The location did not plan the command in time; check that sqb location-worker serve is running' };
 			}
 		},
 		planRows,
