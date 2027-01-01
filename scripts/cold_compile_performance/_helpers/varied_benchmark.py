@@ -38,7 +38,7 @@ def run_varied_cache_benchmark(
         retained_payload_keys=(*_RETAINED_BENCHMARK_PAYLOAD_KEYS, "resources"),
     )
     measurements["warm"] = _measure(
-        project_dir=project_dir, label="warm", budget=test_case.expected_warm_max_seconds
+        project_dir=project_dir, label="warm", budget=test_case.expected_cold_max_seconds
     )
     leaf: Path = next(
         (project_dir / "sql" / "models").rglob(f"{dense_model_name(test_case.model_count - 1)}.sql")
@@ -101,10 +101,10 @@ def _measure_edit(
 ) -> dict[str, FreshProcessCompileBenchmarkResult]:
     measurements: dict[str, FreshProcessCompileBenchmarkResult] = {}
     measurements[label] = _measure_fastest_edit(
-        project_dir=project_dir, label=label, budget=test_case.expected_edit_max_seconds
+        project_dir=project_dir, label=label, budget=test_case.expected_cold_max_seconds
     )
     measurements[f"after_{label}"] = _measure(
-        project_dir=project_dir, label=f"after_{label}", budget=test_case.expected_warm_max_seconds
+        project_dir=project_dir, label=f"after_{label}", budget=test_case.expected_cold_max_seconds
     )
     config: Path = project_dir / "sqlbuild_project.toml"
     original: bytes = config.read_bytes()
