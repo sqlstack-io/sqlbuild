@@ -8,7 +8,8 @@ use crate::planner_identity::constants::{
     DBT_REF_RESOURCE, LOAD_RESOURCE, MODEL_RESOURCE, SEED_RESOURCE, SOURCE_RESOURCE,
     SQL_TEST_RESOURCE, TABLE_FN_RESOURCE, UDF_RESOURCE,
 };
-use crate::planner_identity::models::{AvailableUpstreams, GraphKey, MissingUpstream};
+use crate::planner_identity::models::{AvailableUpstreams, MissingUpstream};
+use dagnet_planner::planner_identity::models::GraphKey;
 
 /// Missing upstreams, most dependents first, skipping loads, whose dependencies only order them, and functions, which aren't relations, so a model calling a missing one fails when it runs; a deferring plan checks unselected models and seeds in the deferred target, except a sink's model, which it always reads on its own target.
 pub fn missing_upstreams(

@@ -62,7 +62,7 @@ export type ConnectionTest = {
 	durationMs: number;
 	/**
 	 * `publish` when the location ran it after publishing a snapshot; `startup` when the location ran it on
-	 * starting (`sqb dev` or `sqb location serve`); `manual` for Test connection.
+	 * starting (`sqb dev` or `sqb location-worker serve`); `manual` for Test connection.
 	 */
 	trigger: 'publish' | 'startup' | 'manual';
 	by: Principal | null;
@@ -93,8 +93,8 @@ export type LocationDetail = {
 	/** The target's warehouse names and the warehouse each means, such as `large` for `LARGE_WH`; empty without session warehouses. */
 	warehouseNames: Record<string, string>;
 	connectionTest: ConnectionTest | null;
-	/** Jobs and groups this server's pool caps make run alone in a pool: the server's own warning, not a check-in. */
-	poolCapWarnings: PoolCapWarning[];
+	/** Jobs and groups this server's job concurrency caps make run alone in a job concurrency limit: the server's own warning, not a check-in. */
+	jobConcurrencyCapWarnings: JobConcurrencyCapWarning[];
 	/** Providers the location's environment leaves required secrets unset for, from its newest publication. */
 	missingSecrets: MissingProviderSecrets[];
 	/** The server's verdict on the target; null when the person can't read its health. */
@@ -121,8 +121,8 @@ export type MissingProviderSecrets = {
 	allowed: boolean;
 };
 
-/** A job or group asking a pool for more than this server's cap, so it takes the whole pool. */
-export type PoolCapWarning = { jobKey: string; kind: 'job' | 'job_group'; pool: string; amount: number; cap: number; message: string };
+/** A job or group asking a job concurrency limit for more than this server's cap, so it takes the whole job concurrency limit. */
+export type JobConcurrencyCapWarning = { jobKey: string; kind: 'job' | 'job_group'; jobConcurrencyLimit: string; amount: number; cap: number; message: string };
 
 export type LocationSummary = Pick<LocationDetail, 'id' | 'name' | 'failedDeploy' | 'target' | 'snapshot' | 'connectionTest' | 'verdict'> & {
 	/** Null when the server can't report it to this person. */

@@ -50,7 +50,7 @@ schedule = { calendar = "fulfillment_calendar", timezone = "America/New_York" }
 The function receives `window` in the job's timezone and any project providers named as parameters.
 Return timezone-aware datetimes from `window.start` up to, but excluding, `window.end`.
 
-Keep `sqb location serve` running to renew the calendar. With `horizon="1d"`, the location asks for
+Keep `sqb location-worker serve` running to renew the calendar. With `horizon="1d"`, the location asks for
 one day of times at publication. When half a day remains, the scheduler asks for the next day.
 Renewal keeps the same project version. A watched folder publishes a new version when you edit the
 project. A one-off `sqb location publish` exits after publication and cannot answer renewal requests.

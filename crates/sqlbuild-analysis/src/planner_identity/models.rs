@@ -2,23 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use dagnet_planner::planner_identity::models::GraphKey;
+
 use crate::assembly::project::types::ObjectKey;
-
-/// A graph node identity: resource type (or fingerprint node type) and name, ordered as Python's `(resource_type, name)`.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct GraphKey {
-    pub kind: String,
-    pub name: String,
-}
-
-impl From<&ObjectKey> for GraphKey {
-    fn from((kind, name): &ObjectKey) -> Self {
-        Self {
-            kind: kind.clone(),
-            name: name.clone(),
-        }
-    }
-}
 
 /// One SQL test woven into its targets' execution dependencies.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,20 +12,6 @@ pub struct ExecutionTest {
     pub key: ObjectKey,
     pub scope_deps: Vec<ObjectKey>,
     pub table_function: bool,
-}
-
-/// One node of an identity graph: its upstream keys in order and its local hash.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct IdentityNode {
-    pub upstream_keys: Vec<GraphKey>,
-    pub local_hash: Option<String>,
-}
-
-/// An identity graph: nodes by key and the order nodes are resolved in.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct IdentityGraph {
-    pub nodes: HashMap<GraphKey, IdentityNode>,
-    pub execution_order: Vec<GraphKey>,
 }
 
 /// A function definition's fingerprint fields, already rendered as text.

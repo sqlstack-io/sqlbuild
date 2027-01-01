@@ -4,13 +4,14 @@ use crate::planner_identity::_helpers::staleness::StalenessInputs;
 use crate::planner_identity::_helpers::staleness::changed_model_names;
 use crate::planner_identity::_helpers::staleness::changed_seed_names;
 use crate::planner_identity::_helpers::staleness::plan_warnings;
+use dagnet_planner::planner_identity::models::GraphKey;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyTuple;
 use sqlbuild_analysis::planner_identity::constants::{
     MODEL_RESOURCE, SEED_RESOURCE, SOURCE_RESOURCE,
 };
 use sqlbuild_analysis::planner_identity::main::classify_selection_staleness::classify_selection_staleness;
-use sqlbuild_analysis::planner_identity::models::{GraphKey, StalenessGraph, StalenessNames};
+use sqlbuild_analysis::planner_identity::models::{StalenessGraph, StalenessNames};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_project::planner_scope::main::scope_data::scope_data;
 use std::collections::HashSet;

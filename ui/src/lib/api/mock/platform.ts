@@ -101,7 +101,7 @@ import {
 	type AccessData
 } from './access';
 import { LOCATION_MARKETING, LOCATION_SHOP, LOCATION_SHOP_DEV, LOCATION_SHOP_STAGING, ROLE_CAPABILITIES, SHOP_LOCATIONS } from './fixtures';
-import { poolCapWarnings, triggerId } from './operate';
+import { jobConcurrencyCapWarnings, triggerId } from './operate';
 import { newServiceKey, serviceAccountAudit, serviceAccountFixtures } from './service-accounts';
 import { ALEX, CI_ACCOUNT, DEMO_USER, JORDAN, OPS_USER, REPORTING, RILEY, SAM, MORGAN } from './principals';
 
@@ -255,7 +255,7 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 	});
 	const loadError =
 		"ImportError: cannot import name 'campaign_touches' from 'models.attribution' (orchestration/jobs.py, line 12)";
-	type LocationExtras = Pick<LocationDetail, 'health' | 'failedDeploy' | 'lastLoadError' | 'instances' | 'imageId' | 'connectionTest' | 'poolCapWarnings' | 'missingSecrets' | 'verdict'>;
+	type LocationExtras = Pick<LocationDetail, 'health' | 'failedDeploy' | 'lastLoadError' | 'instances' | 'imageId' | 'connectionTest' | 'jobConcurrencyCapWarnings' | 'missingSecrets' | 'verdict'>;
 	const locationExtras: Record<string, LocationExtras> = {
 		[LOCATION_SHOP]: {
 			// What the server's verdict says of this location's mock state.
@@ -264,8 +264,8 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 			failedDeploy: null,
 			lastLoadError: null,
 			imageId: 'sha256:4be1c07d9a52',
-			// This mock server caps a pool below what a group asks for.
-			poolCapWarnings: poolCapWarnings(),
+			// This mock server caps a job concurrency limit below what a group asks for.
+			jobConcurrencyCapWarnings: jobConcurrencyCapWarnings(),
 			missingSecrets: [],
 			connectionTest: publishTest(190, 820, 'Connected as TRANSFORMER to WAFFLE_SHOP; warehouse TRANSFORMING_WH available'),
 			instances: [
@@ -281,7 +281,7 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 			failedDeploy: null,
 			lastLoadError: null,
 			imageId: 'sha256:9f02b6e4c1a8',
-			poolCapWarnings: [],
+			jobConcurrencyCapWarnings: [],
 			missingSecrets: [],
 			connectionTest: publishTest(35, 760, 'Connected as TRANSFORMER to WAFFLE_SHOP_STAGING'),
 			instances: [
@@ -296,7 +296,7 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 			failedDeploy: null,
 			lastLoadError: null,
 			imageId: null,
-			poolCapWarnings: [],
+			jobConcurrencyCapWarnings: [],
 			// The dev target lists export_bucket in allow_missing_secrets: nobody exports from a laptop.
 			missingSecrets: [
 				{
@@ -317,7 +317,7 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 			failedDeploy: { gitRevision: '9c4b2d1', imageId: 'sha256:9c4b2d18e07f', attemptedAt: ago(48), error: loadError },
 			lastLoadError: loadError,
 			imageId: 'sha256:3e5f7aa20c19',
-			poolCapWarnings: [],
+			jobConcurrencyCapWarnings: [],
 			missingSecrets: [],
 			connectionTest: publishTest(1440, 140, 'Connected to analytics as sqb_builder'),
 			instances: [

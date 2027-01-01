@@ -19,14 +19,13 @@ use crate::native_commands::main::_run_location::run_location;
 use dagnet_commands::argv::models::{Namespace, Stream};
 use dagnet_commands::location::main::run_republish::run_republish;
 
-/// Health needs no Python CLI; serving and development return `None` without one so the caller reports it.
+/// Health needs no Python CLI; `location-worker serve` and development return `None` without one so the caller reports it.
 pub(crate) fn run_location_invocation(namespace: &Namespace, script: Option<&Path>) -> Option<i32> {
-    let development = text(namespace, "command").as_deref() == Some("dev");
+    let command = text(namespace, "command");
+    let development = command.as_deref() == Some("dev");
+    let location = command.as_deref() == Some("location");
     let location_command = text(namespace, "location_command");
-    if !development && text(namespace, "command").as_deref() != Some("location") {
-        return None;
-    }
-    if !development && location_command.as_deref() == Some("health") {
+    if location && location_command.as_deref() == Some("health") {
         return Some(location_health(
             namespace,
             "SQLBUILD_LOCATION_TOKEN",
@@ -44,7 +43,7 @@ pub(crate) fn run_location_invocation(namespace: &Namespace, script: Option<&Pat
             health_exit_code,
         ));
     }
-    if !development && location_command.as_deref() == Some("republish") {
+    if location && location_command.as_deref() == Some("republish") {
         return Some(run_republish(
             (
                 crate::person_login::constants::LOGIN_HOST,
@@ -53,7 +52,7 @@ pub(crate) fn run_location_invocation(namespace: &Namespace, script: Option<&Pat
             namespace,
         ));
     }
-    if !development && location_command.as_deref() != Some("serve") {
+    if !development && command.as_deref() != Some("location-worker") {
         return None;
     }
     let script = script?;

@@ -20,7 +20,7 @@ use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
-use dagnet_server::declarations::models::PoolSlots;
+use dagnet_server::declarations::models::JobConcurrencySlots;
 use dagnet_server::runs::main::lifecycle::list_run_nodes::list_run_nodes;
 use dagnet_server::runs::main::lifecycle::list_runs_in::list_runs_in;
 use dagnet_server::runs::models::{RunKind, RunOrigin};
@@ -142,7 +142,7 @@ pub(crate) fn request(
         selection,
         settings: BTreeMap::new(),
         window: None,
-        pools: BTreeMap::new(),
+        job_concurrency_limits: BTreeMap::new(),
         narrowing: None,
         jobs: BTreeMap::new(),
         job_settings: BTreeMap::new(),
@@ -523,21 +523,21 @@ pub(crate) fn snapshot_node(kind: &str, definition: serde_json::Value) -> Snapsh
     }
 }
 
-/// One slot of each pool, with a project limit of 100 above every test's server cap, so the caps govern.
-pub(crate) fn one_slot_each(pools: &[&str]) -> serde_json::Value {
+/// One slot of each job_concurrency_limit, with a project limit of 100 above every test's server cap, so the caps govern.
+pub(crate) fn one_slot_each(job_concurrency_limits: &[&str]) -> serde_json::Value {
     let mut slots = serde_json::Map::new();
-    for pool in pools {
+    for job_concurrency_limit in job_concurrency_limits {
         slots.insert(
-            (*pool).to_owned(),
+            (*job_concurrency_limit).to_owned(),
             serde_json::json!({"amount": 1, "limit": 100}),
         );
     }
     serde_json::Value::Object(slots)
 }
 
-/// `amount` slots of a pool whose project limit is `limit`.
-pub(crate) fn pool_slots(amount: u32, limit: u32) -> PoolSlots {
-    PoolSlots {
+/// `amount` slots of a job concurrency limit whose project limit is `limit`.
+pub(crate) fn job_concurrency_slots(amount: u32, limit: u32) -> JobConcurrencySlots {
+    JobConcurrencySlots {
         amount: std::num::NonZeroU32::new(amount).expect("positive amount"),
         limit: std::num::NonZeroU32::new(limit).expect("positive limit"),
     }
@@ -1072,13 +1072,14 @@ pub(crate) async fn core_skips(
     core_decision(store, execution).await.0
 }
 
-/// A run of the customers job, as `request` freezes one, with the job's settings, pool and narrowing.
+/// A run of the customers job, as `request` freezes one, with the job's settings, job concurrency limit and narrowing.
 pub(crate) fn customers_job_run(place: (Uuid, Uuid), id: u128) -> RunRequest {
     let mut past = request(place, id, 0, &["source:shop.customers", "model:customers"]);
     past.kind = RunKind::Job;
     past.job_key = Some("customers_job".into());
     past.settings = BTreeMap::from([("warehouse".into(), json!("ORDERS_WH"))]);
-    past.pools = BTreeMap::from([("warehouse_slots".into(), pool_slots(1, 4))]);
+    past.job_concurrency_limits =
+        BTreeMap::from([("warehouse_slots".into(), job_concurrency_slots(1, 4))]);
     past.narrowing = Some(crate::runs::models::RunNarrowing {
         select: vec!["customers+".into()],
         exclude: Vec::new(),
@@ -1086,7 +1087,7 @@ pub(crate) fn customers_job_run(place: (Uuid, Uuid), id: u128) -> RunRequest {
     past
 }
 
-/// What a rerun of a [`customers_job_run`] records: that job, its settings, pool and narrowing, a rerun of `{source}` in the chain `{job_run}` started, building `selection`.
+/// What a rerun of a [`customers_job_run`] records: that job, its settings, job concurrency limit and narrowing, a rerun of `{source}` in the chain `{job_run}` started, building `selection`.
 pub(crate) fn customers_job_rerun(selection: &[&str]) -> Value {
     json!({
         "kind": "job",
@@ -1096,7 +1097,7 @@ pub(crate) fn customers_job_rerun(selection: &[&str]) -> Value {
         "parent": null,
         "chain": "{job_run}",
         "settings": {"warehouse": "ORDERS_WH"},
-        "pools": {"warehouse_slots": {"amount": 1, "limit": 4}},
+        "job_concurrency_limits": {"warehouse_slots": {"amount": 1, "limit": 4}},
         "narrowing": {"select": ["customers+"], "exclude": []},
         "selection": selection,
     })
@@ -1112,7 +1113,7 @@ pub(crate) fn adhoc_build(origin: &str, selection: &[&str]) -> Value {
         "parent": null,
         "chain": null,
         "settings": {},
-        "pools": {},
+        "job_concurrency_limits": {},
         "narrowing": null,
         "selection": selection,
     })
@@ -1148,7 +1149,7 @@ pub(crate) async fn recorded(store: &ControlStore, run_id: Uuid) -> Value {
         "parent": row["parent_run_id"],
         "chain": frozen.get("chain_run_id").cloned().unwrap_or(Value::Null),
         "settings": frozen["settings"],
-        "pools": frozen.get("pools").cloned().unwrap_or_else(|| json!({})),
+        "job_concurrency_limits": frozen.get("job_concurrency_limits").cloned().unwrap_or_else(|| json!({})),
         "narrowing": frozen.get("narrowing").cloned().unwrap_or(Value::Null),
         "selection": frozen["selection"],
     })

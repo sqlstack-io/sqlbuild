@@ -181,7 +181,7 @@ class WorkerExecutionTestCase:
     files_after_publication: dict[str, str] = field(default_factory=dict)
     store_setup: str = ""
     store_edit: Callable[[sqlite3.Connection], None] = lambda _: None
-    pools: dict[str, int] = field(default_factory=dict)
+    job_concurrency_limits: dict[str, int] = field(default_factory=dict)
     launcher: Literal["native", "uncooperative", "docker"] = "native"
     # A Docker sandbox worker's [sandbox_workers.docker.run] settings and the worker HostConfig
     # they produce.

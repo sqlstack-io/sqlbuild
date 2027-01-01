@@ -27,7 +27,7 @@ use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::acknowledgements::models::ProblemTier;
 use dagnet_server::api::models::DefaultRole;
-use dagnet_server::declarations::models::ServerPoolCaps;
+use dagnet_server::declarations::models::ServerJobConcurrencyCaps;
 use dagnet_server::platform::models::PersonWorkRequest;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -171,7 +171,7 @@ fn given_a_location_when_it_is_silent_syncing_stalled_or_disconnected_then_the_s
             )
             .await
             .expect("sync progress");
-            let caps = ServerPoolCaps::default();
+            let caps = ServerJobConcurrencyCaps::default();
             let health = || {
                 read_person_location_health(
                     store,
@@ -380,7 +380,7 @@ fn given_a_location_whose_only_open_problem_is_an_overdue_schedule_when_read_the
             .await
             .expect("overdue schedule");
             commit(transaction).await.expect("late schedule");
-            let caps = ServerPoolCaps::default();
+            let caps = ServerJobConcurrencyCaps::default();
             let mut verdicts = Vec::new();
             for location in [late, quiet] {
                 verdicts.push(
@@ -526,7 +526,7 @@ fn given_long_running_locations_when_their_history_ages_out_then_a_pruned_check_
             report_location_health(store, failing, &report)
                 .await
                 .expect("failing sync");
-            let caps = ServerPoolCaps::default();
+            let caps = ServerJobConcurrencyCaps::default();
             let mut verdicts = Vec::new();
             for location in [aged, fresh] {
                 verdicts.push(

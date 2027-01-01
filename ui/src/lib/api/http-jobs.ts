@@ -1,4 +1,4 @@
-import { jobFields, jobPools, refOf, triggerRuns } from '@sqlstack/dagnet-ui/jobs';
+import { jobFields, jobConcurrencyLimits, refOf, triggerRuns } from '@sqlstack/dagnet-ui/jobs';
 import { NAMED_MAX, shownCursor, toEvaluation as sensorEvaluation } from '@sqlstack/dagnet-ui/sensors';
 import type { components } from '$control/schema.d.ts';
 import { ApiError } from './client';
@@ -194,7 +194,7 @@ export function triggerDetailOf(
 export function toJob(wire: Wire['JobRecord'], triggers: Trigger[], runs: Run[]): Job {
 	return {
 		...jobFields(wire, triggers),
-		pools: jobPools(wire.pools),
+		jobConcurrencyLimits: jobConcurrencyLimits(wire.job_concurrency_limits),
 		concurrency: wire.concurrency ?? null,
 		resolvedConcurrency: wire.resolved_concurrency ?? null,
 		ignoreAuditFailures: wire.ignore_audit_failures ?? null,

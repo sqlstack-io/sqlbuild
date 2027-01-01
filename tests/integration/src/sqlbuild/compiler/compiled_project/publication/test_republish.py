@@ -422,7 +422,7 @@ def test_given_a_service_account_key_over_network_http_when_republishing_then_it
             url=f"http://127.0.0.1:{port}", location_id=location, bearer=credential["bearer"]
         )
         with location_process(
-            [str(executable), "--project-dir", str(project), "location", "serve"]
+            [str(executable), "--project-dir", str(project), "location-worker", "serve"]
             + ["--server", api.url, "--location-id", location, "--target", "development"],
             log,
             tmp_path / "location.stdout",
@@ -529,7 +529,7 @@ def test_given_no_credentials_over_network_http_when_republishing_then_the_serve
             url=f"http://127.0.0.1:{port}", location_id=location, bearer=credential["bearer"]
         )
         with location_process(
-            [str(executable), "--project-dir", str(project), "location", "serve"]
+            [str(executable), "--project-dir", str(project), "location-worker", "serve"]
             + ["--server", api.url, "--location-id", location, "--target", "development"],
             log,
             tmp_path / "location.stdout",

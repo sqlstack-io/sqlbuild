@@ -2,7 +2,7 @@ use crate::project::main::load_changes_config::load_changes_config;
 use crate::project::main::load_control_config::load_control_config;
 use crate::project::main::load_dynamic_config::load_dynamic_config;
 use crate::project::main::load_git_config::load_git_config;
-use crate::project::main::load_pool_limits::load_pool_limits;
+use crate::project::main::load_job_concurrency_limits::load_job_concurrency_limits;
 use crate::project::main::load_review_config::load_review_config;
 use crate::project::models::ConfigFile;
 use crate::project::models::{ChangesConfig, ControlConfig, DynamicConfig, ReviewConfig};
@@ -12,8 +12,8 @@ use crate::project::tests::helpers::{
 use crate::project::tests::test_types::{
     ChangesConfigTestCase, ControlConfigTestCase, DynamicConfigErrorTestCase,
     DynamicConfigTestCase, EnvFileConfigErrorTestCase, FolderFailureTestCase, GitBaseRefTestCase,
-    PoolsErrorTestCase, PoolsTestCase, ProjectAcceptedTestCase, ProjectFailureTestCase,
-    ReviewConfigErrorTestCase, ReviewConfigTestCase, TargetControlTestCase,
+    JobConcurrencyLimitsErrorTestCase, JobConcurrencyLimitsTestCase, ProjectAcceptedTestCase,
+    ProjectFailureTestCase, ReviewConfigErrorTestCase, ReviewConfigTestCase, TargetControlTestCase,
 };
 
 const PROJECT: &str = "name = 'orders'\nadapter = 'duckdb'\n";
@@ -44,8 +44,8 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
                 "the top level contains unknown key(s): require_sqlbuild_version. Allowed keys: \
                  adapter, changes, config_dir, connection, connections, constants, control, cost, cursors, dbt, \
                  default_target, defaults, diff, dynamic, env_file, event_sinks, extra_paths, format, \
-                 git, janitor, materialization_defaults, microbatches, migrations, name, path_defaults, \
-                 pools, recall, references, review, rules, scenario, scopes, semantic, settings, \
+                 git, janitor, job_concurrency_limits, materialization_defaults, microbatches, migrations, \
+                 name, path_defaults, recall, references, review, rules, scenario, scopes, semantic, settings, \
                  skills, snapshots, targets, testing, vars",
                 Some("remove the key; see the reference for supported keys"),
             ),
@@ -59,8 +59,8 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
                 "the top level contains unknown key(s): default_targt. Allowed keys: \
                  adapter, changes, config_dir, connection, connections, constants, control, cost, cursors, dbt, \
                  default_target, defaults, diff, dynamic, env_file, event_sinks, extra_paths, format, \
-                 git, janitor, materialization_defaults, microbatches, migrations, name, path_defaults, \
-                 pools, recall, references, review, rules, scenario, scopes, semantic, settings, \
+                 git, janitor, job_concurrency_limits, materialization_defaults, microbatches, migrations, \
+                 name, path_defaults, recall, references, review, rules, scenario, scopes, semantic, settings, \
                  skills, snapshots, targets, testing, vars",
                 Some("did you mean 'default_target'?"),
             ),
@@ -949,50 +949,51 @@ fn given_invalid_semantic_section_when_loading_then_project_loading_rejects_it()
 }
 
 #[test]
-fn given_pools_when_reading_for_a_target_then_its_overrides_replace_the_project_limits() {
-    let project = "name = 'orders'\nadapter = 'duckdb'\n[pools]\nsupplier_api = 1\n\
-                   warehouse = 4\n[targets.prod.pools]\nwarehouse = 2\n[targets.dev]\n\
+fn given_job_concurrency_limits_when_reading_for_a_target_then_its_overrides_replace_the_project_limits()
+ {
+    let project = "name = 'orders'\nadapter = 'duckdb'\n[job_concurrency_limits]\nsupplier_api = 1\n\
+                   warehouse = 4\n[targets.prod.job_concurrency_limits]\nwarehouse = 2\n[targets.dev]\n\
                    schema = 'dev'\n";
     let test_cases = [
-        PoolsTestCase {
-            description: "the declared pools, for no target",
+        JobConcurrencyLimitsTestCase {
+            description: "the declared job concurrency limits, for no target",
             project,
             target: None,
-            expected_pools: &[("supplier_api", 1), ("warehouse", 4)],
+            expected_job_concurrency_limits: &[("supplier_api", 1), ("warehouse", 4)],
         },
-        PoolsTestCase {
+        JobConcurrencyLimitsTestCase {
             description: "a target's override",
             project,
             target: Some("prod"),
-            expected_pools: &[("supplier_api", 1), ("warehouse", 2)],
+            expected_job_concurrency_limits: &[("supplier_api", 1), ("warehouse", 2)],
         },
-        PoolsTestCase {
+        JobConcurrencyLimitsTestCase {
             description: "a target without overrides",
             project,
             target: Some("dev"),
-            expected_pools: &[("supplier_api", 1), ("warehouse", 4)],
+            expected_job_concurrency_limits: &[("supplier_api", 1), ("warehouse", 4)],
         },
-        PoolsTestCase {
-            description: "a project without pools",
+        JobConcurrencyLimitsTestCase {
+            description: "a project without job concurrency limits",
             project: PROJECT,
             target: Some("dev"),
-            expected_pools: &[],
+            expected_job_concurrency_limits: &[],
         },
     ];
     for test_case in test_cases {
         let (_directory, paths) = project_directory(test_case.project, "");
 
-        let limits = load_pool_limits(&paths).expect(test_case.description);
-        let pools = test_case
+        let limits = load_job_concurrency_limits(&paths).expect(test_case.description);
+        let job_concurrency_limits = test_case
             .target
             .map_or(&limits.declared, |target| limits.on(target));
 
         assert_eq!(
-            pools
+            job_concurrency_limits
                 .iter()
                 .map(|(name, limit)| (name.as_str(), *limit))
                 .collect::<Vec<_>>(),
-            test_case.expected_pools,
+            test_case.expected_job_concurrency_limits,
             "{}",
             test_case.description
         );
@@ -1000,32 +1001,32 @@ fn given_pools_when_reading_for_a_target_then_its_overrides_replace_the_project_
 }
 
 #[test]
-fn given_invalid_pools_when_loading_then_project_loading_rejects_them() {
+fn given_invalid_job_concurrency_limits_when_loading_then_project_loading_rejects_them() {
     let test_cases = [
-        PoolsErrorTestCase {
+        JobConcurrencyLimitsErrorTestCase {
             description: "a limit of zero",
-            project: "name = 'orders'\nadapter = 'duckdb'\n[pools]\nnightly = 0\n",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[job_concurrency_limits]\nnightly = 0\n",
             local: "",
-            expected_fragment: "pools.nightly must be the pool's limit, a whole number of slots from 1 to 10000",
+            expected_fragment: "job_concurrency_limits.nightly must be the job concurrency limit, a whole number of slots from 1 to 10000",
         },
-        PoolsErrorTestCase {
+        JobConcurrencyLimitsErrorTestCase {
             description: "a limit that is not a whole number",
-            project: "name = 'orders'\nadapter = 'duckdb'\n[pools]\nnightly = 'one'\n",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[job_concurrency_limits]\nnightly = 'one'\n",
             local: "",
-            expected_fragment: "pools.nightly must be the pool's limit",
+            expected_fragment: "job_concurrency_limits.nightly must be the job concurrency limit",
         },
-        PoolsErrorTestCase {
+        JobConcurrencyLimitsErrorTestCase {
             description: "a target overriding a group the project does not declare",
-            project: "name = 'orders'\nadapter = 'duckdb'\n[pools]\nnightly = 1\n\
-                      [targets.prod.pools]\nnightly_windw = 1\n",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[job_concurrency_limits]\nnightly = 1\n\
+                      [targets.prod.job_concurrency_limits]\nnightly_windw = 1\n",
             local: "",
-            expected_fragment: "targets.prod.pools.nightly_windw changes a pool [pools] does not declare",
+            expected_fragment: "targets.prod.job_concurrency_limits.nightly_windw changes a job concurrency limit [job_concurrency_limits] does not declare",
         },
-        PoolsErrorTestCase {
+        JobConcurrencyLimitsErrorTestCase {
             description: "a local file setting a project rule",
-            project: "name = 'orders'\nadapter = 'duckdb'\n[pools]\nnightly = 1\n",
-            local: "[targets.prod.pools]\nnightly = 2\n",
-            expected_fragment: "targets.prod.pools is project policy; set it in \
+            project: "name = 'orders'\nadapter = 'duckdb'\n[job_concurrency_limits]\nnightly = 1\n",
+            local: "[targets.prod.job_concurrency_limits]\nnightly = 2\n",
+            expected_fragment: "targets.prod.job_concurrency_limits is project policy; set it in \
                                 sqlbuild_project.toml",
         },
     ];

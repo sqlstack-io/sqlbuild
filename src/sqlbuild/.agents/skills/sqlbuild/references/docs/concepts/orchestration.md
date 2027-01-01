@@ -47,7 +47,7 @@ sqb dev
     Coordinate dependent jobs in one build.
     Cron schedules and Python business calendars.
     Trigger runs on events, freshness, or polls.
-    Run processes, write claims, overlap, and pools.
+    Run processes, write claims, overlap, and job concurrency limits.
     Browse lineage, SQL, plans, runs, and health.
-    Run processes, pools, webhooks, retention, and upgrades.
+    Run processes, job concurrency caps, webhooks, retention, and upgrades.
     Sign-in, service accounts, and project roles.

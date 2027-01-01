@@ -1,4 +1,4 @@
-//! A rerun a person starts from a job run's page is a run of that job, with its settings and pools, linked to the run it reruns.
+//! A rerun a person starts from a job run's page is a run of that job, with its settings and job concurrency limits, linked to the run it reruns.
 
 use std::collections::BTreeMap;
 

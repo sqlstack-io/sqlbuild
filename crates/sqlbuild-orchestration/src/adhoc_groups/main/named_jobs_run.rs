@@ -14,7 +14,7 @@ use dagnet_server::runs::models::RunKind;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
-/// The run `together`, the authorized build of the `named` jobs frozen as `members`, launches: the run of the one job it names, frozen as the ad hoc build of it with the job's pools and narrowing; otherwise a group run of the jobs whose members run as the jobs' own runs, each frozen the same way, in the order and with the waits `named` gives.
+/// The run `together`, the authorized build of the `named` jobs frozen as `members`, launches: the run of the one job it names, frozen as the ad hoc build of it with the job's job concurrency limits and narrowing; otherwise a group run of the jobs whose members run as the jobs' own runs, each frozen the same way, in the order and with the waits `named` gives.
 pub(crate) async fn named_jobs_run(
     transaction: ControlTransaction,
     (together, named, members): (&RunRequest, &[NamedJob], &[(String, RunRequest)]),
@@ -31,7 +31,7 @@ pub(crate) async fn named_jobs_run(
         let run = RunRequest {
             kind: RunKind::Job,
             job_key: Some(only.job.clone()),
-            pools: job.pools.clone(),
+            job_concurrency_limits: job.job_concurrency_limits.clone(),
             narrowing: only.narrowing.clone(),
             ..member.clone()
         };
@@ -79,7 +79,7 @@ pub(crate) async fn named_jobs_run(
         job_key: None,
         selection,
         write_set: BTreeSet::new(),
-        pools: BTreeMap::new(),
+        job_concurrency_limits: BTreeMap::new(),
         narrowing: None,
         jobs: BTreeMap::new(),
         job_settings: BTreeMap::new(),

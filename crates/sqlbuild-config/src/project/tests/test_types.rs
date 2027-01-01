@@ -52,14 +52,14 @@ pub(crate) struct ReviewConfigErrorTestCase {
     pub(crate) expected_fragment: &'static str,
 }
 
-pub(crate) struct PoolsTestCase {
+pub(crate) struct JobConcurrencyLimitsTestCase {
     pub(crate) description: &'static str,
     pub(crate) project: &'static str,
     pub(crate) target: Option<&'static str>,
-    pub(crate) expected_pools: &'static [(&'static str, u32)],
+    pub(crate) expected_job_concurrency_limits: &'static [(&'static str, u32)],
 }
 
-pub(crate) struct PoolsErrorTestCase {
+pub(crate) struct JobConcurrencyLimitsErrorTestCase {
     pub(crate) description: &'static str,
     pub(crate) project: &'static str,
     pub(crate) local: &'static str,

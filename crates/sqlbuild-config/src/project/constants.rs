@@ -237,8 +237,8 @@ pub(crate) const MODEL_HEADER_KEYS: [&str; 80] = [
     "valid_to_column",
     "warehouse",
 ];
-/// `[pools]`: each pool's limit, the most slots its runs may hold at once.
-pub(crate) const POOLS_KEY: &str = "pools";
+/// `[job_concurrency_limits]`: each job concurrency limit, the most slots its runs may hold at once.
+pub(crate) const JOB_CONCURRENCY_LIMITS_KEY: &str = "job_concurrency_limits";
 /// Where a target's plans read warehouse state: live, or a synced copy checked first.
 pub(crate) const PLAN_FROM_KEY: &str = "plan_from";
 /// What `plan_from` may name; `live` is the default.
@@ -277,7 +277,7 @@ pub(crate) const TARGET_KEYS: [&str; 40] = [
     "sync_warehouse",
     "recall",
     "concurrency",
-    POOLS_KEY,
+    JOB_CONCURRENCY_LIMITS_KEY,
     IGNORE_AUDIT_FAILURES_KEY,
     RUN_TESTS_KEY,
     BUILD_FUNCTIONS_KEY,

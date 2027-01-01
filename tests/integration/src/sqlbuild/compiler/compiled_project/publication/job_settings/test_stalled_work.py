@@ -161,7 +161,7 @@ def test_given_a_long_republish_when_its_location_reports_progress_or_falls_sile
         ) as api,
         location_process(
             [str(Path(sys.executable).with_name("sqb")), "--project-dir", str(project)]
-            + ["location", "serve", "--server", api.url, "--location-id", api.location_id]
+            + ["location-worker", "serve", "--server", api.url, "--location-id", api.location_id]
             + ["--target", "development"],
             log,
             tmp_path / "location.stdout",

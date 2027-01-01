@@ -18,8 +18,8 @@ use crate::project::_helpers::values::{int_below, is_int};
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, BUILD_FUNCTIONS_KEY, CLONE_KEYS, CONCURRENCY_KEY,
     CONFIRMATION_POLICIES, CONTEXT_PLACEHOLDER, DEFAULT_SCHEMA_KEY, ENV_FILE_KEY,
-    EXECUTION_LIMIT_KEYS, IGNORE_AUDIT_FAILURES_KEY, MAX_FULL_ROWS_KEY, MODEL_SINKS_KEY,
-    PAUSE_DYNAMIC_KEY, PLAN_FROM_KEY, PLAN_FROM_SOURCES, POOLS_KEY, PRESERVE_VALUE,
+    EXECUTION_LIMIT_KEYS, IGNORE_AUDIT_FAILURES_KEY, JOB_CONCURRENCY_LIMITS_KEY, MAX_FULL_ROWS_KEY,
+    MODEL_SINKS_KEY, PAUSE_DYNAMIC_KEY, PLAN_FROM_KEY, PLAN_FROM_SOURCES, PRESERVE_VALUE,
     RETENTION_MATERIALIZATIONS, RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, SINK_ENABLED_KEY,
     TARGET_CONTROL_KEY, TARGET_KEYS, TEST_RUN_ON_KEY, UNLIMITED_DIFF_FULL_ROWS,
     WAREHOUSE_GROUP_KEYS,
@@ -453,12 +453,14 @@ fn validate_target_keys(mapping: &Entries, target: TargetPlace<'_>) -> Result<()
         label: &label,
     };
     validate_allowed_keys(mapping, &TARGET_KEYS, place)?;
-    if matches!(target.file, ConfigFile::Local) && get(mapping, POOLS_KEY).is_some() {
+    if matches!(target.file, ConfigFile::Local)
+        && get(mapping, JOB_CONCURRENCY_LIMITS_KEY).is_some()
+    {
         return Err(ConfigFailure::at(
             target.file,
-            format!("{label}.{POOLS_KEY} is project policy; set it in sqlbuild_project.toml"),
+            format!("{label}.{JOB_CONCURRENCY_LIMITS_KEY} is project policy; set it in sqlbuild_project.toml"),
         )
-        .within(&[POOLS_KEY]));
+        .within(&[JOB_CONCURRENCY_LIMITS_KEY]));
     }
     for key in [ENV_FILE_KEY, ALLOW_MISSING_SECRETS_KEY] {
         if matches!(target.file, ConfigFile::Local) && get(mapping, key).is_some() {

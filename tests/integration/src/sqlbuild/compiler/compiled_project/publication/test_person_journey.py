@@ -177,7 +177,7 @@ def test_given_an_initialized_installation_when_people_run_and_reload_then_permi
                 str(Path(sys.executable).with_name("sqb")),
                 "--project-dir",
                 str(worker.project),
-                "location",
+                "location-worker",
                 "serve",
                 "--server",
                 worker.api.url,

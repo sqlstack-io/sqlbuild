@@ -1882,3 +1882,32 @@ class WarehouseEdgeCaseUsesTestCase:
     model: str
     # Each column use the model makes: the model and column it reads, the clause and the expression.
     expected_uses: list[tuple[str, str, str, str]]
+
+
+@dataclass(frozen=True)
+class JobConcurrencyLimitNameTestCase:
+    """Project and job files naming job concurrency limits, and what `sqb compile` says of them."""
+
+    description: str
+    project_limits: str
+    job_limits: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class LocationWorkerServeTestCase:
+    """`sqb location serve`'s refusal, and `sqb location-worker --help` listing `serve`."""
+
+    description: str
+    expected_refused: tuple[int, str]
+    expected_usage: tuple[int, str, str]
+
+
+@dataclass(frozen=True)
+class PoolCapsServerTestCase:
+    """A `server.toml` naming a sandbox worker's `pool_caps`, and what `sqb server` says of it."""
+
+    description: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]

@@ -282,6 +282,149 @@ describe('HttpChangeFeed', () => {
 	});
 });
 
+/** One stand-in document for the visibility tests, since the shared visibility listener stays on the document it first saw. */
+const PAGE = {
+	cookie: '',
+	hidden: false,
+	listeners: new Set<() => void>(),
+	addEventListener(_: string, listener: () => void) {
+		this.listeners.add(listener);
+	},
+	removeEventListener(_: string, listener: () => void) {
+		this.listeners.delete(listener);
+	}
+};
+
+function show(hidden: boolean) {
+	PAGE.hidden = hidden;
+	for (const listener of [...PAGE.listeners]) listener();
+}
+
+describe('HttpChangeFeed in a hidden tab', () => {
+	beforeEach(() => {
+		PAGE.hidden = false;
+		vi.stubGlobal('document', PAGE);
+	});
+
+	const send = (topic: string, notice: object = {}) => latest().listeners.get('changed')!(new MessageEvent('changed', { data: JSON.stringify({ topic, ...notice }) }));
+	/** Time passing on a live server, which sends a keepalive every 15 s. */
+	const pass = (ms: number) => {
+		for (let left = ms; left > 0; left -= 15_000) {
+			vi.advanceTimersByTime(Math.min(15_000, left));
+			if (!latest().closed) latest().listeners.get('keepalive')!(new MessageEvent('keepalive', { data: '{}' }));
+		}
+	};
+
+	it('holds the signals a hidden tab hears, one per channel, and passes them on when it is shown', () => {
+		const { changes } = feed(async () => true);
+		const channels: string[] = [];
+		changes.subscribe((signal) => channels.push(signal.channel));
+		changes.follow(ORDERS);
+		latest().open();
+		show(true);
+		send('runs');
+		send('run:r1');
+		send('runs');
+		pass(30_000);
+		expect(channels).toEqual([]);
+		show(false);
+		expect(channels).toEqual(['runs', 'run:r1']);
+		expect(FakeSource.opened).toHaveLength(1);
+		changes.follow(null);
+	});
+
+	it('passes on only `all` when the held signals include it', () => {
+		const { changes } = feed(async () => true);
+		const channels: string[] = [];
+		changes.subscribe((signal) => channels.push(signal.channel));
+		changes.follow(ORDERS);
+		latest().open();
+		show(true);
+		send('runs');
+		send('all');
+		show(false);
+		expect(channels).toEqual(['all']);
+		changes.follow(null);
+	});
+
+	it('joins the node states held across consecutive versions, and asks for a full read across a gap', () => {
+		const { changes } = feed(async () => true);
+		const held: ChangedSignal[] = [];
+		changes.subscribe((signal) => held.push(signal));
+		changes.follow(ORDERS);
+		latest().open();
+		show(true);
+		send('node_status:development', { version: 8, previous_version: 7, states: {} });
+		send('node_status:development', { version: 9, previous_version: 8, states: {} });
+		show(false);
+		expect(held.map((s) => s.nodeStatus)).toEqual([{ version: 9, previousVersion: 7, states: {} }]);
+		show(true);
+		send('node_status:development', { version: 10, previous_version: 9, states: {} });
+		send('node_status:development', { version: 12, previous_version: 11, states: {} });
+		show(false);
+		expect(held.at(-1)?.nodeStatus).toEqual({ version: 12, previousVersion: 9, full: true });
+		changes.follow(null);
+	});
+
+	it('closes the stream after a minute hidden, drops what it held, and opens a new one when shown', () => {
+		const { changes, states } = feed(async () => true);
+		const channels: string[] = [];
+		changes.subscribe((signal) => channels.push(signal.channel));
+		changes.follow(ORDERS);
+		const first = latest();
+		first.open();
+		show(true);
+		send('runs');
+		pass(59_999);
+		expect(first.closed).toBe(false);
+		pass(1);
+		expect(first.closed).toBe(true);
+		expect(states.at(-1)).toBe('connecting');
+		// A hidden tab opens nothing, even past the 35 s silence that reopens a live stream.
+		vi.advanceTimersByTime(10 * 60_000);
+		expect(FakeSource.opened).toHaveLength(1);
+		show(false);
+		expect(FakeSource.opened).toHaveLength(2);
+		expect(channels).toEqual([]);
+		latest().open();
+		send('all');
+		expect(channels).toEqual(['all']);
+		expect(states.at(-1)).toBe('live');
+		changes.follow(null);
+	});
+
+	it('holds the retry of a stream that failed while hidden, checking access only once shown', async () => {
+		const stillAllowed = vi.fn(async () => true);
+		const { changes } = feed(stillAllowed);
+		changes.follow(ORDERS);
+		const failed = latest();
+		failed.open();
+		show(true);
+		failed.fail();
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(stillAllowed).not.toHaveBeenCalled();
+		expect(FakeSource.opened).toHaveLength(1);
+		show(false);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(stillAllowed).toHaveBeenCalledOnce();
+		expect(FakeSource.opened).toHaveLength(2);
+		changes.follow(null);
+	});
+
+	it('keeps the stream of a tab shown again within the minute', () => {
+		const { changes } = feed(async () => true);
+		changes.follow(ORDERS);
+		latest().open();
+		show(true);
+		pass(30_000);
+		show(false);
+		pass(60_000);
+		expect(FakeSource.opened).toHaveLength(1);
+		expect(latest().closed).toBe(false);
+		changes.follow(null);
+	});
+});
+
 describe('check list', () => {
 	const result = {
 		event_id: '0191f0cc-0000-0000-0000-0000000000c1',
@@ -427,7 +570,7 @@ describe('node listing and states', () => {
 				if (path.endsWith('/node-states')) {
 					return Response.json({ snapshot_id: record.snapshot_id, version: 3, states: { 'model:orders': { ...record, definition_changed: false, last_outcome: { at: '2026-01-02T00:00:00Z', status: 'success' } } } });
 				}
-				if (path.endsWith('/jobs')) return Response.json([{ selection: [record.node_key], pools: [{ pool: 'bulk' }] }]);
+				if (path.endsWith('/jobs')) return Response.json([{ selection: [record.node_key], job_concurrency_limits: [{ job_concurrency_limit: 'bulk' }] }]);
 				const etag = request.headers.get('if-none-match');
 				asked.push(etag);
 				if (etag === '"s1:3"') return new Response(null, { status: 304, headers: { etag: '"s1:3"' } });
@@ -442,7 +585,7 @@ describe('node listing and states', () => {
 		const first = await client.listCatalogNodes(ORDERS);
 		const again = await client.listCatalogNodes(ORDERS);
 		expect(asked).toEqual([null, '"s1:3"']);
-		expect(again[0].jobPools).toEqual(['bulk']);
+		expect(again[0].jobConcurrencyLimits).toEqual(['bulk']);
 		expect(again).toBe(first);
 	});
 

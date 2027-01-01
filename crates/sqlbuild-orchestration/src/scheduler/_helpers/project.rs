@@ -96,7 +96,7 @@ impl SchedulerHost for ProjectScheduler {
             write_set: inputs.write_set.clone(),
             settings: inputs.settings.clone(),
             window: None,
-            pools: trigger.job_json.pools.clone(),
+            job_concurrency_limits: trigger.job_json.job_concurrency_limits.clone(),
             narrowing: None,
             jobs: Default::default(),
             job_settings: Default::default(),

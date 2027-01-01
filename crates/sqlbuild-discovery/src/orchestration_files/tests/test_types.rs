@@ -13,7 +13,7 @@ pub(super) struct JobReadTestCase {
     pub(super) expected_select: Option<Positioned<String>>,
     pub(super) expected_exclude: Option<&'static str>,
     pub(super) expected_overlap: Overlap,
-    pub(super) expected_pools: &'static [(&'static str, u32)],
+    pub(super) expected_job_concurrency_limits: &'static [(&'static str, u32)],
     pub(super) expected_retry: Option<RetryPolicy>,
     pub(super) expected_schedule: Option<ScheduleFile>,
     pub(super) expected_cpus: Option<serde_json::Value>,
@@ -55,9 +55,9 @@ pub(super) struct GroupDependenciesTestCase {
     pub(super) expected_dependencies: Result<JobGroupDependencies, (&'static str, FilePosition)>,
 }
 
-pub(super) struct PoolCheckTestCase {
+pub(super) struct JobConcurrencyLimitCheckTestCase {
     pub(super) description: &'static str,
     pub(super) files: Vec<(&'static str, &'static str)>,
-    pub(super) limits: dagnet_project::rules::models::PoolLimits,
+    pub(super) limits: dagnet_project::rules::models::JobConcurrencyLimits,
     pub(super) expected_failure: Option<(&'static str, &'static str)>,
 }

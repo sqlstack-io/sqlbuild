@@ -65,7 +65,7 @@ def test_given_no_items_when_checking_and_publishing_then_the_set_fails_and_the_
             str(Path(sys.executable).with_name("sqb")),
             "--project-dir",
             str(project),
-            "location",
+            "location-worker",
             "serve",
             "--server",
             api.url,

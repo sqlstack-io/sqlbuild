@@ -329,7 +329,7 @@ WATCHDOG_SCAN_SECONDS: float = 30
 # WEBHOOK_REQUEST_SECONDS, retrying the same event on the next poll.
 WEBHOOK_POLL_SECONDS: float = 5
 WEBHOOK_REQUEST_SECONDS: float = 10
-# `sqb location serve` reports its health, which refreshes last_seen_at, this often.
+# `sqb location-worker serve` reports its health, which refreshes last_seen_at, this often.
 LOCATION_REPORT_SECONDS: float = 30
 
 

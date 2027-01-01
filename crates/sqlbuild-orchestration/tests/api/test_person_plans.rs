@@ -146,7 +146,7 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
 
             let silent = ask(store, (&context, viewer), location, &first).await;
             assert!(
-                matches!(&silent, Err(ControlError::Invalid(message)) if message.contains("sqb location serve")),
+                matches!(&silent, Err(ControlError::Invalid(message)) if message.contains("sqb location-worker serve")),
                 "{description}: no live location, got {silent:?}",
                 description = test_case.description
             );
@@ -1087,7 +1087,7 @@ fn given_a_plan_whose_location_stops_reporting_when_read_then_it_fails_at_its_li
             expected_step: Some("Waiting for the location to take it"),
             expected_failure: Some((
                 95,
-                "No sqb location serve has checked in for over 90 seconds, so nothing took this plan; start it and plan again.",
+                "No sqb location-worker serve has checked in for over 90 seconds, so nothing took this plan; start it and plan again.",
             )),
         },
         StalledPlanTestCase {
@@ -1100,7 +1100,7 @@ fn given_a_plan_whose_location_stops_reporting_when_read_then_it_fails_at_its_li
             expected_step: Some("Waiting for the location to take it"),
             expected_failure: Some((
                 95,
-                "No sqb location serve has checked in for over 90 seconds, so nothing took this plan; start it and plan again.",
+                "No sqb location-worker serve has checked in for over 90 seconds, so nothing took this plan; start it and plan again.",
             )),
         },
         StalledPlanTestCase {

@@ -58,22 +58,36 @@ fn given_group_members_when_publishing_then_each_wait_has_its_node_level_reasons
 fn given_invalid_limits_or_reasons_when_publishing_then_the_snapshot_is_refused() {
     let test_cases = [
         DeclarationCheckTestCase {
-            description: "an amount above its pool's limit",
+            description: "an amount above its job concurrency limit",
             jobs: json!({"orders": {"description": "Orders", "selection": ["orders"],
-                "pools": {"warehouse": {"amount": 2, "limit": 1}}}}),
+                "job_concurrency_limits": {"warehouse": {"amount": 2, "limit": 1}}}}),
             groups: json!({}),
-            expected_error: "orders takes more slots of pool warehouse than its limit",
+            expected_error: "orders takes more slots under job concurrency limit warehouse than its limit",
         },
         DeclarationCheckTestCase {
             description: "one group with two limits",
             jobs: json!({
                 "orders": {"description": "Orders", "selection": ["orders"],
-                    "pools": {"warehouse": {"amount": 1, "limit": 1}}},
+                    "job_concurrency_limits": {"warehouse": {"amount": 1, "limit": 1}}},
                 "customers": {"description": "Customers", "selection": ["customers"],
-                    "pools": {"warehouse": {"amount": 1, "limit": 2}}},
+                    "job_concurrency_limits": {"warehouse": {"amount": 1, "limit": 2}}},
             }),
             groups: json!({}),
-            expected_error: "pool warehouse has more than one limit",
+            expected_error: "job concurrency limit warehouse has conflicting values",
+        },
+        DeclarationCheckTestCase {
+            description: "a job taking limits under their old name",
+            jobs: json!({"orders": {"description": "Orders", "selection": ["orders"],
+                "pools": {"warehouse": {"amount": 1, "limit": 1}}}}),
+            groups: json!({}),
+            expected_error: "Unknown field `jobs.orders.pools`. Use `job_concurrency_limits` instead.",
+        },
+        DeclarationCheckTestCase {
+            description: "a group taking limits under their old name",
+            jobs: json!({"orders": {"description": "Orders", "selection": ["orders"]}}),
+            groups: json!({"daily": {"description": "Daily", "selection": ["orders"],
+                "jobs": {"orders": []}, "pools": {"warehouse": {"amount": 1, "limit": 1}}}}),
+            expected_error: "Unknown field `groups.daily.pools`. Use `job_concurrency_limits` instead.",
         },
         DeclarationCheckTestCase {
             description: "a wait reason naming a node outside the snapshot",

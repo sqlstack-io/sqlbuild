@@ -3691,6 +3691,52 @@ export interface components {
             account: components["schemas"]["ServiceAccountSummary"];
             key: string;
         };
+        /** @description A job or group asking for more of a job concurrency limit than this server's cap, so it runs alone in that job concurrency limit. */
+        JobConcurrencyCapWarning: {
+            /** Format: int32 */
+            amount: number;
+            /** Format: int32 */
+            cap: number;
+            job_concurrency_limit: string;
+            job_key: string;
+            kind: components["schemas"]["RunKind"];
+            /** @description Such as "job X takes 3 of job concurrency limit warehouse_heavy; this server caps it at 1, so it runs alone in that job concurrency limit". */
+            message: string;
+        };
+        /** @description A job concurrency limit a job takes: its slots, the job concurrency limit, and the other jobs and groups taking it. */
+        JobConcurrencyLimitUse: {
+            /**
+             * Format: int32
+             * @description The slots the job asks for.
+             */
+            amount: number;
+            /**
+             * Format: int32
+             * @description This server's `job_concurrency_caps` entry for the location and target; absent when it sets none.
+             */
+            cap?: number | null;
+            /** @description The job asks for more slots than `server_limit`, so on this server it takes the whole job concurrency limit. */
+            clamped: boolean;
+            job_concurrency_limit: string;
+            /**
+             * Format: int32
+             * @description The project's limit on the target.
+             */
+            limit: number;
+            /**
+             * Format: int32
+             * @description The limit on this server: the project's limit, lowered to the cap.
+             */
+            server_limit: number;
+            shared_with: string[];
+        };
+        /** @description How many slots of a job concurrency limit a job takes, and the job concurrency limit on the job's target. */
+        JobConcurrencySlots: {
+            /** Format: int32 */
+            amount: number;
+            /** Format: int32 */
+            limit: number;
+        };
         /** @description One job or group as declared, for a person who may list the target; free-form setting values are withheld. */
         JobDetailRecord: {
             /**
@@ -3706,6 +3752,8 @@ export interface components {
             exclude?: string | null;
             /** @description The job's own `ignore_audit_failures` setting; absent uses the target's, then the project's. */
             ignore_audit_failures?: boolean | null;
+            /** @description Each job concurrency limit the job takes, by job concurrency limit name. */
+            job_concurrency_limits: components["schemas"]["JobConcurrencyLimitUse"][];
             job_key: string;
             kind: components["schemas"]["RunKind"];
             /** @description The groups this job belongs to. */
@@ -3715,8 +3763,6 @@ export interface components {
             on_failure?: null | components["schemas"]["OnFailure"];
             overlap: components["schemas"]["Overlap"];
             owner?: string | null;
-            /** @description Each pool the job takes, by pool name. */
-            pools: components["schemas"]["PoolUse"][];
             resolved_concurrency?: null | components["schemas"]["ResolvedConcurrency"];
             select?: string | null;
             selection: string[];
@@ -3767,14 +3813,14 @@ export interface components {
             description: string;
             /** @description The job's own `ignore_audit_failures` setting; absent uses the target's, then the project's. */
             ignore_audit_failures?: boolean | null;
+            /** @description Each job concurrency limit the job takes, by job concurrency limit name. */
+            job_concurrency_limits: components["schemas"]["JobConcurrencyLimitUse"][];
             job_key: string;
             /** @description `job` or `group`; a group's selection is the union of its member jobs' selections. */
             kind: components["schemas"]["RunKind"];
             on_failure?: null | components["schemas"]["OnFailure"];
             overlap: components["schemas"]["Overlap"];
             owner?: string | null;
-            /** @description Each pool the job takes, by pool name. */
-            pools: components["schemas"]["PoolUse"][];
             resolved_concurrency?: null | components["schemas"]["ResolvedConcurrency"];
             /** @description A job's selectors as written; absent for a group and for snapshots published before they were recorded. */
             select?: string | null;
@@ -3910,9 +3956,9 @@ export interface components {
         } | {
             /** Format: int64 */
             generation: number;
-            jobs: components["schemas"]["PoolCapWarning"][];
+            jobs: components["schemas"]["JobConcurrencyCapWarning"][];
             /** @enum {string} */
-            kind: "pool_capped";
+            kind: "job_concurrency_limit_capped";
         } | {
             /**
              * Format: int64
@@ -4787,7 +4833,7 @@ export interface components {
         /** @description A target's health as people read it: its state, computed only here, and the newest observations it was computed from. */
         PersonLocationHealth: {
             failed_deploy?: null | components["schemas"]["FailedDeploy"];
-            /** @description Newest first, with this server's pool-cap warning on the current snapshot. */
+            /** @description Newest first, with this server's job concurrency cap warning on the current snapshot. */
             observations: components["schemas"]["LocationHealthObservation"][];
             release_refusal?: null | components["schemas"]["ReleaseRefusal"];
             state: components["schemas"]["LocationState"];
@@ -5324,52 +5370,6 @@ export interface components {
             /** @description Checking-in locations whose run-history sync reported no progress for ten minutes, until it moves, completes or fails. */
             stalled_syncs?: components["schemas"]["StalledSync"][];
         };
-        /** @description A job or group asking for more of a pool than this server's cap, so it runs alone in that pool. */
-        PoolCapWarning: {
-            /** Format: int32 */
-            amount: number;
-            /** Format: int32 */
-            cap: number;
-            job_key: string;
-            kind: components["schemas"]["RunKind"];
-            /** @description Such as "job X takes 3 of pool warehouse_heavy; this server caps it at 1, so it runs alone in that pool". */
-            message: string;
-            pool: string;
-        };
-        /** @description How many slots of a pool a job takes, and the pool's limit on the job's target. */
-        PoolSlots: {
-            /** Format: int32 */
-            amount: number;
-            /** Format: int32 */
-            limit: number;
-        };
-        /** @description A pool a job takes: its slots, the pool's limit, and the other jobs and groups taking it. */
-        PoolUse: {
-            /**
-             * Format: int32
-             * @description The slots the job asks for.
-             */
-            amount: number;
-            /**
-             * Format: int32
-             * @description This server's `pool_caps` entry for the location and target; absent when it sets none.
-             */
-            cap?: number | null;
-            /** @description The job asks for more slots than `server_limit`, so on this server it takes the whole pool. */
-            clamped: boolean;
-            /**
-             * Format: int32
-             * @description The project's limit on the target.
-             */
-            limit: number;
-            pool: string;
-            /**
-             * Format: int32
-             * @description The limit on this server: the project's limit, lowered to the cap.
-             */
-            server_limit: number;
-            shared_with: string[];
-        };
         /** @description A new value for one preference. */
         PreferenceUpdate: {
             value: boolean;
@@ -5523,13 +5523,13 @@ export interface components {
             run_id: string;
         } | {
             holders: string[];
+            job_concurrency_limit: string;
             /** @enum {string} */
-            kind: "pool_full";
-            pool: string;
+            kind: "job_concurrency_limit_full";
         } | {
+            job_concurrency_limit: string;
             /** @enum {string} */
             kind: "earlier_run";
-            pool: string;
             /** Format: uuid */
             run_id?: string | null;
         } | {
@@ -6595,6 +6595,10 @@ export interface components {
             image_id?: string | null;
             /** @description Set on a person's run whose cursor window came from the past run its selectors name, not from its own flags. */
             inherited_window?: boolean;
+            /** @description Each job concurrency limit the run takes, its amount and the limit frozen with it; the server's cap may lower the limit. Runs stored before the rename spell it `pools`. */
+            job_concurrency_limits?: {
+                [key: string]: components["schemas"]["JobConcurrencySlots"];
+            };
             job_key?: string | null;
             /** @description The build-wide settings those jobs give where `settings` is silent; they decide its gates and write set. */
             job_settings?: {
@@ -6624,10 +6628,6 @@ export interface components {
             origin: components["schemas"]["RunOrigin"];
             /** Format: uuid */
             parent_run_id?: string | null;
-            /** @description Each pool the run takes, its amount and the pool's limit frozen with it; the server's cap may lower the limit. */
-            pools?: {
-                [key: string]: components["schemas"]["PoolSlots"];
-            };
             /** Format: int64 */
             priority: number;
             requested_by: string;
@@ -9393,7 +9393,10 @@ export interface operations {
     };
     subscribeChanges: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description JSON with the run page query and expanded group IDs. Use the total loaded limit from the newest match, without a cursor. */
+                view?: string;
+            };
             header?: never;
             path: {
                 location_id: string;

@@ -71,7 +71,7 @@ def test_given_a_serving_location_when_the_server_restarts_then_each_refusal_is_
             str(Path(sys.executable).with_name("sqb")),
             "--project-dir",
             str(project),
-            "location",
+            "location-worker",
             "serve",
             "--server",
             api.url,

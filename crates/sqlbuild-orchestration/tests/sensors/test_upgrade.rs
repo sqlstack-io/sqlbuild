@@ -21,7 +21,7 @@ use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::_helpers::old_form_sensors::drop_old_form_sensors;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::declarations::main::read_person_job::read_person_job;
-use dagnet_server::declarations::models::ServerPoolCaps;
+use dagnet_server::declarations::models::ServerJobConcurrencyCaps;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::migrations::main::migrate::migrate;
@@ -174,7 +174,7 @@ fn given_a_snapshot_with_an_old_form_sensor_when_the_store_upgrades_then_its_job
                 store,
                 (&roles.context, credentials(&roles.administrator)),
                 (location, "development", "orders"),
-                (DefaultRole::None, &ServerPoolCaps::default()),
+                (DefaultRole::None, &ServerJobConcurrencyCaps::default()),
             )
             .await
             .expect("job page")

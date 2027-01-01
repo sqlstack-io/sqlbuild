@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use dagnet_project::rules::models::PoolLimits;
+use dagnet_project::rules::models::JobConcurrencyLimits;
 
 use crate::models::{DiscoveryFailure, FailureKind};
 use crate::orchestration_files::main::orchestration_inventory::orchestration_inventory;
@@ -108,19 +108,24 @@ pub(super) fn with_file(
     files
 }
 
-/// Pool limits: the declared ones, and each target's.
-pub(super) fn limits(declared: &[(&str, u32)], targets: &[(&str, &[(&str, u32)])]) -> PoolLimits {
-    let named = |pools: &[(&str, u32)]| -> BTreeMap<String, u32> {
-        pools
+/// Job concurrency limits: the declared ones, and each target's.
+pub(super) fn limits(
+    declared: &[(&str, u32)],
+    targets: &[(&str, &[(&str, u32)])],
+) -> JobConcurrencyLimits {
+    let named = |job_concurrency_limits: &[(&str, u32)]| -> BTreeMap<String, u32> {
+        job_concurrency_limits
             .iter()
-            .map(|(pool, limit)| ((*pool).to_owned(), *limit))
+            .map(|(job_concurrency_limit, limit)| ((*job_concurrency_limit).to_owned(), *limit))
             .collect()
     };
-    PoolLimits {
+    JobConcurrencyLimits {
         declared: named(declared),
         targets: targets
             .iter()
-            .map(|(target, pools)| ((*target).to_owned(), named(pools)))
+            .map(|(target, job_concurrency_limits)| {
+                ((*target).to_owned(), named(job_concurrency_limits))
+            })
             .collect(),
     }
 }

@@ -33,7 +33,7 @@ exclude = "tag:deprecated"
 targets = ["production"]
 owner = "Orders team"
 overlap = "skip"
-pools = { warehouse_heavy = 1 }
+job_concurrency_limits = { warehouse_heavy = 1 }
 schedule = { cron = "0 2 * * *", timezone = "Europe/London" }
 
 [retry]
@@ -58,7 +58,7 @@ cpus = 2
 | `targets` | No | Targets the job exists in (all targets when omitted); an unknown name fails compile with D017 |
 | `owner` | No | Shown on the job's page and in the job list |
 | `overlap` | No | `queue` (default) or `skip`; see [Overlap and retries](#overlap-and-retries) |
-| `pools` | No | Pool slots the job takes, such as `{ warehouse_heavy = 1 }`; see [Pools](../concurrency.md#jobs-sharing-something-else-pools) |
+| `job_concurrency_limits` | No | Slots of each job concurrency limit the job takes, such as `{ warehouse_heavy = 1 }`; see [Job concurrency limits](../concurrency.md#jobs-sharing-something-else-job-concurrency-limits) |
 | `schedule` | No | Cron or calendar schedule; see [Schedules and calendars](schedules-and-calendars.md) |
 | `[retry]` | No | `attempts` (`2`–`11`) and `delay_seconds` (`0`–`86400`); applies to the job's runs and to builds naming the job; see [Overlap and retries](#overlap-and-retries) |
 | `[clone]` | No | Turns the job into a clone job; see [Clone and janitor jobs](#clone-and-janitor-jobs) |

@@ -7,7 +7,8 @@ use crate::planner_identity::_helpers::missing_lines::missing_lines;
 use crate::planner_identity::constants::{
     MISSING_MESSAGE_ITEM_LIMIT, MODEL_RESOURCE, SEED_RESOURCE,
 };
-use crate::planner_identity::models::{GraphKey, MissingUpstream, MissingUpstreamFixes};
+use crate::planner_identity::models::{MissingUpstream, MissingUpstreamFixes};
+use dagnet_planner::planner_identity::models::GraphKey;
 use dagnet_selector_syntax::selector::constants::SINK_RESOURCE;
 
 /// Missing lineage upstreams with how to fix them and, when only an audit or hook read requires one, that read's origin.

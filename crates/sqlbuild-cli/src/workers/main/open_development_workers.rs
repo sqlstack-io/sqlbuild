@@ -25,7 +25,7 @@ pub(crate) fn open_development_workers(
                 slots: std::thread::available_parallelism()?,
                 project_dir,
                 executable,
-                pool_caps: Default::default(),
+                job_concurrency_caps: Default::default(),
                 written,
             }],
             docker: Vec::new(),

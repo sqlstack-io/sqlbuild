@@ -11,7 +11,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-/// `frozen`, a build within the run `source_run_id` alone that pins no job of its own, as a run of that run's job when it was one with the same command: its job, settings, pinned jobs narrowed to its nodes, pools, narrowing and window, as the rerun API keeps them, linked to the run and to the first run of its chain. `None` for any other run, whose rerun stays ad hoc.
+/// `frozen`, a build within the run `source_run_id` alone that pins no job of its own, as a run of that run's job when it was one with the same command: its job, settings, pinned jobs narrowed to its nodes, job concurrency limits, narrowing and window, as the rerun API keeps them, linked to the run and to the first run of its chain. `None` for any other run, whose rerun stays ad hoc.
 pub(crate) async fn keep_source_job(
     transaction: ControlTransaction,
     source_run_id: Uuid,
@@ -41,7 +41,7 @@ pub(crate) async fn keep_source_job(
         settings: source.settings,
         jobs: source.jobs,
         job_settings: source.job_settings,
-        pools: source.pools,
+        job_concurrency_limits: source.job_concurrency_limits,
         narrowing: source.narrowing,
         window: source.window,
         rerun_of_run_id: Some(source_run_id),

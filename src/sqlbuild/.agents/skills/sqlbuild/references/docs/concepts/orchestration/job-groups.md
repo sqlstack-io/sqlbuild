@@ -24,7 +24,7 @@ schedule = { cron = "0 3 * * *", timezone = "UTC" }
 ```
 
 A group accepts `name`, `description`, `jobs`, `pin_version`, `[dependencies]`, and the same
-`targets`, `owner`, `overlap`, `pools`, `schedule`, and `[retry]` keys as a
+`targets`, `owner`, `overlap`, `job_concurrency_limits`, `schedule`, and `[retry]` keys as a
 [job](jobs.md). Members must be build jobs (never other groups, clone
 jobs, or janitor jobs).
 
@@ -169,7 +169,7 @@ running, and every other member still waits for them.
 - It needs `on_failure = "run"` for that member, set on the member or for the whole group. Any other
   policy fails `sqb compile`, naming the member.
 - A member whose upstream jobs end before the deadline starts as usual.
-- The member still needs a free pool slot to start.
+- The member still needs a free job concurrency limit slot to start.
 
 ### Holding a member until a time
 
@@ -233,7 +233,7 @@ other member that reads from it still waits for it.
   says the cancel was forced, and its write claims are released only after the run process has exited. A force without a cancel in
   progress is refused.
 - **Member retries:** a member's own `[retry]` runs inside the group run before downstream
-  `on_failure` applies, while the group keeps its pool slots. Sensors and alerts see only the
+  `on_failure` applies, while the group keeps its job concurrency limit slots. Sensors and alerts see only the
   member's final attempt.
 - **Manual member retry:** while a group run is active, someone with `run.rerun` can retry an ended
   or running member (`POST /api/control/runs/retry-member` with `scope`: `unfinished_nodes` or

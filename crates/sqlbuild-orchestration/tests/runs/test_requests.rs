@@ -62,7 +62,7 @@ fn given_a_published_job_when_requested_and_retried_after_redeploy_then_audit_an
             input.nodes.insert("warehouse_orders".into(), source);
             input.documents.insert("jobs".into(), json!({"daily_orders": {
                 "description": "Build orders from the warehouse source", "selection": ["orders", "warehouse_orders"],
-                "settings": {"full_refresh": true}, "pools": {"orders-load": {"amount": 1, "limit": 100}}
+                "settings": {"full_refresh": true}, "job_concurrency_limits": {"orders-load": {"amount": 1, "limit": 100}}
             }}));
             let published = publish_snapshot(store, &input).await.expect("publish job");
             let request = JobRunRequest {
@@ -241,7 +241,7 @@ fn given_a_published_job_when_requested_and_retried_after_redeploy_then_audit_an
             assert_eq!(
                 claim
                     .request
-                    .pools
+                    .job_concurrency_limits
                     .keys()
                     .cloned()
                     .collect::<BTreeSet<String>>(),

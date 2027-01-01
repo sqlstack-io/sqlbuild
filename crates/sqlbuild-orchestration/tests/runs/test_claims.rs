@@ -24,7 +24,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::claim_helpers::{
     claim_after_failing_upstream, holders, publish_on_file, succeed, waiters, waiting_member_claim,
 };
-use crate::runs::tests::helpers::{pool_slots, queue, request, snapshot};
+use crate::runs::tests::helpers::{job_concurrency_slots, queue, request, snapshot};
 use crate::runs::tests::terminal_helpers::finish;
 use crate::runs::tests::test_types::{
     BacklogClaimTestCase, DatabaseFileClaimTestCase, FailedUpstreamClaimTestCase,
@@ -370,7 +370,9 @@ fn given_named_group_limits_when_capacity_is_lowered_then_active_high_slots_stil
             for id in 1..=3 {
                 let mut input = request((location, published.snapshot_id), id, 0, &["orders"]);
                 input.write_set.clear();
-                input.pools.insert("warehouse".into(), pool_slots(1, 100));
+                input
+                    .job_concurrency_limits
+                    .insert("warehouse".into(), job_concurrency_slots(1, 100));
                 queue(store, &input).await;
             }
             let first = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
@@ -546,9 +548,9 @@ fn given_a_blocked_multi_limit_waiter_when_younger_work_arrives_then_shared_limi
                 (4, 0, &["products"][..], &[][..]),
             ] {
                 let mut input = request(scope, id, priority, nodes);
-                input.pools = groups
+                input.job_concurrency_limits = groups
                     .iter()
-                    .map(|key| ((*key).into(), pool_slots(1, 100)))
+                    .map(|key| ((*key).into(), job_concurrency_slots(1, 100)))
                     .collect();
                 queue(store, &input).await;
             }
@@ -641,11 +643,13 @@ fn given_claimed_work_here_and_elsewhere_when_listing_the_queue_then_each_run_sh
                 .expect("elect")
                 .expect("leader");
             let mut running = request((location, here.snapshot_id), 1, 0, &["orders"]);
-            running.pools.insert("warehouse".into(), pool_slots(2, 100));
+            running
+                .job_concurrency_limits
+                .insert("warehouse".into(), job_concurrency_slots(2, 100));
             let mut elsewhere = request((other, there.snapshot_id), 2, 0, &["products"]);
             elsewhere
-                .pools
-                .insert("warehouse".into(), pool_slots(1, 100));
+                .job_concurrency_limits
+                .insert("warehouse".into(), job_concurrency_slots(1, 100));
             for input in [&running, &elsewhere] {
                 queue(store, input).await;
                 claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
@@ -654,9 +658,13 @@ fn given_claimed_work_here_and_elsewhere_when_listing_the_queue_then_each_run_sh
                     .expect("claimable");
             }
             let mut blocked = request((location, here.snapshot_id), 3, 0, &["customers", "orders"]);
-            blocked.pools.insert("warehouse".into(), pool_slots(1, 100));
+            blocked
+                .job_concurrency_limits
+                .insert("warehouse".into(), job_concurrency_slots(1, 100));
             let mut urgent = request((location, here.snapshot_id), 4, 5, &["inventory"]);
-            urgent.pools.insert("warehouse".into(), pool_slots(1, 100));
+            urgent
+                .job_concurrency_limits
+                .insert("warehouse".into(), job_concurrency_slots(1, 100));
             let free = request((location, here.snapshot_id), 5, 0, &["products"]);
             for input in [&blocked, &urgent, &free] {
                 queue(store, input).await;
@@ -670,8 +678,8 @@ fn given_claimed_work_here_and_elsewhere_when_listing_the_queue_then_each_run_sh
             .await
             .expect("queue");
             commit(transaction).await.expect("commit");
-            let slot = QueueWait::PoolFull {
-                pool: "warehouse".into(),
+            let slot = QueueWait::JobConcurrencyLimitFull {
+                job_concurrency_limit: "warehouse".into(),
                 holders: vec![running.run_id],
             };
             let expected = [
@@ -690,7 +698,7 @@ fn given_claimed_work_here_and_elsewhere_when_listing_the_queue_then_each_run_sh
                             slot,
                             QueueWait::EarlierRun {
                                 run_id: Some(urgent.run_id),
-                                pool: "warehouse".into(),
+                                job_concurrency_limit: "warehouse".into(),
                             },
                         ],
                     },

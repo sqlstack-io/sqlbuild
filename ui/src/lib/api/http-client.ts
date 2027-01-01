@@ -1,5 +1,5 @@
 import { csrfToken as cookieToken } from '@sqlstack/dagnet-ui/shell/session';
-import { withJobPools } from '@sqlstack/dagnet-ui/catalog/folders';
+import { withJobConcurrencyLimits } from '@sqlstack/dagnet-ui/catalog/folders';
 import { toPlatformHealth } from '@sqlstack/dagnet-ui/scheduler';
 import { toRunPage } from '@sqlstack/dagnet-ui/run-wire';
 import { schedulerEventType } from '@sqlstack/dagnet-ui/runs';
@@ -36,6 +36,7 @@ import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
 import { channelMatches } from './signals';
 import { throttled, type Throttled } from '$lib/state/throttle';
+import { hidden, onVisibilityChange, visibleStream } from '@sqlstack/dagnet-ui/document-activity';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
@@ -141,15 +142,31 @@ const LOCATION_SIGNALS_MS = 5_000;
  */
 const SILENT_STREAM_MS = 35_000;
 
-/** The change feed of the followed location: one `EventSource`, recreated when the scope changes. */
+/** Two `node_status` changes held as one: both changes' states, or a full change across a version gap; none without both. */
+export function joinedNodeStatus(earlier: NodeStatusDelta | null, later: NodeStatusDelta | null): NodeStatusDelta | null {
+	if (!earlier || !later) return null;
+	if (earlier.full || later.full || later.previousVersion !== earlier.version) return { version: later.version, previousVersion: earlier.previousVersion, full: true };
+	return { version: later.version, previousVersion: earlier.previousVersion, states: { ...earlier.states, ...later.states } };
+}
+
+/**
+ * The change feed of the followed location: one `EventSource`, recreated when the scope changes. A hidden tab holds
+ * its signals, one per channel, and passes them on when shown, so it reads nothing while hidden. After a minute hidden
+ * the stream closes; reopened when the tab is shown, it starts with `all`, which every page reads again once.
+ */
 export class HttpChangeFeed implements ChangeSubscription {
 	#handlers = new Set<(signal: ChangedSignal) => void>();
+	#held = new Map<ChangedChannel, NodeStatusDelta | null>();
+	#stopStream: (() => void) | null = null;
+	#stopShown: (() => void) | null = null;
 	/** Warehouse sync and location health signals waiting to be passed on, by channel. */
 	#coalesced = new Map<ChangedChannel, Throttled>();
 	#stateHandlers = new Set<(state: ConnectionState) => void>();
 	#state: ConnectionState = 'connecting';
 	#source: EventSource | null = null;
 	#retry: ReturnType<typeof setTimeout> | null = null;
+	/** The access-checked retry that came due while the tab was hidden, run when it is shown. */
+	#retryWhenShown: (() => void) | null = null;
 	#silence: ReturnType<typeof setTimeout> | null = null;
 	#failures = 0;
 
@@ -172,18 +189,44 @@ export class HttpChangeFeed implements ChangeSubscription {
 
 	follow(scope: Scope | null): void {
 		this.#failures = 0;
-		this.#connect(scope);
+		this.#held.clear();
+		this.#stopStream?.();
+		this.#stopStream = null;
+		if (!scope) return this.#connect(null);
+		this.#stopShown ??= onVisibilityChange((paused) => {
+			if (paused) return;
+			this.#release();
+			const retry = this.#retryWhenShown;
+			this.#retryWhenShown = null;
+			retry?.();
+		});
+		this.#stopStream = visibleStream(() => {
+			this.#connect(scope);
+			return () => this.#pause();
+		});
 	}
 
-	#connect(scope: Scope | null) {
+	/** Closes the stream of a tab hidden for a while; the stream opened when it is shown again starts with `all`. */
+	#pause() {
+		this.#close();
+		this.#held.clear();
+		this.#setState('connecting');
+	}
+
+	#close() {
 		this.#source?.close();
 		this.#source = null;
 		for (const waiting of this.#coalesced.values()) waiting.cancel();
 		this.#coalesced.clear();
 		if (this.#retry) clearTimeout(this.#retry);
 		this.#retry = null;
+		this.#retryWhenShown = null;
 		if (this.#silence) clearTimeout(this.#silence);
 		this.#silence = null;
+	}
+
+	#connect(scope: Scope | null) {
+		this.#close();
 		if (!scope) return this.#setState('offline');
 		const source = new EventSource(feedUrl(this.baseUrl, scope));
 		this.#source = source;
@@ -212,11 +255,12 @@ export class HttpChangeFeed implements ChangeSubscription {
 			this.#failures += 1;
 			this.#setState(this.#failures > 3 ? 'offline' : 'reconnecting');
 			const delay = Math.min(30_000, 1000 * 2 ** (this.#failures - 1));
-			this.#retry = setTimeout(() => {
+			const retry = () =>
 				void this.stillAllowed(scope)
 					.catch(() => true)
 					.then((listed) => (listed && this.#source === source ? this.#connect(scope) : this.#setState('offline')));
-			}, delay);
+			// A hidden tab checks nothing; it retries once shown, unless the stream closed for the minute hidden by then.
+			this.#retry = setTimeout(() => (hidden() ? (this.#retryWhenShown = retry) : retry()), delay);
 		};
 		source.addEventListener('changed', (event) => {
 			heard();
@@ -234,8 +278,20 @@ export class HttpChangeFeed implements ChangeSubscription {
 	}
 
 	#emit(channel: ChangedChannel, nodeStatus: NodeStatusDelta | null = null) {
+		if (hidden()) {
+			this.#held.set(channel, this.#held.has(channel) ? joinedNodeStatus(this.#held.get(channel) ?? null, nodeStatus) : nodeStatus);
+			return;
+		}
 		const signal: ChangedSignal = { channel, at: new Date().toISOString(), ...(nodeStatus ? { nodeStatus } : {}) };
 		for (const handler of this.#handlers) handler(signal);
+	}
+
+	/** The signals held while the tab was hidden; `all` alone when it came, as it reads everything again. */
+	#release() {
+		const held = this.#held;
+		this.#held = new Map();
+		if (held.has('all')) return this.#emit('all');
+		for (const [channel, nodeStatus] of held) this.#emit(channel, nodeStatus);
 	}
 
 	#setState(state: ConnectionState) {
@@ -854,7 +910,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 					return { plan, error: null, requestId };
 				}
 				if (data.progress) options.onProgress?.({ step: data.progress.step ?? null, elapsedSeconds: data.progress.elapsed_seconds });
-				if (Date.parse(data.expires_at) <= Date.now()) return { plan: null, error: 'The location did not plan the command in time; check that sqb location serve is running' };
+				if (Date.parse(data.expires_at) <= Date.now()) return { plan: null, error: 'The location did not plan the command in time; check that sqb location-worker serve is running' };
 			}
 		},
 		planRows,
@@ -1412,11 +1468,11 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (isRefusalStatus(response.status)) listings.delete(scope.locationId);
 			throw new ApiError(errorText(error, response), response.status);
 		}
-		// Without a jobs read the nodes have no pools; one held empty list keeps a 304 answering with the held nodes.
+		// Without a jobs read the nodes have no job concurrency limits; one held empty list keeps a 304 answering with the held nodes.
 		const jobs = await listedJobs(scope).catch(() => NO_JOBS);
 		if (unchanged && jobs === held.jobs) return held.nodes;
 		const raw = unchanged ? held.raw : toCatalogNodes(data!);
-		const nodes = withJobPools(raw, jobs);
+		const nodes = withJobConcurrencyLimits(raw, jobs);
 		const etag = unchanged ? held.etag : response.headers.get('etag');
 		if (etag) listings.set(scope.locationId, { etag, raw, nodes, jobs });
 		else listings.delete(scope.locationId);

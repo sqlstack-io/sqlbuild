@@ -144,7 +144,7 @@ pub(crate) fn control_api_settings(
             snapshots,
             run_logs,
             state_history,
-            pool_caps: Default::default(),
+            job_concurrency_caps: Default::default(),
             slow_request: config
                 .server
                 .slow_request_ms
