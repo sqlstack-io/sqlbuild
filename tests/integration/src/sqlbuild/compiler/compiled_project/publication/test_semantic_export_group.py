@@ -26,7 +26,7 @@ SHOP_PROJECT: str = (
     '[connections.local]\ndatabase = "warehouse.duckdb"\n'
     '[targets.development]\nschema = "preserve"\n'
     '[defaults]\nschema = "marts"\n'
-    "[pools]\n"
+    "[job_concurrency_limits]\n"
     '[semantic]\ntime_spine = { model = "dim_dates", column = "date_day", granularity = "day" }\n'
 )
 # The models in one member, the exports SQLMetric generates in another, listed first so only the

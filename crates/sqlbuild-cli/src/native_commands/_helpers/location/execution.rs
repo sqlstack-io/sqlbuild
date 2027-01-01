@@ -353,7 +353,7 @@ fn development_location_role(
         .args(["--project-dir"])
         .arg(project)
         .args([
-            "location",
+            "location-worker",
             "serve",
             "--server",
             url,

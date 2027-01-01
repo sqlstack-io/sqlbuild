@@ -13,6 +13,7 @@ use dagnet_store::store::errors::ControlError;
 
 /// Names, references and resolved selections are checked again at the native trust boundary.
 pub fn snapshot_definitions(input: &SnapshotInput) -> Result<Definitions, ControlError> {
+    refuse_pools(input)?;
     let definitions = decode_definitions(&input.documents).map_err(ControlError::Invalid)?;
     limits_and_reasons(&definitions.jobs, &definitions.groups, &input.nodes)?;
     for (name, job) in &definitions.jobs {
@@ -68,4 +69,22 @@ pub fn snapshot_definitions(input: &SnapshotInput) -> Result<Definitions, Contro
     })?;
     validate_sensors(&definitions, input)?;
     Ok(definitions)
+}
+
+/// Refuses a job or group published with `pools`; stored snapshots keep reading it, new publications use the renamed key.
+fn refuse_pools(input: &SnapshotInput) -> Result<(), ControlError> {
+    for section in ["jobs", "groups"] {
+        let entries = input
+            .documents
+            .get(section)
+            .and_then(|value| value.as_object());
+        for (name, entry) in entries.into_iter().flatten() {
+            if entry.get("pools").is_some() {
+                return Err(ControlError::Invalid(format!(
+                    "Unknown field `{section}.{name}.pools`. Use `job_concurrency_limits` instead."
+                )));
+            }
+        }
+    }
+    Ok(())
 }

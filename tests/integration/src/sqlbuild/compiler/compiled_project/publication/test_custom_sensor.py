@@ -139,7 +139,7 @@ def test_given_a_custom_polling_sensor_when_a_callback_fails_or_times_out_then_a
                 str(Path(sys.executable).with_name("sqb")),
                 "--project-dir",
                 str(worker.project),
-                "location",
+                "location-worker",
                 "serve",
                 "--server",
                 worker.api.url,

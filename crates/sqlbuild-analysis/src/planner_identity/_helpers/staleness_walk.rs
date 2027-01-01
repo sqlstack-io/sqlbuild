@@ -3,7 +3,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::planner_identity::constants::{MODEL_RESOURCE, SEED_RESOURCE, SOURCE_RESOURCE};
-use crate::planner_identity::models::{GraphKey, StalenessGraph};
+use crate::planner_identity::models::StalenessGraph;
+use dagnet_planner::planner_identity::models::GraphKey;
 
 /// A model whose parents are being visited.
 struct Frame<'a> {

@@ -44,8 +44,8 @@
 		"vitest": "^4.1.12"
 	},
 	"dependencies": {
-		"@sqlstack/dagnet-ui": "git+https://github.com/sqlstack-io/dagnet.git#9be8eb6146aa33e9ce1d644b959f8e3cf8708e91::path:ui/packages/dagnet-ui",
-		"@sqlstack/ui-kit": "git+https://github.com/sqlstack-io/dagnet.git#9be8eb6146aa33e9ce1d644b959f8e3cf8708e91::path:ui/packages/ui-kit",
+		"@sqlstack/dagnet-ui": "git+https://github.com/sqlstack-io/dagnet.git#f77383b066573d52c03f809a60095de0599f882a::path:ui/packages/dagnet-ui",
+		"@sqlstack/ui-kit": "git+https://github.com/sqlstack-io/dagnet.git#f77383b066573d52c03f809a60095de0599f882a::path:ui/packages/ui-kit",
 		"@dagrejs/dagre": "3.0.0",
 		"@fontsource-variable/space-grotesk": "^5.2.10",
 		"@fontsource/ibm-plex-mono": "^5.2.7",

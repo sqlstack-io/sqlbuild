@@ -1,12 +1,12 @@
 //! Load the project and local configuration files into their Python config objects.
 
-use dagnet_project::rules::models::PoolLimits;
+use dagnet_project::rules::models::JobConcurrencyLimits;
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::{PyOSError, PyValueError};
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyBytes, PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple};
 use sqlbuild_config::project::errors::{ConfigFailure, FailureClass, LoadFailure};
-use sqlbuild_config::project::main::load_pool_limits::load_pool_limits;
+use sqlbuild_config::project::main::load_job_concurrency_limits::load_job_concurrency_limits;
 use sqlbuild_config::project::models::{Built, ConfigFile, ConfigPaths};
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_python_base::boundary::main::config_value_to_python::config_value_to_python;
@@ -161,11 +161,12 @@ pub(crate) fn configured<T>(
     load(&files.native).or_else(|failure| Err(load_error(project_dir.py(), &failure, &files)?))
 }
 
-/// `[pools]` of `project_dir` and each target's pool limits.
-pub(crate) fn project_pool_limits(
+/// `[job_concurrency_limits]` of `project_dir` and each target's job concurrency limits.
+pub(crate) fn project_job_concurrency_limits(
     py: Python<'_>,
     project_dir: &Bound<'_, PyAny>,
-) -> PyResult<PoolLimits> {
+) -> PyResult<JobConcurrencyLimits> {
     let files = files(project_dir)?;
-    load_pool_limits(&files.native).or_else(|failure| Err(load_error(py, &failure, &files)?))
+    load_job_concurrency_limits(&files.native)
+        .or_else(|failure| Err(load_error(py, &failure, &files)?))
 }

@@ -30,10 +30,11 @@ use dagnet_auth::credentials::main::identities::create_principal::create_princip
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::declarations::main::list_person_jobs::list_person_jobs;
 use dagnet_server::declarations::main::read_person_job::read_person_job;
-use dagnet_server::declarations::models::ServerPoolCaps;
+use dagnet_server::declarations::models::ServerJobConcurrencyCaps;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[test]
@@ -44,11 +45,13 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
             description: "SQLite",
             backend: Backend::Sqlite,
             expected_order: ["daily_orders", "customers"],
+            respell_pools: "replace({column}, '\"job_concurrency_limits\"', '\"pools\"')",
         },
         JobDetailTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             expected_order: ["daily_orders", "customers"],
+            respell_pools: "replace({column}::text, '\"job_concurrency_limits\"', '\"pools\"')::jsonb",
         },
     ];
     for test_case in test_cases {
@@ -76,7 +79,7 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                     "select": "orders", "targets": ["development"],
                     "declared_at": {"path": "orchestration/jobs.py", "line": 7},
                     "owner": "Orders team", "overlap": "skip",
-                    "pools": {"warehouse": {"amount": 3, "limit": 4}},
+                    "job_concurrency_limits": {"warehouse": {"amount": 3, "limit": 4}},
                     "resolved_concurrency": {"limit": 4},
                     "on_failure": {"retries": 2, "retry_delay_seconds": 300}},
                 "customers": {"description": "Build customers", "selection": ["customers"]},
@@ -87,7 +90,7 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                 "groups".into(),
                 json!({"orders_group": {
                 "description": "Orders, then customers", "selection": ["customers", "orders"],
-                "pools": {"warehouse": {"amount": 1, "limit": 4}},
+                "job_concurrency_limits": {"warehouse": {"amount": 1, "limit": 4}},
                 "jobs": {"customers": ["daily_orders"], "daily_orders": []},
                 "wait_reasons": {"customers": [
                     {"upstream_job": "daily_orders", "from_node": "orders", "to_node": "customers"}]}}}),
@@ -106,7 +109,7 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
             publish_snapshot(store, &input).await.expect("publish jobs");
             let administrator = (&roles.context, credentials(&roles.administrator));
             let location = roles.location_id;
-            let caps = ServerPoolCaps {
+            let caps = ServerJobConcurrencyCaps {
                 sandbox_workers: BTreeMap::from([(
                     (location, "development".to_owned()),
                     BTreeMap::from([("warehouse".to_owned(), NonZeroU32::new(2).expect("cap"))]),
@@ -238,26 +241,26 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
             assert_eq!(
                 (
                     json!(group.members[1].reasons),
-                    json!(job.pools),
+                    json!(job.job_concurrency_limits),
                     (job.concurrency, json!(job.resolved_concurrency)),
-                    json!(listed[1].pools),
+                    json!(listed[1].job_concurrency_limits),
                     (listed[1].concurrency, json!(listed[1].resolved_concurrency)),
-                    json!(group.pools),
+                    json!(group.job_concurrency_limits),
                     json!(group.resolved_concurrency)
                 ),
                 (
                     json!([{"upstream_job": "daily_orders", "from_node": "orders", "to_node": "customers"}]),
-                    json!([{"pool": "warehouse", "amount": 3, "limit": 4, "cap": 2, "server_limit": 2,
+                    json!([{"job_concurrency_limit": "warehouse", "amount": 3, "limit": 4, "cap": 2, "server_limit": 2,
                         "clamped": true, "shared_with": ["orders_group"]}]),
                     (Some(4), json!({"limit": 4})),
-                    json!([{"pool": "warehouse", "amount": 3, "limit": 4, "cap": 2, "server_limit": 2,
+                    json!([{"job_concurrency_limit": "warehouse", "amount": 3, "limit": 4, "cap": 2, "server_limit": 2,
                         "clamped": true, "shared_with": ["orders_group"]}]),
                     (Some(4), json!({"limit": 4})),
-                    json!([{"pool": "warehouse", "amount": 1, "limit": 4, "cap": 2, "server_limit": 2,
+                    json!([{"job_concurrency_limit": "warehouse", "amount": 1, "limit": 4, "cap": 2, "server_limit": 2,
                         "clamped": false, "shared_with": ["daily_orders"]}]),
                     json!(null)
                 ),
-                "{}: a member's node-level reasons, each pool against this server's cap with what shares it, and the run's concurrency",
+                "{}: a member's node-level reasons, each job concurrency limit against this server's cap with what shares it, and the run's concurrency",
                 test_case.description
             );
             assert!(
@@ -433,6 +436,57 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                         .iter()
                         .all(|child| child.settings.get("full_refresh") == Some(&json!(true))),
                 "{}: every group child rebuilds from scratch",
+                test_case.description
+            );
+            // Jobs and runs stored before the rename spell their limits `pools`, and still read.
+            let respell = test_case.respell_pools;
+            let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+            let (transaction, _) = query(
+                transaction,
+                &format!(
+                    "UPDATE sqb_jobs SET definition_json={}",
+                    respell.replace("{column}", "definition_json")
+                ),
+                vec![],
+            )
+            .await
+            .expect("respell stored jobs");
+            let (transaction, _) = query(
+                transaction,
+                &format!(
+                    "UPDATE sqb_runs SET request_json={} WHERE run_id=$1",
+                    respell.replace("{column}", "request_json")
+                ),
+                vec![Parameter::Id(group_launch.run_id)],
+            )
+            .await
+            .expect("respell a stored run");
+            commit(transaction).await.expect("commit");
+            let stored = rows(
+                store,
+                "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+                vec![Parameter::Id(group_launch.run_id)],
+            )
+            .await;
+            let old_request = json_column(&stored[0]["request_json"]);
+            let reread: RunRequest =
+                serde_json::from_value(old_request.clone()).expect("old request");
+            let old_job = read(administrator, "daily_orders")
+                .await
+                .expect("administrator")
+                .expect("published job");
+            assert_eq!(
+                (
+                    old_request.get("pools").is_some() && !parent.job_concurrency_limits.is_empty(),
+                    json!(reread.job_concurrency_limits),
+                    json!(old_job.job_concurrency_limits)
+                ),
+                (
+                    true,
+                    json!(parent.job_concurrency_limits),
+                    json!(job.job_concurrency_limits)
+                ),
+                "{}: a run and a job stored with `pools` read their job concurrency limits unchanged",
                 test_case.description
             );
             close_test_store(fixture).await;

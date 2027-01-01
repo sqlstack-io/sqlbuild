@@ -102,7 +102,7 @@ pub(crate) async fn frozen_group_children(
                 .collect(),
             selection,
             settings,
-            pools: job.pools.clone(),
+            job_concurrency_limits: job.job_concurrency_limits.clone(),
             narrowing: match adhoc {
                 Some(_) => member.and_then(|member| member.narrowing.clone()),
                 None => request.narrowing.clone(),

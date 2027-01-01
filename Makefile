@@ -181,6 +181,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_defer_migration_origin.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_sql_hook_reads.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_python_node_identity.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_released_identities.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_python_retry_stops.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_node_result_location.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_preserve_target_own_tables.py \

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.426.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.425.0...v0.426.0) (2027-01-01)
+
+
+### Features
+
+* build on SQLBabel 0.177.0 ([#2894](https://github.com/sqlstack-io/sqlbuild/issues/2894)) ([44526d7](https://github.com/sqlstack-io/sqlbuild/commit/44526d70b81a9cfb7fc4a64d495d888d5c601620))
+
 ## [0.425.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.424.5...v0.425.0) (2027-01-01)
 
 

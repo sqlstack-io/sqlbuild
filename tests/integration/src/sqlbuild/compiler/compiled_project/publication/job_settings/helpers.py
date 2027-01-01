@@ -416,7 +416,7 @@ def _served_location(
                 executable,
                 "--project-dir",
                 str(project),
-                "location",
+                "location-worker",
                 "serve",
                 "--server",
                 api.url,
@@ -770,7 +770,7 @@ def wait_for_changed_build(control_store: Path) -> None:
 
 
 def runtime_pids(supervisor: int) -> list[int]:
-    """The interpreters `sqb location serve` compiles and plans in: its runtime children."""
+    """The interpreters `sqb location-worker serve` compiles and plans in: its runtime children."""
     found: bytes = subprocess.check_output(
         ["pgrep", "-P", str(supervisor), "-f", "location runtime"]
     )

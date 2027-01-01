@@ -184,13 +184,13 @@ test.describe('a write claim', () => {
 	}
 	test.beforeAll(async () => {
 		test.setTimeout(300_000);
-		server = new RealServer({ maxWorkers: 2, projectToml: '[pools]\nclaims = 2\n', env: { SQLBUILD_WRITER_CUTOFF: '1' } });
+		server = new RealServer({ maxWorkers: 2, projectToml: '[job_concurrency_limits]\nclaims = 2\n', env: { SQLBUILD_WRITER_CUTOFF: '1' } });
 		server.edit('sqlbuild_project.toml', 'adapter = "duckdb"', 'adapter = "postgres"');
 		server.edit('sqlbuild_project.toml', 'database = "warehouse.duckdb"', `host = "${pg.hostname}"\nport = ${pg.port || 5432}\nuser = "${decodeURIComponent(pg.username)}"\npassword = "${decodeURIComponent(pg.password)}"\ndbname = "${database}"`);
 		server.edit('sqlbuild_project.toml', 'schema = "shop"', `database = "${database}"\nschema = "${schema}"`);
 		server.write('python/nodes/claim_hold/loader.py', CLAIM_HOLD);
 		server.write('orchestration/jobs/replace_job.toml', 'name = "replace_job"\ndescription = "Replace orders"\nselect = "raw_orders"\n');
-		for (const job of ['claim_first_job', 'claim_second_job']) server.write(`orchestration/jobs/${job}.toml`, `name = "${job}"\ndescription = "Builds claim_hold"\nselect = "claim_hold"\npools = { claims = 1 }\n`);
+		for (const job of ['claim_first_job', 'claim_second_job']) server.write(`orchestration/jobs/${job}.toml`, `name = "${job}"\ndescription = "Builds claim_hold"\nselect = "claim_hold"\njob_concurrency_limits = { claims = 1 }\n`);
 		await server.up();
 	});
 	test.afterAll(async () => {
@@ -263,7 +263,7 @@ test.describe('a write claim', () => {
 
 		const slots = (run: string) => Number(server.query(`SELECT count(*) FROM sqb_concurrency_slots WHERE run_id = '${run}'`).trim());
 		await server.until('claim_first_job to start', async () => (await server.status(first)) === 'running');
-		expect(slots(first), 'the first run holds its pool slot').toBe(1);
+		expect(slots(first), 'the first run holds its job concurrency limit slot').toBe(1);
 		// The loader's start reaches the server through the worker's outbox; stop the worker only once it has.
 		await server.until('the server to record claim_hold started', async () =>
 			(await server.nodes(first)).find((n) => n.node_key === 'source:claim_hold')?.status === 'running');

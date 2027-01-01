@@ -19,7 +19,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
-use dagnet_server::declarations::models::ServerPoolCaps;
+use dagnet_server::declarations::models::ServerJobConcurrencyCaps;
 
 #[test]
 fn given_a_failed_load_after_a_publication_when_people_read_health_then_it_is_the_failed_deploy_until_a_later_publication()
@@ -77,7 +77,7 @@ fn given_a_failed_load_after_a_publication_when_people_read_health_then_it_is_th
             report_location_health(store, location_id, &failure)
                 .await
                 .expect("failed load");
-            let caps = ServerPoolCaps::default();
+            let caps = ServerJobConcurrencyCaps::default();
             let failed_deploy = || async {
                 let read = read_person_location_health(
                     store,

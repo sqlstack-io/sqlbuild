@@ -736,10 +736,10 @@ pub(crate) struct OlderChangedBuildTestCase {
     pub(crate) expected_lists: [&'static [&'static str]; 5],
 }
 
-pub(crate) struct PoolCapHealthTestCase {
+pub(crate) struct JobConcurrencyCapHealthTestCase {
     pub(crate) description: &'static str,
     pub(crate) caps: &'static [(&'static str, u32)],
-    /// Each warning as `(job_key, pool, amount, cap, message)`; empty when no pool_capped observation is expected.
+    /// Each warning as `(job_key, job_concurrency_limit, amount, cap, message)`; empty when no job_concurrency_limit_capped observation is expected.
     pub(crate) expected_warnings: &'static [(&'static str, &'static str, u32, u32, &'static str)],
 }
 

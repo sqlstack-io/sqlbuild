@@ -102,9 +102,9 @@ def test_given_retained_compiler_data_when_publishing_then_http_updates_atomical
             ]
         }
         | {
-            # DuckShop's edge-case jobs take these pools and name the edge target, which its project file declares.
+            # DuckShop's edge-case jobs take these job concurrency limits and name the edge target, which its project file declares.
             "sqlbuild_project.toml": PUBLISHABLE_FILES["sqlbuild_project.toml"]
-            + "\n[pools]\nedge_inventory_limit = 1\nedge_products_limit = 1\n"
+            + "\n[job_concurrency_limits]\nedge_inventory_limit = 1\nedge_products_limit = 1\n"
             + f'\n[targets.{json.dumps(test_case.target)}]\nschema = "main"\n'
             + '\n[targets.edge]\nschema = "main"\n',
             "sql/models/orders.sql": PUBLISHABLE_FILES["sql/models/orders.sql"].replace(

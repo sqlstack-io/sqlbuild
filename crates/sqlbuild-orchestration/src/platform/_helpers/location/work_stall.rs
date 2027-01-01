@@ -51,7 +51,7 @@ pub(crate) fn stalled_result(work: &StoredLocationWork) -> LocationWorkResult {
         )
     } else {
         format!(
-            "No sqb location serve has checked in for over {LOCATION_SILENCE_SECONDS} seconds, \
+            "No sqb location-worker serve has checked in for over {LOCATION_SILENCE_SECONDS} seconds, \
              so nothing took this {noun}; start it and {again}."
         )
     };

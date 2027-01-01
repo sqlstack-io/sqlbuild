@@ -1,4 +1,4 @@
-//! How `sqb location serve` resolves its warehouse sync settings and plan slots from a flag, the environment and `[control]`.
+//! How `sqb location-worker serve` resolves its warehouse sync settings and plan slots from a flag, the environment and `[control]`.
 
 use dagnet_project::rules::constants::MAX_PLAN_SLOTS;
 use dagnet_store::store::errors::ControlError;

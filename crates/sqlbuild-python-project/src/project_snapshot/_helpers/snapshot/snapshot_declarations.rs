@@ -8,11 +8,11 @@ use dagnet_control::scheduler::models::Schedule;
 use dagnet_project::orchestration_files::models::{
     FilePosition, InitialStatus, JobGroupDependencies, RunFile, ScheduleSource,
 };
-use dagnet_project::rules::main::check_pools::check_pools;
-use dagnet_project::rules::main::resolve_pools::resolve_pools;
-use dagnet_project::rules::models::PoolLimits;
+use dagnet_project::rules::main::check_job_concurrency_limits::check_job_concurrency_limits;
+use dagnet_project::rules::main::resolve_job_concurrency_limits::resolve_job_concurrency_limits;
+use dagnet_project::rules::models::JobConcurrencyLimits;
 use dagnet_server::declarations::models::{
-    DeclaredAt, PoolSlots, ResolvedConcurrency, TriggerDefinition,
+    DeclaredAt, JobConcurrencySlots, ResolvedConcurrency, TriggerDefinition,
 };
 use dagnet_server::groups::models::{GroupWaits, StartBy};
 use dagnet_server::scheduler::models::TriggerStatus;
@@ -22,7 +22,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use serde_json::Value;
 use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_cli::argv::main::job_settings_arguments::job_settings_arguments;
-use sqlbuild_config::project::main::load_pool_limits::load_pool_limits;
+use sqlbuild_config::project::main::load_job_concurrency_limits::load_job_concurrency_limits;
 use sqlbuild_config::project::main::project_config_paths::project_config_paths;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_discovery::orchestration_files::models::{
@@ -171,29 +171,29 @@ fn matching_imports(
     Ok(())
 }
 
-/// Each pool the run takes, with its amount and the pool's limit on `target`, once the shared pool rule accepts it.
-fn run_pools(
+/// Each job concurrency limit the run takes, with its amount and the job concurrency limit on `target`, once the shared job concurrency limit rule accepts it.
+fn run_job_concurrency_limits(
     (kind, run): (&str, &RunFile),
-    limits: &PoolLimits,
+    limits: &JobConcurrencyLimits,
     target: &str,
-) -> PyResult<BTreeMap<String, PoolSlots>> {
-    check_pools(
+) -> PyResult<BTreeMap<String, JobConcurrencySlots>> {
+    check_job_concurrency_limits(
         (kind, &run.name.value),
         &run.targets,
-        &run.pools,
+        &run.job_concurrency_limits,
         (limits, PROJECT_CONFIG_FILENAME),
     )
     .map_err(|problem| PyValueError::new_err(problem.message))?;
-    resolve_pools(&run.pools, limits, target)
-        .map(|(pool, amount, limit)| {
+    resolve_job_concurrency_limits(&run.job_concurrency_limits, limits, target)
+        .map(|(job_concurrency_limit, amount, limit)| {
             let slots = NonZeroU32::new(amount).zip(NonZeroU32::new(limit));
             let Some((amount, limit)) = slots else {
                 return Err(PyValueError::new_err(format!(
-                    "{} takes pool {pool}, which the project does not declare with room for its slots",
+                    "{} takes job concurrency limit {job_concurrency_limit}, which the project does not declare with room for its slots",
                     run.name.value
                 )));
             };
-            Ok((pool.to_owned(), PoolSlots { amount, limit }))
+            Ok((job_concurrency_limit.to_owned(), JobConcurrencySlots { amount, limit }))
         })
         .collect()
 }
@@ -315,8 +315,10 @@ pub(crate) fn compile_declarations(
             .map(str::to_owned)
             .collect::<Vec<_>>()
     };
-    let pool_limits: PoolLimits = load_pool_limits(&project_config_paths(project_dir))
-        .map_err(|_| PyValueError::new_err("cannot read [pools] of sqlbuild_project.toml"))?;
+    let job_concurrency_limits: JobConcurrencyLimits =
+        load_job_concurrency_limits(&project_config_paths(project_dir)).map_err(|_| {
+            PyValueError::new_err("cannot read [job_concurrency_limits] of sqlbuild_project.toml")
+        })?;
     let builds_functions: bool =
         configured_build_functions(discovered_inputs, &effective_target.into_pyobject(py)?)?
             .extract::<Option<(String, bool)>>()?
@@ -366,7 +368,11 @@ pub(crate) fn compile_declarations(
                 description: run.description.clone(),
                 selection,
                 settings: job.settings.clone(),
-                pools: run_pools(("job", run), &pool_limits, &input.target)?,
+                job_concurrency_limits: run_job_concurrency_limits(
+                    ("job", run),
+                    &job_concurrency_limits,
+                    &input.target,
+                )?,
                 resolved_concurrency: Some(job_concurrency(&job.settings, concurrency)),
                 select: job.select.as_ref().map(|select| select.value.clone()),
                 exclude,
@@ -429,7 +435,11 @@ pub(crate) fn compile_declarations(
                     description: run.description.clone(),
                     selection,
                     settings: BTreeMap::new(),
-                    pools: run_pools(("job group", run), &pool_limits, &input.target)?,
+                    job_concurrency_limits: run_job_concurrency_limits(
+                        ("job group", run),
+                        &job_concurrency_limits,
+                        &input.target,
+                    )?,
                     resolved_concurrency: Some(concurrency),
                     select: None,
                     exclude: None,

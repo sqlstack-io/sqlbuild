@@ -238,7 +238,7 @@ LANDING_PROJECT: str = (
     '[connections.local]\ndatabase = "warehouse.duckdb"\n'
     '[connections.landing]\nkind = "filesystem"\nroot = "landing"\n'
     '[targets.development]\nschema = "main"\n'
-    "[pools]\n"
+    "[job_concurrency_limits]\n"
 )
 SHOP_LOAD: str = (
     "load:\n  name: shop\n  kind: files\n  connection: landing\n  path: orders/\n"

@@ -157,7 +157,7 @@ def test_given_external_source_versions_when_a_location_resyncs_then_only_change
                     str(Path(sys.executable).with_name("sqb")),
                     "--project-dir",
                     str(worker.project),
-                    "location",
+                    "location-worker",
                     "serve",
                     "--server",
                     worker.api.url,

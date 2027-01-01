@@ -736,7 +736,7 @@ pub(crate) async fn read_person_location_health(
     scope: (Uuid, &str),
     (default_role, caps, run_logs): (
         dagnet_server::api::models::DefaultRole,
-        &dagnet_server::declarations::models::ServerPoolCaps,
+        &dagnet_server::declarations::models::ServerJobConcurrencyCaps,
         crate::runs::models::RunLogRetention,
     ),
 ) -> Result<crate::platform::models::PersonLocationHealth, ControlError> {

@@ -722,6 +722,8 @@ pub(crate) struct JobDetailTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) expected_order: [&'static str; 2],
+    /// The backend's SQL spelling `{column}`'s `job_concurrency_limits` as `pools`, as rows stored before the rename do.
+    pub(crate) respell_pools: &'static str,
 }
 
 #[derive(Debug)]
@@ -905,12 +907,12 @@ pub(crate) struct SelectionRequestTestCase {
     pub(crate) expected_outcome: Result<ExpectedSelection, u16>,
 }
 
-/// A queued run: its ID, priority and each pool it takes as `(pool, amount, limit)`.
-pub(crate) type PooledRun = (u128, i64, &'static [(&'static str, u32, u32)]);
+/// A queued run: its ID, priority and each job concurrency limit it takes as `(job_concurrency_limit, amount, limit)`.
+pub(crate) type RunWithJobConcurrencyLimits = (u128, i64, &'static [(&'static str, u32, u32)]);
 
-pub(crate) struct PoolAmountTestCase {
+pub(crate) struct JobConcurrencyLimitAmountTestCase {
     pub(crate) description: &'static str,
-    pub(crate) runs: &'static [PooledRun],
+    pub(crate) runs: &'static [RunWithJobConcurrencyLimits],
     pub(crate) caps: &'static [(&'static str, u32)],
     pub(crate) expected_claimed: &'static [u128],
     pub(crate) expected_slots: &'static [(&'static str, i64)],

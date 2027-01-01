@@ -2,10 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::planner_identity::models::GraphKey;
-
-/// Identity hashes in first-recorded order.
-pub type IdentityHashes = Vec<(GraphKey, Option<String>)>;
+use dagnet_planner::planner_identity::models::GraphKey;
 
 /// Upstream edges and the origins of injected edges.
 pub type CycleEdges<'a> = (

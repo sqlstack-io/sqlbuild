@@ -262,7 +262,7 @@ ContainerName=orders-location
 Network=sqlbuild.network
 Volume=sqlbuild-warehouse:/warehouse
 Secret=sqlbuild-orders-location-token,type=env,target=SQLBUILD_LOCATION_TOKEN
-Exec=location serve --server http://sqlbuild-server:8000 --location-id 00000000-0000-0000-0000-000000000001 --target development
+Exec=location-worker serve --server http://sqlbuild-server:8000 --location-id 00000000-0000-0000-0000-000000000001 --target development
 HealthCmd=sqb location health --allow-starting --server http://sqlbuild-server:8000 --location-id 00000000-0000-0000-0000-000000000001 --target development
 HealthInterval=30s
 HealthStartPeriod=60s

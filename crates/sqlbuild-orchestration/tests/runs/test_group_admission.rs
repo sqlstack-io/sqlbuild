@@ -29,7 +29,7 @@ use crate::control_store::tests::store_helpers::{
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::claim_helpers::{slot_counts, succeed};
 use crate::runs::tests::group_finish_helpers::cancel_run;
-use crate::runs::tests::helpers::{one_slot_each, pool_slots, queue, request, snapshot};
+use crate::runs::tests::helpers::{job_concurrency_slots, one_slot_each, queue, request, snapshot};
 use crate::runs::tests::test_types::{
     AdmissionParent, GroupAdmissionTestCase, GroupChildLimitTestCase, GroupDatabaseFileTestCase,
     GroupQueueTestCase, MixedAdmissionTestCase, RunLifecycleTestCase,
@@ -79,7 +79,7 @@ fn given_mixed_physical_and_parent_waiters_when_admitting_then_priority_and_queu
                     "jobs".into(),
                     json!({"stage": {"description": "Build orders", "selection": ["orders"]}}),
                 );
-                input.documents.insert("groups".into(), json!({"daily": {"description": "Group orders", "selection": ["orders"], "pools": {"warehouse": {"amount": 1, "limit": 100}}, "jobs": {"stage": []}}}));
+                input.documents.insert("groups".into(), json!({"daily": {"description": "Group orders", "selection": ["orders"], "job_concurrency_limits": {"warehouse": {"amount": 1, "limit": 100}}, "jobs": {"stage": []}}}));
                 let published = publish_snapshot(store, &input).await.expect("publish");
                 let mut physical = request(
                     (location, published.snapshot_id),
@@ -88,8 +88,8 @@ fn given_mixed_physical_and_parent_waiters_when_admitting_then_priority_and_queu
                     &["inventory"],
                 );
                 physical
-                    .pools
-                    .insert("warehouse".into(), pool_slots(1, 100));
+                    .job_concurrency_limits
+                    .insert("warehouse".into(), job_concurrency_slots(1, 100));
                 queue(store, &physical).await;
                 request_job_run(
                     store,
@@ -295,7 +295,7 @@ fn given_an_unserved_queued_group_when_dispatching_an_eligible_scope_then_unknow
                 .expect("served location");
             for location in [unserved, served] {
                 let mut input = snapshot(location);
-                input.documents.insert("jobs".into(), json!({"stage": {"description": "Build orders", "selection": ["orders"], "pools": if location == unserved {one_slot_each(&["inventory_limit"])} else {json!({})}}}));
+                input.documents.insert("jobs".into(), json!({"stage": {"description": "Build orders", "selection": ["orders"], "job_concurrency_limits": if location == unserved {one_slot_each(&["inventory_limit"])} else {json!({})}}}));
                 input.documents.insert("groups".into(), json!({"daily": {"description": "Group orders", "selection": ["orders"], "jobs": {"stage": []}}}));
                 publish_snapshot(store, &input).await.expect("publish");
                 request_job_run(
@@ -515,13 +515,13 @@ fn given_capacity_and_multistage_cycles_when_replicas_admit_and_resume_groups_th
                         input.nodes.get_mut(node).expect("stage node").definition["deps"] =
                             json!(earlier_nodes);
                         earlier_nodes.push(node);
-                        jobs.insert(name.clone(), json!({"description": "Build a synthetic stage", "selection": [node], "pools": one_slot_each(needs)}));
+                        jobs.insert(name.clone(), json!({"description": "Build a synthetic stage", "selection": [node], "job_concurrency_limits": one_slot_each(needs)}));
                         let after: Vec<String> = (0..stage)
                             .map(|earlier| format!("orders_job_{index}_{earlier}"))
                             .collect();
                         members.insert(name, json!(after));
                     }
-                    groups.insert(format!("orders_group_{index}"), json!({"description": "Complete a synthetic group", "selection": selection, "pools": one_slot_each(parent.holds), "jobs": members}));
+                    groups.insert(format!("orders_group_{index}"), json!({"description": "Complete a synthetic group", "selection": selection, "job_concurrency_limits": one_slot_each(parent.holds), "jobs": members}));
                 }
                 input.documents.insert("jobs".into(), json!(jobs));
                 input.documents.insert("groups".into(), json!(groups));
@@ -676,7 +676,7 @@ fn given_an_older_blocked_allow_group_when_an_independent_generation_is_queued_t
                 "jobs".into(),
                 json!({"stage": {"description": "Build a pinned stage", "selection": ["orders"]}}),
             );
-            input.documents.insert("groups".into(), json!({"daily": {"description": "Allow independent generations", "selection": ["orders"], "pools": {"orders_limit": {"amount": 1, "limit": 100}}, "jobs": {"stage": []}}}));
+            input.documents.insert("groups".into(), json!({"daily": {"description": "Allow independent generations", "selection": ["orders"], "job_concurrency_limits": {"orders_limit": {"amount": 1, "limit": 100}}, "jobs": {"stage": []}}}));
             let first = publish_snapshot(store, &input)
                 .await
                 .expect("first snapshot");
@@ -700,7 +700,7 @@ fn given_an_older_blocked_allow_group_when_an_independent_generation_is_queued_t
                 json!(["inventory"]);
             input.documents.get_mut("groups").expect("groups")["daily"]["selection"] =
                 json!(["inventory"]);
-            input.documents.get_mut("groups").expect("groups")["daily"]["pools"] =
+            input.documents.get_mut("groups").expect("groups")["daily"]["job_concurrency_limits"] =
                 one_slot_each(&["inventory_limit"]);
             publish_snapshot(store, &input)
                 .await
@@ -715,8 +715,8 @@ fn given_an_older_blocked_allow_group_when_an_independent_generation_is_queued_t
                 .expect("newer request");
             let mut physical = request((location, first.snapshot_id), 3000, 10, &["products"]);
             physical
-                .pools
-                .insert("orders_limit".into(), pool_slots(1, 100));
+                .job_concurrency_limits
+                .insert("orders_limit".into(), job_concurrency_slots(1, 100));
             queue(store, &physical).await;
             let lease = acquire_lease(store, (Uuid::now_v7(), None))
                 .await
@@ -834,7 +834,7 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
                     json!(format!("Orders {index} {}", "details ".repeat(128)));
                 input.nodes.insert(format!("orders_{index}"), node);
             }
-            let jobs = (0..test_case.group_count).map(|index| (format!("job_{index}"), json!({"description": "Build orders", "selection": ["orders"], "pools": {"warehouse": {"amount": 1, "limit": 100}}}))).collect::<serde_json::Map<_, _>>();
+            let jobs = (0..test_case.group_count).map(|index| (format!("job_{index}"), json!({"description": "Build orders", "selection": ["orders"], "job_concurrency_limits": {"warehouse": {"amount": 1, "limit": 100}}}))).collect::<serde_json::Map<_, _>>();
             let groups = (0..test_case.group_count).map(|index| (format!("group_{index}"), json!({"description": "Independent order group", "selection": ["orders"], "jobs": {format!("job_{index}"): []}}))).collect::<serde_json::Map<_, _>>();
             input.documents.insert("jobs".into(), json!(jobs));
             input.documents.insert("groups".into(), json!(groups));
@@ -855,8 +855,8 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
             let scope = (location, "development");
             let mut physical = request((location, published.snapshot_id), 1, 10, &["products"]);
             physical
-                .pools
-                .insert("warehouse".into(), pool_slots(1, 100));
+                .job_concurrency_limits
+                .insert("warehouse".into(), job_concurrency_slots(1, 100));
             queue(store, &physical).await;
             let blocker = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
@@ -929,7 +929,7 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
                 advance_groups::<SqlRunHost>(store, &lease, (&limits, scope)),
             )
             .await
-            .expect("a settled parent cannot spin while its pool is occupied")
+            .expect("a settled parent cannot spin while its job concurrency limit is occupied")
             .expect("advance after member cancellation");
             assert!(
                 list_runs(store, scope, 500)

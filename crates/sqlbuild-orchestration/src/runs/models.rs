@@ -16,7 +16,7 @@ use crate::runs::constants::{
     STATEMENTS_CONFIRMED_STOPPED_EVENT, WAREHOUSE_DEADLINE_EVENT, WAREHOUSE_USER_EVENT,
 };
 use crate::runs::types::CommandPlanner;
-use dagnet_server::declarations::models::PoolSlots;
+use dagnet_server::declarations::models::JobConcurrencySlots;
 use dagnet_server::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use dagnet_server::lost_runs::models::ConfirmedFrom;
 use dagnet_server::runs::constants::NODES_HELD_BACK_EVENT;
@@ -135,9 +135,9 @@ pub struct RunRequest {
     pub settings: BTreeMap<String, serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<RunWindow>,
-    /// Each pool the run takes, its amount and the pool's limit frozen with it; the server's cap may lower the limit.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub pools: BTreeMap<String, PoolSlots>,
+    /// Each job concurrency limit the run takes, its amount and the limit frozen with it; the server's cap may lower the limit. Runs stored before the rename spell it `pools`.
+    #[serde(default, alias = "pools", skip_serializing_if = "BTreeMap::is_empty")]
+    pub job_concurrency_limits: BTreeMap<String, JobConcurrencySlots>,
     /// The selectors a person narrowed a job run with; reruns copy it with the rest of the request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub narrowing: Option<RunNarrowing>,
@@ -1600,7 +1600,7 @@ impl dagnet_server::runs::types::AdmissionRequest for RunRequest {
                 .job_key
                 .as_deref()
                 .filter(|_| self.origin != RunOrigin::Rerun),
-            pools: &self.pools,
+            job_concurrency_limits: &self.job_concurrency_limits,
             write_set: &self.write_set,
         }
     }
@@ -1822,11 +1822,11 @@ impl std::fmt::Debug for PlannerSelection {
 }
 
 impl dagnet_server::runs::types::RunRequestFields for RunRequest {
-    fn pools(&self) -> &BTreeMap<String, PoolSlots> {
-        &self.pools
+    fn job_concurrency_limits(&self) -> &BTreeMap<String, JobConcurrencySlots> {
+        &self.job_concurrency_limits
     }
-    fn pools_mut(&mut self) -> &mut BTreeMap<String, PoolSlots> {
-        &mut self.pools
+    fn job_concurrency_limits_mut(&mut self) -> &mut BTreeMap<String, JobConcurrencySlots> {
+        &mut self.job_concurrency_limits
     }
     fn run_id(&self) -> Uuid {
         self.run_id

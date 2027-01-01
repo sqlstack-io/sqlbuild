@@ -3138,6 +3138,17 @@ class StoppedRetryE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ReleasedIdentityE2ETestCase:
+    """The released-identities project laid out as `project_file` plus `config_files`."""
+
+    description: str
+    project_file: str
+    config_files: dict[str, str]
+    # What `build --changed` says once the build stored every node's identity.
+    expected_changed: str
+
+
+@dataclass(frozen=True)
 class SourcesFileLoadsE2ETestCase:
     """Two loads in one sources file, `orders` setting its own format over the shared one."""
 

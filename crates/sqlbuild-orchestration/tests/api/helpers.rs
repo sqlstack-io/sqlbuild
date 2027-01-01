@@ -196,18 +196,18 @@ pub(crate) fn large_snapshot(location_id: uuid::Uuid) -> crate::snapshots::model
     input
 }
 
-/// Each `pool_capped` observation's warnings, with the generation and event ID they carry.
-pub(crate) fn pool_capped(
+/// Each `job_concurrency_limit_capped` observation's warnings, with the generation and event ID they carry.
+pub(crate) fn job_concurrency_limit_capped(
     observations: &[crate::platform::models::LocationHealthObservation],
 ) -> Vec<(
     i64,
     uuid::Uuid,
-    dagnet_server::location_health::models::PoolCapWarning,
+    dagnet_server::location_health::models::JobConcurrencyCapWarning,
 )> {
     let mut warnings = Vec::new();
     for observation in observations {
         let health = serde_json::to_value(&observation.report.health).expect("health as JSON");
-        let jobs: Vec<dagnet_server::location_health::models::PoolCapWarning> =
+        let jobs: Vec<dagnet_server::location_health::models::JobConcurrencyCapWarning> =
             serde_json::from_value(health.get("jobs").cloned().unwrap_or_default())
                 .unwrap_or_default();
         let generation = health["generation"].as_i64().unwrap_or_default();

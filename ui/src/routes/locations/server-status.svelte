@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { visibleInterval } from '@sqlstack/dagnet-ui/document-activity';
 	import ServerStatus from '@sqlstack/dagnet-ui/server-status.svelte';
 	import ProblemList from '$lib/components/platform/problem-list.svelte';
 	import { app } from '$lib/state/app.svelte';
@@ -16,10 +17,7 @@
 	);
 
 	// The scheduler and replicas are liveness signals; poll them while the page is open.
-	$effect(() => {
-		const timer = setInterval(() => health.refresh(), 15_000);
-		return () => clearInterval(timer);
-	});
+	$effect(() => visibleInterval(() => health.refresh(), 15_000));
 
 	const openServerProblems = $derived((serverEvents.data ?? []).filter((e) => e.active).length);
 

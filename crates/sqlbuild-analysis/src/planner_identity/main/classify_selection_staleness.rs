@@ -5,7 +5,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use crate::planner_identity::_helpers::staleness_walk::StalenessWalk;
 
 use crate::planner_identity::constants::MODEL_RESOURCE;
-use crate::planner_identity::models::{GraphKey, StaleWarning, StalenessGraph};
+use crate::planner_identity::models::{StaleWarning, StalenessGraph};
+use dagnet_planner::planner_identity::models::GraphKey;
 
 /// One warning per selected model, by name, whose upstream closure reaches a changed node that does not run.
 pub fn classify_selection_staleness(graph: &StalenessGraph) -> Vec<StaleWarning> {

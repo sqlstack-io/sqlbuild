@@ -9,11 +9,10 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyString, PyTuple};
 
+use dagnet_planner::planner_identity::models::GraphKey;
 use sqlbuild_analysis::planner_identity::main::classify_selection_staleness::classify_selection_staleness;
 use sqlbuild_analysis::planner_identity::main::stale_upstream_warning_message::stale_upstream_warning_message;
-use sqlbuild_analysis::planner_identity::models::{
-    GraphKey, StaleWarning, StalenessGraph, StalenessNames,
-};
+use sqlbuild_analysis::planner_identity::models::{StaleWarning, StalenessGraph, StalenessNames};
 
 use crate::planner_changes::main::model_change::model_change;
 use crate::planner_changes::models::ModelPass;
