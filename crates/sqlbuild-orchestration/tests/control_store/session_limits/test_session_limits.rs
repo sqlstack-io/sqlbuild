@@ -1,8 +1,10 @@
 //! PostgreSQL holds every server session to a statement and an idle-in-transaction limit, and a session it cuts off is reported.
 
-use crate::control_store::tests::session_limits::helpers::{cut_off_session, session_limits};
+use crate::control_store::tests::session_limits::helpers::{
+    cut_off_session, read_after_cancelled_read, session_limits,
+};
 use crate::control_store::tests::session_limits::test_types::{
-    CutOffReport, CutOffTestCase, SessionLimitTestCase,
+    CancelledReadTestCase, CutOffReport, CutOffTestCase, SessionLimitTestCase,
 };
 use crate::control_store::tests::store_helpers::run;
 use dagnet_store::causes::models::ControlCauseCase;
@@ -101,6 +103,26 @@ fn given_a_session_past_its_limit_when_postgres_cuts_it_off_then_health_and_a_pl
         };
         assert_eq!(
             observed, test_case.expected_report,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_read_cancelled_while_beginning_when_its_session_is_reused_then_the_next_read_succeeds() {
+    let test_cases = [CancelledReadTestCase {
+        description: "a Recall read dropped before BEGIN's reply, then a heartbeat on the session",
+        view: "invocations",
+        expected_read: Ok(0),
+    }];
+    for test_case in test_cases {
+        let Some(read) = run(read_after_cancelled_read(test_case.view)) else {
+            continue;
+        };
+        assert_eq!(
+            read.map_err(|error| error.to_string()),
+            test_case.expected_read,
             "{}",
             test_case.description
         );
