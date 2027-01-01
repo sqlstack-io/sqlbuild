@@ -61,6 +61,7 @@ use sqlbuild_python_project::planner_phases::main::planner_model::planner_model;
 use sqlbuild_python_project::planner_phases::main::text::text;
 use sqlbuild_python_project::planner_phases::main::tuple::tuple;
 use sqlbuild_python_project::references::main::render_source_relation::render_source_relation;
+use sqlbuild_python_project::resource_views::main::source_reads::filled::filled;
 use sqlbuild_python_project::resource_views::main::source_reads::source_entry::source_entry;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -78,7 +79,7 @@ pub(crate) struct CursorInputs<'py> {
     pub(crate) selected_keys: Bound<'py, PyAny>,
     pub(crate) full_refresh_model_names: Bound<'py, PyAny>,
     pub(crate) deferred_locations: Bound<'py, PyAny>,
-    /// The other target's relation of each source a `@loader` or load fills, by source name.
+    /// The other target's relation of each deferred source the selection reads, by source name.
     pub(crate) deferred_source_relations: HashMap<String, String>,
     pub(crate) runtime_producer_keys: Bound<'py, PyAny>,
     pub(crate) invocation_time: Bound<'py, PyAny>,
@@ -249,8 +250,7 @@ fn runtime_producer_names(
     let mut loaded: HashSet<String> = HashSet::new();
     for source in sources(project)?.try_iter()? {
         let source = source?;
-        let entry = source_entry(&source)?;
-        if !native_field(&entry, "loader")?.is_none() || !native_field(&entry, "load")?.is_none() {
+        if filled(&source_entry(&source)?)? {
             loaded.insert(
                 sqlbuild_python_project::resource_views::main::source_reads::name::name(&source)?
                     .extract()?,

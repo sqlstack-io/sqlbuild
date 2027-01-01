@@ -127,6 +127,10 @@ def test_given_dev_deferring_sources_when_building_without_loads_then_models_rea
     planned: subprocess.CompletedProcess[str] = sqb_without_source_credentials(
         project_dir, "plan", "--select", "daily_orders", *test_case.command
     )
+    # Nothing loads, so a plan of every node, the source included, still reads bounds up front.
+    planned_all: subprocess.CompletedProcess[str] = sqb_without_source_credentials(
+        project_dir, "plan", *test_case.command
+    )
     dev_tables: list[tuple[int]] = query_duckdb(
         db_path=db_path,
         sql="SELECT count(*) FROM information_schema.tables WHERE table_schema = 'raw_dev'",
@@ -135,6 +139,8 @@ def test_given_dev_deferring_sources_when_building_without_loads_then_models_rea
     assert built.returncode == 0, built.stdout + built.stderr
     assert planned.returncode == 0, planned.stdout + planned.stderr
     assert "Failed cursor bounds" not in planned.stdout + planned.stderr, planned.stdout
+    assert planned_all.returncode == 0, planned_all.stdout + planned_all.stderr
+    assert "computed at run time" not in planned_all.stdout, planned_all.stdout
     assert deferred_reads_models(db_path, "dev") == (
         test_case.expected_totals,
         test_case.expected_ids,

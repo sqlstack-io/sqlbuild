@@ -1034,7 +1034,6 @@ pub(crate) fn gather_warehouse_snapshot<'py>(
     let full_refresh_model_names = &args.value("full_refresh_model_names")?;
     let on_progress = &args.value("on_progress")?;
     let deferred_locations = &args.value("deferred_locations")?;
-    let deferred_source_relations: HashMap<String, String> = HashMap::new();
     let cursor_scope = &args.value("cursor_scope")?;
 
     warehouse_snapshot(&SnapshotRequest {
@@ -1046,7 +1045,7 @@ pub(crate) fn gather_warehouse_snapshot<'py>(
         full_refresh_model_names: full_refresh_model_names.clone(),
         on_progress: on_progress.clone(),
         deferred_locations: deferred_locations.clone(),
-        deferred_source_relations: deferred_source_relations.clone(),
+        deferred_source_relations: HashMap::new(),
         cursor_scope: cursor_scope.clone(),
         node_results_locations: None,
         own_tables_location: None,

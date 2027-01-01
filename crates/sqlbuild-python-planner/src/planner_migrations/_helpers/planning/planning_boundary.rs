@@ -8,6 +8,7 @@ use crate::planner_phases::main::inputs::runtime_reads::runtime_reads;
 use crate::planner_phases::main::rebuilds::effective_target_config::effective_target_config;
 use crate::planner_phases::main::rebuilds::effectively_full_refreshed_model_names::effectively_full_refreshed_model_names;
 use crate::planner_phases::models::FullRefreshRequest;
+use crate::planner_strategy::main::cursor_inputs::runtime_producer_keys::runtime_producer_keys;
 use crate::planner_warehouse::main::inspection::gather_redirected_cursor_snapshots::gather_redirected_cursor_snapshots;
 use crate::planner_warehouse::main::sources::deferred_source_relations::deferred_source_relations;
 use pyo3::IntoPyObject;
@@ -48,10 +49,7 @@ pub(crate) fn redirected_cursor_snapshots<'py>(
         RecordId::CursorSnapshotScope,
         &[
             ("model_keys", native_field(scope, "selected_keys")?),
-            (
-                "runtime_producer_keys",
-                native_field(scope, "selected_keys")?,
-            ),
+            ("runtime_producer_keys", runtime_producer_keys(scope)?),
             (
                 "invocation_time",
                 runtime_field(runtime, |runtime| &runtime.invocation_time)?,
@@ -66,15 +64,19 @@ pub(crate) fn redirected_cursor_snapshots<'py>(
     let full_refresh =
         effectively_full_refreshed_model_names(&project, &FullRefreshRequest::of(overrides)?)?;
     let dialect = runtime_dialect(runtime)?;
-    let deferred_source_relations = deferred_source_relations(
-        &project,
-        (
-            &config,
-            &runtime_field(runtime, |runtime| &runtime.local_config)?,
-        ),
-        &phase.deferral,
-        dialect.as_any(),
-    )?;
+    let deferred_source_relations = if target_relations.is_truthy()? {
+        deferred_source_relations(
+            (&project, &native_field(scope, "selected_keys")?),
+            (
+                &config,
+                &runtime_field(runtime, |runtime| &runtime.local_config)?,
+            ),
+            &phase.deferral,
+            dialect.as_any(),
+        )?
+    } else {
+        std::collections::HashMap::new()
+    };
     gather_redirected_cursor_snapshots(
         py,
         Some(keywords(
