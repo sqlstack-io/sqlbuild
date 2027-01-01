@@ -165,16 +165,16 @@ first schema of:
 2. the target's `loader_schema`
 3. the target's `schema`
 
-This is the order SQLLoad uses, and the sources the load fills read the same schema.
+This is the order SQLLoad uses, and the sources the load fills read the same schema, on the
+target [`defer_sources_to`](python-nodes/loaders.md#source-deferral) names if set.
 
 **Sources it fills.** A load names each destination table as SQLLoad does: `{load}__{table}` by
 default, the `name` a table sets under `load.tables`, or a files load's literal `table_name`. The
 source that reads a destination table is filled by the load: the source of the same name, or one
 whose `table:` names it. In a `load:` file, a source that sets `table:` and no `database`, `schema`
-or `expression` reads a table of the load. Listing the source adds what a source can say: a
-description, column types, audits, freshness and contracts. A source the load fills can't set
-`database`, `schema`, `expression`, `managed` or a loading setting such as `write_strategy`; those
-belong to the load. Column types are declared on the sources, not under `load.tables`, and SQLLoad
+or `expression` reads a table of the load. Listing the source adds a description, column types,
+audits, freshness and contracts. A source the load fills can't set `database`, `schema`,
+`expression`, `managed` or a loading setting such as `write_strategy`; those belong to the load. Column types are declared on the sources, not under `load.tables`, and SQLLoad
 uses them as the table's pinned types. Models read a logical array such as `array(float)` as the
 type SQLLoad creates; on Snowflake, pin `native("ARRAY(FLOAT)")` for a structured array. A source's
 [`on_schema_change`](python-nodes/loaders.md#schema-changes) goes to its table the same

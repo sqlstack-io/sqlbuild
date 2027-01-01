@@ -1,0 +1,11 @@
+sources:
+  - name: lake__orders
+    description: Orders a @loader lands from the lake.
+    managed: true
+    columns:
+      - name: id
+        type: BIGINT
+      - name: amount
+        type: BIGINT
+      - name: ordered_at
+        type: TIMESTAMP

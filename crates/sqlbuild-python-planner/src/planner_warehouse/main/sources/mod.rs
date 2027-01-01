@@ -3,6 +3,7 @@ pub mod build_planner_source_freshness_result_of_function;
 pub mod build_source_read_map;
 pub mod check_selected_source_tables_exist;
 pub mod check_selected_source_tables_exist_binding_function;
+pub mod deferred_source_relations;
 pub mod gather_source_columns;
 pub mod gather_source_columns_function;
 pub mod gather_source_inspection;

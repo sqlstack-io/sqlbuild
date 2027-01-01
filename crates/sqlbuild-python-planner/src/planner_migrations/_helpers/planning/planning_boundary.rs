@@ -9,6 +9,8 @@ use crate::planner_phases::main::rebuilds::effective_target_config::effective_ta
 use crate::planner_phases::main::rebuilds::effectively_full_refreshed_model_names::effectively_full_refreshed_model_names;
 use crate::planner_phases::models::FullRefreshRequest;
 use crate::planner_warehouse::main::inspection::gather_redirected_cursor_snapshots::gather_redirected_cursor_snapshots;
+use crate::planner_warehouse::main::sources::deferred_source_relations::deferred_source_relations;
+use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -63,13 +65,23 @@ pub(crate) fn redirected_cursor_snapshots<'py>(
     )?;
     let full_refresh =
         effectively_full_refreshed_model_names(&project, &FullRefreshRequest::of(overrides)?)?;
+    let dialect = runtime_dialect(runtime)?;
+    let deferred_source_relations = deferred_source_relations(
+        &project,
+        (
+            &config,
+            &runtime_field(runtime, |runtime| &runtime.local_config)?,
+        ),
+        &phase.deferral,
+        dialect.as_any(),
+    )?;
     gather_redirected_cursor_snapshots(
         py,
         Some(keywords(
             py,
             &[
                 ("project", project),
-                ("dialect", runtime_dialect(runtime)?.into_any()),
+                ("dialect", dialect.into_any()),
                 ("reads", runtime_reads(runtime)?.into_any()),
                 ("existing_relations", existing_relations),
                 ("target_relations", target_relations),
@@ -78,6 +90,10 @@ pub(crate) fn redirected_cursor_snapshots<'py>(
                 (
                     "deferred_locations",
                     native_field(&phase.deferral, "deferred_locations")?,
+                ),
+                (
+                    "deferred_source_relations",
+                    deferred_source_relations.into_pyobject(py)?.into_any(),
                 ),
                 (
                     "on_progress",

@@ -1,4 +1,4 @@
-//! Source read deferral for managed source loaders.
+//! Source read deferral for the sources a `@loader` or a load fills.
 
 use sqlbuild_host::entries::models::UserCodeHost;
 
@@ -7,7 +7,7 @@ use crate::planner_warehouse::constants::SQL_HOOK_ENTRY;
 use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyDict as KeywordDict;
-use pyo3::types::{PyDict, PyDictMethods, PyList, PyTuple};
+use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyList, PyTuple};
 use sqlbuild_analysis::planner_warehouse::main::source_call_names::source_call_names;
 use sqlbuild_analysis::planner_warehouse::main::source_deferral_field::source_deferral_field;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -28,6 +28,7 @@ use sqlbuild_python_project::planner_phases::main::optional_text::optional_text;
 use sqlbuild_python_project::planner_phases::main::planner_error::planner_error;
 use sqlbuild_python_project::planner_phases::main::replace::replace;
 use sqlbuild_python_project::planner_phases::main::text::text;
+use sqlbuild_python_project::references::main::render_source_relation::render_source_relation;
 use sqlbuild_python_project::resource_views::main::audit_reads::references::references;
 use sqlbuild_python_project::resource_views::main::audit_reads::scope_deps::scope_deps;
 use sqlbuild_python_project::resource_views::main::audit_reads::sql_body::sql_body;
@@ -35,13 +36,13 @@ use sqlbuild_python_project::resource_views::main::function_reads::body_sql::bod
 use sqlbuild_python_project::resource_views::main::function_reads::key::key;
 use sqlbuild_python_project::resource_views::main::source_reads::source_entry::source_entry;
 use sqlbuild_python_project::resource_views::main::source_reads::source_file::source_file;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 fn managed_names(project: &Bound<'_, PyAny>) -> PyResult<BTreeSet<String>> {
     let mut names: BTreeSet<_> = BTreeSet::new();
     for source in sources(project)?.try_iter()? {
         let entry = source_entry(&source?)?;
-        if !native_field(&entry, "loader")?.is_none() {
+        if !native_field(&entry, "loader")?.is_none() || !native_field(&entry, "load")?.is_none() {
             names.insert(native_field(&entry, "name")?.extract()?);
         }
     }
@@ -269,15 +270,51 @@ pub(crate) fn build_source_read_map<'py>(
             &["read_source_names"],
         ),
     )?;
-    let project = &args.value("project")?;
-    let source_map = args.value("source_map")?.cast_into::<PyDict>()?;
-    let source_map = &source_map;
-    let selected_keys = &args.value("selected_keys")?;
-    let project_config = &args.value("project_config")?;
-    let local_config = &args.value("local_config")?;
-    let defer_sources_to = &args.value("defer_sources_to")?;
-    let read_source_names = &args.value("read_source_names")?;
+    source_read_map(
+        (&args.value("project")?, &args.value("selected_keys")?),
+        &args.value("source_map")?.cast_into::<PyDict>()?,
+        (&args.value("project_config")?, &args.value("local_config")?),
+        (
+            &args.value("defer_sources_to")?,
+            &args.value("read_source_names")?,
+        ),
+    )
+}
 
+/// The other target's relation of each source a `@loader` or load fills, by source name.
+pub(crate) fn deferred_source_relations<'py>(
+    project: &Bound<'py, PyAny>,
+    configs: (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    deferral: &Bound<'py, PyAny>,
+    dialect: &Bound<'py, PyAny>,
+) -> PyResult<HashMap<String, String>> {
+    let py = project.py();
+    let mut relations: HashMap<String, String> = HashMap::new();
+    if !native_field(deferral, "source_deferral_enabled")?.is_truthy()? {
+        return Ok(relations);
+    }
+    let managed = PyFrozenSet::new(py, managed_names(project)?)?.into_any();
+    let entries = source_read_map(
+        (project, &py.None().into_bound(py)),
+        &PyDict::new(py),
+        configs,
+        (&native_field(deferral, "defer_sources_to")?, &managed),
+    )?;
+    for (name, entry) in entries.iter() {
+        relations.insert(
+            name.extract()?,
+            render_source_relation(&entry, Some(dialect))?,
+        );
+    }
+    Ok(relations)
+}
+
+fn source_read_map<'py>(
+    (project, selected_keys): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    source_map: &Bound<'py, PyDict>,
+    (project_config, local_config): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (defer_sources_to, read_source_names): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+) -> PyResult<Bound<'py, PyDict>> {
     let py = project.py();
     let managed = managed_names(project)?;
     let selected: BTreeSet<String> = match Some(read_source_names).filter(|names| !names.is_none())
