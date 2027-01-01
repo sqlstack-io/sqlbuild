@@ -10,12 +10,13 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PySetMethods, PyString, PyTuple};
 
+use dagnet_planner::planner_identity::models::GraphKey;
 use sqlbuild_analysis::planner_identity::constants::MODEL_RESOURCE;
 use sqlbuild_analysis::planner_identity::main::missing_upstream_message::missing_upstream_message as message_of;
 use sqlbuild_analysis::planner_identity::main::missing_upstreams::missing_upstreams;
 use sqlbuild_analysis::planner_identity::main::topological_order::topological_order;
 use sqlbuild_analysis::planner_identity::models::{
-    AvailableUpstreams, GraphKey, MissingUpstream, MissingUpstreamFixes,
+    AvailableUpstreams, MissingUpstream, MissingUpstreamFixes,
 };
 
 use crate::graph::main::nodes::closure::closure;

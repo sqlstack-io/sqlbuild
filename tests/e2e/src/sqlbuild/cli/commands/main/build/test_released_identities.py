@@ -21,13 +21,17 @@ FIXTURE: dict[str, Any] = json.loads(
 )
 PROJECT_FILE: str = FIXTURE["files"]["sqlbuild_project.toml"]
 RULES: str = "[rules]\nselect = []\n"
+CHANGED: str = "Changed: 0 of 7 selected models and seeds run; 7 unchanged are skipped."
 
 
 @pytest.mark.parametrize(
     "test_case",
     [
         ReleasedIdentityE2ETestCase(
-            description="one project file", project_file=PROJECT_FILE, config_files={}
+            description="one project file",
+            project_file=PROJECT_FILE,
+            config_files={},
+            expected_changed=CHANGED,
         ),
         ReleasedIdentityE2ETestCase(
             description="rules in the config folder",
@@ -35,6 +39,7 @@ RULES: str = "[rules]\nselect = []\n"
                 'adapter = "duckdb"\n', 'adapter = "duckdb"\nconfig_dir = "config"\n'
             ),
             config_files={"config/rules.toml": RULES},
+            expected_changed=CHANGED,
         ),
     ],
     ids=lambda case: case.description,
@@ -69,6 +74,4 @@ def test_given_a_released_project_when_building_then_every_node_keeps_its_releas
         ),
     ) == sorted(FIXTURE["expected"].items())
     assert rebuilt.returncode == 0, rebuilt.stdout + rebuilt.stderr
-    assert "Changed: 0 of 7 selected models and seeds run; 7 unchanged are skipped." in (
-        rebuilt.stdout
-    )
+    assert test_case.expected_changed in rebuilt.stdout, rebuilt.stdout

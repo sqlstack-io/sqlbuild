@@ -3144,6 +3144,8 @@ class ReleasedIdentityE2ETestCase:
     description: str
     project_file: str
     config_files: dict[str, str]
+    # What `build --changed` says once the build stored every node's identity.
+    expected_changed: str
 
 
 @dataclass(frozen=True)

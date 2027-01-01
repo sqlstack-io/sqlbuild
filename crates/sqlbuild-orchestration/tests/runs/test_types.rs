@@ -722,6 +722,8 @@ pub(crate) struct JobDetailTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) expected_order: [&'static str; 2],
+    /// The backend's SQL spelling `{column}`'s `job_concurrency_limits` as `pools`, as rows stored before the rename do.
+    pub(crate) respell_pools: &'static str,
 }
 
 #[derive(Debug)]

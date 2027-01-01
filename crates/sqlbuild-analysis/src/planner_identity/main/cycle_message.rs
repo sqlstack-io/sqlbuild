@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use crate::planner_identity::models::GraphKey;
 use crate::planner_identity::types::CycleEdges;
+use dagnet_planner::planner_identity::models::GraphKey;
 
 /// The message for the keys, ascending, that Kahn's algorithm could not order.
 pub fn cycle_message(

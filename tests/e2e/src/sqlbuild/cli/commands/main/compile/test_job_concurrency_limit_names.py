@@ -9,6 +9,8 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     JobConcurrencyLimitNameTestCase,
+    LocationWorkerServeTestCase,
+    PoolCapsServerTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
@@ -72,13 +74,24 @@ def test_given_limit_names_when_compiling_then_only_job_concurrency_limits_are_a
     )
     output: str = result.stdout + result.stderr
     assert result.returncode == test_case.expected_exit_code, output
-    assert [
-        fragment for fragment in test_case.expected_fragments if fragment not in output
-    ] == [], output
+    assert {
+        fragment: fragment in output for fragment in test_case.expected_fragments
+    } == dict.fromkeys(test_case.expected_fragments, True), output
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LocationWorkerServeTestCase(
+            description="location serve is refused and location-worker serve is listed",
+            expected_refused=(2, "invalid choice: 'serve'"),
+            expected_usage=(0, "usage: sqb location-worker", "{serve}"),
+        )
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_location_serve_when_run_then_the_parser_refuses_it_and_location_worker_serve_takes_its_place(
-    tmp_path: Path,
+    test_case: LocationWorkerServeTestCase, tmp_path: Path
 ) -> None:
     arguments: tuple[str, ...] = (
         "--server",
@@ -94,16 +107,31 @@ def test_given_location_serve_when_run_then_the_parser_refuses_it_and_location_w
     described: subprocess.CompletedProcess[str] = run_sqb(
         command=("location-worker", "--help"), project_dir=tmp_path
     )
+    refusal_code, refusal = test_case.expected_refused
+    usage_code, usage, choices = test_case.expected_usage
     assert (
         refused.returncode,
-        "invalid choice: 'serve'" in refused.stderr,
+        refusal in refused.stderr,
         described.returncode,
-        "usage: sqb location-worker" in described.stdout and "{serve}" in described.stdout,
-    ) == (2, True, 0, True), refused.stderr + described.stdout + described.stderr
+        usage in described.stdout and choices in described.stdout,
+    ) == (refusal_code, True, usage_code, True), (
+        refused.stderr + described.stdout + described.stderr
+    )
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PoolCapsServerTestCase(
+            description="pool_caps on a sandbox worker is an unknown field",
+            expected_exit_code=1,
+            expected_fragments=("unknown field `pool_caps`", "job_concurrency_caps"),
+        )
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_pool_caps_in_server_toml_when_the_server_starts_then_it_names_the_unknown_field(
-    tmp_path: Path,
+    test_case: PoolCapsServerTestCase, tmp_path: Path
 ) -> None:
     config: Path = tmp_path / "server.toml"
     config.write_text(
@@ -120,6 +148,8 @@ def test_given_pool_caps_in_server_toml_when_the_server_starts_then_it_names_the
     )
     assert (
         result.returncode,
-        "unknown field `pool_caps`" in result.stderr,
-        "job_concurrency_caps" in result.stderr,
-    ) == (1, True, True), result.stdout + result.stderr
+        {fragment: fragment in result.stderr for fragment in test_case.expected_fragments},
+    ) == (
+        test_case.expected_exit_code,
+        dict.fromkeys(test_case.expected_fragments, True),
+    ), result.stdout + result.stderr

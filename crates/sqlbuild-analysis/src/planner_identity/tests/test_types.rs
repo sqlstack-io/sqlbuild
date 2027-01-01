@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 
 use crate::planner_identity::models::{
-    AvailableUpstreams, FunctionFingerprintFields, GraphKey, MissingUpstream, MissingUpstreamFixes,
+    AvailableUpstreams, FunctionFingerprintFields, MissingUpstream, MissingUpstreamFixes,
     StaleWarning, StalenessGraph,
 };
+use dagnet_planner::planner_identity::models::GraphKey;
 
 pub(super) struct HashTestCase {
     pub(super) description: &'static str,

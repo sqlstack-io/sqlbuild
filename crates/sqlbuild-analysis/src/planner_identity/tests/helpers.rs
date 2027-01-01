@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
-use crate::planner_identity::models::{GraphKey, StalenessGraph};
+use crate::planner_identity::models::StalenessGraph;
+use dagnet_planner::planner_identity::models::GraphKey;
 
 pub(super) fn key(kind: &str, name: &str) -> GraphKey {
     GraphKey {

@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::planner_identity::models::GraphKey;
+use dagnet_planner::planner_identity::models::GraphKey;
 
 /// Upstream edges and the origins of injected edges.
 pub type CycleEdges<'a> = (

@@ -1893,3 +1893,21 @@ class JobConcurrencyLimitNameTestCase:
     job_limits: str
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class LocationWorkerServeTestCase:
+    """`sqb location serve`'s refusal, and `sqb location-worker --help` listing `serve`."""
+
+    description: str
+    expected_refused: tuple[int, str]
+    expected_usage: tuple[int, str, str]
+
+
+@dataclass(frozen=True)
+class PoolCapsServerTestCase:
+    """A `server.toml` naming a sandbox worker's `pool_caps`, and what `sqb server` says of it."""
+
+    description: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]

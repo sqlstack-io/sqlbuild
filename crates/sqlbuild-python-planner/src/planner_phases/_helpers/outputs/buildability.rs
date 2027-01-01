@@ -9,13 +9,12 @@ use crate::planner_phases::main::inputs::runtime_dialect::runtime_dialect;
 use crate::planner_phases::main::inputs::runtime_reads::runtime_reads;
 use crate::planner_strategy::main::audit_entries::audit_is_selected::audit_is_selected;
 use crate::planner_warehouse::main::sources::check_selected_source_tables_exist::check_selected_source_tables_exist;
+use dagnet_planner::planner_identity::models::GraphKey;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
 use sqlbuild_analysis::planner_identity::main::missing_upstream_message::missing_upstream_message;
 use sqlbuild_analysis::planner_identity::main::missing_upstreams::missing_upstreams;
-use sqlbuild_analysis::planner_identity::models::{
-    AvailableUpstreams, GraphKey, MissingUpstreamFixes,
-};
+use sqlbuild_analysis::planner_identity::models::{AvailableUpstreams, MissingUpstreamFixes};
 use sqlbuild_python_base::records::main::construct::new_error_with_fields::new_error_with_fields;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;

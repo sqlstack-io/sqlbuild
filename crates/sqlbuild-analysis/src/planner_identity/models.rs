@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-pub use dagnet_planner::planner_identity::models::GraphKey;
+use dagnet_planner::planner_identity::models::GraphKey;
 
 use crate::assembly::project::types::ObjectKey;
 

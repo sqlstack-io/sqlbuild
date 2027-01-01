@@ -45,11 +45,13 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
             description: "SQLite",
             backend: Backend::Sqlite,
             expected_order: ["daily_orders", "customers"],
+            respell_pools: "replace({column}, '\"job_concurrency_limits\"', '\"pools\"')",
         },
         JobDetailTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             expected_order: ["daily_orders", "customers"],
+            respell_pools: "replace({column}::text, '\"job_concurrency_limits\"', '\"pools\"')::jsonb",
         },
     ];
     for test_case in test_cases {
@@ -437,12 +439,7 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                 test_case.description
             );
             // Jobs and runs stored before the rename spell their limits `pools`, and still read.
-            let respell = match test_case.backend {
-                Backend::Sqlite => "replace({column}, '\"job_concurrency_limits\"', '\"pools\"')",
-                Backend::Postgres => {
-                    "replace({column}::text, '\"job_concurrency_limits\"', '\"pools\"')::jsonb"
-                }
-            };
+            let respell = test_case.respell_pools;
             let transaction = begin(store, TransactionMode::Write).await.expect("begin");
             let (transaction, _) = query(
                 transaction,

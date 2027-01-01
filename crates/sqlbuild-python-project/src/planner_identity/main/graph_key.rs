@@ -1,7 +1,7 @@
 //! The graph key of a `CompiledObjectKey`-like value: its resource type text and name.
 
+use dagnet_planner::planner_identity::models::GraphKey;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use sqlbuild_analysis::planner_identity::models::GraphKey;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// The graph key of a `CompiledObjectKey`-like value: its resource type text and name.
