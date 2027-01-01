@@ -123,7 +123,17 @@ fn planning_batch(mut request: PlanningRequest<'_>) -> PyResult<SqlTestPlanBatch
         .enumerate()
         .map(|(index, test)| plan_test(test, request.rendered_test_overrides.remove(&index)))
         .collect::<PyResult<_>>()?;
+    let prepared = if let Some(model) = request.models.first()
+        && let Ok(view) = model.cast::<crate::compiled_views::models::NativeCompiledModel>()
+        && let Ok(owner) = view.get().owner.try_borrow(model.py())
+        && let Ok(mut slot) = owner.test_queries.lock()
+    {
+        slot.take()
+    } else {
+        None
+    };
     Ok(SqlTestPlanBatch {
+        prepared,
         models,
         functions: request.functions.into_iter().map(plan_function).collect(),
         tests,

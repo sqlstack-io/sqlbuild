@@ -1,9 +1,10 @@
 //! Deterministic comparison SQL rendering for planned SQL-native tests.
 
 use crate::analysis_route::main::analysis_route::analysis_route;
-use crate::analysis_route::models::AnalysisRoute;
+use crate::analysis_route::models::{AnalysisRoute, ParseFacts};
 use crate::analysis_route::types::NativeDialect;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::compiler::_helpers::sql_tests::cte_rename::defined_cte_keys;
 use crate::compiler::_helpers::sql_tests::cte_rename::{CteRename, rename_ctes};
@@ -25,6 +26,14 @@ use crate::compiler::types::PlacedComparisonSql;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use serde::{Deserialize, Serialize};
 use sqlbuild_sqltext::sql_scan::main::dialect_lexical_syntax::dialect_lexical_syntax;
+
+/// Limit the batch’s scanned bytes, counting repeated requests, to bound retained variants.
+const MAX_RENDER_BYTES: usize = 192 * 1024 * 1024;
+#[derive(Default)]
+pub(crate) struct RenderedNames {
+    scanned: std::sync::atomic::AtomicUsize,
+    names: ParseFacts<Arc<Vec<String>>>,
+}
 
 const DEFAULT_WORKERS: usize = 4;
 const STEP_BODY_CTE: &str = "__sqb_step_body";
@@ -451,7 +460,11 @@ impl RenderCteState {
     }
 
     /// Refuse a query where a nested CTE reuses a top-level name, which dialects resolve differently.
-    fn verify_isolated_names(&self, comparison_ctes: &[(String, String)]) -> Result<(), String> {
+    fn verify_isolated_names(
+        &self,
+        comparison_ctes: &[(String, String)],
+        names: Option<(&'static str, &RenderedNames)>,
+    ) -> Result<(), String> {
         let top_level: Vec<(&str, &str, String)> = self
             .lifted
             .iter()
@@ -464,7 +477,19 @@ impl RenderCteState {
             .collect();
         let keys: HashSet<String> = top_level.iter().map(|(name, _, _)| cte_key(name)).collect();
         for (_, body, origin) in &top_level {
-            let nested = defined_cte_keys(body, self.dialect);
+            let scan = || Arc::new(defined_cte_keys(body, self.dialect));
+            let nested = match names {
+                Some((dialect, cache))
+                    if cache
+                        .scanned
+                        .fetch_add(body.len(), std::sync::atomic::Ordering::Relaxed)
+                        .saturating_add(body.len())
+                        <= MAX_RENDER_BYTES =>
+                {
+                    cache.names.read(dialect, body, scan)
+                }
+                _ => scan(),
+            };
             if let Some(name) = nested.iter().find(|name| keys.contains(*name)) {
                 return Err(format!(
                     "{origin} defines CTE '{name}', which is also a CTE SQLBuild generates at the \
@@ -559,7 +584,7 @@ pub(crate) fn render_placed_comparison(
         actual_relations: HashMap::new(),
         output_step_index: None,
     };
-    let (sql, placed): (String, Option<PlacedComparison>) = render_comparison(&plain)?;
+    let (sql, placed): (String, Option<PlacedComparison>) = render_comparison(&plain, None)?;
     Ok(placed.unwrap_or(PlacedComparison {
         sql,
         segments: Vec::new(),
@@ -694,7 +719,7 @@ pub(crate) fn render_json(request_json: &str) -> Result<String, String> {
 
 fn render_response(request: RenderRequest) -> Result<RenderResponse, String> {
     Ok(RenderResponse {
-        sql: render_comparison_sql(&request)?,
+        sql: render_comparison_sql(&request, None)?,
     })
 }
 
@@ -926,13 +951,17 @@ pub(crate) fn comparison_counts_sql(
 }
 
 /// Render one planned test's comparison query, lifting authored CTE text verbatim.
-pub(crate) fn render_comparison_sql(request: &RenderRequest) -> Result<String, String> {
-    render_comparison(request).map(|(sql, _placed)| sql)
+pub(crate) fn render_comparison_sql(
+    request: &RenderRequest,
+    names: Option<(&'static str, &RenderedNames)>,
+) -> Result<String, String> {
+    render_comparison(request, names).map(|(sql, _placed)| sql)
 }
 
 /// The comparison SQL, and the placed comparison with each CTE body's range when it has one.
 fn render_comparison(
     request: &RenderRequest,
+    names: Option<(&'static str, &RenderedNames)>,
 ) -> Result<(String, Option<PlacedComparison>), String> {
     if request.chain.is_empty() && request.assertions.is_empty() {
         return Ok((String::new(), None));
@@ -1007,7 +1036,7 @@ fn render_comparison(
         let Some(actual_cte) = output_actual_cte else {
             return Ok((String::new(), None));
         };
-        cte_state.verify_isolated_names(&comparison_ctes)?;
+        cte_state.verify_isolated_names(&comparison_ctes, names)?;
         cte_state.substitute(&substitutions);
         let mut cte_parts = cte_state.definitions();
         cte_parts.extend(
@@ -1043,7 +1072,7 @@ fn render_comparison(
     if select_parts.is_empty() {
         return Ok((String::new(), None));
     }
-    cte_state.verify_isolated_names(&comparison_ctes)?;
+    cte_state.verify_isolated_names(&comparison_ctes, names)?;
     cte_state.substitute(&substitutions);
     let dialect = cte_state.dialect;
     let mut placed_parts: Vec<(String, String, String)> = cte_state.placed_definitions();
