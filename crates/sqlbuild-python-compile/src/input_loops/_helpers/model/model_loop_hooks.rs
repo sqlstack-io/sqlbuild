@@ -510,6 +510,7 @@ impl<'py> HookRun<'_, '_, 'py> {
             rendering: self.context.host.get(),
             compile_error: &self.context.classes.compile_error,
             sql_macros: Some(SqlMacroSource {
+                prepared: None,
                 loaded_macros: Some(
                     self.context
                         .classes
