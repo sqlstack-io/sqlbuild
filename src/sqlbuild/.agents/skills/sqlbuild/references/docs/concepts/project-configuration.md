@@ -561,8 +561,7 @@ supplier_api = 2               # 1..10000 slots
 supplier_api = 1
 ```
 
-Jobs and job groups take them with `job_concurrency_limits = { supplier_api = 1 }`. See
-[Job concurrency limits](concurrency.md#jobs-sharing-something-else-job-concurrency-limits).
+Jobs and job groups take them with `job_concurrency_limits = { supplier_api = 1 }`.
 
 ## dbt
 
