@@ -3855,3 +3855,59 @@ def interrupt_after_first_call(process: subprocess.Popen[str], calls: Path) -> N
 
 def let_build_run(_process: subprocess.Popen[str], _calls: Path) -> None:
     """Leave the build to stop on its own."""
+
+
+# A project of the several-loads fixture: DuckDB, its landing folder beside the project.
+SEVERAL_LOADS_PROJECT_TOML: str = (
+    'name = "shop"\nadapter = "duckdb"\n\n'
+    '[connection]\ndatabase = "shop.duckdb"\n\n'
+    '[connections.landing]\nkind = "filesystem"\nroot = "{root}"\n'
+)
+# The CSV files the several-loads fixture's `orders` and `customers` loads read.
+SEVERAL_LOADS_LANDED: dict[str, str] = {
+    "orders/1.csv": "id,amount\n1,10\n2,20\n",
+    "customers/1.csv": "id,name\n1,Ada\n2,Grace\n3,Linus\n",
+}
+# A phase's duration and the tree's branches, which differ with the order loads are listed in.
+PLAN_UNORDERED: re.Pattern[str] = re.compile(r"\(\d+\.\d+s\)|[│├└─]")
+
+
+def several_loads_project(tmp_path: Path, source_files: dict[str, str]) -> Path:
+    """A DuckDB project of `source_files` whose `landing` connection reads the fixture's CSVs."""
+
+    landing: Path = prepare_inline_project(
+        tmp_path=tmp_path, project_name="landing", repo_files=SEVERAL_LOADS_LANDED
+    )
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="shop",
+        repo_files={
+            "sqlbuild_project.toml": SEVERAL_LOADS_PROJECT_TOML.format(root=landing.as_posix()),
+            **source_files,
+        },
+    )
+
+
+def plan_lines(planned: subprocess.CompletedProcess[str]) -> list[str]:
+    """The plan's lines without durations or branches, sorted, since loads are listed in file
+    order."""
+
+    return sorted(
+        " ".join(line.split()) for line in PLAN_UNORDERED.sub("", planned.stdout).splitlines()
+    )
+
+
+def sqb(project_dir: Path, *command: str) -> subprocess.CompletedProcess[str]:
+    """`sqb --no-color <command>` on `project_dir`."""
+
+    return run_sqb(command=("--no-color", *command), project_dir=project_dir)
+
+
+def compiled_sql_files(project_dir: Path) -> dict[str, str]:
+    """Each compiled SQL file under `target/compiled`, by its path there."""
+
+    root: Path = project_dir / "target/compiled"
+    return {
+        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted(root.rglob("*.sql"))
+    }

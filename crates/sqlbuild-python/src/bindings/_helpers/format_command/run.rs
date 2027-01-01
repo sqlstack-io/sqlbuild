@@ -26,6 +26,7 @@ use crate::bindings::_helpers::format_command::stages::{
     QuoteFix, each_file, format_header_text, lint_header_text, on_format_workers, parse_faults,
     quote_fixed_text,
 };
+use sqlbuild_core::slash_paths::main::slash_relative_path::slash_relative_path;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
 use sqlbuild_python_base::compile_driver::constants::FORMAT_CACHE_HITS;
 use sqlbuild_python_base::compile_driver::constants::FORMAT_CACHE_MISSES;
@@ -39,7 +40,6 @@ use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::types::CompilerDetach;
 use sqlbuild_python_compile::rules::main::checking::rules_config::rules_config;
-use sqlbuild_python_compile::rules::main::lint::project_relative_path::project_relative_path;
 use sqlbuild_python_compile::rules::main::lint::relative_parts::relative_parts;
 use sqlbuild_python_compile::rules::main::lint::unsafe_fault::unsafe_fault;
 use sqlbuild_python_compile::rules::main::sql::format_redundant_fixture_nulls::format_redundant_fixture_nulls;
@@ -576,7 +576,7 @@ fn uncached_entries(
                 || !(uncacheable.contains(path)
                     || fs::canonicalize(path)
                         .is_ok_and(|resolved| uncacheable.contains(&resolved)));
-            Ok(skippable.then(|| shared.key(&project_relative_path(path, directory), contents)))
+            Ok(skippable.then(|| shared.key(&slash_relative_path(path, directory), contents)))
         })
     })?;
     let mut entries: Vec<Entry> = Vec::new();
@@ -822,7 +822,7 @@ pub(crate) fn run_format<'py>(request: &FormatRequest<'_, 'py>) -> PyResult<Form
         .collect();
     let relative: Vec<String> = collected
         .iter()
-        .map(|index| project_relative_path(&run.entries[*index].path, &run.directory))
+        .map(|index| slash_relative_path(&run.entries[*index].path, &run.directory))
         .collect();
     let sources: Vec<(&str, &str)> = collected
         .iter()

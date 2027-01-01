@@ -4,9 +4,7 @@ use std::path::Path;
 
 use dagnet_core::json::models::JsonValue;
 
-use crate::scope_cache::_helpers::fingerprint::{
-    SourceRecord, config_bytes, source_record, source_records,
-};
+use crate::scope_cache::_helpers::fingerprint::{SourceRecord, config_records, source_records};
 use crate::scope_cache::_helpers::json::{canonical_json, integer, object, sha256_hex, text};
 use crate::scope_cache::constants::{CACHE_SCHEMA_VERSION, FINGERPRINT_ALGORITHM_VERSION};
 use crate::scope_cache::models::{Fingerprint, FingerprintInputs};
@@ -14,20 +12,10 @@ use crate::scope_cache::models::{Fingerprint, FingerprintInputs};
 /// The fingerprint of `project_dir`, or why Python has none or raises.
 #[must_use]
 pub fn scope_fingerprint(project_dir: &Path, inputs: &FingerprintInputs) -> Fingerprint {
-    let mut records: Vec<SourceRecord> = Vec::new();
-    for name in &inputs.config_files {
-        let path = project_dir.join(name);
-        if !path.is_file() {
-            continue;
-        }
-        let Ok(raw) = std::fs::read(&path) else {
-            return Fingerprint::Unavailable;
-        };
-        let Ok(content) = config_bytes(name, &raw) else {
-            return Fingerprint::Unserializable;
-        };
-        records.push(source_record(name, "config", &content));
-    }
+    let mut records: Vec<SourceRecord> = match config_records(project_dir, &inputs.config_files) {
+        Ok(records) => records,
+        Err(missing) => return missing,
+    };
     let mut roots: Vec<String> = inputs.roots.clone();
     roots.sort();
     roots.dedup();

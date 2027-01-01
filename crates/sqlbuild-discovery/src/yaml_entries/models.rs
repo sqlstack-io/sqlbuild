@@ -81,7 +81,7 @@ pub struct ParsedSourceEntry<N> {
     /// Whether reads of the source add `FINAL`, so replacing engines return one row per key.
     pub read_final: bool,
     pub loader: Option<String>,
-    /// The name of the file's `load:` that fills this source, when its name is `{load}__{table}`.
+    /// The name of the file's load that fills this source.
     pub load: Option<String>,
     pub managed: bool,
     pub freshness: Option<ParsedFreshness<N>>,
@@ -123,19 +123,21 @@ impl<N> ParsedSourceEntry<N> {
     }
 }
 
-/// A sources file's `load:`: a SQLLoad source under SQLBuild's name, its settings kept as authored for SQLLoad to read.
+/// One load of a sources file, from its `load:` or a `loads:` entry: a SQLLoad source under SQLBuild's name, its settings kept as authored for SQLLoad to read.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ParsedLoad<N> {
     pub name: String,
-    /// The whole `load:` mapping, `name` included.
-    pub block: N,
+    /// Its own settings as authored, `name` included, then each of the file's `load_defaults` it doesn't set; setting one to null drops the default.
+    pub settings: Vec<(N, N)>,
+    /// Its index in the file's `loads:`, or `None` for a `load:`.
+    pub position: Option<usize>,
     /// The `depends_on` entries, each `kind:name`, in the order authored.
     pub depends_on: Vec<String>,
 }
 
-/// What one sources file declares: its sources, and the load that fills some of them.
+/// What one sources file declares: its sources, and the loads that fill some of them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ParsedSourcesDocument<N> {
     pub sources: Vec<ParsedSourceEntry<N>>,
-    pub load: Option<ParsedLoad<N>>,
+    pub loads: Vec<ParsedLoad<N>>,
 }

@@ -156,6 +156,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 ## Reference
 
 - [Configuration reference](concepts/project-configuration.md) (`concepts/project-configuration`) - Every key in sqlbuild_project.toml and sqlbuild_local.toml.
+- [Configuration folder](concepts/project-config-folder.md) (`concepts/project-config-folder`) - Split connections, targets, defaults and rules out of sqlbuild_project.toml.
 - [Configuration](concepts/models/configuration.md) (`concepts/models/configuration`) - MODEL() header fields and SQL-analysis controls.
 - [Testing reference](concepts/testing-reference.md) (`concepts/testing-reference`) - Test modes, parameterized cases, cursor windows, cost guards and time limits for SQL unit tests.
 - [Naming rules](concepts/resource-identities.md) (`concepts/resource-identities`) - Names of models, tests, macros and other SQLBuild resources are lowercase snake_case.

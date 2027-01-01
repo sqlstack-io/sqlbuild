@@ -10,5 +10,6 @@ pub mod effective;
 pub mod env_file;
 pub(crate) mod models;
 pub mod project;
+pub mod project_files;
 pub mod recall;
 pub mod workspace;

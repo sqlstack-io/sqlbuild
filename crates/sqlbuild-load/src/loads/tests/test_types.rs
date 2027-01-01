@@ -15,6 +15,8 @@ pub(super) struct CheckLoadTestCase {
 
 pub(super) struct YamlLineTestCase {
     pub(super) description: &'static str,
+    pub(super) contents: &'static str,
+    pub(super) position: Option<usize>,
     pub(super) path: &'static [&'static str],
     pub(super) expected_line: Option<usize>,
 }

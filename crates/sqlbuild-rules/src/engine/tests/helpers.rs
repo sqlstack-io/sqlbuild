@@ -1014,3 +1014,36 @@ pub(crate) fn built_json_grains() -> BTreeMap<String, Option<JsonGrain>> {
         .map(|row| (row.name, row.json_grain))
         .collect()
 }
+
+/// `count` graph edge exceptions naming no existing edge, as request JSON and as `[[rules.graph_edge_exceptions]]` TOML.
+pub(crate) fn stale_edge_exceptions(count: usize) -> (Value, String) {
+    let entries: Vec<Value> = (0..count)
+        .map(|index| {
+            json!({
+                "consumer": format!("commerce__stg__orders_{index}"),
+                "dependency": format!("commerce__int_clean__gone_{index}"),
+                "reason": "Resolved cleanup"
+            })
+        })
+        .collect();
+    let toml: String = (0..count)
+        .map(|index| {
+            format!(
+                "[[rules.graph_edge_exceptions]]\nconsumer = \"commerce__stg__orders_{index}\"\n\
+                 dependency = \"commerce__int_clean__gone_{index}\"\nreason = \"Resolved cleanup\"\n"
+            )
+        })
+        .collect();
+    (Value::Array(entries), toml)
+}
+
+/// Write each of `files` under `project_dir`, creating parent folders.
+pub(crate) fn write_files(project_dir: &Path, files: &[(&str, String)]) -> Result<(), String> {
+    for (path, text) in files {
+        let full = project_dir.join(path);
+        std::fs::create_dir_all(full.parent().ok_or("a parent folder")?)
+            .map_err(|error| error.to_string())?;
+        std::fs::write(full, text).map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}

@@ -31,6 +31,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
     PUBLISHABLE_FILES,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    ConfigFolderPublicationTestCase,
     DatabaseFileSpellingTestCase,
     PlainHttpWarningTestCase,
     SemanticPublicationTestCase,
@@ -364,6 +365,74 @@ def test_given_a_code_location_when_publishing_from_cli_then_compilation_isolate
         delivery_output: CaptureResult[str] = capsys.readouterr()
         assert "was published, but result delivery failed" in delivery_output.err
         assert current_snapshot(api, test_case.target)["record"]["generation"] == 3
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ConfigFolderPublicationTestCase(
+            description="connection and target in config folder files",
+            folder_files={
+                "config/connections.toml": (
+                    '[connections.local]\ndatabase = "folder_warehouse.duckdb"\n'
+                ),
+                "config/targets/development.toml": '[targets.development]\nschema = "main"\n',
+            },
+            expected_host_suffix="/folder_warehouse.duckdb",
+            expected_nodes=frozenset({"model:orders", "model:stg_orders"}),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_project_split_into_its_config_folder_when_publishing_with_installed_sqb_then_the_server_holds_the_folder_settings(
+    test_case: ConfigFolderPublicationTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = tmp_path / "project"
+    write_files(
+        project_dir=project_dir,
+        files=PUBLISHABLE_FILES
+        | {
+            "sqlbuild_project.toml": 'config_dir = "config"\n'
+            + PUBLISHABLE_FILES["sqlbuild_project.toml"],
+            **test_case.folder_files,
+        },
+    )
+    executable: str = str(Path(sys.executable).with_name("sqb"))
+    with snapshot_api(tmp_path / "control") as api:
+        published: subprocess.CompletedProcess[str] = subprocess.run(
+            [
+                executable,
+                "--no-color",
+                "--project-dir",
+                str(project_dir),
+                "location",
+                "publish",
+                "--server",
+                api.url,
+                "--location-id",
+                api.location_id,
+                "--target",
+                "development",
+                "--image-id",
+                "sha256:synthetic-orders-image",
+                "--generation",
+                "1",
+            ],
+            env=os.environ
+            | {
+                "SQLBUILD_LOCATION_TOKEN": api.bearer,
+                "SQLBUILD_CONTROL_DATABASE_URL": "unsupported://must-not-open",
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert published.returncode == 0, published.stdout + published.stderr
+        snapshot: dict[str, Any] = current_snapshot(api, "development")
+
+    assert json.loads(published.stdout)["generation"] == 1
+    assert frozenset(snapshot["nodes"]) == test_case.expected_nodes
+    assert snapshot["documents"]["connection"]["host"].endswith(test_case.expected_host_suffix)
 
 
 @pytest.mark.parametrize(

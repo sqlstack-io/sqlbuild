@@ -20,12 +20,14 @@ pub enum FailureClass {
     IntegerDigits,
 }
 
-/// A rejection message, its optional help, and the exception it raises.
+/// A rejection message, its optional help, the exception it raises, and the key path it rejects.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConfigFailure {
     pub message: Vec<MessagePiece>,
     pub help: Option<String>,
     pub class: FailureClass,
+    /// The rejected key, relative to the mapping being checked until its callers add their keys.
+    pub key: Vec<String>,
 }
 
 impl ConfigFailure {
@@ -35,6 +37,7 @@ impl ConfigFailure {
             message: vec![MessagePiece::Text(text.into())],
             help: None,
             class: FailureClass::ProjectConfig,
+            key: Vec::new(),
         }
     }
 
@@ -47,6 +50,7 @@ impl ConfigFailure {
             ],
             help: None,
             class: FailureClass::ProjectConfig,
+            key: Vec::new(),
         }
     }
 
@@ -60,6 +64,13 @@ impl ConfigFailure {
                  increase the limit"
             ))
         }
+    }
+
+    /// This failure inside the mapping at `keys`: its key path starts with them.
+    pub fn within(self, keys: &[&str]) -> Self {
+        let mut key: Vec<String> = keys.iter().map(|part| (*part).to_owned()).collect();
+        key.extend(self.key);
+        Self { key, ..self }
     }
 
     /// This failure with help text.

@@ -8,7 +8,7 @@
      "phase": "compile",
      "severity": "error",
      "code": "D006",
-     "message": "<project>/sql/sources/loaded.yml sources file has unknown keys: dlt_sources; allowed keys: load, sources",
+     "message": "<project>/sql/sources/loaded.yml sources file has unknown keys: dlt_sources; allowed keys: load, load_defaults, loads, sources",
      "help": "did you mean 'sources'?"
     }
    ]

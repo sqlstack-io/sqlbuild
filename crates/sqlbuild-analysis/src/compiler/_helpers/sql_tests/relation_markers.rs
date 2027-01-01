@@ -8,7 +8,7 @@ use crate::relation_markers::constants::MARKER_NAME_PREFIX;
 use crate::relation_markers::types::MarkerCall;
 
 /// Only marker positions are shared; each caller supplies its own reference names.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(crate) enum RelationMarker {
     Index(usize),
     Function(MarkerCall),

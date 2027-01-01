@@ -119,10 +119,10 @@ See [Loaders](/docs/concepts/python-nodes/loaders) for the full guide on writing
 
 ## Loads
 
-A sources file can declare one **load**: a SQLLoad source that fills the
-SQLBuild sources named after it. In SQLBuild terms, a SQLLoad source is a load and each of its
-tables is a source. The `load:` mapping takes exactly SQLLoad's source keys, read and checked by
-SQLLoad itself, with `name` naming the load:
+A sources file declares a **load**: a SQLLoad source that fills the SQLBuild sources named after
+it. In SQLBuild terms, a SQLLoad source is a load and each of its tables is a source. The `load:`
+mapping takes SQLLoad's source keys, checked by SQLLoad itself, with `name` naming the load
+([`loads:`](/docs/concepts/loading-data#several-loads-in-one-file) lists several):
 
 ```yaml
 load:
@@ -155,7 +155,7 @@ This is the order SQLLoad uses, and the sources the load fills read the same sch
 **Sources it fills.** A load names each destination table as SQLLoad does: `{load}__{table}` by
 default, the `name` a table sets under `load.tables`, or a files load's literal `table_name`. The
 source that reads a destination table is filled by the load: the source of the same name, or one
-whose `table:` names it. A source in the load's file that sets `table:` and no `database`, `schema`
+whose `table:` names it. In a `load:` file, a source that sets `table:` and no `database`, `schema`
 or `expression` reads a table of the load. Listing the source adds what a source can say: a
 description, column types, audits, freshness and contracts. A source the load fills can't set
 `database`, `schema`, `expression`, `managed` or a loading setting such as `write_strategy`; those

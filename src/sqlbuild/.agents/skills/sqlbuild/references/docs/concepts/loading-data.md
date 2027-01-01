@@ -54,6 +54,55 @@ SQLLoad reads the rows in batches, so memory stays flat however large the table 
 [Loads](sources.md#loads) for how a load names its tables and when it runs, and
 [SQLLoad's sources](https://sqlload.io/docs/sources/) for each kind's keys.
 
+### Several loads in one file
+
+List loads under `loads:` to keep related loads in one file, and put the settings they share under
+`load_defaults:`. Each load is still its own node, selected, run and retried on its own:
+
+```yaml
+# sql/sources/shop.yml
+load_defaults:
+  kind: files
+  connection: lake
+  format: parquet
+  write_strategy: append
+
+loads:
+  - name: orders
+    path: shop/orders/
+    table_name: shop__orders
+  - name: customers
+    path: shop/customers/
+    table_name: shop__customers
+  - name: support
+    kind: postgres
+    connection: support_db
+    include: [public.tickets]
+    write_strategy: replace
+    format: null
+
+sources:
+  - name: shop__orders
+  - name: shop__customers
+  - name: support__tickets
+```
+
+A load's own key replaces the default whole, and `null` removes it, as `support` does with
+`format`. Moving a load between files, or from `load:` to `loads:`, keeps its table and state: the
+next build doesn't reload it.
+
+Details:
+
+- `load_defaults` applies only to the `loads:` of its own file. It can't set `name`, `table_name`,
+  `tables` or `include`, which each load sets for itself, and a file with `load:` can't have one.
+- A default that doesn't apply to a load's kind, and isn't set to `null`, fails compiling at the
+  load's line, naming the load and the key.
+- Every source in a `loads:` file must be filled by one of its loads. Keep a source that no load
+  fills, such as a table another tool writes, in a sources file without loads.
+- When several loads' names begin a source's name, the longest one fills it: `shop__eu__orders`
+  belongs to `shop__eu`, not `shop`. Two loads giving the same literal table name fail.
+- A file can't declare both `load:` and `loads:`, and load names are unique across the project.
+
 ### Per-target connection values
 
 A target can change a source connection's values, such as reading a staging database in `dev`.

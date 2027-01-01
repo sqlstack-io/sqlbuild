@@ -1,8 +1,10 @@
 use crate::native_commands::_helpers::command::project_facts::{
-    development_project_name, has_no_runtime_extensions,
+    development_config, development_project_name, has_no_runtime_extensions,
 };
 use crate::native_commands::tests::helpers::write_tree;
-use crate::native_commands::tests::test_types::{ProjectFactsTestCase, ProjectNameTestCase};
+use crate::native_commands::tests::test_types::{
+    DevelopmentProblemTestCase, ProjectFactsTestCase, ProjectNameTestCase,
+};
 
 const PROJECT: &str = "name = \"shop\"\nadapter = \"duckdb\"\n";
 const NAMED_SINK_PROJECT: &str = "name = \"shop\"\nadapter = \"duckdb\"\n\n[event_sinks.lifecycle.named.audit]\nmin_severity = \"error\"\n";
@@ -88,6 +90,59 @@ fn given_project_files_when_naming_the_development_location_then_the_project_nam
             test_case.expected_name,
             "{}",
             test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_refused_development_project_when_reading_its_config_then_the_problem_names_where_to_fix_it()
+ {
+    let test_cases = [
+        DevelopmentProblemTestCase {
+            description: "a target key refused in the project file",
+            directories: &[],
+            files: &[(
+                "sqlbuild_project.toml",
+                "name = \"shop\"\nadapter = \"duckdb\"\n\n[targets.dev]\nshcema = \"x\"\n",
+            )],
+            expected_title: "sqlbuild_project.toml:5",
+            expected_why_start: "targets.dev contains unknown key(s): shcema",
+        },
+        DevelopmentProblemTestCase {
+            description: "a target key refused in a config folder file",
+            directories: &["config/targets"],
+            files: &[
+                (
+                    "sqlbuild_project.toml",
+                    "name = \"shop\"\nadapter = \"duckdb\"\nconfig_dir = \"config\"\n",
+                ),
+                (
+                    "config/targets/dev.toml",
+                    "\n[targets.dev]\nshcema = \"x\"\n",
+                ),
+            ],
+            expected_title: "config/targets/dev.toml:3",
+            expected_why_start: "targets.dev contains unknown key(s): shcema",
+        },
+    ];
+
+    for test_case in test_cases {
+        let root = tempfile::tempdir().expect("temporary directory");
+        write_tree(root.path(), test_case.directories, test_case.files);
+
+        let problem = development_config(root.path(), Some("dev".to_owned()))
+            .expect_err(test_case.description);
+
+        assert_eq!(
+            problem.title, test_case.expected_title,
+            "{}",
+            test_case.description
+        );
+        assert!(
+            problem.why.starts_with(test_case.expected_why_start),
+            "{}: {}",
+            test_case.description,
+            problem.why
         );
     }
 }

@@ -1,0 +1,2 @@
+[defaults]
+materialized = "table"

@@ -32,8 +32,8 @@ pub struct SourceFact {
 pub struct SourceFileFact {
     pub path: String,
     pub entries: Vec<SourceFact>,
-    /// The name of the file's `load:`, when it declares one.
-    pub load: Option<String>,
+    /// The names of the file's loads.
+    pub loads: Vec<String>,
 }
 
 /// The decorated Python node kinds, in the order discovery lists them.

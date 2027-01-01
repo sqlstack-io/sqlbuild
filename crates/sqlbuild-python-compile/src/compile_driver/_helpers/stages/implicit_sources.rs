@@ -52,8 +52,8 @@ pub(crate) fn with_implicit_load_sources(
     let mut loads: Vec<(String, Vec<String>)> = Vec::new();
     let mut listed: HashSet<String> = HashSet::new();
     for file in &files {
-        let load: Bound<'_, PyAny> = native_field(file, "load")?;
-        if !load.is_none() {
+        for load in native_field(file, "loads")?.try_iter()? {
+            let load: Bound<'_, PyAny> = load?;
             loads.push((
                 native_field(&load, "name")?.extract()?,
                 renamed_tables(&native_field(&load, "settings")?)?,
@@ -73,18 +73,19 @@ pub(crate) fn with_implicit_load_sources(
     let mut changed: bool = false;
     let mut rebuilt: Vec<Bound<'_, PyAny>> = Vec::with_capacity(files.len());
     for file in files {
-        let load: Bound<'_, PyAny> = native_field(&file, "load")?;
-        if load.is_none() {
-            rebuilt.push(file);
-            continue;
+        let mut added: Vec<Bound<'_, PyAny>> = Vec::new();
+        for load in native_field(&file, "loads")?.try_iter()? {
+            let load: Bound<'_, PyAny> = load?;
+            let schema: Bound<'_, PyAny> =
+                mapping_get(&native_field(&load, "settings")?, DESTINATION_SCHEMA_KEY)?;
+            let load: String = native_field(&load, "name")?.extract()?;
+            for name in referenced
+                .iter()
+                .filter(|name| !listed.contains(*name) && filling_load(name, &loads) == Some(&load))
+            {
+                added.push(implicit_entry(py, name, (&load, &schema))?);
+            }
         }
-        let schema: Bound<'_, PyAny> =
-            mapping_get(&native_field(&load, "settings")?, DESTINATION_SCHEMA_KEY)?;
-        let load: String = native_field(&load, "name")?.extract()?;
-        let added: Vec<&String> = referenced
-            .iter()
-            .filter(|name| !listed.contains(*name) && filling_load(name, &loads) == Some(&load))
-            .collect();
         if added.is_empty() {
             rebuilt.push(file);
             continue;
@@ -92,9 +93,7 @@ pub(crate) fn with_implicit_load_sources(
         let mut entries: Vec<Bound<'_, PyAny>> = native_field(&file, "source_entries")?
             .try_iter()?
             .collect::<PyResult<_>>()?;
-        for name in added {
-            entries.push(implicit_entry(py, name, (&load, &schema))?);
-        }
+        entries.extend(added);
         rebuilt.push(replaced(
             &file,
             &[("source_entries", PyTuple::new(py, entries)?.into_any())],

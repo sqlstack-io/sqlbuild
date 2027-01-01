@@ -27,18 +27,38 @@ pub(super) fn first_failure(paths: &ConfigPaths) -> Option<ConfigFailure> {
     .find_map(LoadFailure::into_config_failure)
 }
 
-/// A rejection whose message starts with the path of `file`.
+/// The first rejection of the project or local file, its key path left out.
+pub(super) fn first_refusal(paths: &ConfigPaths) -> Option<ConfigFailure> {
+    first_failure(paths).map(|failure| ConfigFailure {
+        key: Vec::new(),
+        ..failure
+    })
+}
+
+/// A rejection whose message starts with the path of `file` and the line it names.
 pub(super) fn failure_at(
-    file: ConfigFile,
+    (file, line): (ConfigFile, usize),
     text: &str,
     help: Option<&str>,
 ) -> Option<ConfigFailure> {
     Some(ConfigFailure {
         message: vec![
             MessagePiece::File(file),
-            MessagePiece::Text(format!(" {text}")),
+            MessagePiece::Text(format!(":{line} {text}")),
         ],
         help: help.map(str::to_owned),
         class: FailureClass::ProjectConfig,
+        key: Vec::new(),
     })
+}
+
+/// A project directory like `project_directory`, with each of `files` written below it.
+pub(super) fn folder_project(project: &str, files: &[(&str, &str)]) -> (TempDir, ConfigPaths) {
+    let (directory, paths) = project_directory(project, "");
+    for (path, text) in files {
+        let full = directory.path().join(path);
+        std::fs::create_dir_all(full.parent().expect("a parent folder")).expect("folders");
+        std::fs::write(full, text).expect("folder file");
+    }
+    (directory, paths)
 }

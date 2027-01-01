@@ -15,3 +15,10 @@ pub(super) struct ConfigBytesTestCase {
     pub(super) text: &'static str,
     pub(super) expected_bytes: &'static str,
 }
+
+/// A target file in the configuration folder rewritten, and whether the fingerprint changes.
+pub(super) struct FolderFingerprintTestCase {
+    pub(super) description: &'static str,
+    pub(super) edited: &'static str,
+    pub(super) expected_changed: bool,
+}

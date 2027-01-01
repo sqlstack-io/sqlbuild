@@ -30,7 +30,7 @@ pub(crate) fn validate_loaders(facts: &ProjectFacts) -> Result<(), ValidationFai
     })?;
     let mut load_paths: Vec<NamedPath> = Vec::new();
     for file in &facts.sources {
-        if let Some(name) = &file.load {
+        for name in &file.loads {
             load_paths.push(NamedPath {
                 name: name.clone(),
                 path: file.path.clone(),
@@ -39,8 +39,8 @@ pub(crate) fn validate_loaders(facts: &ProjectFacts) -> Result<(), ValidationFai
     }
     unique_named(&load_paths, |name, existing, path| {
         format!(
-            "Duplicate load '{name}' in {existing} and {path}; each sources file declares at \
-             most one load, and load names are unique"
+            "Duplicate load '{name}' in {existing} and {path}; load names are unique across the \
+             project"
         )
     })?;
     source_loader_name_collisions(&facts.sources, &loaders)?;

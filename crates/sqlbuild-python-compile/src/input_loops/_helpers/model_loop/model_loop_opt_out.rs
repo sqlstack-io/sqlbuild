@@ -22,6 +22,8 @@ use sqlbuild_analysis::compiled_project::models::ModelLoopSettings;
 use sqlbuild_analysis::compiled_project::models::{SplicedSpan, TextPosition};
 use sqlbuild_attachments::cursor_intrinsics::main::replace_intrinsics::replace_intrinsics;
 use sqlbuild_cache::digest::types::ContentDigest;
+use sqlbuild_config::project_files::main::project_document::project_document;
+use sqlbuild_config::project_files::models::CombinedProject;
 use sqlbuild_core::constants::PANIC_MESSAGE;
 use sqlbuild_core::panics::main::catch_compiler_panic::catch_compiler_panic;
 
@@ -43,6 +45,8 @@ use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 
 const OPT_OUT_KEYS: [&str; 1] = ["sql_analysis"];
+/// The project section whose entries set defaults by model path.
+const PATH_DEFAULTS_SECTION: &str = "path_defaults";
 const CURSOR_TYPE_KEY: &str = "cursor_type";
 const PLACEHOLDERS_KEY: &str = "placeholders";
 const INTEGER_CURSOR: &str = "integer";
@@ -590,6 +594,39 @@ fn placeholders(values: &Bound<'_, PyDict>) -> PyResult<Vec<(String, String)>> {
         .collect()
 }
 
+/// The project in `root` joined with its configuration folder, if it loads.
+fn written_project(root: &Path) -> Option<CombinedProject> {
+    let Ok(project) = project_document(root) else {
+        return None;
+    };
+    Some(project)
+}
+
+/// The configuration folder file that writes `path_defaults.<key>`, by its project-relative path, its text and the byte its entry's line starts at.
+fn folder_file(model_loop: &NativeModelLoop, key: &str) -> Option<(String, String, usize)> {
+    let root: &Path = Path::new(&model_loop.project_config_path).parent()?;
+    let project = model_loop
+        .written_config
+        .get_or_init(|| written_project(root))
+        .as_ref()?;
+    let origin = project.origin_of(&[PATH_DEFAULTS_SECTION, key])?;
+    let Ok(text) = std::fs::read_to_string(root.join(&origin.file)) else {
+        return None;
+    };
+    let from: usize = line_start(&text, origin.line);
+    Some((origin.file.clone(), text, from))
+}
+
+/// The byte offset where one-based `line` of `text` starts, or the end of the text past its last line.
+fn line_start(text: &str, line: usize) -> usize {
+    if line <= 1 {
+        return 0;
+    }
+    text.match_indices('\n')
+        .nth(line - 2)
+        .map_or(text.len(), |(byte, _)| byte + 1)
+}
+
 /// `_opt_out_location`: the model header when it sets the key, else its path default entry.
 fn location<'py>(
     model_loop: &NativeModelLoop,
@@ -598,29 +635,40 @@ fn location<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = model.config.py();
     let header_keys: Vec<String> = native_field(model.config, HEADER_KEYS_ATTRIBUTE)?.extract()?;
-    let (path, position): (&str, TextPosition) = if header_keys
+    let (path, position): (String, TextPosition) = if header_keys
         .iter()
         .any(|key| OPT_OUT_KEYS.contains(&key.as_str()))
     {
-        (model.relative_path, opt_out_position(model.contents, 0))
+        (
+            model.relative_path.to_owned(),
+            opt_out_position(model.contents, 0),
+        )
     } else {
         let path_key: Option<String> =
             native_field(model.config, PATH_DEFAULT_ATTRIBUTE)?.extract()?;
+        let path_key: Option<String> = path_key.filter(|key| !key.is_empty());
         let config_path: &Path = Path::new(&model_loop.project_config_path);
         let config_text: String = if config_path.is_file() {
             std::fs::read_to_string(config_path)?
         } else {
             String::new()
         };
-        let start: usize = path_key
-            .filter(|key| !key.is_empty())
-            .and_then(|key| config_text.find(&key))
-            .map_or(0, |byte| config_text[..byte].chars().count());
-        let file_name: &str = model_loop
+        let file_name: String = model_loop
             .project_config_path
             .rsplit('/')
             .next()
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .to_owned();
+        let (file_name, config_text, from): (String, String, usize) = match path_key
+            .as_deref()
+            .and_then(|key| folder_file(model_loop, key))
+        {
+            Some(written) => written,
+            None => (file_name, config_text, 0),
+        };
+        let start: usize = path_key
+            .and_then(|key| config_text[from..].find(&key).map(|byte| from + byte))
+            .map_or(0, |byte| config_text[..byte].chars().count());
         (file_name, opt_out_position(&config_text, start))
     };
     let path_class: Bound<'py, PyAny> = py.import(PATHLIB_MODULE)?.getattr(PATH_CLASS)?;

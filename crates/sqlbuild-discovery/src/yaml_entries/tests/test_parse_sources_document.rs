@@ -1,6 +1,7 @@
 use crate::yaml_entries::_helpers::freshness::freshness_minutes;
 use crate::yaml_entries::tests::helpers::{
-    dlt_group, loaded_sources, map, sources, sources_outcome, text, unknown_source_key,
+    dlt_group, loaded_sources, loads_outcome, map, sources, sources_outcome, text,
+    unknown_source_key,
 };
 use crate::yaml_entries::tests::test_types::{
     FreshnessDurationTestCase, Node, SourcesDocumentTestCase, lines, parse_error,
@@ -19,7 +20,7 @@ fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors()
                 ),
             ]),
             expected_sources: parse_error(
-                "/project/sources/shop.yml sources file has unknown keys: dlt_sources; allowed keys: load, sources",
+                "/project/sources/shop.yml sources file has unknown keys: dlt_sources; allowed keys: load, load_defaults, loads, sources",
             ),
         },
         SourcesDocumentTestCase {
@@ -278,6 +279,231 @@ fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors()
     for test_case in test_cases {
         assert_eq!(
             sources_outcome(&test_case.document),
+            test_case.expected_sources,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_sources_files_with_several_loads_when_parsing_then_each_load_takes_its_file_defaults_and_fills_its_own_sources()
+ {
+    let defaults = || {
+        map(vec![
+            ("kind", text("files")),
+            ("connection", text("lake")),
+            ("format", text("parquet")),
+            ("destination_schema", text("raw")),
+        ])
+    };
+    let document = |loads: Vec<Node>, defaults: Option<Node>, entries: Vec<Vec<(&str, Node)>>| {
+        let mut file: Vec<(&str, Node)> = vec![("loads", Node::List(loads))];
+        file.extend(defaults.map(|defaults| ("load_defaults", defaults)));
+        file.push((
+            "sources",
+            Node::List(entries.into_iter().map(map).collect()),
+        ));
+        map(file)
+    };
+    let orders = || {
+        map(vec![
+            ("name", text("orders")),
+            ("path", text("shop/orders/")),
+            ("table_name", text("orders")),
+        ])
+    };
+    let support = || {
+        map(vec![
+            ("name", text("support")),
+            ("kind", text("postgres")),
+            ("connection", text("support_db")),
+            ("format", Node::Null),
+        ])
+    };
+    let test_cases = [
+        SourcesDocumentTestCase {
+            description: "each load keeps its own settings, then takes the defaults it doesn't set; a null drops one",
+            document: document(
+                vec![orders(), support()],
+                Some(defaults()),
+                vec![
+                    vec![("name", text("orders")), ("description", text("Orders"))],
+                    vec![("name", text("support__tickets"))],
+                ],
+            ),
+            expected_sources: lines(&[
+                "load orders path=shop/orders/ table_name=orders kind=files connection=lake \
+                 format=parquet destination_schema=raw",
+                "load support kind=postgres connection=support_db destination_schema=raw",
+                "orders loader=- managed=false schema=raw table=- load=orders",
+                "support__tickets loader=- managed=false schema=raw table=- load=support",
+            ]),
+        },
+        SourcesDocumentTestCase {
+            description: "a null with no default to drop stays as authored",
+            document: document(
+                vec![map(vec![("name", text("shop")), ("format", Node::Null)])],
+                None,
+                vec![vec![("name", text("shop__orders"))]],
+            ),
+            expected_sources: lines(&[
+                "load shop format=None",
+                "shop__orders loader=- managed=false schema=- table=- load=shop",
+            ]),
+        },
+        SourcesDocumentTestCase {
+            description: "a file can't declare both load and loads",
+            document: map(vec![
+                ("load", map(vec![("name", text("shop"))])),
+                ("loads", Node::List(vec![orders()])),
+            ]),
+            expected_sources: parse_error(
+                "/project/sources/shop.yml declares both load and loads; list every load of the \
+                 file under loads",
+            ),
+        },
+        SourcesDocumentTestCase {
+            description: "load_defaults applies only to loads",
+            document: map(vec![
+                ("load", map(vec![("name", text("shop"))])),
+                ("load_defaults", defaults()),
+            ]),
+            expected_sources: parse_error(
+                "/project/sources/shop.yml load_defaults applies to the entries of loads; list \
+                 the file's loads under loads, or set the settings in load",
+            ),
+        },
+        SourcesDocumentTestCase {
+            description: "load_defaults without loads",
+            document: map(vec![("load_defaults", defaults())]),
+            expected_sources: parse_error(
+                "/project/sources/shop.yml load_defaults applies to the entries of loads, and the \
+                 file has none",
+            ),
+        },
+        SourcesDocumentTestCase {
+            description: "load_defaults can't set a table name every load must set itself",
+            document: document(
+                vec![orders()],
+                Some(map(vec![("table_name", text("orders"))])),
+                Vec::new(),
+            ),
+            expected_sources: parse_error(
+                "/project/sources/shop.yml load_defaults can't set table_name; each load sets its \
+                 own",
+            ),
+        },
+        SourcesDocumentTestCase {
+            description: "load_defaults is a mapping",
+            document: document(vec![orders()], Some(text("files")), Vec::new()),
+            expected_sources: parse_error(
+                "/project/sources/shop.yml load_defaults must be a mapping of the SQLLoad source \
+                 settings the file's loads share",
+            ),
+        },
+        SourcesDocumentTestCase {
+            description: "loads is a list",
+            document: map(vec![("loads", orders())]),
+            expected_sources: parse_error(
+                "/project/sources/shop.yml loads must be a list of loads, each a mapping of \
+                 SQLLoad source settings with a name",
+            ),
+        },
+        SourcesDocumentTestCase {
+            description: "each listed load needs a name, and its message counts from one",
+            document: document(
+                vec![orders(), map(vec![("kind", text("postgres"))])],
+                None,
+                Vec::new(),
+            ),
+            expected_sources: parse_error(
+                "/project/sources/shop.yml loads entry 2 must define non-empty string 'name'",
+            ),
+        },
+        SourcesDocumentTestCase {
+            description: "a shared depends_on is each load's own, and checked as its own",
+            document: document(
+                vec![orders()],
+                Some(map(vec![(
+                    "depends_on",
+                    Node::List(vec![text("export_orders")]),
+                )])),
+                Vec::new(),
+            ),
+            expected_sources: parse_error(
+                "/project/sources/shop.yml load 'orders': depends_on entry export_orders isn't \
+                 `kind:name`; kinds are model, source, seed, load, asset, loader, job, tag",
+            ),
+        },
+        SourcesDocumentTestCase {
+            description: "a source in a loads file needs a load that fills it",
+            document: document(
+                vec![orders()],
+                Some(defaults()),
+                vec![vec![("name", text("partners")), ("schema", text("crm"))]],
+            ),
+            expected_sources: parse_error(
+                "/project/sources/shop.yml source 'partners' is filled by no load in the file; \
+                 name it {load}__partners after the load that fills it or name it under that \
+                 load's tables, or move an external source to a sources file without loads",
+            ),
+        },
+        SourcesDocumentTestCase {
+            description: "table: alone points at no load when the file has a loads list",
+            document: document(
+                vec![orders()],
+                Some(defaults()),
+                vec![vec![("name", text("tickets")), ("table", text("tickets"))]],
+            ),
+            expected_sources: parse_error(
+                "/project/sources/shop.yml source 'tickets' reads the table 'tickets', which no \
+                 load in the file names; name the table {load}__tickets after the load that \
+                 fills it, or name it under that load's tables",
+            ),
+        },
+        SourcesDocumentTestCase {
+            description: "a source two loads name is refused, naming both",
+            document: document(
+                vec![
+                    orders(),
+                    map(vec![
+                        ("name", text("archive")),
+                        ("table_name", text("Orders")),
+                    ]),
+                ],
+                Some(defaults()),
+                vec![vec![("name", text("orders"))]],
+            ),
+            expected_sources: parse_error(
+                "/project/sources/shop.yml source 'orders' reads a table the loads 'orders' and \
+                 'archive' each name; give each load's table its own name",
+            ),
+        },
+        SourcesDocumentTestCase {
+            description: "of loads whose names begin a source's, the longest fills it",
+            document: document(
+                vec![
+                    map(vec![("name", text("shop"))]),
+                    map(vec![("name", text("shop__eu"))]),
+                ],
+                None,
+                vec![
+                    vec![("name", text("shop__eu__orders"))],
+                    vec![("name", text("shop__orders"))],
+                ],
+            ),
+            expected_sources: lines(&[
+                "load shop",
+                "load shop__eu",
+                "shop__eu__orders loader=- managed=false schema=- table=- load=shop__eu",
+                "shop__orders loader=- managed=false schema=- table=- load=shop",
+            ]),
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            loads_outcome(&test_case.document),
             test_case.expected_sources,
             "{}",
             test_case.description

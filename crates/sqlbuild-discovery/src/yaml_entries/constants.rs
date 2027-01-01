@@ -3,9 +3,15 @@
 /// The keys a schema YAML file under `seeds/` may declare.
 pub(crate) const SEED_FILE_KEYS: [&str; 1] = ["seeds"];
 /// The keys a sources YAML file may declare.
-pub(crate) const SOURCE_FILE_KEYS: [&str; 2] = ["load", "sources"];
-/// The key of a sources file's load.
+pub(crate) const SOURCE_FILE_KEYS: [&str; 4] = ["load", "load_defaults", "loads", "sources"];
+/// The key of a sources file's one load.
 pub(crate) const LOAD_KEY: &str = "load";
+/// The key of a sources file's list of loads.
+pub(crate) const LOADS_KEY: &str = "loads";
+/// The key of the settings every load of a file's `loads:` shares.
+pub(crate) const LOAD_DEFAULTS_KEY: &str = "load_defaults";
+/// The load settings `load_defaults` can't set, because each load's own must differ.
+pub(crate) const LOAD_UNSHARED_KEYS: [&str; 4] = ["name", "table_name", "tables", "include"];
 /// The node kinds a load's `depends_on` entry may name, as `kind:name`.
 pub(crate) const LOAD_DEPENDENCY_KINDS: [&str; 8] = [
     "model", "source", "seed", "load", "asset", "loader", "job", "tag",

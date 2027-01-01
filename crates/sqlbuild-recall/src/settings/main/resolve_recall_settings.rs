@@ -3,18 +3,18 @@
 use dagnet_discovery::models::ConfigValue;
 use sqlbuild_config::recall::constants::RECALL_SECTION;
 
-use crate::settings::_helpers::documents::{read_document, string_at};
+use crate::settings::_helpers::documents::{read_document, read_project_document, string_at};
 use crate::settings::_helpers::layers::{overlay, purpose_connection, section, store_location};
 use crate::settings::constants::{
     DEFAULT_DIAGNOSTICS_MIN_SEVERITY, DEFAULT_RETENTION_DAYS, DEFAULT_SHUTDOWN_TIMEOUT_MS,
-    LOCAL_FILE_NAME, PROJECT_FILE_NAME,
+    LOCAL_FILE_NAME,
 };
 use crate::settings::errors::SettingsError;
 use crate::settings::models::{AuditEvidence, RecallSettings, SettingsRequest};
 
 /// The effective settings: `targets.<t>.recall` over `[recall]` over the built-in local store, local configuration over project configuration at each level. Only the connection of the request's purpose is resolved, so a machine holding only the writer's or only the reader's credentials resolves its own side.
 pub fn resolve_recall_settings(request: &SettingsRequest) -> Result<RecallSettings, SettingsError> {
-    let project = read_document(&request.project_dir.join(PROJECT_FILE_NAME))?;
+    let project = read_project_document(&request.project_dir)?;
     let local = read_document(&request.project_dir.join(LOCAL_FILE_NAME))?;
     let documents: [Option<&ConfigValue>; 2] = [project.as_ref(), local.as_ref()];
     let target: Option<String> = request

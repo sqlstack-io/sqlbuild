@@ -3144,3 +3144,83 @@ class ReleasedIdentityE2ETestCase:
     description: str
     node: str
     expected_version_hash: str
+
+
+@dataclass(frozen=True)
+class SourcesFileLoadsE2ETestCase:
+    """Two loads in one sources file, `orders` setting its own format over the shared one."""
+
+    description: str
+    orders_format: str
+    expected_first_exit_code: int
+    expected_first_tables: tuple[str, ...]
+    expected_exit_code: int
+    expected_results: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class LoadLayoutMoveE2ETestCase:
+    """The same two loads written in the sources files `before`, then rewritten as `after`."""
+
+    description: str
+    before: dict[str, str]
+    after: dict[str, str]
+    expected_counts: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class ProjectConfigFolderE2ETestCase:
+    """A project written as one project file, then with some categories moved into `config/`."""
+
+    description: str
+    split_files: dict[str, str]
+    expected_split_entries: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ProjectConfigFolderEditE2ETestCase:
+    """A split project whose folder file `path` is rewritten between two compiles."""
+
+    description: str
+    path: str
+    edited: str
+    expected_compiled_fragment: str
+
+
+@dataclass(frozen=True)
+class ProjectConfigFolderFailureE2ETestCase:
+    """A split project whose folder files are refused, and the message naming where."""
+
+    description: str
+    project_file: str
+    folder_files: dict[str, str]
+    expected_message: str
+
+
+@dataclass(frozen=True)
+class ProjectConfigFolderRuleFindingE2ETestCase:
+    """A project whose rules live in `config/rules/`, and where a stale entry's finding points."""
+
+    description: str
+    rules_files: dict[str, str]
+    expected_finding: str
+    expected_location: str
+
+
+@dataclass(frozen=True)
+class ProjectConfigFolderRecallE2ETestCase:
+    """A project whose Recall connection is defined only in `config/connections.toml`."""
+
+    description: str
+    connections_file: str
+    expected_store: str
+
+
+@dataclass(frozen=True)
+class ProjectConfigFolderEdgeCaseE2ETestCase:
+    """The DuckShop edge case split into its config folder, and a table its dev build writes."""
+
+    description: str
+    query: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    expected_prod_schema: str

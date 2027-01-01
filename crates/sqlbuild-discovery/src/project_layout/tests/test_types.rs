@@ -21,3 +21,10 @@ pub(super) struct EnvFileEntriesTestCase {
     pub(super) config: &'static str,
     pub(super) expected_entries: &'static [&'static str],
 }
+
+pub(super) struct ConfigFolderEntriesTestCase {
+    pub(super) description: &'static str,
+    pub(super) config: &'static str,
+    pub(super) folders: &'static [&'static str],
+    pub(super) expected_entries: &'static [&'static str],
+}

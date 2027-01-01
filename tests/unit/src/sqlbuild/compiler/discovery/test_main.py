@@ -64,6 +64,26 @@ sources:
       - name: id
         type: BIGINT
 """
+_SHOP_LOADS: str = """load_defaults:
+  kind: postgres
+  connection: shop_db
+  write_strategy: append
+loads:
+  - name: shop
+    include: [public.orders]
+  - name: support
+    include: [public.tickets]
+    write_strategy: replace
+sources:
+  - name: shop__orders
+"""
+_TICKETS_MODEL: str = """MODEL (
+  materialized view,
+  description "Ticket ids"
+);
+
+select id from __source("support__tickets")
+"""
 _CUSTOMER_IDS_MODEL: str = """MODEL (
   materialized view,
   description "Customer ids"
@@ -997,6 +1017,15 @@ def test_given_target_connection_that_cant_hold_models_when_discovering_then_con
             },
             expected_loads=(("shop__orders", "shop"),),
         ),
+        LoadDiscoveryTestCase(
+            description="each load of a loads list fills its own sources, listed or read",
+            repo_files={
+                "sqlbuild_project.toml": _SHOP_PROJECT,
+                "sql/sources/shop.yml": _SHOP_LOADS,
+                "sql/models/ticket_ids.sql": _TICKETS_MODEL,
+            },
+            expected_loads=(("shop__orders", "shop"), ("support__tickets", "support")),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -1069,6 +1098,28 @@ def test_given_a_load_when_discovering_then_its_sources_name_it(
                 "source 'shop__customers' matches no table the load 'shop' includes; its "
                 "tables load into shop__orders"
             ),
+        ),
+        LoadErrorTestCase(
+            description="SQLLoad refuses a shared default, named at its line for the load taking it",
+            repo_files={
+                "sqlbuild_project.toml": _SHOP_PROJECT,
+                "sql/sources/shop.yml": _SHOP_LOADS.replace(
+                    "  write_strategy: append\n", "  write_strategy: append\n  cursor_columns: id\n"
+                ),
+            },
+            expected_error_class=SourceParseError,
+            expected_error_fragment="shop.yml:5 load 'shop': unknown key \"cursor_columns\"",
+        ),
+        LoadErrorTestCase(
+            description="SQLLoad refuses a listed load's own setting at its line",
+            repo_files={
+                "sqlbuild_project.toml": _SHOP_PROJECT,
+                "sql/sources/shop.yml": _SHOP_LOADS.replace(
+                    "    write_strategy: replace\n", "    write_strategy: replace\n    batch: 5\n"
+                ),
+            },
+            expected_error_class=SourceParseError,
+            expected_error_fragment="shop.yml:11 load 'support': unknown key \"batch\"",
         ),
         LoadErrorTestCase(
             description="two files declare one load",

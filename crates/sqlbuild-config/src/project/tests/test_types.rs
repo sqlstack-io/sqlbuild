@@ -92,3 +92,12 @@ pub(crate) struct TargetControlTestCase {
     /// A fragment of the loading error, or `None` when the project loads.
     pub(crate) expected_fragment: Option<&'static str>,
 }
+
+pub(super) struct FolderFailureTestCase {
+    pub(super) description: &'static str,
+    pub(super) project: &'static str,
+    /// Configuration folder files, by path relative to the project root.
+    pub(super) folder_files: &'static [(&'static str, &'static str)],
+    /// The rejection rendered with the project file as `sqlbuild_project.toml`.
+    pub(super) expected_message: &'static str,
+}
