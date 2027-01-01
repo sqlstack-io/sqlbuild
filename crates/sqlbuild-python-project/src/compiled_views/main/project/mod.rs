@@ -9,7 +9,6 @@ pub mod compiled_project_facts;
 pub mod compiled_seed_record;
 pub mod compiled_source_record;
 pub mod declaration_rows;
-pub mod declaration_rows_function;
 pub mod functions;
 pub mod plain_typed_value;
 pub mod record_model_analyses;

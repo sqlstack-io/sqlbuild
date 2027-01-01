@@ -11,6 +11,7 @@ use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use crate::input_loops::_helpers::model::model_loop::LoopContext;
 use crate::input_loops::_helpers::model::model_loop::VisibleDeclarations;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_front::render::types::MacroScopes;
 use sqlbuild_python_front::scopes::models::NativeDeclarationContexts;
 
@@ -28,21 +29,6 @@ const SHARED_FIELDS: [&str; 5] = [
     "macro_records",
     "inaccessible_macros",
 ];
-/// Every `_VisibleModelDeclarations` field, in declaration order.
-const VISIBLE_FIELDS: [&str; 11] = [
-    "local_enums",
-    "local_constants",
-    ENUMS_FIELD,
-    CONSTANTS_FIELD,
-    "inaccessible_enums",
-    "inaccessible_constants",
-    ENUM_VISIBILITY_FIELD,
-    CONSTANT_VISIBILITY_FIELD,
-    "macros",
-    "macro_records",
-    "inaccessible_macros",
-];
-
 /// The scope resolver, project declarations and Python classes model visibility reads.
 #[derive(FromPyObject)]
 #[pyo3(from_item_all)]
@@ -203,7 +189,6 @@ fn rebound<'py>(
     cached: &Bound<'py, PyAny>,
     consumer: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = cached.py();
     let enum_visibility: Bound<'py, PyDict> =
         native_field(cached, ENUM_VISIBILITY_FIELD)?.cast_into()?;
     let constant_visibility: Bound<'py, PyDict> =
@@ -214,27 +199,25 @@ fn rebound<'py>(
     let resolver: &Bound<'py, PyAny> = &context.classes.visibility.resolver;
     let contexts: Bound<'py, NativeDeclarationContexts> =
         native_field(resolver, "native_contexts")?.cast_into()?;
-    let fields: Bound<'py, PyDict> = PyDict::new(py);
-    for field in VISIBLE_FIELDS {
-        fields.set_item(field, native_field(cached, field)?)?;
-    }
-    fields.set_item(
-        ENUM_VISIBILITY_FIELD,
-        contexts
-            .get()
-            .rebound_visibility(&enum_visibility, consumer)?,
-    )?;
-    fields.set_item(
-        CONSTANT_VISIBILITY_FIELD,
-        contexts
-            .get()
-            .rebound_visibility(&constant_visibility, consumer)?,
-    )?;
-    context
-        .classes
-        .visibility
-        .visible_declarations
-        .call((), Some(&fields))
+    replaced(
+        cached,
+        &[
+            (
+                ENUM_VISIBILITY_FIELD,
+                contexts
+                    .get()
+                    .rebound_visibility(&enum_visibility, consumer)?
+                    .into_any(),
+            ),
+            (
+                CONSTANT_VISIBILITY_FIELD,
+                contexts
+                    .get()
+                    .rebound_visibility(&constant_visibility, consumer)?
+                    .into_any(),
+            ),
+        ],
+    )
 }
 
 /// A model-private declaration's `VisibilityRecord`, visible to its owner.

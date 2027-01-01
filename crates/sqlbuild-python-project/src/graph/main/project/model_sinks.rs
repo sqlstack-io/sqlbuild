@@ -1,5 +1,6 @@
 //! The sinks one model lists, each read as SQLBuild reads its entry.
 
+use crate::compiled_views::main::compiled_models::config_values::config_values;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
@@ -12,7 +13,7 @@ use crate::graph::constants::SINKS_CONFIG_KEY;
 
 /// `model`'s name with each entry of the `sinks` its config lists, none when it lists none.
 pub fn model_sinks(model: &Bound<'_, PyAny>) -> PyResult<Vec<(String, ModelSinkEntry)>> {
-    let values: Bound<'_, PyAny> = native_field(&native_field(model, "config")?, "values")?;
+    let values: Bound<'_, PyAny> = config_values(model)?;
     let Some(sinks) = values.cast::<PyDict>()?.get_item(SINKS_CONFIG_KEY)? else {
         return Ok(Vec::new());
     };

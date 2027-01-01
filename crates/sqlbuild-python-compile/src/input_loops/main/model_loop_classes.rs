@@ -18,7 +18,6 @@ use sqlbuild_python_base::records::main::fields::by_attribute::by_attribute;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
-use sqlbuild_python_project::compiled_views::main::project::declaration_rows_function::declaration_rows_function;
 
 /// The classes, error factories and project declarations the model loop reads.
 pub fn model_loop_classes<'py>(
@@ -53,13 +52,7 @@ pub fn model_loop_classes<'py>(
             ),
         ],
     )?;
-    let record: Bound<'py, PyDict> = dict(
-        py,
-        vec![(
-            "declaration_rows",
-            declaration_rows_function(py)?.into_any(),
-        )],
-    )?;
+
     dict(
         py,
         vec![
@@ -113,7 +106,6 @@ pub fn model_loop_classes<'py>(
                 "visibility",
                 visibility_classes(context, &host("visible_declarations")?)?.into_any(),
             ),
-            ("record", record.into_any()),
             ("input_view", input_view_classes(py)?.into_any()),
         ],
     )
