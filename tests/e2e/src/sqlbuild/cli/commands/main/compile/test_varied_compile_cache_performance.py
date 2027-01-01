@@ -145,7 +145,12 @@ def test_given_varied_shared_graph_when_compiling_warm_and_edits_then_budgets_an
     # the edit and the compile after it.
     full_compiles: dict[str, str] = {
         "warm": "cold",
-        **{f"{prefix}{edit}": f"oracle_{edit}" for edit in _EDITS for prefix in ("", "after_")},
+        "leaf": "oracle_leaf",
+        "after_leaf": "oracle_leaf",
+        "shared": "oracle_shared",
+        "after_shared": "oracle_shared",
+        "macro": "oracle_macro",
+        "after_macro": "oracle_macro",
     }
     for label, full in full_compiles.items():
         wall_ratio: float = measurements[label].elapsed_seconds / measurements[full].elapsed_seconds
