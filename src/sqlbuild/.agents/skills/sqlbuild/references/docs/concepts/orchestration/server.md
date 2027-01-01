@@ -142,7 +142,7 @@ Details:
 ### Limit run process containers
 
 Docker run processes inherit their location container's limits unless overridden by `[sandbox_workers.docker.run]`
-or a job's `[resources]` (`resources` > sandbox worker `run` > location container, capped by
+or a job's `[container_limits]` (job > sandbox worker `run` > location container, capped by
 `max_memory`):
 
 ```toml
@@ -153,15 +153,15 @@ pids = 512
 max_memory = "4g"
 ```
 
-| Key | Sandbox worker `run` | Job `resources` | Value |
+| Key | Sandbox worker `run` | Job `container_limits` | Value |
 | --- | --- | --- | --- |
 | `memory` | Yes | Yes | Bytes or size string (`"512m"`, `"2g"`) |
 | `cpus` | Yes | Yes | Positive number (`0.5`, `2`) |
 | `pids` | Yes | Yes | Positive integer max processes |
 | `cgroup_parent` | Yes | No | Parent cgroup |
-| `max_memory` | Yes | No | Ceiling for any job's `resources.memory` |
+| `max_memory` | Yes | No | Ceiling for any job's `container_limits.memory` |
 
-Local sandbox workers ignore `[resources]`.
+Local sandbox workers ignore `[container_limits]`.
 
 ### Cap job concurrency limits
 
