@@ -11,7 +11,10 @@
     "sql/models/stg_orders.sql": "MODEL (description 'Staged orders.', materialized view);\nSELECT o.order_id, s.label AS status_label, __udf(\"order_total\")(o.quantity, o.unit_price) AS total, o.ordered_at\nFROM __ref(\"raw_orders\") AS o\nJOIN __seed(\"order_statuses\") AS s ON s.status = o.status\n",
     "sql/seeds/order_statuses.csv": "status,label\nshipped,Shipped\nopen,Open\n",
     "sql/seeds/order_statuses.yml": "seeds:\n  - name: order_statuses\n    description: Order statuses and their labels.\n    columns:\n      - name: status\n        type: VARCHAR\n      - name: label\n        type: VARCHAR\n",
-    "sqlbuild_project.toml": "name = \"orders_identity\"\nadapter = \"duckdb\"\n\n[connection]\ndatabase = \"warehouse.duckdb\"\n\n[rules]\nselect = []\n"
+    "sqlbuild_project.toml": "name = \"orders_identity\"\nadapter = \"duckdb\"\n\n[connection]\ndatabase = \"warehouse.duckdb\"\n\n[rules]\nselect = []\n",
+    "sql/sources/order_channels.yml": "sources:\n  - name: order_channels\n    description: The channel each order was sold through.\n    expression: |\n      SELECT * FROM (VALUES (1, 'web'), (2, 'store')) AS t(order_id, channel)\n",
+    "sql/functions/sql/orders_in_channel.sql": "FUNCTION (description 'Orders sold through one channel.', arguments (p_channel VARCHAR), returns table (order_id BIGINT, channel VARCHAR));\nSELECT CAST(order_id AS BIGINT) AS order_id, channel\nFROM (VALUES (1, 'web'), (2, 'store')) AS t(order_id, channel)\nWHERE channel = p_channel\n",
+    "sql/models/web_orders.sql": "MODEL (description 'Orders sold on the web.', materialized table);\nSELECT c.order_id, c.channel\nFROM __source(\"order_channels\") AS c\nJOIN __table_fn(\"orders_in_channel\")('web') AS w ON w.order_id = c.order_id\n"
   },
   "expected": {
     "asset:orders_export": "b7c37b7d645b43b1e967d19fdea259a7598af164434e80beac421e43b81ab2c9",
@@ -20,7 +23,9 @@
     "model:orders_incremental": "8f49f1c2390b7d858681cb402a904568ec442fdd6b97699ed08f6488fac184a4",
     "model:raw_orders": "b8578be92f1d2758587c97876583a478ffb380b25b0c6f912c748f462227c454",
     "model:stg_orders": "b088a7658913875bda9ddbd2dbc1b5ba2bb15caec1e90cc0c640e087ff09ffcf",
+    "model:web_orders": "431c26e76942d75291c9eed27e2edc2d54fcd4c4754b04200aeb9d010341be01",
     "seed:order_statuses": "dca2f6b80ce5ca7bb371f193d4f5d89ab3987aa152717652c44b21bd845c1301",
+    "table_fn:orders_in_channel": "c90724ae872a0e0a77ed528e7426993086dbbf0a8ebc5e45ddb2ce0c813b97f3",
     "udf:order_total": "f6dc8b028b287c6e3248977b980d555ac43377779233e73c464ebe97998f1792"
   }
 }

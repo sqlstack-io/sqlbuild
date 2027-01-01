@@ -69,6 +69,6 @@ def test_given_a_released_project_when_building_then_every_node_keeps_its_releas
         ),
     ) == sorted(FIXTURE["expected"].items())
     assert rebuilt.returncode == 0, rebuilt.stdout + rebuilt.stderr
-    assert "Changed: 0 of 6 selected models and seeds run; 6 unchanged are skipped." in (
+    assert "Changed: 0 of 7 selected models and seeds run; 7 unchanged are skipped." in (
         rebuilt.stdout
     )
