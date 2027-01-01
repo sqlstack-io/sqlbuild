@@ -773,7 +773,7 @@ tsql	CHARACTER VARYING(10)	VARCHAR(10) string (parsed)	ok
 tsql	CHARACTER(10)	CHAR(10) string (parsed)	ok
 tsql	DATE(10)	DATE date (text fallback)	ok
 tsql	DATETIME	DATETIME datetime (parsed)	ok
-tsql	DATETIME(0)	DATETIME datetime (parsed)	ok
+tsql	DATETIME(0)	DATETIME datetime (parsed)	gap: Length or precision specification 0 is invalid for DATETIME.
 tsql	DATETIME(10)	DATETIME datetime (parsed)	ok
 tsql	DECIMAL( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
 tsql	DECIMAL(10, 2)	DECIMAL(10,2) decimal (parsed)	ok
@@ -810,18 +810,18 @@ tsql	TIMESTAMP	DATETIME2 timestamp (parsed)	ok
 tsql	TIMESTAMP WITH TIME ZONE	DATETIMEOFFSET timestamp (parsed)	gap: Incorrect syntax near 'WITH'.
 tsql	TIMESTAMP WITHOUT TIME ZONE	DATETIME2 timestamp (parsed)	gap: Incorrect syntax near 'WITHOUT'.
 tsql	TIMESTAMPNTZ	TIMESTAMPNTZ timestamp (parsed)	ok
-tsql	TIMESTAMPNTZ(0)	TIMESTAMPNTZ timestamp (parsed)	ok
+tsql	TIMESTAMPNTZ(0)	TIMESTAMPNTZ timestamp (parsed)	gap: Length or precision specification 0 is invalid for TIMESTAMPNTZ.
 tsql	TIMESTAMPNTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
 tsql	TIMESTAMPTZ	DATETIMEOFFSET timestamp (parsed)	ok
 tsql	TIMESTAMPTZ(10)	DATETIMEOFFSET(10) timestamp (parsed)	ok
 tsql	TIMESTAMP_LTZ	TIMESTAMPLTZ timestamp (parsed)	ok
-tsql	TIMESTAMP_LTZ(0)	TIMESTAMPLTZ timestamp (parsed)	ok
+tsql	TIMESTAMP_LTZ(0)	TIMESTAMPLTZ timestamp (parsed)	gap: Length or precision specification 0 is invalid for TIMESTAMP_LTZ.
 tsql	TIMESTAMP_LTZ(10)	TIMESTAMPLTZ timestamp (parsed)	ok
 tsql	TIMESTAMP_NTZ	TIMESTAMPNTZ timestamp (parsed)	ok
-tsql	TIMESTAMP_NTZ(0)	TIMESTAMPNTZ timestamp (parsed)	ok
+tsql	TIMESTAMP_NTZ(0)	TIMESTAMPNTZ timestamp (parsed)	gap: Length or precision specification 0 is invalid for TIMESTAMP_NTZ.
 tsql	TIMESTAMP_NTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
 tsql	TIMESTAMP_TZ	DATETIMEOFFSET timestamp (parsed)	ok
-tsql	TIMESTAMP_TZ(0)	DATETIMEOFFSET(0) timestamp (parsed)	ok
+tsql	TIMESTAMP_TZ(0)	DATETIMEOFFSET(0) timestamp (parsed)	gap: Length or precision specification 0 is invalid for TIMESTAMP_TZ.
 tsql	TIMESTAMP_TZ(10)	DATETIMEOFFSET(10) timestamp (parsed)	ok
 tsql	UUID	UNIQUEIDENTIFIER other (parsed)	ok
 tsql	VARCHAR	VARCHAR string (parsed)	ok
@@ -836,5 +836,5 @@ tsql	integer(10)	INTEGER(10) integer (parsed)	ok
 tsql	ntext	VARCHAR(MAX) string (parsed)	ok
 tsql	nvarchar(max)	NVARCHAR(MAX) string (parsed)	ok
 tsql	string(10)	VARCHAR(10) string (parsed)	ok
-tsql	timestamptz(0)	DATETIMEOFFSET(0) timestamp (parsed)	ok
+tsql	timestamptz(0)	DATETIMEOFFSET(0) timestamp (parsed)	gap: Length or precision specification 0 is invalid for TIMESTAMPTZ.
 tsql	uniqueidentifier	UNIQUEIDENTIFIER other (parsed)	ok
