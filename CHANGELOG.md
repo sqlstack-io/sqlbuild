@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.424.5](https://github.com/sqlstack-io/sqlbuild/compare/v0.424.4...v0.424.5) (2027-01-01)
+
+
+### Performance Improvements
+
+* prepare SQL test queries and reuse rendered CTE scans ([#2923](https://github.com/sqlstack-io/sqlbuild/issues/2923)) ([4fab76c](https://github.com/sqlstack-io/sqlbuild/commit/4fab76c663b32ea1f1e9c2029e284710d6bef18c))
+
 ## [0.424.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.424.3...v0.424.4) (2027-01-01)
 
 
