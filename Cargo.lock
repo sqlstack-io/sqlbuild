@@ -6615,20 +6615,20 @@ checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
 
 [[package]]
 name = "sqlbabel-blocks"
-version = "0.175.1"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=77d8136b325ce78287638eab180356fd2505221f#77d8136b325ce78287638eab180356fd2505221f"
+version = "0.176.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=6613fc6a52fc1c92823368a19edc9b3109792b0e#6613fc6a52fc1c92823368a19edc9b3109792b0e"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
- "sqlbabel-diagnostics 0.175.1",
- "sqlbabel-format",
- "sqlbabel-semantics 0.175.1",
+ "sqlbabel-diagnostics 0.176.0",
+ "sqlbabel-format 0.176.0",
+ "sqlbabel-semantics 0.176.0",
 ]
 
 [[package]]
 name = "sqlbabel-convert"
-version = "0.175.1"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=77d8136b325ce78287638eab180356fd2505221f#77d8136b325ce78287638eab180356fd2505221f"
+version = "0.176.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=6613fc6a52fc1c92823368a19edc9b3109792b0e#6613fc6a52fc1c92823368a19edc9b3109792b0e"
 dependencies = [
  "num-bigint 0.5.1",
  "percent-encoding",
@@ -6637,12 +6637,12 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlbabel-blocks",
- "sqlbabel-diagnostics 0.175.1",
- "sqlbabel-parse 0.175.1",
+ "sqlbabel-diagnostics 0.176.0",
+ "sqlbabel-parse 0.176.0",
  "sqlbabel-policy",
- "sqlbabel-semantics 0.175.1",
- "sqlbabel-syntax 0.175.1",
- "sqlbabel-tokenize 0.175.1",
+ "sqlbabel-semantics 0.176.0",
+ "sqlbabel-syntax 0.176.0",
+ "sqlbabel-tokenize 0.176.0",
  "strsim",
  "unicode-case-mapping",
  "unicode-normalization",
@@ -6723,15 +6723,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqlbabel-format"
+version = "0.176.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=6613fc6a52fc1c92823368a19edc9b3109792b0e#6613fc6a52fc1c92823368a19edc9b3109792b0e"
+dependencies = [
+ "serde_json",
+ "sqlbabel-parse 0.176.0",
+ "sqlbabel-syntax 0.176.0",
+ "sqlbabel-tokenize 0.176.0",
+]
+
+[[package]]
 name = "sqlbabel-parse"
 version = "0.175.1"
 source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=77d8136b325ce78287638eab180356fd2505221f#77d8136b325ce78287638eab180356fd2505221f"
 dependencies = [
  "sqlbabel-syntax 0.175.1",
  "sqlbabel-syntax-bigquery 0.175.1",
- "sqlbabel-syntax-clickhouse 0.175.1",
  "sqlbabel-syntax-databricks 0.175.1",
- "sqlbabel-syntax-duckdb 0.175.1",
  "sqlbabel-syntax-postgres 0.175.1",
  "sqlbabel-syntax-snowflake 0.175.1",
  "sqlbabel-syntax-sqlite 0.175.1",
@@ -6745,9 +6754,9 @@ source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=6613fc6a52fc1c9282
 dependencies = [
  "sqlbabel-syntax 0.176.0",
  "sqlbabel-syntax-bigquery 0.176.0",
- "sqlbabel-syntax-clickhouse 0.176.0",
+ "sqlbabel-syntax-clickhouse",
  "sqlbabel-syntax-databricks 0.176.0",
- "sqlbabel-syntax-duckdb 0.176.0",
+ "sqlbabel-syntax-duckdb",
  "sqlbabel-syntax-postgres 0.176.0",
  "sqlbabel-syntax-snowflake 0.176.0",
  "sqlbabel-syntax-sqlite 0.176.0",
@@ -6756,8 +6765,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-policy"
-version = "0.175.1"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=77d8136b325ce78287638eab180356fd2505221f#77d8136b325ce78287638eab180356fd2505221f"
+version = "0.176.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=6613fc6a52fc1c92823368a19edc9b3109792b0e#6613fc6a52fc1c92823368a19edc9b3109792b0e"
 dependencies = [
  "serde",
  "toml",
@@ -6843,16 +6852,6 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-clickhouse"
-version = "0.175.1"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=77d8136b325ce78287638eab180356fd2505221f#77d8136b325ce78287638eab180356fd2505221f"
-dependencies = [
- "sqlbabel-syntax 0.175.1",
- "sqlbabel-tokenize 0.175.1",
- "stacker",
-]
-
-[[package]]
-name = "sqlbabel-syntax-clickhouse"
 version = "0.176.0"
 source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=6613fc6a52fc1c92823368a19edc9b3109792b0e#6613fc6a52fc1c92823368a19edc9b3109792b0e"
 dependencies = [
@@ -6878,15 +6877,6 @@ source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=6613fc6a52fc1c9282
 dependencies = [
  "sqlbabel-syntax 0.176.0",
  "sqlbabel-tokenize 0.176.0",
- "stacker",
-]
-
-[[package]]
-name = "sqlbabel-syntax-duckdb"
-version = "0.175.1"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=77d8136b325ce78287638eab180356fd2505221f#77d8136b325ce78287638eab180356fd2505221f"
-dependencies = [
- "sqlbabel-syntax 0.175.1",
  "stacker",
 ]
 
@@ -7023,9 +7013,9 @@ dependencies = [
  "sqlbabel-semantics 0.176.0",
  "sqlbabel-syntax 0.176.0",
  "sqlbabel-syntax-bigquery 0.176.0",
- "sqlbabel-syntax-clickhouse 0.176.0",
+ "sqlbabel-syntax-clickhouse",
  "sqlbabel-syntax-databricks 0.176.0",
- "sqlbabel-syntax-duckdb 0.176.0",
+ "sqlbabel-syntax-duckdb",
  "sqlbabel-syntax-postgres 0.176.0",
  "sqlbabel-syntax-sqlite 0.176.0",
  "sqlbabel-syntax-sqlserver 0.176.0",
@@ -7742,7 +7732,7 @@ dependencies = [
  "serde",
  "sqlbabel-semantics 0.176.0",
  "sqlbabel-syntax 0.176.0",
- "sqlbabel-syntax-duckdb 0.176.0",
+ "sqlbabel-syntax-duckdb",
 ]
 
 [[package]]
@@ -7779,7 +7769,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "sqlbabel-fingerprint 0.175.1",
- "sqlbabel-format",
+ "sqlbabel-format 0.175.1",
  "sqlbabel-parse 0.175.1",
  "sqlbabel-syntax 0.175.1",
  "sqlbabel-syntax-sqlserver 0.175.1",
@@ -7935,14 +7925,14 @@ dependencies = [
 [[package]]
 name = "sqlmetric"
 version = "0.47.6"
-source = "git+https://github.com/sqlstack-io/sqlmetric.git?rev=ec23663ad838db5f7590aaa3c3a1768872ca2402#ec23663ad838db5f7590aaa3c3a1768872ca2402"
+source = "git+https://github.com/sqlstack-io/sqlmetric.git?rev=709f1a316694e5777f9810ca1330e7074e7cb79b#709f1a316694e5777f9810ca1330e7074e7cb79b"
 dependencies = [
  "serde",
  "serde_json",
  "sqlbabel-convert",
- "sqlbabel-parse 0.175.1",
- "sqlbabel-syntax 0.175.1",
- "sqlbabel-tokenize 0.175.1",
+ "sqlbabel-parse 0.176.0",
+ "sqlbabel-syntax 0.176.0",
+ "sqlbabel-tokenize 0.176.0",
  "thiserror 2.0.21",
  "toml",
 ]
