@@ -19,7 +19,7 @@ pub(crate) async fn finish(store: &ControlStore, lease: &SchedulerLease, claim: 
         change: RunChange::Finished {
             outcome: RunOutcome::Failed,
             reason: "synthetic worker exit".into(),
-            reason_code: Some(RunReasonCode::WorkerLost),
+            reason_code: Some(RunReasonCode::RunProcessLost),
             exit_code: Some(1),
             help: None,
         },

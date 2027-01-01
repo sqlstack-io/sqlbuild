@@ -95,7 +95,8 @@ store is an error: unlock it and retry. Credentials are never printed or written
 
 | Option | Purpose |
 | --- | --- |
-| `--server ORIGIN` | Required server origin, without a path, query or embedded credentials; `https://`, or `http://` with `--allow-http-login` |
+| `--server ORIGIN` | Server origin, without a path, query or embedded credentials; `https://`, or `http://` with `--allow-http-login`. `sqb login` defaults to `SQLBUILD_CONTROL_SERVER`, then the project's `[control] server` |
+| `--target TARGET` | `sqb login`: the project target whose `[targets.<name>.control] allow_http_login` applies (default: the project's `default_target`) |
 | `--ca-cert PEM` | Trust an additional CA certificate for this server; certificate and hostname verification remain enabled |
 | `--allow-http-login` | Outside a project, sign in over plain HTTP when the server also allows it |
 | `--no-browser` | Print the confirmation URL without opening a browser; applies to sign-in |

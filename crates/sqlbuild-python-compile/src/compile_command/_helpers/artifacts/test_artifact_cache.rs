@@ -30,12 +30,16 @@ pub(crate) struct IdentityContext {
     model_identities: HashMap<String, String>,
 }
 
-/// The hexadecimal BLAKE3 digest of each payload text, hashed without holding the interpreter.
-pub(crate) fn payload_digests(py: Python<'_>, payloads: &[String]) -> Vec<String> {
+/// Encode and hash each native identity without holding the interpreter.
+pub(crate) fn payload_digests(py: Python<'_>, payloads: &[JsonValue]) -> PyResult<Vec<String>> {
     py.detach(|| {
         payloads
             .par_iter()
-            .map(|payload| hex_digest(&bytes_digest(payload.as_bytes())))
+            .map(|payload| {
+                Ok(hex_digest(&bytes_digest(
+                    orjson_sorted(payload)?.as_bytes(),
+                )))
+            })
             .collect()
     })
 }
@@ -100,9 +104,9 @@ fn sorted_deps(deps: &Bound<'_, PyAny>) -> PyResult<JsonValue> {
     Ok(sorted_pairs(pairs))
 }
 
-fn model_identity_payload(model: &Bound<'_, PyAny>) -> PyResult<String> {
+fn model_identity_payload(model: &Bound<'_, PyAny>) -> PyResult<JsonValue> {
     let values: Bound<'_, PyAny> = model.getattr("config")?.getattr("values")?;
-    orjson_sorted(&object(vec![
+    Ok(object(vec![
         ("name", json_field(model, "name")?),
         ("query_sql", json_field(model, "query_sql")?),
         ("deps", sorted_deps(&model.getattr("deps")?)?),
@@ -213,15 +217,15 @@ pub(crate) fn identity_context<'py>(
         ("seed_files", sorted_pairs(seeds)),
     ]);
     let mut names: Vec<String> = Vec::new();
-    let mut payloads: Vec<String> = Vec::new();
+    let mut payloads: Vec<JsonValue> = Vec::new();
     for (index, model) in project.getattr("models")?.try_iter()?.enumerate() {
         let model: Bound<'py, PyAny> = model?;
         names.push(model.getattr("name")?.extract()?);
         payloads.push(model_identity_payload(&model)?);
         yield_interpreter(py, index);
     }
-    payloads.push(orjson_sorted(&common)?);
-    let mut digests: Vec<String> = payload_digests(py, &payloads);
+    payloads.push(common);
+    let mut digests: Vec<String> = payload_digests(py, &payloads)?;
     let common_identity: String = digests.pop().unwrap_or_default();
     let model_identities: HashMap<String, String> = names.into_iter().zip(digests).collect();
     Ok(IdentityContext {
@@ -329,12 +333,12 @@ fn test_payload(test: &Bound<'_, PyAny>) -> PyResult<JsonValue> {
     Ok(object(payload))
 }
 
-/// The text whose digest is the complete identity of one rendered comparison artifact.
+/// The complete identity inputs of one rendered comparison artifact.
 pub(crate) fn artifact_identity_payload(
     test: &Bound<'_, PyAny>,
     model_chain_names: &Bound<'_, PyAny>,
     context: &IdentityContext,
-) -> PyResult<String> {
+) -> PyResult<JsonValue> {
     let mut chain: Vec<JsonValue> = Vec::new();
     for name in model_chain_names.try_iter()? {
         let name: String = name?.extract()?;
@@ -344,7 +348,7 @@ pub(crate) fn artifact_identity_payload(
             identity.cloned().map_or(JsonValue::Null, JsonValue::String),
         ]));
     }
-    orjson_sorted(&object(vec![
+    Ok(object(vec![
         (
             "common_identity",
             JsonValue::String(context.common_identity.clone()),
@@ -354,10 +358,10 @@ pub(crate) fn artifact_identity_payload(
     ]))
 }
 
-/// The text whose digest is the stable cache slot of one source test case.
-pub(crate) fn artifact_record_key_payload(test: &Bound<'_, PyAny>) -> PyResult<String> {
+/// The stable cache slot inputs of one source test case.
+pub(crate) fn artifact_record_key_payload(test: &Bound<'_, PyAny>) -> PyResult<JsonValue> {
     let source_path: Bound<'_, PyAny> = test.getattr("source_path")?;
-    orjson_sorted(&object(vec![
+    Ok(object(vec![
         (
             "source_path",
             if source_path.is_none() {

@@ -299,15 +299,15 @@ fn given_invalid_or_conflicting_server_configuration_when_a_standalone_server_st
         #[cfg(unix)]
         ServerConfigurationTestCase {
             description: "a local launcher's executable runs another SQLBuild version",
-            configuration: "[[launchers.local]]\nlocation = \"orders\"\ntarget = \"development\"\nserver_url = \"http://127.0.0.1:1\"\nmax_workers = 1\nproject_dir = \"/\"\nexecutable = \"/bin/true\"\n",
+            configuration: "[[sandbox_workers.local]]\nlocation = \"orders\"\ntarget = \"development\"\nserver_url = \"http://127.0.0.1:1\"\nslots = 1\nproject_dir = \"/\"\nexecutable = \"/bin/true\"\n",
             arguments: &[],
-            expected_error: "local launcher executable /bin/true runs an unknown SQLBuild version and the server runs SQLBuild",
+            expected_error: "local sandbox worker executable /bin/true runs an unknown SQLBuild version and the server runs SQLBuild",
         },
         ServerConfigurationTestCase {
             description: "a launcher names a location the store does not have",
-            configuration: "[[launchers.docker]]\nlocation = \"orders\"\ntarget = \"development\"\nserver_url = \"http://127.0.0.1:1\"\nmax_workers = 1\nsocket = \"/var/run/docker.sock\"\nlocation_container = \"orders-location\"\nexecutable = \"sqb\"\n",
+            configuration: "[[sandbox_workers.docker]]\nlocation = \"orders\"\ntarget = \"development\"\nserver_url = \"http://127.0.0.1:1\"\nslots = 1\nsocket = \"/var/run/docker.sock\"\nlocation_container = \"orders-location\"\nexecutable = \"sqb\"\n",
             arguments: &[],
-            expected_error: "launcher location 'orders' does not exist; create it with `sqb admin create-location orders`",
+            expected_error: "sandbox worker location 'orders' does not exist; create it with `sqb admin create-location orders`",
         },
     ];
     let runtime = tokio::runtime::Builder::new_current_thread()

@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::runs::models::RunChangeRequest;
-use dagnet_worker::worker::types::OutboxChange;
+use dagnet_run_process::run_process::types::OutboxChange;
 
 impl OutboxChange for RunChangeRequest {
     fn event_id(&self) -> Uuid {

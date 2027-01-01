@@ -6,7 +6,7 @@ use dagnet_discovery::tree::models::{ReadFailure, StageFailure};
 use serde::Deserialize;
 
 use crate::models::DiscoveryFailure;
-use crate::orchestration_files::models::FilePosition;
+use dagnet_project::orchestration_files::models::FilePosition;
 
 /// Every metric and semantic view below `semantic/`, each with the file that declares it.
 #[derive(Clone, Debug, Default, PartialEq)]

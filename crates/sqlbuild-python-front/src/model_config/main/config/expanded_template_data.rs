@@ -4,9 +4,9 @@ use crate::model_config::_helpers::config::config_templates::expand_config_templ
 use crate::model_config::_helpers::config::template_data::applied;
 use crate::model_config::_helpers::config::template_data::environment;
 use crate::model_config::models::TemplateSources;
+use dagnet_core::templates::models::TemplateOptions;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use pyo3::types::PyDict;
-use sqlbuild_model_config::templates::models::TemplateOptions;
 
 /// `value` with every `${...}` template expanded, recording the reads it made.
 pub fn expanded_template_data<'py>(

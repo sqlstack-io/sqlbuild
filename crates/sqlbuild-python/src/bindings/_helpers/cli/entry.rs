@@ -1067,7 +1067,7 @@ fn execute_parsed_invocation<'py>(
         .worker
         .lock()
         .map_err(|_| {
-            pyo3::exceptions::PyRuntimeError::new_err("worker completion lock is unavailable")
+            pyo3::exceptions::PyRuntimeError::new_err("run process completion lock is unavailable")
         })?
         .take();
     if let Some(worker) = worker {
@@ -1103,7 +1103,7 @@ fn execute_parsed_invocation<'py>(
         };
         write_stderr(
             py,
-            &format!("Worker execution completed: {}\n", outcome.as_str()),
+            &format!("Run process execution completed: {}\n", outcome.as_str()),
         )?;
         collect_deferred_cost_after_finish(py, &worker);
         if !outcome.succeeded() {

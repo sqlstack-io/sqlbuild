@@ -167,6 +167,11 @@ def test_given_sql_when_querying_then_returns_expected_result(
             value="2026-09-14T08:00:00+08:00",
             expected_row=(True, False),
         ),
+        SnowflakeTimestampCursorLiteralTestCase(
+            description="naive cursor reads as session time for TZ columns and as written for NTZ ones",
+            value="2026-09-14T00:00:00",
+            expected_row=(False, True),
+        ),
     ],
     ids=lambda case: case.description,
 )

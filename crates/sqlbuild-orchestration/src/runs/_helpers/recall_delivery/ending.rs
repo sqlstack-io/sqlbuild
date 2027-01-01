@@ -6,7 +6,8 @@ use serde_json::{Map, Value};
 use sqlbuild_recall::records::constants::SCHEDULER_INVOCATION_PREFIX;
 
 use crate::runs::constants::NAMESPACED_ID_HEX;
-use dagnet_server::runs::constants::{RUN_TERMINATED_EVENT, WORKER_SIGNALLED_EVENT};
+use dagnet_server::runs::constants::{RUN_PROCESS_SIGNALLED_EVENT, RUN_TERMINATED_EVENT};
+use dagnet_server::runs::models::RunReasonCode;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -18,8 +19,6 @@ const ENDINGS: &str = "'invocation_completed','invocation_failed'";
 const LOST: &str = "run_worker_lost";
 /// The signal that stops a worker at once, leaving its invocation unended.
 const KILL: &str = "kill";
-/// Why the scheduler ended a run whose worker it lost, whether or not the run had started.
-const LOST_REASON: &str = "worker_lost";
 /// The reported ending's place in its invocation: after every event a worker can write, and exact in any JSON reader, so when the worker's own ending also reaches a store, the views rank the server's outcome last and read it.
 const REPORTED_SEQUENCE: i64 = (1 << 53) - 1;
 
@@ -105,7 +104,7 @@ async fn killed(
         vec![
             Parameter::Text(format!("{SCHEDULER_INVOCATION_PREFIX}{run_id}")),
             Parameter::Text(LOST.to_owned()),
-            Parameter::Text(WORKER_SIGNALLED_EVENT.to_owned()),
+            Parameter::Text(RUN_PROCESS_SIGNALLED_EVENT.to_owned()),
             Parameter::Text(RUN_TERMINATED_EVENT.to_owned()),
         ],
     )
@@ -123,7 +122,10 @@ async fn killed(
                 || change["change"]["worker_id"].as_str() == Some(claim))
                 && (row.get("event_type").and_then(Value::as_str) == Some(LOST)
                     || change["change"]["signal"].as_str() == Some(KILL)
-                    || change["change"]["reason_code"].as_str() == Some(LOST_REASON))
+                    || serde_json::from_value::<RunReasonCode>(
+                        change["change"]["reason_code"].clone(),
+                    )
+                    .is_ok_and(|code| code == RunReasonCode::RunProcessLost))
         }),
     ))
 }

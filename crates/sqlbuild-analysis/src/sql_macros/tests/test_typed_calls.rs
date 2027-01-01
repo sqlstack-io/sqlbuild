@@ -1,12 +1,15 @@
 use sqlbabel_semantics::lineage::types::LineageSchema;
 
-use crate::sql_macros::_helpers::typing::probes::ProbeSchema;
+use crate::analysis_route::main::native_gap::native_gap;
+use crate::analysis_route::models::SnowflakeDialect;
+use crate::assembly::project::models::SyntaxCheck;
+use crate::sql_macros::_helpers::typing::probes::{ProbePlan, ProbeSchema, model_probes};
 use crate::sql_macros::main::typed_analysis_sql::typed_analysis_sql;
 use crate::sql_macros::main::untyped_call_outputs::untyped_call_outputs;
 use crate::sql_macros::models::{ExpandedText, TypedCall};
 use crate::sql_macros::tests::helpers::{expanded_text_for, shown_typed_calls, untyped_calls};
 use crate::sql_macros::tests::test_types::{
-    ExpandedAnalysisTestCase, ProbeSchemaLookupTestCase, ReservedNameTestCase,
+    ExpandedAnalysisTestCase, ProbeSchemaLookupTestCase, ProbeTypesTestCase, ReservedNameTestCase,
     TypedAnalysisTestCase, TypedCallTestCase, UntypedOutputsTestCase,
 };
 
@@ -41,6 +44,43 @@ const LIKE_VALUE: (&str, &str) = (
     "MACRO (description \"Like\", arguments (value ANY, fallback ANY DEFAULT NULL), \
      returns TYPE OF value);\n\nCOALESCE(@value, @fallback)\n",
 );
+
+#[test]
+fn given_checked_snowflake_sql_when_marking_then_only_bare_relations_block_later_markers() {
+    let test_cases = [
+        TypedAnalysisTestCase {
+            description: "a marker inside a table function is still checked",
+            sql: "SELECT * FROM TABLE(items(1 + 2))",
+            calls: &[(26, 31, Some("INT"))],
+            expected_sql: "SELECT * FROM TABLE(items(__polyglot_typed(1 + 2, 'INT')))",
+        },
+        TypedAnalysisTestCase {
+            description: "a bare reference before a marker prevents the marked query parsing",
+            sql: "WITH src AS (SELECT * FROM __ref(\"orders\")) SELECT 1 + 2 FROM src",
+            calls: &[(51, 56, Some("INT"))],
+            expected_sql: "WITH src AS (SELECT * FROM __ref(\"orders\")) SELECT 1 + 2 FROM src",
+        },
+    ];
+    for test_case in test_cases {
+        let check = SyntaxCheck {
+            sql: test_case.sql.to_owned(),
+            placeholders: Vec::new(),
+        };
+        let gap = native_gap(&SnowflakeDialect, &check, &Default::default())
+            .expect("the syntax check runs");
+        assert!(gap.is_none(), "{}: {gap:?}", test_case.description);
+        let (start, end, returns) = test_case.calls[0];
+        let call = TypedCall {
+            start,
+            end,
+            macro_name: "add".to_owned(),
+            returns: returns.map(str::to_owned),
+            returns_like: None,
+        };
+        let (typed, _) = typed_analysis_sql(test_case.sql, &[call], "snowflake");
+        assert_eq!(typed, test_case.expected_sql, "{}", test_case.description);
+    }
+}
 
 #[test]
 fn given_expression_macro_calls_when_expanding_then_each_expansion_is_recorded_where_it_lands() {
@@ -286,6 +326,52 @@ fn given_a_returns_type_of_call_when_building_the_analysis_text_then_it_asserts_
         let (typed, _) = typed_analysis_sql(&expanded.sql, &expanded.calls, "duckdb");
 
         assert_eq!(typed, test_case.expected_sql, "{}", test_case.description);
+    }
+}
+
+#[test]
+fn given_identical_probe_sql_when_schemas_differ_then_each_model_keeps_its_types() {
+    let sql = "SELECT * FROM orders";
+    let plan = ProbePlan {
+        probes: vec![sql.to_owned()],
+        evidence: vec![],
+    };
+    let orders = |kind: &str| {
+        vec![(
+            "orders".to_owned(),
+            vec![("id".to_owned(), kind.to_owned())],
+        )]
+    };
+    let outputs = model_probes(
+        "duckdb",
+        &[plan.clone(), plan],
+        &[
+            (sql, &orders("VARCHAR"), &[]),
+            (sql, &orders("BIGINT"), &[]),
+        ],
+    );
+    let test_cases = [
+        ProbeTypesTestCase {
+            description: "first schema",
+            model: 0,
+            expected_type: "VARCHAR",
+        },
+        ProbeTypesTestCase {
+            description: "second schema",
+            model: 1,
+            expected_type: "BIGINT",
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            outputs[test_case.model],
+            vec![Some(vec![(
+                "id".to_owned(),
+                Some(test_case.expected_type.to_owned())
+            )])],
+            "{}",
+            test_case.description
+        );
     }
 }
 

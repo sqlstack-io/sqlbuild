@@ -2655,12 +2655,13 @@ class RepeatedKeyNewestFirstBuildE2ETestCase:
 
 @dataclass(frozen=True)
 class RepeatedKeyEdgeCaseE2ETestCase:
-    """A DuckShop edge case project, and the rows two of its models keep."""
+    """A DuckShop edge case project and the rows its keyed and unkeyed models keep."""
 
     description: str
     edge_case: str
     expected_status: tuple[tuple[object, ...], ...]
     expected_sequence: tuple[tuple[object, ...], ...]
+    expected_unkeyed_rows: tuple[tuple[object, ...], ...]
 
 
 @dataclass(frozen=True)
@@ -2915,6 +2916,24 @@ class JobRetryBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class PythonJobRetryE2ETestCase:
+    """A build of the flaky export job whose asset or check fails its first runs."""
+
+    description: str
+    command: tuple[str, ...]
+    policy: str
+    """The asset decorator's arguments, such as `retry=RetryPolicy(max_attempts=1)`."""
+    asset_failures: int
+    check_failures: int
+    check_mode: str
+    """`raise` or `fail`: how the check's early runs end."""
+    expected_exit_code: int
+    expected_runs: tuple[int, int]
+    """How many times the asset and the check ran."""
+    expected_output: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class DuckDbEmptySinkE2ETestCase:
     """An empty model's sink replacing a DuckDB table that holds rows, and what it leaves."""
 
@@ -3084,3 +3103,35 @@ class GroupingLineageE2ETestCase:
     # `model.column` traced upstream, and the one input column and transform it comes from.
     column: str
     expected_trace: tuple[str, str]
+
+
+@dataclass(frozen=True)
+class DuckdbRelativeFilePathE2ETestCase:
+    description: str
+    model: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class DuckdbKeptFilePathE2ETestCase:
+    description: str
+    edge_case: str
+    command: tuple[str, ...]
+    expected_rows: dict[str, tuple[tuple[object, ...], ...]]
+
+
+@dataclass(frozen=True)
+class DuckdbUnspliceableFilePathE2ETestCase:
+    description: str
+    expected_code: str
+    expected_model: str
+
+
+@dataclass(frozen=True)
+class StoppedRetryE2ETestCase:
+    description: str
+    project: Callable[[str], tuple[dict[str, str], tuple[str, ...], str]]
+    limits: str
+    stop: Callable[[subprocess.Popen[str], Path], None]
+    expected_exit_code: int
+    expected_output: str

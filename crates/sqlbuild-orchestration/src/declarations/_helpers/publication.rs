@@ -6,8 +6,8 @@ use crate::declarations::models::Definitions;
 use crate::platform::main::health::record_trigger_problems::record_trigger_problems;
 use crate::platform::types::PlatformEvent;
 use crate::sensors::main::publish_sensors::publish_sensors;
+use dagnet_server::declarations::main::publish_calendars::publish_calendars;
 use dagnet_server::declarations::main::publish_jobs::publish_jobs;
-use dagnet_server::declarations::main::publish_schedules::publish_schedules;
 use dagnet_server::platform::models::SnapshotRecord;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
@@ -27,10 +27,13 @@ pub(crate) async fn publish_projections(
         &definitions.groups,
     )
     .await?;
-    let (transaction, dropped) = publish_schedules(
+    let (transaction, dropped) = publish_calendars(
         transaction,
         snapshot,
-        std::mem::take(&mut definitions.triggers),
+        (
+            std::mem::take(&mut definitions.triggers),
+            std::mem::take(&mut definitions.calendar_renewals),
+        ),
     )
     .await?;
     let mut transaction = publish_sensors(transaction, snapshot, &definitions).await?;

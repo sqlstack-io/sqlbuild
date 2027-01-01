@@ -1,7 +1,9 @@
 //! Decorated Python nodes, audit factories, hooks and materializations from imported modules.
 
+use crate::discovery::constants::COMPILE_ONLY_NODE;
 use crate::discovery::main::python_files::provider_by_name::provider_by_name;
 use crate::discovery::main::python_files::provider_usages::provider_usages;
+use sqlbuild_python_base::records::main::fields::store_cached::store_cached;
 use std::collections::HashMap;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
@@ -108,6 +110,8 @@ const NODE_KINDS: [NodeKind; 3] = [
 
 /// Discovered Python nodes, discover functions, `for_each` assets and audit factories, in order.
 pub(crate) struct Buckets<'py> {
+    /// SQL edit rounds validate the graph but never plan Python execution.
+    pub(crate) include_identities: bool,
     /// Loaders, assets, checks, discover functions and `for_each` assets.
     pub(crate) nodes: [Vec<Bound<'py, PyAny>>; 5],
     pub(crate) audit_factories: Vec<(String, String, Bound<'py, PyAny>)>,
@@ -169,10 +173,15 @@ impl<'py> Buckets<'py> {
                     None => Ok(py.None().into_bound(py)),
                 }
             };
-            let identity: Bound<'py, PyAny> = node_identity(py, kind.identity, &get)?;
             let for_each: bool = !get("for_each")?.is_none();
-            pairs.push(("identity", identity));
+            if self.include_identities {
+                let identity = node_identity(py, kind.identity, &get)?;
+                pairs.push(("identity", identity));
+            }
             let record: Bound<'py, PyAny> = discovered(py, kind.record, &pairs)?;
+            if !self.include_identities {
+                store_cached(record.cast()?, COMPILE_ONLY_NODE, &py.None())?;
+            }
             if !for_each {
                 self.nodes[kind.bucket].push(record);
             } else {
@@ -492,6 +501,18 @@ fn factory_functions<'py>(
         functions.push(item);
     }
     Ok(functions)
+}
+
+/// Public discovery always returns complete identities, even inside a project callback.
+#[pyfunction]
+#[pyo3(signature = (*, project_dir, providers = None))]
+pub(crate) fn discover_python_node_functions<'py>(
+    project_dir: Bound<'py, PyAny>,
+    providers: Option<Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    crate::discovery::main::python_files::discover_python_node_functions::discover_python_node_functions(
+        project_dir, providers, true,
+    )
 }
 
 /// Decorated model lifecycle hook functions under hooks/python/.

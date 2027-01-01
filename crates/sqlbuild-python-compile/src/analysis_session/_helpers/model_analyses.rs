@@ -92,6 +92,7 @@ pub(crate) fn session_request<'py>(
             &request.model_inputs,
             &profile_dialect(profile)?,
         )?,
+        anchors_file_paths: request.anchors_file_paths,
     })
 }
 

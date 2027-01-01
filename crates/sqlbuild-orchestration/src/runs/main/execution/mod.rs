@@ -1,3 +1,4 @@
+pub mod container_removal;
 pub mod publish_run_output;
 pub mod publish_run_recall;
 pub mod run_execution;

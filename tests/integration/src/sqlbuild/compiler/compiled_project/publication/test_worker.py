@@ -161,7 +161,7 @@ def _dispatch_model(**arguments):
 
 scheduler._dispatch_model = _dispatch_model
 """
-_COMPLETED: str = "worker executor completed and closed its connections"
+_COMPLETED: str = "run process executor completed and closed its connections"
 # The loader's skip in marts_job over the relay staging_job kept: what it read, and where the skip began.
 _RELAYED_EXPORT_SKIP: tuple[object, object] = (
     "asset:relay_export",
@@ -2445,7 +2445,7 @@ def test_given_a_retained_baseline_when_starting_a_worker_then_verification_and_
             model_sql=TYPE_PROOF_FILES["sql/models/stg_orders.sql"].replace(
                 "CAST(5 AS INTEGER)", "CAST(17 AS INTEGER)"
             ),
-            expected_reason="worker node content differs from the pinned snapshot: model:stg_orders",
+            expected_reason="run process node content differs from the pinned snapshot: model:stg_orders",
         ),
         SnapshotWorkerTestCase(
             description="selected model drift",
@@ -2453,7 +2453,7 @@ def test_given_a_retained_baseline_when_starting_a_worker_then_verification_and_
             model_sql=TYPE_PROOF_FILES["sql/models/orders.sql"].replace(
                 "SELECT order_id, amount", "SELECT order_id, amount * CAST(2 AS BIGINT) AS amount"
             ),
-            expected_reason="worker node content differs from the pinned snapshot: model:orders",
+            expected_reason="run process node content differs from the pinned snapshot: model:orders",
         ),
         SnapshotWorkerTestCase(
             description="a model added after the snapshot was published",
@@ -2465,7 +2465,7 @@ def test_given_a_retained_baseline_when_starting_a_worker_then_verification_and_
                 "SELECT CAST(1 AS INTEGER) AS order_id\n"
             ),
             expected_reason=(
-                "worker node set differs from the pinned snapshot: model:returns is not in it"
+                "run process node set differs from the pinned snapshot: model:returns is not in it"
             ),
         ),
     ],
@@ -2513,7 +2513,7 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
             run: dict[str, Any] = json.load(response)["runs"][0]
         assert (run["status"], run["status_reason"]) == (
             "failed",
-            "Couldn't run: the worker's project differs from the snapshot this run pinned "
+            "Couldn't run: the run process's project differs from the snapshot this run pinned "
             f"({test_case.expected_reason}); nothing ran",
         )
 
@@ -3709,7 +3709,7 @@ def test_given_a_committed_claim_when_launch_preparation_fails_then_unstarted_wo
                 "SELECT count(*) FROM sqb_runs WHERE worker_instance IS NOT NULL"
             ).fetchone() == (0,)
         assert not (worker.project / "warehouse.duckdb").exists()
-        assert "Worker launched for run" not in worker.log.read_text()
+        assert "Run process launched for run" not in worker.log.read_text()
 
 
 @pytest.mark.parametrize(
@@ -3737,7 +3737,7 @@ def test_given_a_stopped_worker_when_terminal_publication_fails_then_shutdown_re
     test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
-        wait_for_log(worker.process, worker.log, "Retrying worker shutdown publication")
+        wait_for_log(worker.process, worker.log, "Retrying run process shutdown publication")
         assert worker.process.poll() is None, worker.log.read_text()
         with sqlite3.connect(worker.control_store) as control:
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (1,)

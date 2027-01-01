@@ -3797,3 +3797,61 @@ def load_repeated_keys_rows(db_path: Path, rows: str) -> None:
     with duckdb.connect(str(db_path)) as connection:
         connection.execute("DELETE FROM main.raw_orders")
         connection.execute(f"INSERT INTO main.raw_orders VALUES {rows}")
+
+
+_RETRY_EDGE_CASES: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
+
+
+def _retry_project_toml(limits: str) -> str:
+    """The retry-stop project's settings with the build's `limits`."""
+    return (
+        'name = "backoff_export"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+        '[targets.dev.connection]\ndatabase = "warehouse.duckdb"\n' + limits
+    )
+
+
+def asset_retry_project(limits: str) -> tuple[dict[str, str], tuple[str, ...], str]:
+    """An asset that retries itself every 4 seconds, the build command and its call-count file."""
+    return (
+        {
+            "sqlbuild_project.toml": _retry_project_toml(limits),
+            "python/nodes/exports/backoff_stopped_export/asset.py": (
+                _RETRY_EDGE_CASES / "backoff_stopped_export.py"
+            ).read_text(),
+        },
+        ("build",),
+        "calls",
+    )
+
+
+def check_retry_project(limits: str) -> tuple[dict[str, str], tuple[str, ...], str]:
+    """A check failing in a job whose `[retry]` waits 4 seconds, its build and run-count file."""
+    orchestration: dict[str, str] = duckshop_orchestration("python_job_retry")
+    job: str = "orchestration/jobs/flaky_export_job.toml"
+    orchestration[job] = orchestration[job].replace("delay_seconds = 0", "delay_seconds = 4")
+    return (
+        {
+            "sqlbuild_project.toml": _retry_project_toml(limits),
+            "python/nodes/exports/flaky_export/asset.py": (
+                _RETRY_EDGE_CASES / "flaky_export_asset.py"
+            ).read_text(),
+            "python/nodes/exports/flaky_export/checks.py": (
+                _RETRY_EDGE_CASES / "flaky_export_checks.py"
+            ).read_text(),
+            **orchestration,
+        },
+        ("build", "--select", "job:flaky_export_job"),
+        "check_runs",
+    )
+
+
+def interrupt_after_first_call(process: subprocess.Popen[str], calls: Path) -> None:
+    """Press Ctrl+C a second after the build's first call, during the retry's wait."""
+    while not calls.exists() and process.poll() is None:
+        time.sleep(0.1)
+    time.sleep(1.0)
+    process.send_signal(signal.SIGINT)
+
+
+def let_build_run(_process: subprocess.Popen[str], _calls: Path) -> None:
+    """Leave the build to stop on its own."""

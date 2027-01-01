@@ -70,13 +70,17 @@ pub(crate) async fn publish(
         return Ok((Some(active), false));
     };
     if let Ok(load) = &result {
-        discovered(options, session, (request.generation, load, &*discovery)).await;
+        let generation = load
+            .published
+            .as_ref()
+            .map_or(request.generation, |published| published.record.generation);
+        discovered(options, session, (generation, load, &*discovery)).await;
         discovery.published(load, Instant::now());
         if load.published.is_some() {
             *PUBLISHED_SETS
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner) =
-                Some((request.generation, Arc::new(load.discovered.clone())));
+                Some((generation, Arc::new(load.discovered.clone())));
         }
     }
     let failed = result.is_err();

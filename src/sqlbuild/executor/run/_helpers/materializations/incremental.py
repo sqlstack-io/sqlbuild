@@ -682,7 +682,11 @@ def _resolve_incremental_cursor_bounds(
         raise cursor_window_unavailable_error(entry=entry)
     return _DeltaPreparation(
         resolved_sql=substitute_cursor_sentinels(
-            cursor_format=entry.cursor_format, sql=entry.resolved_sql, bounds=runtime_cursor_bounds
+            cursor_format=entry.cursor_format,
+            sql=entry.resolved_sql,
+            bounds=runtime_cursor_bounds,
+            adapter=context.adapter,
+            cursor_type=entry.cursor_type,
         ),
         runtime_cursor_bounds=runtime_cursor_bounds,
     )

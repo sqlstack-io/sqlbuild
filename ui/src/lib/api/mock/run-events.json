@@ -73,7 +73,7 @@
 	},
 	"crash_job": {
 		"status": "failed",
-		"status_reason": "the worker <ended> without reporting a result",
+		"status_reason": "the run process <ended> without reporting a result",
 		"cancelled_by": null,
 		"canceller_name": null,
 		"cancel_reason": null,
@@ -188,7 +188,7 @@
 	},
 	"hold_job": {
 		"status": "cancelled",
-		"status_reason": "worker executor completed and closed its connections",
+		"status_reason": "run process executor completed and closed its connections",
 		"cancelled_by": "system:group",
 		"canceller_name": null,
 		"cancel_reason": "parent group cancellation requested",

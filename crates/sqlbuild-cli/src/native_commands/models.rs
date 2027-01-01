@@ -178,6 +178,7 @@ pub(crate) struct LocationServe {
 /// Retained source observations survive compilation; warehouse exclusions never replace them.
 #[derive(Debug)]
 pub(crate) struct LocationWatch {
+    pub(crate) calendar_snapshot: Option<uuid::Uuid>,
     pub(crate) rules: SnapshotRules,
     pub(crate) local_files: Vec<PathBuf>,
     /// `sqb dev`'s run output folder where it lies inside the project, left out with everything beneath it.
@@ -296,7 +297,8 @@ impl Drop for HeldRuntimes<'_> {
 /// What one compile published, for the watcher and any republish it owes.
 #[derive(Debug)]
 pub(crate) struct LoadedGeneration {
-    pub(crate) refresh_at: Option<tokio::time::Instant>,
+    pub(crate) generation: i64,
+    pub(crate) renew_calendars: bool,
     pub(crate) state_locations:
         Vec<sqlbuild_orchestration::warehouse_metadata::models::WarehouseStateLocation>,
     pub(crate) secrets: crate::native_commands::types::GenerationSecrets,

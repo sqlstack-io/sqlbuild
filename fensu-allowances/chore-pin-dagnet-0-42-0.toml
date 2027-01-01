@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 27
+reason = "Passing each Python node's job retry policy to a local build, and publishing which assets keep their own retry policy, so Python assets and checks take their job's retries through the shared project rules."

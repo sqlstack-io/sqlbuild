@@ -292,3 +292,10 @@ class NonFiniteUnnestLoaderE2ETestCase:
     expected_fragment: str
     rows_sql: str
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class CaseTwinTypesE2ETestCase:
+    description: str
+    partitioned_yml: str
+    expected_error: str

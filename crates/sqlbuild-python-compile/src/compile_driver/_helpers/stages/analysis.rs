@@ -119,6 +119,7 @@ pub(crate) struct AnalysisOptions<'py> {
     pub(crate) prepared_artifacts: Bound<'py, PyAny>,
     /// Whether `--verbose` asked for the slowest rules and the built-in stages.
     pub(crate) verbose: bool,
+    pub(crate) include_node_identities: bool,
 }
 
 impl<'py> AnalysisOptions<'py> {
@@ -351,6 +352,7 @@ impl<'py> Driver<'_, 'py> {
                 .is_truthy()?
                 .then_some(false);
         let request: DiscoveryRequest = DiscoveryRequest {
+            include_node_identities: self.options.include_node_identities,
             sql_analysis_enabled_override: override_analysis,
             extract_output_column_locations: false,
             ..DiscoveryRequest::of(&self.options.project_dir)?

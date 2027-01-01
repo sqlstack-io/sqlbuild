@@ -1,22 +1,21 @@
 //! Loaders for the scalar sections of the project and local configuration files.
 
-use std::collections::BTreeMap;
-
 use crate::project::_helpers::durations::parse_duration;
 use crate::project::_helpers::fields::{
     bool_or_none, coerce_mapping, get, has, key_name, keyed, member, object, object_mapping,
     optional_bool, optional_choice, optional_int, optional_nullable_bool, optional_nullable_int,
     optional_str, optional_text_field, string_sequence, text_or_none, value_or_none,
 };
-use crate::project::_helpers::keys::{Place, validate_allowed_keys};
+use crate::project::_helpers::keys::{Place, problem_failure, validate_allowed_keys};
 use crate::project::_helpers::targets::seconds_value;
 use crate::project::_helpers::values::int_below;
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, ALLOW_WAREHOUSE_ROUND_TRIPS_KEY, AUTO_WIDEN_KEY,
     BUILD_FUNCTIONS_KEY, CANCEL_GRACE_KEY, DEFAULT_RUN_ON, DEFAULT_TEST_TIMEOUT,
     DEFAULT_UNIT_TEST_MAX_REAL_MODELS, DELTA_COMPILE_KEY, DISABLED_VALUE,
-    IGNORE_AUDIT_FAILURES_KEY, RECORD_RUN_HOST_KEY, REQUIRE_DESCRIPTIONS_KEY, RUN_ON_CHOICES,
-    RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY, TEST_TIMEOUT_KEY,
+    IGNORE_AUDIT_FAILURES_KEY, ON_SUB_MILLISECOND_CHOICES, ON_SUB_MILLISECOND_KEY,
+    RECORD_RUN_HOST_KEY, REQUIRE_DESCRIPTIONS_KEY, RUN_ON_CHOICES, RUN_TESTS_KEY,
+    SCENARIO_RUN_ON_KEY, SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY, TEST_TIMEOUT_KEY,
     UNIT_TEST_MAX_REAL_MODELS_KEY, WAREHOUSE_COMMENTS_KEY,
 };
 use crate::project::constants::{
@@ -30,9 +29,8 @@ use crate::project::constants::{
     UNACCOUNTED_PARTITION_POLICIES, USD_PER_CREDIT_KEY, ZERO_FIXED_DURATION, ZERO_FLOAT,
 };
 use crate::project::constants::{
-    CHANGE_COUNTS, CHANGE_REACHES, CHANGES_KEYS, CONTROL_KEYS, MAX_PLAN_SLOTS, MAX_POOL_LIMIT,
-    MIN_SYNC_INTERVAL_SECONDS, MIN_SYNC_RETRY_SECONDS, SEMANTIC_SECTION_KEYS, SYNC_INTERVAL_HELP,
-    SYNC_INTERVAL_OFF, SYNC_RETRY_HELP, TIME_SPINE_KEYS,
+    CHANGE_COUNTS, CHANGE_REACHES, CHANGES_KEYS, MIN_SYNC_INTERVAL_SECONDS, MIN_SYNC_RETRY_SECONDS,
+    SEMANTIC_SECTION_KEYS, SYNC_INTERVAL_OFF, TIME_SPINE_KEYS,
 };
 use crate::project::constants::{GIT_KEYS, SINCE_INCLUDE_KEY, TESTING_KEYS, TESTING_LOCAL_KEYS};
 use crate::project::errors::ConfigFailure;
@@ -41,6 +39,8 @@ use crate::project::models::{
 };
 use crate::project::types::{Entries, Fields, Loaded};
 use dagnet_discovery::models::ConfigValue;
+use dagnet_project::rules::constants::{MAX_PLAN_SLOTS, SYNC_INTERVAL_HELP, SYNC_RETRY_HELP};
+use dagnet_project::rules::main::check_control::check_control;
 use sqlbuild_core::constants::{SEMANTIC_GRANULARITIES, ZERO_DAY_DURATION};
 
 /// A duration setting that is unset: no text and no seconds.
@@ -290,6 +290,15 @@ pub(crate) fn load_settings(payload: Option<&ConfigValue>, file: ConfigFile) -> 
                 mapping,
                 AUTO_WIDEN_KEY,
                 false,
+            )?)),
+        ),
+        (
+            ON_SUB_MILLISECOND_KEY,
+            Built::Value(ConfigValue::String(optional_choice(
+                mapping,
+                ON_SUB_MILLISECOND_KEY,
+                &ON_SUB_MILLISECOND_CHOICES,
+                ON_SUB_MILLISECOND_CHOICES[0],
             )?)),
         ),
         (
@@ -790,107 +799,42 @@ fn grace_failure(file: ConfigFile) -> ConfigFailure {
     )
 }
 
-/// `[control]`: where a signed-in build asks for a sync, how often a location syncs anyway, and how many plans it runs at once.
+/// `[control]`: where a signed-in build asks for a sync, how often a location syncs anyway, and how many plans it runs at once, checked by the shared project rules.
 pub(crate) fn load_control(
     payload: Option<&ConfigValue>,
     file: ConfigFile,
 ) -> Loaded<ControlConfig> {
     let mapping = coerce_mapping(payload, place(file, "control"))?;
-    validate_allowed_keys(mapping, &CONTROL_KEYS, place(file, "control"))?;
-    let server = optional_str(mapping, "server").map_err(|_| {
-        ConfigFailure::at(
-            file,
-            "control.server must be a server origin such as 'https://sqlbuild.example.com'",
-        )
-    })?;
-    let location = optional_str(mapping, "location").map_err(|_| {
-        ConfigFailure::at(file, "control.location must be a non-empty location name")
-    })?;
-    let sync_at_least_every_seconds = match get(mapping, "sync_at_least_every") {
-        None => None,
-        Some(value) => Some(
-            match value {
-                ConfigValue::String(text) => sync_interval(text),
-                _ => Err(SYNC_INTERVAL_HELP),
-            }
-            .map_err(|help| {
-                ConfigFailure::at(file, format!("control.sync_at_least_every {help}"))
-            })?,
-        ),
+    if let Some(value) = payload {
+        check_control(value, None).map_err(|problem| problem_failure(file, problem))?;
+    }
+    let text = |key: &str| match get(mapping, key) {
+        Some(ConfigValue::String(text)) => Some(text.clone()),
+        _ => None,
     };
-    let sync_retry_after_seconds = match get(mapping, "sync_retry_after") {
-        None => None,
-        Some(value) => Some(
-            match value {
-                ConfigValue::String(text) => sync_retry(text),
-                _ => Err(SYNC_RETRY_HELP),
-            }
-            .map_err(|help| ConfigFailure::at(file, format!("control.sync_retry_after {help}")))?,
-        ),
-    };
-    let slots_failure = || {
-        ConfigFailure::at(
-            file,
-            format!("control.plan_slots must be a whole number from 1 to {MAX_PLAN_SLOTS}"),
-        )
+    let seconds = |key: &str, parse: fn(&str) -> Result<u64, &'static str>| match get(mapping, key)
+    {
+        Some(ConfigValue::String(text)) => parse(text)
+            .map(Some)
+            .map_err(|help| ConfigFailure::at(file, format!("control.{key} {help}"))),
+        _ => Ok(None),
     };
     let plan_slots = match get(mapping, "plan_slots") {
-        None => None,
-        Some(ConfigValue::Integer(slots)) if (1..=MAX_PLAN_SLOTS).contains(slots) => {
-            Some(u32::try_from(*slots).map_err(|_| slots_failure())?)
-        }
-        Some(_) => return Err(slots_failure()),
-    };
-    Ok(ControlConfig {
-        server,
-        location,
-        sync_at_least_every_seconds,
-        sync_retry_after_seconds,
-        plan_slots,
-    })
-}
-
-/// A `pools` table at `label`: each pool's limit, by pool name.
-pub(crate) fn load_pools(
-    payload: Option<&ConfigValue>,
-    (label, file): (&str, ConfigFile),
-) -> Loaded<BTreeMap<String, u32>> {
-    let mapping = coerce_mapping(payload, place(file, label))?;
-    let mut pools: BTreeMap<String, u32> = BTreeMap::new();
-    for (key, value) in mapping {
-        let name = key_name(key);
-        if !pool_name(name) {
-            return Err(ConfigFailure::at(
-                file,
-                format!("{label}.{name} must be named with letters, digits, '_' and '-'"),
-            ));
-        }
-        let invalid = || {
+        Some(ConfigValue::Integer(slots)) => Some(u32::try_from(*slots).map_err(|_| {
             ConfigFailure::at(
                 file,
-                format!(
-                    "{label}.{name} must be the pool's limit, a whole number of slots from 1 to \
-                     {MAX_POOL_LIMIT}, such as {name} = 1"
-                ),
+                format!("control.plan_slots must be a whole number from 1 to {MAX_PLAN_SLOTS}"),
             )
-        };
-        let limit: u32 = match value {
-            ConfigValue::Integer(limit) if (1..=MAX_POOL_LIMIT).contains(limit) => {
-                u32::try_from(*limit).map_err(|_| invalid())?
-            }
-            _ => return Err(invalid()),
-        };
-        pools.insert(name.to_owned(), limit);
-    }
-    Ok(pools)
-}
-
-/// Pool names are TOML bare keys: letters, digits, `_` and `-`.
-fn pool_name(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        })?),
+        _ => None,
+    };
+    Ok(ControlConfig {
+        server: text("server"),
+        location: text("location"),
+        sync_at_least_every_seconds: seconds("sync_at_least_every", sync_interval)?,
+        sync_retry_after_seconds: seconds("sync_retry_after", sync_retry)?,
+        plan_slots,
+    })
 }
 
 /// `[changes]`: what `--changed` counts as a change and how far a change reaches downstream.

@@ -1,10 +1,7 @@
 //! Incremental custom-rule evaluation keyed on the compiler facts each invocation read.
 
-use sqlbuild_core::full_compile::constants::{
-    CUSTOM_RULE_OUTSIDE_EDIT, CUSTOM_RULE_PROJECT_WIDE, CUSTOM_RULE_READS_MORE,
-    CUSTOM_RULE_SUBJECTS_NOT_RECORDED, RULES_CACHE_OFF,
-};
-use sqlbuild_core::full_compile::models::FullCompileReason;
+use sqlbuild_core::full_compile::constants::{CUSTOM_RULE_READS_MORE, RULES_CACHE_OFF};
+use sqlbuild_core::full_compile::models::FullCompile;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -48,12 +45,6 @@ use sqlbuild_rules::custom_rule_cache::main::rule_identity::rule_identity as cac
 use sqlbuild_rules::custom_rule_cache::models::RuleIdentityInput;
 
 const PROJECT_SUBJECT: &str = "project";
-/// Why a delta compile cannot rerun a custom rule that reads facts of models it does not compile.
-pub(crate) const READ_MORE: FullCompileReason = CUSTOM_RULE_READS_MORE;
-pub(crate) const PROJECT_WIDE: FullCompileReason = CUSTOM_RULE_PROJECT_WIDE;
-pub(crate) const OUTSIDE_DELTA: FullCompileReason = CUSTOM_RULE_OUTSIDE_EDIT;
-/// The custom-rule cache's subject key of project-wide rules.
-pub(crate) const PROJECT_SUBJECT_KEY: &str = "";
 const MODEL_SUBJECT: &str = "model";
 /// The run one custom-rule evaluation describes.
 pub(crate) struct CustomRun<'a, 'py> {
@@ -116,32 +107,13 @@ pub(crate) fn evaluate_custom_rules_cached<'py>(
     };
     let project_dir: PathBuf = run.project_dir.extract()?;
     let mut digests: FactDigests<'py> = FactDigests::new(run.project, &project_dir)?;
-    let models: Vec<(String, String, Option<String>)> =
-        match sqlbuild_python_base::compile_context::main::delta::injection::injection() {
-            Some(injection) => {
-                let Some(mut rows) = injection.model_subjects.clone() else {
-                    return Err(
-                        sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported(
-                            CUSTOM_RULE_SUBJECTS_NOT_RECORDED,
-                        ),
-                    );
-                };
-                let fresh: Vec<(String, String, Option<String>)> = digests.replay.model_rows()?;
-                for row in &mut rows {
-                    if let Some(found) = fresh.iter().find(|candidate| candidate.0 == row.0) {
-                        row.clone_from(found);
-                    }
-                }
-                rows
-            }
-            None => {
-                let rows: Vec<(String, String, Option<String>)> = digests.replay.model_rows()?;
-                sqlbuild_python_base::compile_context::main::delta::capture::capture(|capture| {
-                    capture.model_subjects = Some(rows.clone());
-                });
-                rows
-            }
-        };
+    let models = digests.replay.model_rows()?;
+    if sqlbuild_python_base::compile_context::main::delta::capturing::capturing() {
+        digests.replay.capture_queries()?;
+        sqlbuild_python_base::compile_context::main::delta::capture::capture(|capture| {
+            capture.model_subjects = Some(models.clone());
+        });
+    }
     let mut model_paths: Vec<String> = models.iter().map(|(path, _, _)| path.clone()).collect();
     model_paths.sort();
     let mut cache: CustomRuleCache = CustomRuleCache::new(
@@ -161,10 +133,20 @@ pub(crate) fn evaluate_custom_rules_cached<'py>(
     if delta.is_some() && !enabled {
         return Err(delta_unsupported(RULES_CACHE_OFF));
     }
-    if let Some(injection) = &delta
-        && let Some(reason) = delta_plan_refusal(&plan, &cache, injection)
-    {
-        return Err(delta_unsupported(reason));
+
+    if let Some(injection) = &delta {
+        for (code, subjects) in &plan {
+            let subjects = subjects.as_deref().unwrap_or(&[]);
+            for subject in subjects
+                .iter()
+                .map(String::as_str)
+                .chain(subjects.is_empty().then_some(""))
+            {
+                if let Some(reads) = cache.stored_readset(code, subject) {
+                    check_reads(code, reads, injection)?;
+                }
+            }
+        }
     }
     if !plan.is_empty() {
         let rules: Vec<(String, HostRuleSubject)> = custom
@@ -188,12 +170,13 @@ pub(crate) fn evaluate_custom_rules_cached<'py>(
         )?;
         host_timings = std::mem::take(&mut host_run.timings);
         let evaluations: Vec<CustomEvaluation> = evaluations(host_run, &mut digests, enabled)?;
-        if let Some(injection) = &delta
-            && !evaluations
-                .iter()
-                .all(|evaluation| delta_safe_evaluation(evaluation, injection))
-        {
-            return Err(delta_unsupported(READ_MORE));
+        if let Some(injection) = &delta {
+            for evaluation in &evaluations {
+                let Some((reads, _)) = &evaluation.cacheable else {
+                    return Err(missing_fact(&evaluation.code, "untracked reads"));
+                };
+                check_reads(&evaluation.code, reads, injection)?;
+            }
         }
         cache.record(py, evaluations)?;
     }
@@ -216,40 +199,24 @@ pub(crate) fn evaluate_custom_rules_cached<'py>(
     )
 }
 
-/// Why a delta can't run `plan`: it runs only its own models' rules that read what it holds.
-fn delta_plan_refusal(
-    plan: &HostPlan,
-    cache: &CustomRuleCache,
-    injection: &DeltaInjection,
-) -> Option<FullCompileReason> {
-    let all_sources: bool = injection.source_names.is_none();
-    for (code, subjects) in plan {
-        let Some(subjects) = subjects else {
-            return Some(PROJECT_WIDE);
-        };
-        for subject in subjects {
-            if !injection.model_paths.contains(subject) {
-                return Some(OUTSIDE_DELTA);
-            }
-            if cache.stored_readset(code, subject).is_some_and(|readset| {
-                !readset
-                    .iter()
-                    .all(|key| delta_safe_fact(key, &injection.model_paths, all_sources))
-            }) {
-                return Some(READ_MORE);
-            }
-        }
+/// Check both the previous reads and the reads actually taken after a branch change.
+fn check_reads(code: &str, reads: &ReadSet, injection: &DeltaInjection) -> PyResult<()> {
+    if let Some(key) = reads.iter().find(|key| {
+        !delta_safe_fact(
+            key,
+            &injection.model_paths,
+            injection.source_names.is_none(),
+        )
+    }) {
+        return Err(missing_fact(code, &key.join(" ")));
     }
-    None
+    Ok(())
 }
 
-/// Whether a delta compile evaluated a custom rule from facts it holds in full.
-fn delta_safe_evaluation(evaluation: &CustomEvaluation, injection: &DeltaInjection) -> bool {
-    let all_sources: bool = injection.source_names.is_none();
-    evaluation.cacheable.as_ref().is_some_and(|(readset, _)| {
-        readset
-            .iter()
-            .all(|key| delta_safe_fact(key, &injection.model_paths, all_sources))
+fn missing_fact(code: &str, fact: &str) -> pyo3::PyErr {
+    delta_unsupported(FullCompile {
+        reason: CUSTOM_RULE_READS_MORE,
+        detail: Some(format!("{code} needs {fact}")),
     })
 }
 
@@ -346,7 +313,8 @@ impl<'py> FactDigests<'py> {
         if let Some(cached) = self.digests.get(key) {
             return Ok(cached.clone());
         }
-        if let Some(injected) =
+
+        if !key.first().is_some_and(|name| name == crate::rules::constants::GRAPH_DEPENDENTS) && let Some(injected) =
             sqlbuild_python_base::compile_context::main::delta::injected_fact_digest::injected_fact_digest(key)
         {
             self.digests.insert(key.clone(), injected.clone());

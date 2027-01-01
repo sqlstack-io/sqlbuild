@@ -23,6 +23,7 @@ from sqlbuild._native import (
     SourceFreshnessRecord,
     SqlLexicalSyntax,
     SqlValue,
+    anchor_file_paths,
     render_insert_source_freshness_records_sql,
 )
 from sqlbuild.adapter.contract._helpers.create_races import rerun_lost_create
@@ -63,6 +64,7 @@ from sqlbuild.adapter.contract.constants import (
     DUCKDB_UTC_TIME_ZONE_SQL,
     LATEST_DUCKDB_STORAGE_VERSION,
     QUALIFIED_NAME_SEPARATOR,
+    RELATIVE_FILE_ROOT_KEY,
     REMOTE_DATABASES_MESSAGE,
     REMOTE_DATABASES_SQL,
 )
@@ -147,6 +149,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         escape_string_prefix=True, nested_block_comments=True
     )
     relation_grants_supported: ClassVar[bool] = False
+    _relative_file_root: str | None = None
 
     execution_duration_limit_seconds: ClassVar[int | None] = CANCELLABLE_DURATION_LIMIT_SECONDS
 
@@ -1143,6 +1146,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
 
         import duckdb
 
+        self.remember_relative_file_root(config)
         if config.get(DUCKDB_DATABASE_KEY) is None:
             raise AdapterUserError(
                 message="the DuckDB connection has no `database`",
@@ -1234,9 +1238,18 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
 
         _ = raw_connection.execute(DUCKDB_UTC_TIME_ZONE_SQL)
 
-    def _execute(self, *, connection: Any, sql: str) -> Any:
-        """Execute a SQL statement against a DuckDB connection."""
+    def remember_relative_file_root(self, config: dict[str, Any]) -> None:
+        """Resolve later statements' relative file paths from the project folder `config` names."""
 
+        root: object = config.get(RELATIVE_FILE_ROOT_KEY)
+        if isinstance(root, str):
+            self._relative_file_root = root
+
+    def _execute(self, *, connection: Any, sql: str) -> Any:
+        """Execute a SQL statement on DuckDB, its relative file paths resolved from the project."""
+
+        if self._relative_file_root is not None:
+            sql = anchor_file_paths(sql, self._relative_file_root)
         log_sql(logger=_LOGGER, sql=sql)
         return rerun_lost_create(
             run=lambda: connection.execute(sql), sql=sql, conflicts=DUCKDB_CREATE_RACE_CONFLICTS

@@ -12,7 +12,7 @@ use crate::platform::models::RunFailureEvent;
 use crate::run_output::models::{RecallBatch, RecallRecord};
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::models::{RunChange, RunChangeRequest, RunClaim};
-use crate::runs::tests::test_types::{ReportedNode, RunFailureSummary};
+use crate::runs::tests::failure_event_test_types::{ReportedNode, RunFailureSummary};
 use dagnet_server::runs::main::execution::change_run_linked::change_run_linked;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
@@ -26,7 +26,7 @@ pub(crate) async fn report(store: &ControlStore, claim: &RunClaim, change: RunCh
     change_run_linked::<SqlRunHost>(
         store,
         (
-            RunAuthority::Worker {
+            RunAuthority::RunProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             },

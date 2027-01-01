@@ -13,6 +13,7 @@ use pyo3::types::PyFrozenSet;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_analysis::python_selection::main::attach_python_jobs_once::attach_python_jobs_once;
+use sqlbuild_analysis::python_selection::main::checked_nodes::checked_nodes;
 use sqlbuild_analysis::python_selection::main::python_node_graph_indexes::python_node_graph_indexes as graph_indexes;
 use sqlbuild_analysis::python_selection::main::resolve_python_sql_nodes::resolve_python_sql_nodes;
 use sqlbuild_analysis::python_selection::main::resolve_python_sql_run_selection::resolve_python_sql_run_selection as run_selection;
@@ -237,6 +238,11 @@ impl<'g> PythonAwareSelection<'g> {
     /// The graph with the needed jobs attached.
     pub fn graph(&self) -> &ProjectGraph {
         &self.graph
+    }
+
+    /// Each Python check's key with the keys of the Python nodes it checks, which it runs with.
+    pub fn checked_nodes(&self) -> BTreeMap<ObjectKey, Vec<ObjectKey>> {
+        checked_nodes(&self.nodes)
     }
 
     /// The SQL keys and Python node `(kind, name)` keys `select` minus `exclude` resolve to.

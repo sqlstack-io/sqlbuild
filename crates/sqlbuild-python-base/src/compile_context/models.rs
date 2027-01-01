@@ -113,9 +113,19 @@ impl PendingRules {
     }
 }
 
+/// Inputs to the whole-project analysis order, before inference fills missing schemas.
+#[derive(Clone, Debug, Default)]
+pub struct AnalysisOrder {
+    pub declared: BTreeSet<String>,
+    pub dependent: BTreeSet<String>,
+}
+
 /// The facts a full compile leaves for its project image beyond its analysis record.
 #[derive(Debug, Default)]
 pub struct ImageCapture {
+    pub order: AnalysisOrder,
+    /// Validated (name, relative path) pairs, empty when discovery must load providers.
+    pub provider_paths: Vec<(String, String)>,
     /// The sources functions and audits read, which a delta compile always keeps.
     pub pinned_sources: BTreeSet<String>,
     /// The sources each SQL test file reads, which a delta compile keeps when it reruns it.
@@ -136,6 +146,8 @@ pub struct ImageCapture {
     pub test_chains: Vec<CapturedTest>,
     /// Each project model's `(path, name, materialized)`, when custom rules ran.
     pub model_subjects: Option<Vec<(String, String, Option<String>)>>,
+    /// Compiled query text and source position by model path, only for custom rules.
+    pub rule_queries: BTreeMap<String, (String, String)>,
     /// Each compiled model's `(name, relative path, upstream (kind, name) pairs)`.
     pub models: Vec<CapturedModel>,
     /// Each report diagnostic as its JSON item text, with what it names.
@@ -201,6 +213,11 @@ pub struct CapturedTest {
 /// What a delta compile hands the stages it reruns for the changed models.
 #[derive(Debug, Default)]
 pub struct DeltaInjection {
+    pub order: AnalysisOrder,
+    /// Unchanged compiled files to keep during the stale-file walk after a deletion.
+    pub retained_outputs: Option<Vec<std::path::PathBuf>>,
+    /// Validated (name, relative path) pairs, empty when discovery must load providers.
+    pub provider_paths: Vec<(String, String)>,
     /// Model files to discover, as project-relative POSIX paths.
     pub model_paths: BTreeSet<String>,
     /// SQL test files to discover, as project-relative POSIX paths.
@@ -223,6 +240,8 @@ pub struct DeltaInjection {
     pub fact_digests: BTreeMap<Vec<String>, String>,
     /// Each project model's `(path, name, materialized)`, the custom-rule subjects.
     pub model_subjects: Option<Vec<(String, String, Option<String>)>>,
+    /// Compiled query text and source position by model path, only for custom rules.
+    pub rule_queries: BTreeMap<String, (String, String)>,
     /// The files that changed since the stored compile, as project-relative POSIX paths.
     pub changed_paths: BTreeSet<String>,
     /// Where loaded YAML documents are kept for later delta compiles.

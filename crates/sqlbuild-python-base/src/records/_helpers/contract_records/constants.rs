@@ -259,6 +259,7 @@ const R_SETTINGS_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("allow_missing_secrets", FieldDefault::False),
         FieldSpec::new("allow_warehouse_round_trips", FieldDefault::False),
         FieldSpec::new("auto_widen", FieldDefault::False),
+        FieldSpec::new("on_sub_millisecond", FieldDefault::Text("fail")),
         FieldSpec::new("ignore_audit_failures", FieldDefault::False),
         FieldSpec::new("run_tests", FieldDefault::None),
         FieldSpec::new("build_functions", FieldDefault::None),

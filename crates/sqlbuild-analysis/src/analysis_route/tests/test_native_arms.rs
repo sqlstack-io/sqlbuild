@@ -129,7 +129,7 @@ fn given_model_sql_when_probing_a_dialects_parser_then_only_sql_it_reads_whole_h
                 .collect(),
         };
         assert_eq!(
-            native_gap(test_case.dialect, &check),
+            native_gap(test_case.dialect, &check, &Default::default()),
             Ok(test_case.expected_gap),
             "{}: {}",
             test_case.dialect.name(),

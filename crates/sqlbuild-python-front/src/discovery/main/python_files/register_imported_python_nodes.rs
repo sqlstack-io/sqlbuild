@@ -4,9 +4,9 @@ use crate::discovery::_helpers::python_files::imported_providers::bind_event_exp
 use crate::discovery::_helpers::python_files::imported_providers::discover_event_exporter_declarations;
 use crate::discovery::_helpers::python_files::imported_providers::discover_provider_classes;
 use crate::discovery::_helpers::python_files::imported_python_nodes::discover_hook_functions;
+use crate::discovery::_helpers::python_files::imported_python_nodes::discover_python_node_functions;
 use crate::discovery::main::python_files::discover_event_exporter_functions::discover_event_exporter_functions;
 use crate::discovery::main::python_files::discover_materialization_files::discover_materialization_files;
-use crate::discovery::main::python_files::discover_python_node_functions::discover_python_node_functions;
 use pyo3::prelude::{Bound, PyModule, PyResult};
 use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;

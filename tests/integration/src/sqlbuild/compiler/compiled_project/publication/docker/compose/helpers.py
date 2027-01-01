@@ -256,6 +256,13 @@ class ComposeStack:
         )
         self.environment["SQLBUILD_LOCATION_TOKEN"] = bearer.strip()
 
+    def wait_removed(self, container: str, timeout: float = 60) -> None:
+        """Wait until the server removed `container`; the engine may list an exit late."""
+        deadline: float = time.monotonic() + timeout
+        while self.docker("ps", "--all", "--quiet", "--filter", f"name={container}").stdout.strip():
+            assert time.monotonic() < deadline, f"{container} was never removed"
+            time.sleep(0.5)
+
     def redeploy(self, version: str) -> None:
         self.environment["SQLBUILD_LOCATION_IMAGE"] = f"{self.name}:{version}"
         self.compose("up", "-d", "--no-deps", "location")

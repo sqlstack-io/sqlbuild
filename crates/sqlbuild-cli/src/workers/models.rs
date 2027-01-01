@@ -1,15 +1,17 @@
 //! SQL run claims retained by the scheduler until reaping.
-use dagnet_cli::workers::models::WorkerExit;
-use dagnet_server::launchers::models::{Relaunch, WorkerChild};
+use dagnet_cli::run_processes::models::RunProcessExit;
+use dagnet_server::sandbox_workers::models::{Relaunch, RunProcessChild};
 use sqlbuild_orchestration::runs::models::RunClaim;
 use std::time::Instant;
 #[derive(Debug)]
 pub(crate) struct ClaimedWorker {
     pub(super) claim: RunClaim,
-    pub(super) child: Option<WorkerChild>,
+    pub(super) child: Option<RunProcessChild>,
     pub(super) stopping: Option<(Instant, &'static str)>,
-    pub(super) exit: Option<WorkerExit>,
+    pub(super) exit: Option<RunProcessExit>,
     pub(super) launch_failure: Option<&'static str>,
+    /// Why the container API refused the launch, which the run's ending names.
+    pub(super) launch_refusal: Option<String>,
     /// Supervision resumed after a scheduler restart rather than from this scheduler's launch.
     pub(super) recovered: bool,
     /// The worker was killed because a person forced its cancel, rather than after the grace period.

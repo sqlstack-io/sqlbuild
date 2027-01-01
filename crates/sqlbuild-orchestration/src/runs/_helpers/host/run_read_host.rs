@@ -21,6 +21,11 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
 impl RunReadHost for SqlRunHost {
+    /// A page is shared until a change arrives; `shown_runs` withholds each reader's values on its own copy.
+    fn copy_run_page(runs: &[RunRecord]) -> Option<Vec<RunRecord>> {
+        Some(runs.to_vec())
+    }
+
     async fn shown_runs(
         transaction: ControlTransaction,
         principal_id: Uuid,

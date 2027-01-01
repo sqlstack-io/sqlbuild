@@ -6,6 +6,7 @@ pub mod discover_python_function_files;
 pub mod discover_python_node_functions;
 pub mod install_recall_writer;
 pub mod node_identity;
+pub mod own_retry_assets;
 pub mod provider_by_name;
 pub mod provider_usages;
 pub mod register_imported_python_nodes;

@@ -1,0 +1,8 @@
+# A second job retrying the same asset differently: naming both conflicts unless the asset retries itself.
+name = "hourly_export_job"
+description = "The order export again, retried twice."
+select = "flaky_export"
+
+[retry]
+attempts = 2
+delay_seconds = 0

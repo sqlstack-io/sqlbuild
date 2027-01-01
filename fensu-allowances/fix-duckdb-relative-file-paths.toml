@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 12
+reason = "Recording the project folder DuckDB and MotherDuck statements resolve relative file paths from, unless the connection sets file_search_path, and keeping it out of sqb debug's connection settings."

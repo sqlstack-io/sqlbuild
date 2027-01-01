@@ -268,7 +268,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
             let failed = start_run(store, &lease, &request(scope, 4, 0, &["products"])).await;
             change_run::<SqlRunHost>(
                 store,
-                RunAuthority::Worker {
+                RunAuthority::RunProcess {
                     run_id: failed.request.run_id,
                     claim_id: failed.claim_id,
                 },
@@ -478,7 +478,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                             RunChange::Finished {
                                 outcome: RunOutcome::Failed,
                                 reason: "worker lost".into(),
-                                reason_code: Some(RunReasonCode::WorkerLost),
+                                reason_code: Some(RunReasonCode::RunProcessLost),
                                 exit_code: None,
                                 help: None,
                             },

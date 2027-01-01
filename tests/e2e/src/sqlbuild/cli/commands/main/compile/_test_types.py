@@ -70,6 +70,16 @@ class VariedCompileCacheTestCase:
 
 
 @dataclass(frozen=True)
+class MacroScalingTestCase:
+    description: str
+    sections: int
+    files: Callable[[int], dict[str, str]]
+    models: int
+    metric: str
+    expected_max_ratio: float
+
+
+@dataclass(frozen=True)
 class CompilePerformanceGuardTestCase:
     description: str
     model_count: int
@@ -1213,6 +1223,17 @@ class DeltaCompileProjectShapeTestCase:
     expected_delta_line: bool
     stored_edits: tuple[tuple[str, str, str], ...] = ()
     expected_difference: None = None
+
+
+@dataclass(frozen=True)
+class CustomRuleRegionTestCase:
+    description: str
+    edits: tuple[tuple[str, str, str], ...]
+    env: dict[str, str]
+    expected_stderr_line: str
+    final_env: dict[str, str]
+    stored_edits: tuple[tuple[str, str, str], ...] = ()
+    final_edits: tuple[tuple[str, str, str], ...] = ()
 
 
 @dataclass(frozen=True)

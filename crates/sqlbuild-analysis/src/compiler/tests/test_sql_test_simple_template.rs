@@ -1,9 +1,8 @@
-use std::collections::HashMap;
-use std::sync::Mutex;
-
 use sqlbabel_syntax::Dialect;
 
-use crate::compiler::_helpers::sql_tests::planning::{analysis_template, parsed_analysis_template};
+use crate::compiler::_helpers::sql_tests::planning::{
+    analysis_template, uncached_analysis_template,
+};
 use crate::compiler::_helpers::sql_tests::rendering::sql_test_parser;
 use crate::compiler::_helpers::sql_tests::simple_template::simple_analysis_template;
 use crate::compiler::tests::simple_template_helpers::{
@@ -124,7 +123,7 @@ SELECT id, amount FROM final"#;
     let patterns = template_patterns();
     for test_case in test_cases {
         let parser = sql_test_parser(Some(test_case.dialect)).expect(test_case.description);
-        let expected = parsed_analysis_template(test_case.sql, (parser, &patterns));
+        let expected = uncached_analysis_template(test_case.sql, (parser, &patterns));
         let fast = simple_analysis_template(test_case.sql, test_case.dialect, &patterns);
         assert_eq!(
             fast.is_some(),
@@ -138,9 +137,8 @@ SELECT id, amount FROM final"#;
             "{}",
             test_case.description
         );
-        let cache = Mutex::new(HashMap::new());
-        let actual =
-            analysis_template(test_case.sql, (parser, &patterns), &cache).expect("template cache");
+        let cache = Default::default();
+        let actual = analysis_template(test_case.sql, (parser, &patterns), &cache);
         assert_eq!(actual, expected, "{}", test_case.description);
     }
 }

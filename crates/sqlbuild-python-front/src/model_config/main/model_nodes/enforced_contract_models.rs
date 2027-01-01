@@ -2,11 +2,11 @@
 
 use std::collections::HashSet;
 
+use dagnet_core::templates::models::TemplateOptions;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyStringMethods};
 use sqlbuild_model_config::config_values::main::config_entry::config_entry;
 use sqlbuild_model_config::model_validation::constants::ENFORCED_CONTRACT;
-use sqlbuild_model_config::templates::models::TemplateOptions;
 use sqlbuild_model_config::types::AuthoredNode;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 

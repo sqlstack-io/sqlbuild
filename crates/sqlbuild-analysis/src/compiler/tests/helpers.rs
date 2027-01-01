@@ -1,6 +1,7 @@
-use std::collections::{HashMap, HashSet};
+use crate::analysis_route::models::ParseFacts;
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Barrier, Mutex};
+use std::sync::{Arc, Barrier};
 
 use serde_json::{Value, json};
 
@@ -171,7 +172,7 @@ pub(crate) fn set_operation_expected_ctes_validate_every_branch() -> bool {
 }
 
 pub(crate) fn concurrent_requests_initialize_shared_template_once() -> bool {
-    let templates = Arc::new(Mutex::new(HashMap::new()));
+    let templates = Arc::new(ParseFacts::default());
     let starts = Arc::new(Barrier::new(4));
     let initializations = Arc::new(AtomicUsize::new(0));
     let threads = (0..4)
@@ -181,15 +182,10 @@ pub(crate) fn concurrent_requests_initialize_shared_template_once() -> bool {
             let initializations = Arc::clone(&initializations);
             std::thread::spawn(move || {
                 starts.wait();
-                crate::compiler::_helpers::sql_tests::planning::cached_analysis_template(
-                    "SELECT 1",
-                    &templates,
-                    || {
-                        initializations.fetch_add(1, Ordering::Relaxed);
-                        None
-                    },
-                )
-                .expect("test assumption must hold")
+                templates.read("duckdb", "SELECT 1", || {
+                    initializations.fetch_add(1, Ordering::Relaxed);
+                    None::<()>
+                })
             })
         })
         .collect::<Vec<_>>();

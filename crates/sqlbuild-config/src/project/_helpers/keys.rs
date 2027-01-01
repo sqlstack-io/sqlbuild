@@ -1,11 +1,12 @@
 //! Rejection of unknown and removed keys in configuration mappings.
 
-use crate::project::constants::{LISTED_SUPPORTED_KEYS_LIMIT, SUGGESTION_CUTOFF};
 use crate::project::errors::ConfigFailure;
 use crate::project::models::ConfigFile;
 use crate::project::types::{Entries, Loaded};
-use dagnet_core::text::main::close_matches::close_matches;
 use dagnet_discovery::models::ConfigValue;
+use dagnet_project::rules::main::check_keys::check_keys;
+use dagnet_project::rules::main::unsupported_keys_help::unsupported_keys_help;
+use dagnet_project::rules::models::Problem;
 
 /// Where a mapping lives: its file and the label messages name it by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,51 +38,23 @@ fn unknown_keys<'a>(mapping: &'a Entries, allowed: &[&str]) -> Vec<&'a str> {
     )
 }
 
-/// `unsupported_keys_help`: the nearest supported key for each unsupported key.
-pub(crate) fn unsupported_keys_help(keys: &[&str], supported: &[&str]) -> String {
-    let candidates = sorted_unique(supported.iter().copied());
-    let suggestions: Vec<String> = keys
-        .iter()
-        .filter_map(|key| {
-            let nearest = close_matches(key, &candidates, 1, SUGGESTION_CUTOFF)
-                .into_iter()
-                .next()?;
-            Some(if keys.len() == 1 {
-                format!("'{nearest}'")
-            } else {
-                format!("'{nearest}' for '{key}'")
-            })
-        })
-        .collect();
-    if !suggestions.is_empty() {
-        return format!("did you mean {}?", suggestions.join(", "));
-    }
-    if candidates.len() <= LISTED_SUPPORTED_KEYS_LIMIT {
-        return format!("supported keys: {}", candidates.join(", "));
-    }
-    "remove the key; see the reference for supported keys".to_owned()
-}
-
 /// `_validate_allowed_keys`: reject keys outside `allowed`, listing the allowed keys.
 pub(crate) fn validate_allowed_keys(
     mapping: &Entries,
     allowed: &[&str],
     place: Place<'_>,
 ) -> Result<(), ConfigFailure> {
-    let unknown = unknown_keys(mapping, allowed);
-    if unknown.is_empty() {
-        return Ok(());
+    check_keys(mapping, allowed, place.label)
+        .map_err(|problem| problem_failure(place.file, problem))
+}
+
+/// A shared project rule's `problem` as a failure in `file`.
+pub(crate) fn problem_failure(file: ConfigFile, problem: Problem) -> ConfigFailure {
+    let failure = ConfigFailure::at(file, problem.message);
+    match problem.help {
+        Some(help) => failure.with_help(help),
+        None => failure,
     }
-    let listed = sorted_unique(allowed.iter().copied()).join(", ");
-    Err(ConfigFailure::at(
-        place.file,
-        format!(
-            "{} contains unknown key(s): {}. Allowed keys: {listed}",
-            place.label,
-            unknown.join(", ")
-        ),
-    )
-    .with_help(unsupported_keys_help(&unknown, allowed)))
 }
 
 /// `reject_unknown_mapping_keys`: the same check with the shared YAML-section wording.

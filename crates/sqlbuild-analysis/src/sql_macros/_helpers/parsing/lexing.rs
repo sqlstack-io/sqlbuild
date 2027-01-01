@@ -429,6 +429,10 @@ pub(crate) fn at_constructs(
         return Ok(Vec::new());
     }
     let scanned: Vec<Token> = tokens_with(sql, syntax)?;
+    Ok(scanned_constructs(sql, &scanned))
+}
+
+pub(crate) fn scanned_constructs(sql: &str, scanned: &[Token]) -> Vec<AtConstruct> {
     let mut found: Vec<AtConstruct> = Vec::new();
     for (index, token) in scanned.iter().enumerate() {
         if !token.is(sql, "@") {
@@ -458,7 +462,7 @@ pub(crate) fn at_constructs(
             let Some(open) = scanned.get(index + 4).filter(|open| open.is(sql, "(")) else {
                 continue;
             };
-            let Some(close) = closing_token(sql, &scanned, index + 4) else {
+            let Some(close) = closing_token(sql, scanned, index + 4) else {
                 continue;
             };
             let end: usize = scanned[close].end;
@@ -486,7 +490,7 @@ pub(crate) fn at_constructs(
             });
         }
     }
-    Ok(found)
+    found
 }
 
 /// Each outer SQL macro call of `sql` and whether it stands in a Python macro call's arguments.

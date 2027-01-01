@@ -127,7 +127,7 @@ pub const SHAPES_REACH_TOO_FAR: FullCompileReason =
     FullCompileReason::expected("shapes_reach_too_far", "changed shapes reach too far");
 pub const CUSTOM_RULE_READS_MORE: FullCompileReason = FullCompileReason::expected(
     "custom_rule_reads_more",
-    "a custom rule read more than the changed models",
+    "a custom rule needs an unavailable fact: {}",
 );
 pub const CUSTOM_RULE_PROJECT_WIDE: FullCompileReason = FullCompileReason::expected(
     "custom_rule_project_wide",

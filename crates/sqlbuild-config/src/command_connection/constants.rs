@@ -10,6 +10,14 @@ pub const CONNECTION_SOURCE_KEY: &str = "source";
 pub const DBT_PROFILE_CONNECTION_SOURCE: &str = "dbt_profile";
 pub const DUCKDB_ADAPTER: &str = "duckdb";
 pub const DUCKDB_MEMORY_DATABASE: &str = ":memory:";
+/// The connection key holding the folder DuckDB and MotherDuck statements resolve relative file paths from: the project's.
+pub const RELATIVE_FILE_ROOT_KEY: &str = "relative_file_root";
+/// The adapters whose statements read local files relative to where they run.
+pub const RELATIVE_FILE_ADAPTERS: [&str; 2] = ["duckdb", "motherduck"];
+/// The connection key of the DuckDB settings applied on connect.
+pub const DUCKDB_SETTINGS_KEY: &str = "settings";
+/// The DuckDB setting naming folders it searches for relative file paths, so a connection setting it keeps its relative paths.
+pub const FILE_SEARCH_PATH_SETTING: &str = "file_search_path";
 /// The name prefix of the in-memory database a configured `:memory:` resolves to, one per project in a process.
 pub const DUCKDB_PROCESS_MEMORY_DATABASE_PREFIX: &str = ":memory:sqlbuild_";
 /// Hex digits of the project directory's hash that name its in-memory database.

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -19,6 +19,7 @@ class DebugJsonCliTestCase:
     command: tuple[str, ...]
     expected_success: bool
     expected_check_tail: list[dict[str, str]]
+    expected_setting_labels: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

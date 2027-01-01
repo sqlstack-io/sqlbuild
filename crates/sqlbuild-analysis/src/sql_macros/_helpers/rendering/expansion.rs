@@ -6,7 +6,9 @@ use crate::analysis_route::types::NativeDialect;
 use crate::sql_macros::_helpers::parsing::body::{
     expand_body, macro_parser, with_line_comment_closed,
 };
-use crate::sql_macros::_helpers::parsing::lexing::{AtConstruct, at_constructs, outer_sql_calls};
+use crate::sql_macros::_helpers::parsing::lexing::{
+    AtConstruct, outer_sql_calls, scanned_constructs,
+};
 use crate::sql_macros::_helpers::parsing::lexing::{Token, line_column, tokens, tokens_with};
 use crate::sql_macros::_helpers::parsing::literal_positions::{
     LiteralRules, literal_error, non_literal_use,
@@ -17,7 +19,9 @@ use crate::sql_macros::_helpers::rendering::arguments::{
 };
 use crate::sql_macros::_helpers::rendering::cte_rename::{renamed_ctes, take_cte_argument};
 use crate::sql_macros::_helpers::rendering::placement::top_level_parts;
-use crate::sql_macros::_helpers::rendering::placement::{CallSite, cte_names, select_names};
+use crate::sql_macros::_helpers::rendering::placement::{
+    CallSite, ClauseCursor, QueryParts, cte_names, select_names,
+};
 use crate::sql_macros::_helpers::typing::return_types::returns_type_error;
 use crate::sql_macros::_helpers::typing::returns_check::{check_body_returns, check_body_types};
 use crate::sql_macros::_helpers::typing::typed_calls::{shifted, spliced};
@@ -38,18 +42,22 @@ use sqlbuild_sqltext::sql_scan::main::bounded_expansions::bounded_expansions;
 use sqlbuild_sqltext::sql_scan::main::expansion_followed_by::expansion_followed_by;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
-/// The outer SQL macro calls of `text`, or why its `@` constructs could not be read.
+/// The outer SQL macro calls and the same tokens used to place them.
 pub(crate) fn sql_macro_calls(
     text: &str,
     syntax: Option<&LexicalSyntax>,
-) -> Result<Vec<SqlMacroCall>, SqlMacroError> {
-    let constructs: Vec<AtConstruct> = at_constructs(text, syntax).map_err(|_| {
+) -> Result<(Vec<SqlMacroCall>, Vec<Token>), SqlMacroError> {
+    if !text.contains('@') {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let scanned = tokens_with(text, syntax).map_err(|_| {
         SqlMacroError::new(
             INVALID_DEFINITION_CODE,
             "SQL has an unclosed quote or comment",
         )
     })?;
-    let calls: Vec<SqlMacroCall> = outer_sql_calls(&constructs)
+    let constructs = scanned_constructs(text, &scanned);
+    let mut calls: Vec<SqlMacroCall> = outer_sql_calls(&constructs)
         .into_iter()
         .filter_map(|(construct, in_python)| match construct {
             AtConstruct::Sql {
@@ -68,26 +76,12 @@ pub(crate) fn sql_macro_calls(
             _ => None,
         })
         .collect();
-    if calls.iter().all(|call| call.in_python) {
-        return Ok(calls);
+    let mut cursor = ClauseCursor::default();
+    for call in calls.iter_mut().filter(|call| !call.in_python) {
+        let site = cursor.site(text, &scanned, (call.start, call.end, call.end));
+        call.replaced_end = site.list_replaced_end(call.end);
     }
-    let Ok(scanned) = tokens_with(text, syntax) else {
-        return Ok(calls);
-    };
-    Ok(calls
-        .into_iter()
-        .map(|call| {
-            if call.in_python {
-                return call;
-            }
-            let site: CallSite<'_> =
-                CallSite::new(text, &scanned, (call.start, call.end), call.end);
-            SqlMacroCall {
-                replaced_end: site.list_replaced_end(call.end),
-                ..call
-            }
-        })
-        .collect())
+    Ok((calls, scanned))
 }
 
 fn macro_location(definition: &SqlMacroDefinition, line: usize, column: usize) -> SqlMacroLocation {
@@ -138,26 +132,27 @@ pub(crate) fn expand_text<H: SqlMacroHost>(
     context: &TextContext<'_>,
 ) -> Result<ExpandedText, ExpansionFailure<H::Error>> {
     let syntax: Option<&LexicalSyntax> = host.lexical_syntax();
-    let calls: Vec<SqlMacroCall> = sql_macro_calls(context.text, syntax)?;
+    let (calls, scanned) = sql_macro_calls(context.text, syntax)?;
     if calls.is_empty() {
         return Ok(ExpandedText {
             sql: host.render_declarations(context.scope, context.text)?.sql,
             calls: Vec::new(),
         });
     }
-    let scanned: Vec<Token> = tokens_with(context.text, syntax).map_err(|_| {
-        SqlMacroError::new(
-            INVALID_DEFINITION_CODE,
-            "SQL has an unclosed quote or comment",
-        )
-    })?;
     let mut inserted: InsertedNames = InsertedNames::default();
     let mut spliced_text: String = String::with_capacity(context.text.len());
     let mut typed: Vec<TypedCall> = Vec::new();
     let mut cursor: usize = 0;
     let mut expansions: Vec<ExpandedText> = Vec::with_capacity(calls.len());
+    let parts = top_level_parts(context.text, &scanned);
+    let mut clauses = ClauseCursor::default();
     for call in &calls {
-        let (expansion, updated) = expand_call(host, context, (&scanned, inserted), call)?;
+        let (expansion, updated) = expand_call(
+            host,
+            context,
+            ((&scanned, parts.as_ref()), &mut clauses, inserted),
+            call,
+        )?;
         inserted = updated;
         expansions.push(expansion);
     }
@@ -202,10 +197,14 @@ fn unavailable(definition: &SqlMacroDefinition, reason: &str) -> SqlMacroError {
 pub(crate) fn expand_call<H: SqlMacroHost>(
     host: &H,
     context: &TextContext<'_>,
-    caller: (&[Token], InsertedNames),
+    caller: (
+        (&[Token], Option<&QueryParts>),
+        &mut ClauseCursor,
+        InsertedNames,
+    ),
     call: &SqlMacroCall,
 ) -> Result<(ExpandedText, InsertedNames), ExpansionFailure<H::Error>> {
-    let (scanned, inserted) = caller;
+    let ((scanned, parts), clauses, inserted) = caller;
     let definition: Arc<SqlMacroDefinition> = host.definition(context.scope, &call.name)?;
     if let Some(position) = context.stack.iter().position(|name| *name == call.name) {
         let mut chain: Vec<String> = context.stack[position..]
@@ -310,11 +309,10 @@ pub(crate) fn expand_call<H: SqlMacroHost>(
             inserted,
         ));
     }
-    let site: CallSite<'_> = CallSite::new(
+    let site: CallSite<'_> = clauses.site(
         context.text,
         scanned,
-        (call.start, call.end),
-        call.replaced_end,
+        (call.start, call.end, call.replaced_end),
     );
     let checked: bool = matches!(context.scope, SqlMacroScope::Caller) && context.stack.is_empty();
     if let Some(capture) = expansion.captures.first()
@@ -334,14 +332,15 @@ pub(crate) fn expand_call<H: SqlMacroHost>(
     if checked {
         let mut arguments: Vec<ArgumentCheck> = argument_checks(&definition, &bound, &rendered);
         arguments.extend(capture_checks(&definition, &expansion.captures));
-        let check: SqlMacroCheck = SqlMacroCheck {
-            macro_name: definition.name.clone(),
-            scope: call_scope(context.text, scanned, call.start),
-            plain_select: plain_select(context.text, scanned, call.start),
-            arguments,
-            call: None,
-        };
-        if !check.arguments.is_empty() {
+        if !arguments.is_empty() {
+            let check: SqlMacroCheck = SqlMacroCheck {
+                macro_name: definition.name.clone(),
+                scope: parts.map_or(CallScope::Main, |parts| parts.scope_of(call.start)),
+                plain_select: parts
+                    .is_some_and(|parts| parts.plain_select(context.text, scanned, call.start)),
+                arguments,
+                call: None,
+            };
             host.record_check(check, (call.start, call.end));
         }
     }
@@ -529,7 +528,7 @@ fn placed_text(
                 return Err(SqlMacroError::new(MISPLACED_CALL_CODE, format!("CTE-list macro {name}() must be called inside a WITH list"))
                     .helped(format!("call it between CTEs, such as WITH a AS (...), @sql.{name}(a) b AS (...) SELECT ...")));
             }
-            let Some((list, _)) = site.clause() else {
+            let Some((list, _)) = site.clause else {
                 return Err(SqlMacroError::new(
                     MISPLACED_CALL_CODE,
                     format!("CTE-list macro {name}() must be called inside a WITH list"),
@@ -554,7 +553,7 @@ fn placed_text(
                 return Err(SqlMacroError::new(MISPLACED_CALL_CODE, format!("column-list macro {name}() must be called as an item of a select list"))
                     .helped(format!("call it where a column belongs, such as SELECT o.id, @sql.{name}(o) FROM orders AS o")));
             }
-            let Some((list, _)) = site.clause() else {
+            let Some((list, _)) = site.clause else {
                 return Err(SqlMacroError::new(
                     MISPLACED_CALL_CODE,
                     format!(
@@ -782,17 +781,4 @@ fn capture_checks(definition: &SqlMacroDefinition, captures: &[SlotCapture]) -> 
         }
     }
     checks
-}
-
-/// The top-level query part holding the byte `offset` of `text`.
-fn call_scope(text: &str, scanned: &[Token], offset: usize) -> CallScope {
-    match top_level_parts(text, scanned) {
-        Some(parts) => parts.scope_of(offset),
-        None => CallScope::Main,
-    }
-}
-
-/// Whether the call at byte `offset` of `text` stands in its scope's one select.
-fn plain_select(text: &str, scanned: &[Token], offset: usize) -> bool {
-    top_level_parts(text, scanned).is_some_and(|parts| parts.plain_select(text, scanned, offset))
 }

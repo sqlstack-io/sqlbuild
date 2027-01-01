@@ -41,9 +41,6 @@ pub fn header_change(
     ) else {
         return HeaderChange::Unparsed;
     };
-    if !references_read(&parsed.query_sql, upstream) {
-        return unsupported(REFERENCES_CHANGED, relative_path.to_owned());
-    }
     let current: HeaderKeys = header_key_digests(&parsed.header_values);
     let stored_map: BTreeMap<&str, &str> = stored
         .iter()
@@ -60,7 +57,13 @@ pub fn header_change(
         .map(|key| (*key).to_owned())
         .collect();
     if changed.is_empty() {
+        if !references_read(&parsed.query_sql, upstream) {
+            return HeaderChange::ReferencesChanged;
+        }
         return HeaderChange::Unchanged;
+    }
+    if !references_read(&parsed.query_sql, upstream) {
+        return unsupported(REFERENCES_CHANGED, relative_path.to_owned());
     }
     patched(changed, &parsed.header_values, relative_path)
 }

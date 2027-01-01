@@ -2,11 +2,13 @@
 
 use std::collections::HashMap;
 
+use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use sqlbabel_semantics::lineage::models::{Nullability, SchemaColumn};
 use sqlbabel_semantics::lineage::types::LineageSchema;
+use sqlbabel_syntax::Expression;
 
 use crate::analysis_route::main::analysis_route::analysis_route;
-use crate::analysis_route::models::{AnalysisInput, AnalysisRoute, NativeAnalysis};
+use crate::analysis_route::models::{AnalysisInput, AnalysisRoute, NativeAnalysis, ParseFacts};
 use crate::analysis_route::types::NativeDialect;
 use crate::sql_macros::_helpers::parsing::header::unquoted;
 use crate::sql_macros::_helpers::parsing::lexing::{Token, TokenKind, tokens};
@@ -19,7 +21,7 @@ use crate::sql_macros::constants::{
 use crate::sql_macros::models::{
     ArgumentCheck, ArgumentExpectation, CallScope, SlotMapping, SqlMacroCheck, SqlMacroFinding,
 };
-use crate::sql_macros::types::{ProbeColumns, RelationShapes};
+use crate::sql_macros::types::{ArgumentCheckInput, ProbeColumns, RelationShapes};
 
 /// Where one argument's evidence is: a probe's whole column list, or one probe column.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,24 +93,18 @@ fn from_tail(body: &str) -> Option<String> {
     Some(from.map_or_else(String::new, |start| body[start..].to_owned()))
 }
 
-/// The `WITH` prefix and `FROM` tail a probe at `scope` selects through.
-fn scope_frame(sql: &str, parts: &QueryParts, scope: &CallScope) -> Option<(String, String)> {
+/// The number of visible CTEs and the `FROM` tail a probe at `scope` selects through.
+fn scope_frame(sql: &str, parts: &QueryParts, scope: &CallScope) -> Option<(usize, String)> {
     match scope {
         CallScope::WithList => None,
-        CallScope::Main => Some((
-            with_prefix(sql, parts, parts.ctes.len()),
-            from_tail(&sql[parts.main..])?,
-        )),
+        CallScope::Main => Some((parts.ctes.len(), from_tail(&sql[parts.main..])?)),
         CallScope::Cte(name) => {
             let index: usize = parts
                 .ctes
                 .iter()
                 .position(|cte| cte.name.eq_ignore_ascii_case(name))?;
             let body: (usize, usize) = parts.ctes[index].body;
-            Some((
-                with_prefix(sql, parts, index),
-                from_tail(sql[body.0..body.1].trim())?,
-            ))
+            Some((index, from_tail(sql[body.0..body.1].trim())?))
         }
     }
 }
@@ -116,7 +112,8 @@ fn scope_frame(sql: &str, parts: &QueryParts, scope: &CallScope) -> Option<(Stri
 /// The probe listing relation `name`'s columns at `scope`: a `FROM` alias first, then a CTE.
 fn relation_probe(sql: &str, parts: &QueryParts, scope: &CallScope, name: &str) -> Option<String> {
     let bare: String = unquoted(name);
-    let frame: Option<(String, String)> = scope_frame(sql, parts, scope);
+    let frame =
+        scope_frame(sql, parts, scope).map(|(end, tail)| (with_prefix(sql, parts, end), tail));
     if let Some((prefix, tail)) = &frame
         && defines_alias(tail, &bare)
     {
@@ -179,8 +176,60 @@ fn ends_relation(tail: &str, token: &Token) -> bool {
         .any(|keyword| token.is_word(tail, keyword))
 }
 
+/// Last CTE possibly read, counting even aliases, quoted names, strings and comments.
+fn prefix_end(text: &str, names: &HashMap<String, usize>) -> usize {
+    text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .filter(|word| !word.is_empty())
+        .filter_map(|word| names.get(&word.to_ascii_lowercase()))
+        .copied()
+        .max()
+        .unwrap_or(0)
+}
+
+/// Only truncate a valid WITH list whose definitions can refer solely backwards.
+fn prefix_index(
+    sql: &str,
+    parts: &QueryParts,
+    dialect: &str,
+    prefixes: &ParseFacts<Option<()>>,
+) -> Option<HashMap<String, usize>> {
+    let mut names: HashMap<String, usize> = HashMap::new();
+    for (index, cte) in parts.ctes.iter().enumerate() {
+        if !cte
+            .name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            || names
+                .insert(cte.name.to_ascii_lowercase(), index + 1)
+                .is_some()
+        {
+            return None;
+        }
+    }
+    for (index, cte) in parts.ctes.iter().enumerate() {
+        if prefix_end(&sql[cte.body.0..cte.body.1], &names) > index {
+            return None;
+        }
+    }
+    let AnalysisRoute::Native(parser) = analysis_route(Some(dialect)) else {
+        return None;
+    };
+    let prefix = with_prefix(sql, parts, parts.ctes.len());
+    let query = format!("{prefix}SELECT 1");
+    prefixes.read(parser.name(), &query, || match parser.read_whole(&query) {
+        Ok(_) => Some(()),
+        Err(_) => None,
+    })?;
+    Some(names)
+}
+
 /// The probes reading every check's evidence from the analysed query `sql`.
-pub(crate) fn probe_plan(sql: &str, checks: &[SqlMacroCheck]) -> ProbePlan {
+pub(crate) fn probe_plan(
+    sql: &str,
+    checks: &[SqlMacroCheck],
+    dialect: &str,
+    prefixes: &ParseFacts<Option<()>>,
+) -> ProbePlan {
     let mut plan: ProbePlan = ProbePlan::default();
     let parts: Option<QueryParts> = match tokens(sql) {
         Ok(scanned) => top_level_parts(sql, &scanned),
@@ -244,14 +293,21 @@ pub(crate) fn probe_plan(sql: &str, checks: &[SqlMacroCheck]) -> ProbePlan {
         }
         plan.evidence.push(evidence);
     }
+    let names = if scopes.len() > 1 && !parts.ctes.is_empty() {
+        prefix_index(sql, &parts, dialect, prefixes)
+    } else {
+        None
+    };
     for probe in scopes {
-        let Some((prefix, tail)) = scope_frame(sql, &parts, probe.scope) else {
+        let Some((end, tail)) = scope_frame(sql, &parts, probe.scope) else {
             continue;
         };
-        plan.probes.push(format!(
-            "{prefix}SELECT {} {tail}",
-            probe.columns.join(", ")
-        ));
+        let select = format!("SELECT {} {tail}", probe.columns.join(", "));
+        let needed = names
+            .as_ref()
+            .map_or(end, |names| prefix_end(&select, names).min(end));
+        let prefix = with_prefix(sql, &parts, needed);
+        plan.probes.push(format!("{prefix}{select}"));
         let index: usize = plan.probes.len() - 1;
         for (column, (check, argument)) in probe.arguments.into_iter().enumerate() {
             plan.evidence[check][argument] = Some(Evidence::Column(
@@ -523,19 +579,41 @@ fn shown_type(inferred: &str) -> &str {
     }
 }
 
-/// One model's probes' output columns, inferred against its bound relations by the native route.
+/// Parse identical probes together, inferring output types separately for each model's schema.
 pub(crate) fn model_probes(
     dialect: &str,
-    probes: &[String],
-    schema: &RelationShapes,
-) -> Vec<ProbeColumns> {
+    plans: &[ProbePlan],
+    models: &[ArgumentCheckInput<'_>],
+) -> Vec<Vec<ProbeColumns>> {
+    let mut columns: Vec<Vec<ProbeColumns>> = plans
+        .iter()
+        .map(|plan| vec![None; plan.probes.len()])
+        .collect();
     let AnalysisRoute::Native(parser) = analysis_route(Some(dialect)) else {
-        return vec![None; probes.len()];
+        return columns;
     };
-    let schema: ProbeSchema = ProbeSchema::new(schema);
-    let mut columns: Vec<ProbeColumns> = Vec::with_capacity(probes.len());
-    for sql in probes {
-        columns.push(probe_outputs(parser, sql, &schema).and_then(probe_columns));
+    let mut groups: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
+    for (model, plan) in plans.iter().enumerate() {
+        for (index, sql) in plan.probes.iter().enumerate() {
+            groups.entry(sql).or_default().push((model, index));
+        }
+    }
+    let results: Vec<_> = groups
+        .into_par_iter()
+        .flat_map_iter(|(sql, positions)| {
+            let statement = parser.read_whole(sql);
+            positions.into_iter().filter_map(move |(model, index)| {
+                let Ok(tree) = &statement else {
+                    return None;
+                };
+                let schema = ProbeSchema::new(models[model].1);
+                let outputs = probe_outputs(parser, sql, &schema, tree)?;
+                Some((model, index, probe_columns(outputs)))
+            })
+        })
+        .collect();
+    for (model, index, result) in results {
+        columns[model][index] = result;
     }
     columns
 }
@@ -595,12 +673,13 @@ fn schema_columns(columns: &[(String, String)]) -> Vec<SchemaColumn> {
         .collect()
 }
 
-/// The native analysis of probe `sql` over `schema`; `None` where the parser cannot read it whole.
+/// The native analysis of probe `sql` over `schema`.
 fn probe_analysis(
     parser: &dyn NativeDialect,
     sql: &str,
     schema: &ProbeSchema,
-) -> Option<NativeAnalysis> {
+    statement: &Expression,
+) -> NativeAnalysis {
     let input = AnalysisInput {
         sql,
         schema,
@@ -608,10 +687,7 @@ fn probe_analysis(
         extension_functions: &[],
         quoted_ignore_case: false,
     };
-    let Ok(analysis) = parser.analyse(&input) else {
-        return None;
-    };
-    Some(analysis)
+    parser.analyse_statement(statement, &input)
 }
 
 /// The output columns of `sql` over `schema` with their types, unless a star stayed unexpanded.
@@ -619,8 +695,9 @@ pub(crate) fn probe_outputs(
     parser: &dyn NativeDialect,
     sql: &str,
     schema: &ProbeSchema,
+    statement: &Expression,
 ) -> Option<Vec<(String, Option<String>)>> {
-    let analysis: NativeAnalysis = probe_analysis(parser, sql, schema)?;
+    let analysis: NativeAnalysis = probe_analysis(parser, sql, schema, statement);
     if analysis.has_star && !analysis.star_resolved {
         return None;
     }
@@ -639,13 +716,17 @@ pub(crate) fn probe_type_errors(
     sql: &str,
     schema: &ProbeSchema,
 ) -> Vec<(String, String)> {
-    probe_analysis(parser, sql, schema).map_or_else(Vec::new, |analysis| {
-        analysis
-            .diagnostics
-            .into_iter()
-            .map(|finding| (finding.code, finding.message))
-            .collect()
-    })
+    parser.read_whole(sql).map_or_else(
+        |_| Vec::new(),
+        |statement| {
+            let analysis = probe_analysis(parser, sql, schema, &statement);
+            analysis
+                .diagnostics
+                .into_iter()
+                .map(|finding| (finding.code, finding.message))
+                .collect()
+        },
+    )
 }
 
 /// A probe's typed output columns, unless analysis left a star unexpanded.

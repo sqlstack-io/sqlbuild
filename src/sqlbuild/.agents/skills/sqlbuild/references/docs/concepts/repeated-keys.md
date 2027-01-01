@@ -42,7 +42,11 @@ older rows of a repeated key and rows older than the table's, as in
   [Incremental models](incremental.md).
 - The check runs on every build: a first build, a `--full-refresh` and each later run. On a
   first build or a `--full-refresh`, `newest_by` keeps each key's newest row.
-- `append`, `replace_key` and microbatch models keep every row.
+- `append`, `replace_key` and microbatch models keep every row. A `newest_by` from `[defaults]` or
+  `[path_defaults]` doesn't apply to them.
+- In the MODEL header of an `append`, `replace_key` or microbatch model, `newest_by` fails with
+  `P001`: `newest_by requires incremental_strategy merge, or delete_insert with unique_key, outside
+  microbatch`.
 - `newest_by` can't name a `unique_key` or `merge_exclude_columns` column. Set `newest_by` or
   `on_duplicate_keys` in the MODEL header, `[defaults]` or `[path_defaults]`. A layer that sets one
   drops the other from the layers below.

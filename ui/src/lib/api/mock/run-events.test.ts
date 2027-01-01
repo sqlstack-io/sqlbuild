@@ -33,7 +33,7 @@ const SENT: Partial<Record<RunEvent['type'], RegExp>> = {
 };
 
 /** Why a run whose worker was lost or never started ended, as the server words it; the recording keeps only that it was. */
-const LOST = /^the worker (<ended>|exited with code \d+|stopped) without reporting a result$/;
+const LOST = /^the run process (<ended>|exited with code \d+|stopped) without reporting a result$/;
 
 /** Why a job's run failed or was blocked, as the server words it. */
 const REASONS = [/^\S+ failed( in \w+)?( \(\w+\))?$/, /^\S+ was blocked by \S+, which failed$/, /^the command exited with code \d+$/, LOST];
@@ -101,7 +101,7 @@ describe("the mock's runs", () => {
 				if (sent) (expect(e.message, `${run.id} ${e.type}`).toMatch(sent), checked++);
 			}
 			if (run.status === 'skipped' && run.statusReason) (expect(run.statusReason, run.id).toMatch(SKIPPED), skipped++);
-			if (run.failure?.phase === 'worker_start') (expect(run.failure.message, run.id).toMatch(LOST), lost++);
+			if (run.failure?.phase === 'run_process_start') (expect(run.failure.message, run.id).toMatch(LOST), lost++);
 			// A run whose worker was lost has no failure of its own, as a failed node explains it; its reason is the server's.
 			if (run.status === 'failed' && !run.failure && !run.parentRunId && LOST.test(run.statusReason ?? '')) workerLost++;
 			if (!run.parentRunId || run.kind === 'job_group' || !['failed', 'blocked'].includes(run.status) || run.failure || !run.statusReason) continue;

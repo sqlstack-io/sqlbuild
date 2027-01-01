@@ -9,6 +9,7 @@ use pyo3::types::{PyDict, PyDictMethods, PyList, PyTuple};
 use pyo3::{IntoPyObjectExt, pyfunction};
 
 use sqlbuild_python_base::boundary::main::keywords::keywords;
+use sqlbuild_python_base::cli::main::launch_record_withheld::launch_record_withheld;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::registry::native_attr::native_attr;
 use sqlbuild_python_base::records::types::NativeAttr;
@@ -75,6 +76,7 @@ pub(crate) fn invocation_identity<'py>(
         payload.set_item(field, native_field(request, field)?)?;
     }
     payload.set_item("allow_missing_secrets", invocation_allows_missing_secrets())?;
+    payload.set_item("launch_record_withheld", launch_record_withheld(py)?)?;
     payload.set_item("cwd", py.import("os")?.getattr("getcwd")?.call0()?)?;
     payload.set_item("use_color", use_color)?;
     payload.set_item("select", listed(native_field(request, "select")?)?)?;

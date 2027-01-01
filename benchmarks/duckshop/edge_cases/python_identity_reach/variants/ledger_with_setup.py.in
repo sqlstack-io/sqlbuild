@@ -1,0 +1,21 @@
+"""A run-only sink still sets up and releases its provider on every compile."""
+
+from pathlib import Path
+
+from sqlbuild.providers import Provider
+
+
+class OrderLedger(Provider):
+    """Log provider lifecycle calls independently of event delivery."""
+
+    def setup(self, ctx: object) -> None:
+        self.record("setup")
+
+    def teardown(self) -> None:
+        self.record("teardown")
+
+    def record(self, event_type: str) -> None:
+        log = Path(__file__).parents[2] / "logs" / "orders.log"
+        log.parent.mkdir(exist_ok=True)
+        with log.open("a", encoding="utf-8") as stream:
+            stream.write(f"{event_type}\n")

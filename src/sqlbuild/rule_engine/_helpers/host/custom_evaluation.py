@@ -76,7 +76,7 @@ def evaluate_custom_rules(
     selected_rules: tuple[Rule, ...],
     dialect: str = "generic",
     plan: CustomRulePlan | None = None,
-    track_reads: bool = False,
+    reads: FactReads | None = None,
     verify_determinism: bool = False,
     guard: RuntimeGuard | None = None,
     partition: CustomHostPartition | None = None,
@@ -94,7 +94,6 @@ def evaluate_custom_rules(
     facts: RuleFactViews = build_rule_fact_views(
         project=project, project_dir=project_dir, dialect=dialect
     )
-    reads: FactReads | None = FactReads() if track_reads else None
     tracker: _ReadTracker = _ReadTracker(
         reads=reads,
         rules=custom_rules,

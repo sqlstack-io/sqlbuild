@@ -7,8 +7,10 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import replace
+from threading import Event
 from typing import Any
 
+from dagnet.engine.main.stops_build import stops_build
 from dagnet.provider.main.runtime import ProviderContainer, _empty_provider_container
 from dagnet.python_nodes.main.calculate_retry_delay import calculate_retry_delay
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
@@ -16,6 +18,9 @@ from dagnet.python_nodes.models import NodeSetRef, RetryPolicy
 from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
 from dagnet.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from dagnet.runtime.execution_limits.main.bookkeeping_statements import bookkeeping_statements
+from dagnet.runtime.execution_limits.main.enforce_execution_deadline import (
+    enforce_execution_deadline,
+)
 from dagnet.runtime.observability.classes.operation_lifecycle import publish_retry_scheduled
 
 from sqlbuild._native import BuildVerdicts, CostContext, output_node_scope
@@ -77,7 +82,7 @@ def execute_ready_python_node(
     statement_recorder: StatementRecorder,
     logger: logging.Logger | None = None,
     run_state: PythonNodeRunState | None = None,
-    sleep: Callable[[float], None] = time.sleep,
+    sleep: Callable[[float], None] | None = None,
     monotonic: Callable[[], float] = time.monotonic,
     on_result: OwnedResultCallback | None = None,
 ) -> PythonNodeExecutionResult:
@@ -106,7 +111,7 @@ def _execute_ready_node(
     statement_recorder: StatementRecorder,
     logger: logging.Logger | None,
     run_state: PythonNodeRunState,
-    sleep: Callable[[float], None],
+    sleep: Callable[[float], None] | None,
     monotonic: Callable[[], float],
     on_result: OwnedResultCallback | None,
 ) -> PythonNodeExecutionResult:
@@ -194,7 +199,7 @@ def _execute_ready_node_in_cost_scope(
     logger: logging.Logger | None,
     run_state: PythonNodeRunState,
     result_store: Any | None,
-    sleep: Callable[[float], None],
+    sleep: Callable[[float], None] | None,
     monotonic: Callable[[], float],
 ) -> tuple[PythonNodeExecutionResult, str | None]:
     node_kind: PythonNodeKind = PythonNodeKind.ASSET
@@ -296,7 +301,9 @@ def _execute_ready_node_in_cost_scope(
                 node=node,
                 context=context,
                 providers=providers,
-                retry_policy=node.retry,
+                retry_policy=node.retry
+                or _job_retry_policy(runtime.job_retries.get(f"{node_kind.value}:{node.name}")),
+                scope=scope,
                 sleep=sleep,
                 monotonic=monotonic,
             ),
@@ -374,15 +381,33 @@ def _result_record(
     )
 
 
+def _job_retry_policy(retry: tuple[int, int] | None) -> RetryPolicy | None:
+    """A job's `[retry]` as a policy: each rerun `delay_seconds` after the last."""
+
+    if retry is None:
+        return None
+    attempts, delay_seconds = retry
+    return RetryPolicy(
+        max_attempts=attempts,
+        initial_delay_seconds=delay_seconds,
+        backoff_multiplier=1,
+        max_delay_seconds=None,
+        jitter=False,
+    )
+
+
 def _call_node_with_retry(
     *,
     node: ExecutablePythonNode,
     context: AssetContext,
     providers: ProviderContainer | None,
     retry_policy: RetryPolicy | None,
-    sleep: Callable[[float], None],
+    scope: CancelScope,
+    sleep: Callable[[float], None] | None,
     monotonic: Callable[[], float],
 ) -> PythonNodeExecutionResult:
+    """Run the asset, retrying as its policy allows until a cancel or the deadline stops it."""
+
     node_kind: PythonNodeKind = PythonNodeKind.ASSET
     if retry_policy is None:
         with (
@@ -442,7 +467,11 @@ def _call_node_with_retry(
                 except retry_policy.retry_on as error:
                     retry_error = error
                     operation.failed(error=error)
-                    if attempt >= retry_policy.max_attempts or context.cancelled:
+                    if (
+                        attempt >= retry_policy.max_attempts
+                        or context.cancelled
+                        or stops_build(error)
+                    ):
                         raise
                     delay_seconds = calculate_retry_delay(
                         retry_policy=retry_policy,
@@ -469,7 +498,15 @@ def _call_node_with_retry(
                     return result
         if retry_error is None or delay_seconds is None:
             raise ExecutorInputError("Python retry attempt ended without a retry decision")
-        sleep(delay_seconds)
+        if sleep is None:
+            wake: Event = Event()
+            with scope.on_cancel(wake.set):
+                wake.wait(delay_seconds)
+        else:
+            sleep(delay_seconds)
+        if scope.cancelled:
+            raise KeyboardInterrupt
+        enforce_execution_deadline()
         attempt += 1
 
 

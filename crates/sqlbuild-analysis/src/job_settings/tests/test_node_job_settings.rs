@@ -10,7 +10,7 @@ use crate::job_settings::tests::helpers::{
 };
 use crate::job_settings::tests::test_types::{
     JobSelectorFailureTestCase, NodeJobConflictTestCase, NodeJobSettingsTestCase,
-    PythonNodeValuesTestCase,
+    PythonNodeValuesTestCase, RetryConflictHelpTestCase,
 };
 
 #[test]
@@ -225,33 +225,88 @@ fn given_a_named_job_whose_selection_fails_when_resolving_then_it_fails_naming_t
 }
 
 #[test]
-fn given_a_python_node_in_named_jobs_when_resolving_then_it_takes_only_their_warehouse() {
+fn given_a_python_node_in_named_jobs_when_resolving_then_it_takes_their_warehouse_and_retry_unless_it_retries_itself()
+ {
+    let warehouse = || Some(BTreeMap::from([("warehouse", json!("ORDERS_WH"))]));
     let test_cases = [
         PythonNodeValuesTestCase {
-            description: "the warehouse applies; run_tests and [retry] do not",
+            description: "the warehouse and [retry] apply; run_tests does not",
+            kind: "asset",
+            own_retry: false,
             jobs: &["orders_wh_job"],
-            expected_values: Some(BTreeMap::from([("warehouse", json!("ORDERS_WH"))])),
+            expected_values: warehouse(),
+            expected_retry: Some((2, 0)),
             expected_conflict: None,
         },
         PythonNodeValuesTestCase {
             description: "jobs that agree on everything Python nodes take do not conflict",
+            kind: "asset",
+            own_retry: false,
             jobs: &["orders_wh_job", "orders_job"],
-            expected_values: Some(BTreeMap::from([("warehouse", json!("ORDERS_WH"))])),
+            expected_values: warehouse(),
+            expected_retry: Some((2, 0)),
             expected_conflict: None,
         },
         PythonNodeValuesTestCase {
+            description: "a check takes its job's [retry]",
+            kind: "check",
+            own_retry: false,
+            jobs: &["retried_job"],
+            expected_values: Some(BTreeMap::new()),
+            expected_retry: Some((3, 60)),
+            expected_conflict: None,
+        },
+        PythonNodeValuesTestCase {
+            description: "an asset with its own retry policy keeps it, so differing jobs do not conflict",
+            kind: "asset",
+            own_retry: true,
+            jobs: &["retried_job", "retried_fast_job"],
+            expected_values: Some(BTreeMap::new()),
+            expected_retry: None,
+            expected_conflict: None,
+        },
+        PythonNodeValuesTestCase {
+            description: "a loader takes no [retry]",
+            kind: "loader",
+            own_retry: false,
+            jobs: &["retried_job"],
+            expected_values: Some(BTreeMap::new()),
+            expected_retry: None,
+            expected_conflict: None,
+        },
+        PythonNodeValuesTestCase {
+            description: "two [retry] tables conflict on an asset without its own policy",
+            kind: "asset",
+            own_retry: false,
+            jobs: &["retried_job", "retried_fast_job"],
+            expected_values: None,
+            expected_retry: None,
+            expected_conflict: Some(
+                "asset:daily_report is selected through jobs retried_job and retried_fast_job, \
+                 which set [retry] differently (3 attempts, 60s apart and 2 attempts, 0s apart)",
+            ),
+        },
+        PythonNodeValuesTestCase {
             description: "two warehouses conflict",
+            kind: "asset",
+            own_retry: false,
             jobs: &["orders_wh_job", "refunds_wh_job"],
             expected_values: None,
+            expected_retry: None,
             expected_conflict: Some(
                 "asset:daily_report is selected through jobs orders_wh_job and refunds_wh_job, \
                  which set warehouse differently (\"ORDERS_WH\" and \"REFUNDS_WH\")",
             ),
         },
     ];
-    let key = ("asset".to_owned(), "daily_report".to_owned());
     for test_case in test_cases {
-        let resolved = node_values(&key, &strings(test_case.jobs), &declared());
+        let key = (test_case.kind.to_owned(), "daily_report".to_owned());
+        let resolved = node_values(
+            &key,
+            &strings(test_case.jobs),
+            &declared(),
+            test_case.own_retry,
+        );
         let values: Option<BTreeMap<&str, serde_json::Value>> =
             resolved.as_ref().ok().map(|(values, _)| {
                 values
@@ -259,7 +314,11 @@ fn given_a_python_node_in_named_jobs_when_resolving_then_it_takes_only_their_war
                     .map(|(name, value)| (name.as_str(), value.clone()))
                     .collect()
             });
-        let retry = resolved.as_ref().ok().and_then(|(_, retry)| *retry);
+        let retry: Option<(u8, u32)> = resolved
+            .as_ref()
+            .ok()
+            .and_then(|(_, retry)| *retry)
+            .map(|retry| (retry.attempts, retry.delay_seconds));
         let conflict: Option<&str> = resolved
             .as_ref()
             .err()
@@ -267,7 +326,11 @@ fn given_a_python_node_in_named_jobs_when_resolving_then_it_takes_only_their_war
             .map(|conflict| conflict.message.as_str());
         assert_eq!(
             (values, retry, conflict),
-            (test_case.expected_values, None, test_case.expected_conflict),
+            (
+                test_case.expected_values,
+                test_case.expected_retry,
+                test_case.expected_conflict
+            ),
             "{}",
             test_case.description
         );
@@ -403,6 +466,45 @@ fn given_jobs_naming_nodes_differently_when_resolving_then_every_conflict_is_rep
         };
         assert_eq!(
             conflict.message, test_case.expected_message,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_jobs_giving_a_python_node_different_retries_when_resolving_then_a_check_is_told_its_assets_jobs_must_agree()
+ {
+    let test_cases = [
+        RetryConflictHelpTestCase {
+            description: "a check takes its assets' jobs, so it is told to put them on one policy",
+            kind: "check",
+            expected_help: "a check takes the [retry] of its assets' jobs and can't set its own; put \
+                            those jobs on one [retry] policy, set [retry] in only one of them, or \
+                            build with --no-job-settings",
+        },
+        RetryConflictHelpTestCase {
+            description: "an asset is told to make its jobs agree",
+            kind: "asset",
+            expected_help: "make the jobs agree, set [retry] in only one of them, or build with \
+                            --no-job-settings",
+        },
+    ];
+    for test_case in test_cases {
+        let key = (test_case.kind.to_owned(), "daily_report".to_owned());
+        let helps: Vec<String> = node_values(
+            &key,
+            &strings(&["retried_job", "retried_fast_job"]),
+            &declared(),
+            false,
+        )
+        .expect_err("the two [retry] tables conflict")
+        .into_iter()
+        .map(|conflict| conflict.help)
+        .collect();
+        assert_eq!(
+            helps,
+            vec![test_case.expected_help.to_owned()],
             "{}",
             test_case.description
         );

@@ -153,3 +153,9 @@ pub(super) struct RunVerbInheritanceTestCase {
     pub(super) expected_reads_past_runs: bool,
     pub(super) expected_warehouse: &'static str,
 }
+
+pub(super) struct CheckJobsTestCase {
+    pub(super) description: &'static str,
+    /// Each named job's pins, or the refusal's first clause.
+    pub(super) expected_jobs: Result<serde_json::Value, &'static str>,
+}

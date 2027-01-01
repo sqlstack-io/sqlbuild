@@ -25,6 +25,16 @@ class JsonReuseTestCase:
 
 
 @dataclass(frozen=True)
+class ModelRenameTestCase:
+    description: str
+    fixture: str
+    before: str
+    after: str
+    expected_code: str
+    setup: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
 class EditedProjectTestCase:
     description: str
     args: tuple[str, ...]

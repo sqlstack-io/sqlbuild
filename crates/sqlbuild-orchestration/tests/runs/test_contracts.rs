@@ -4,6 +4,8 @@ pub(crate) mod claim_helpers;
 mod cost_budget_helpers;
 #[path = "failure_events/helpers.rs"]
 pub(crate) mod failure_event_helpers;
+#[path = "failure_events/test_types.rs"]
+pub(crate) mod failure_event_test_types;
 #[path = "group_filters/helpers.rs"]
 pub(crate) mod group_filter_helpers;
 #[path = "group_finish/helpers.rs"]
@@ -118,6 +120,8 @@ mod test_run_page_reruns;
 mod test_run_warehouses;
 #[path = "test_selection.rs"]
 mod test_selection;
+#[path = "test_self_retried_members.rs"]
+mod test_self_retried_members;
 #[path = "test_start_message.rs"]
 mod test_start_message;
 #[path = "test_stored_requests.rs"]

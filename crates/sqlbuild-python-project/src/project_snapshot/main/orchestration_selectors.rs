@@ -2,11 +2,10 @@
 
 use std::path::Path;
 
+use dagnet_project::orchestration_files::models::FilePosition;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_analysis::graph::models::ProjectGraph;
-use sqlbuild_discovery::orchestration_files::models::{
-    FilePosition, JobWorkFile, OrchestrationInventory,
-};
+use sqlbuild_discovery::orchestration_files::models::{JobWorkFile, OrchestrationInventory};
 use sqlbuild_python_base::orchestration_reads::main::declared_at::declared_at;
 use sqlbuild_python_base::orchestration_reads::main::imported_declarations::imported_declarations;
 use sqlbuild_python_base::orchestration_reads::models::AuthoredSensor;

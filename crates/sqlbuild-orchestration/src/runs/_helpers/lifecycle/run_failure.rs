@@ -274,7 +274,7 @@ fn failure_phase(
     if never_launched {
         RunFailurePhase::Launch
     } else if never_started {
-        RunFailurePhase::WorkerStart
+        RunFailurePhase::RunProcessStart
     } else if phases.contains(EXECUTION_PHASE) {
         RunFailurePhase::Build
     } else if phases.contains(COMPILED_PHASE) {

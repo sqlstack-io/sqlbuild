@@ -1,9 +1,7 @@
 use crate::header_changes::models::HeaderChange;
 use crate::header_changes::tests::helpers::{edited_change, keys, unsupported};
 use crate::header_changes::tests::test_types::HeaderChangeTestCase;
-use sqlbuild_core::full_compile::constants::{
-    HEADER_CHANGED, NO_RECORDED_HEADER, REFERENCES_CHANGED,
-};
+use sqlbuild_core::full_compile::constants::{HEADER_CHANGED, NO_RECORDED_HEADER};
 
 const STORED: &str =
     "MODEL (materialized view, description 'orders');\nSELECT id FROM __ref(\"customers\")";
@@ -66,13 +64,13 @@ fn given_an_edited_model_header_when_compared_then_the_change_is_classified() {
             ),
         },
         HeaderChangeTestCase {
-            description: "a new reference is unsupported",
+            description: "a new reference requires fresh discovery",
             stored_contents: STORED,
             edited_contents: Some(
                 "MODEL (materialized view, description 'orders');\nSELECT id FROM __ref(\"products\")",
             ),
             recorded: true,
-            expected_change: unsupported(REFERENCES_CHANGED, "sql/models/orders.sql"),
+            expected_change: HeaderChange::ReferencesChanged,
         },
     ];
     for test_case in test_cases {

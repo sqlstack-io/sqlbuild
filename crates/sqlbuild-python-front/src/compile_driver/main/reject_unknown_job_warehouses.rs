@@ -1,11 +1,12 @@
 //! Refuse a job whose `warehouse` setting names a warehouse a target it may run in does not define.
 
+use dagnet_project::orchestration_files::models::FilePosition;
 use pyo3::prelude::{PyResult, Python};
 use serde_json::Value;
 use sqlbuild_analysis::job_settings::constants::WAREHOUSE_SETTING;
 use sqlbuild_config::command_connection::errors::CommandConnectionError;
 use sqlbuild_config::command_connection::main::setting_named_warehouse::setting_named_warehouse;
-use sqlbuild_discovery::orchestration_files::models::{FilePosition, OrchestrationInventory};
+use sqlbuild_discovery::orchestration_files::models::OrchestrationInventory;
 
 use crate::compile_driver::main::session_warehouse_support::session_warehouse_support;
 use crate::compile_driver::models::ProjectConfiguration;

@@ -11,10 +11,12 @@ use sqlbuild_core::constants::ORCHESTRATION_AUTHORING;
 use crate::constants::PYTHON_FILE_SUFFIX;
 use crate::orchestration_files::constants::{
     CALENDAR_KIND, PRIVATE_PREFIX, ROLE_FOLDER_DEPTH, SENSOR_DECORATOR_HELP, SENSOR_KIND,
-    SENSOR_NAME_HELP, SUGGESTION_CUTOFF,
+    SENSOR_NAME_HELP,
 };
-use crate::orchestration_files::errors::FileError;
-use crate::orchestration_files::models::{FilePosition, NamedModule, Positioned};
+use crate::orchestration_files::models::NamedModule;
+use dagnet_project::orchestration_files::errors::FileError;
+use dagnet_project::orchestration_files::models::{FilePosition, Positioned};
+use dagnet_project::rules::constants::SUGGESTION_CUTOFF;
 
 fn file_position(position: SourcePosition) -> FilePosition {
     FilePosition {

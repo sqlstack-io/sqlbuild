@@ -3605,6 +3605,7 @@ class PreparedCompileArtifacts:
 def format_sql_json(request_json: str) -> str: ...
 def query_fingerprint(sql: str, dialect: str) -> str: ...
 def reserves_relation_name(dialect: str, word: str) -> bool: ...
+def anchor_file_paths(sql: str, root: str) -> str: ...
 def lint_sql_json(request_json: str) -> str: ...
 def prepare_lint_sql(
     request: LintPreparationRequest,
@@ -5397,7 +5398,7 @@ def discover_materialization_files(
     *, project_dir: Path, providers: tuple[DiscoveredProvider, ...] | None = None
 ) -> tuple[DiscoveredMaterializationFile, ...]: ...
 def discover_provider_classes(
-    *, project_dir: Path, secret_policy: str = ...
+    *, project_dir: Path, secret_policy: str = ..., sink_files: set[Path] | None = ...
 ) -> tuple[DiscoveredProvider, ...]: ...
 def discover_event_exporter_declarations(
     *, project_dir: Path
@@ -12356,6 +12357,7 @@ class SettingsConfig(NativeRecord):
     allow_missing_secrets: bool
     allow_warehouse_round_trips: bool
     auto_widen: bool
+    on_sub_millisecond: str
     ignore_audit_failures: bool
     run_tests: bool | None
     build_functions: bool | None
@@ -12386,6 +12388,7 @@ class SettingsConfig(NativeRecord):
         allow_missing_secrets: bool = ...,
         allow_warehouse_round_trips: bool = ...,
         auto_widen: bool = ...,
+        on_sub_millisecond: str = ...,
         ignore_audit_failures: bool = ...,
         run_tests: bool | None = ...,
         build_functions: bool | None = ...,
@@ -15746,6 +15749,7 @@ class CompilePipelineResult(NativeRecord):
     node_warehouses: dict[CompiledObjectKey, str]
     node_query_tags: dict[CompiledObjectKey, str]
     python_node_warehouses: dict[str, str]
+    python_node_retries: dict[str, tuple[int, int]]
     compile_seconds: float | None
     planning_seconds: float | None
     def __init__(
@@ -15761,6 +15765,7 @@ class CompilePipelineResult(NativeRecord):
         node_warehouses: dict[CompiledObjectKey, str] = ...,
         node_query_tags: dict[CompiledObjectKey, str] = ...,
         python_node_warehouses: dict[str, str] = ...,
+        python_node_retries: dict[str, tuple[int, int]] = ...,
         compile_seconds: float | None = ...,
         planning_seconds: float | None = ...,
     ) -> None: ...

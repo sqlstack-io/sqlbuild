@@ -43,6 +43,7 @@ use crate::bindings::_helpers::native_host::warehouse_metadata::history_reads_wa
 use dagnet_python::bindings::models::KeywordArguments;
 use serde_json::Value;
 use sqlbuild_analysis::job_settings::constants::WAREHOUSE_SETTING;
+use sqlbuild_config::command_connection::constants::RELATIVE_FILE_ROOT_KEY;
 use sqlbuild_core::process_environment::main::env_file_marker::env_file_marker;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -413,6 +414,9 @@ fn build_report(
         effective_connection(&context, (&adapter_name, &base_connection))?.cast_into()?;
     let adapter_text: String = adapter_name.str()?.extract()?;
     let displayed_config: Bound<'_, PyDict> = connection_config.copy()?;
+    if displayed_config.contains(RELATIVE_FILE_ROOT_KEY)? {
+        displayed_config.del_item(RELATIVE_FILE_ROOT_KEY)?;
+    }
     if adapter_text == SQLSERVER_ADAPTER {
         displayed_config.set_default("encrypt", true)?;
         displayed_config.set_default("trust_server_certificate", false)?;

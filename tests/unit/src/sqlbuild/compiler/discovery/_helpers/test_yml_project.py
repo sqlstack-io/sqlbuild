@@ -1014,35 +1014,6 @@ threads = 2
             expected_dbt_vars={"shared": "local", "threads": 2},
         ),
         LoadLocalConfigTestCase(
-            description="does not expose unsupported project level overrides",
-            repo_files={
-                "sqlbuild_local.toml": """
-default_target = "prod"
-
-[defaults]
-materialized = "table"
-
-[janitor]
-enabled = true
-
-[connection]
-database = "local.duckdb"
-""".strip()
-            },
-            expected_target=None,
-            expected_adapter=None,
-            expected_connection={"database": "local.duckdb"},
-            expected_sql_analysis=True,
-            expected_max_concurrency=1,
-            expected_setting_overrides=frozenset(),
-            expected_vars={},
-            expected_missing_attributes=(
-                "default_target",
-                "defaults",
-                "janitor",
-            ),
-        ),
-        LoadLocalConfigTestCase(
             description="loads local target overrides",
             repo_files={
                 "sqlbuild_local.toml": """
@@ -1115,9 +1086,6 @@ def test_given_local_config_state_when_loading_local_config_then_it_returns_expe
     assert config.vars == test_case.expected_vars
     assert config.dbt.target == test_case.expected_dbt_target
     assert config.dbt.vars == test_case.expected_dbt_vars
-    attribute_name: str
-    for attribute_name in test_case.expected_missing_attributes:
-        assert not hasattr(config, attribute_name)
 
 
 @pytest.mark.parametrize(
@@ -1896,6 +1864,21 @@ concurrency = "many"
 extra_concurrency = 8
 """.strip(),
             expected_error_fragment=r"settings contains unknown key\(s\): extra_concurrency",
+        ),
+        LoadLocalConfigErrorTestCase(
+            description="refuses project-level keys a local file cannot override",
+            local_file_contents="""
+default_target = "prod"
+
+[defaults]
+materialized = "table"
+
+[janitor]
+enabled = true
+""".strip(),
+            expected_error_fragment=(
+                r"the top level contains unknown key\(s\): default_target, defaults, janitor"
+            ),
         ),
         LoadLocalConfigErrorTestCase(
             description="refuses retired local dbt defer clone config as an unknown key",

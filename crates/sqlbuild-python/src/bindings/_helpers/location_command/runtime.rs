@@ -88,28 +88,30 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                     let arguments = location_arguments(py, Some(options.clone()))?;
                     held = None;
                     plan_upstream = None;
+                    let startup = publication.seed;
                     discover_for_publication(&arguments, publication)?;
                     let mut error_text: Option<String> = None;
-                    let (published, rules) =
-                        match with_set_retries(|| publish_location(py, (&arguments, true))) {
-                            Ok(Ok((published, project, _))) => {
-                                held = Some(project);
-                                (Some(published), None)
-                            }
-                            Ok(Err(rules)) => (None, Some(rules)),
-                            Err(error) => {
-                                write_stderr(
-                                    py,
-                                    &format!("Location compilation/publication failed: {error}\n"),
-                                )?;
-                                let (message, code, help) = error_text_fields(py, &error)?;
-                                let message = message.unwrap_or_else(|| error.to_string());
-                                let failed = generation_failed(generation, message, (code, help));
-                                py.detach(|| emit_dev_event(&failed))?;
-                                error_text = Some(redact_error_text(&error.to_string()));
-                                (None, None)
-                            }
-                        };
+                    let (published, rules) = match with_set_retries(|| {
+                        publish_location(py, (&arguments, Some(startup)))
+                    }) {
+                        Ok(Ok((published, project, _))) => {
+                            held = Some(project);
+                            (Some(published), None)
+                        }
+                        Ok(Err(rules)) => (None, Some(rules)),
+                        Err(error) => {
+                            write_stderr(
+                                py,
+                                &format!("Location compilation/publication failed: {error}\n"),
+                            )?;
+                            let (message, code, help) = error_text_fields(py, &error)?;
+                            let message = message.unwrap_or_else(|| error.to_string());
+                            let failed = generation_failed(generation, message, (code, help));
+                            py.detach(|| emit_dev_event(&failed))?;
+                            error_text = Some(redact_error_text(&error.to_string()));
+                            (None, None)
+                        }
+                    };
                     let (discovered, discover_files) =
                         published_sets(held.as_ref().map(|(discovered, _)| discovered))?;
                     serde_json::to_string(&serde_json::json!({
@@ -257,6 +259,16 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                             }
                         }
                     }
+                } else if let Some(calendar) = request.get("renew_calendar") {
+                    let renewal = serde_json::from_value(calendar.clone()).map_err(|_| {
+                        PyValueError::new_err("runtime received an invalid calendar request")
+                    })?;
+                    let directory = location_arguments(py, Some(options.clone()))?
+                        .value("project_dir")?
+                        .extract::<std::path::PathBuf>()?;
+                    let answer = sqlbuild_python_project::native_host::main::evaluate_calendar::evaluate_calendar(py, &directory, env!("CARGO_PKG_VERSION"), &renewal)
+                        .unwrap_or(dagnet_server::calendars::models::CalendarAnswer::CallbackFailed);
+                    serde_json::to_string(&answer)
                 } else if let Some(trial) = request.get(TRY_SENSOR_REQUEST) {
                     let trial: SensorTrial =
                         serde_json::from_value(trial.clone()).map_err(|_| {

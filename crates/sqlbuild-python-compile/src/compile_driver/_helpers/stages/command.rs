@@ -400,6 +400,8 @@ fn analysis_options<'py>(
         cli_vars: native_field(request, "cli_vars")?,
         profile_flags: native_field(request, "profile_flags")?,
         analysis_selection: selection,
+        include_node_identities: std::env::var_os(crate::frontier::constants::CAPTURE_DIR_ENV_VAR)
+            .is_some_and(|directory| !directory.is_empty()),
         status: status.0.clone(),
         prepared_artifacts: recorders.prepared_artifacts.clone(),
         verbose: native_field(request, "verbose")?.is_truthy()?,

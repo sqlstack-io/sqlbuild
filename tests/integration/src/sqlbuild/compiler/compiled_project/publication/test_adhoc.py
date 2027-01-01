@@ -50,7 +50,7 @@ WAREHOUSE_REFUSAL: str = (
             command=["build", "--select", "customers"],
             expected_permissions=[["run.adhoc", True]],
             expected_status="success",
-            expected_reason="worker executor completed and closed its connections",
+            expected_reason="run process executor completed and closed its connections",
             expected_statements=True,
             expected_customers_tables=1,
         ),

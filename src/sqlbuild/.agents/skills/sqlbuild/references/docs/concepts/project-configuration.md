@@ -346,7 +346,7 @@ Per-directory model defaults accepting any `MODEL()` field (keys match paths bel
 supporting `*` for one segment and `**` for any depth):
 
 ```toml
-[path_defaults."sql/models/staging"]
+[path_defaults.staging]
 materialized = "view"
 tags = ["staging"]
 
@@ -385,13 +385,13 @@ Global feature toggles under `[settings]`:
 | `default_audit_severity` | `"error"` | `"warn"` or `"error"` |
 | `default_audit_run_scope` | `"delta_and_final"` | `"final"` or `"delta_and_final"` |
 | `unit_test_max_real_models` | `10` | Max unmocked models per SQL unit test |
-| `test_timeout`, `cancel_grace` | `"30s"`, `"5s"` | Per-unit-test timeout or `"disabled"`; how long a cancelled Python node's cancel callbacks may run ([Stopping on cancel](python-nodes/overview.md#stopping-on-cancel)) |
-| `scenario_timeout` | none | Per-scenario timeout or `"disabled"` |
+| `test_timeout`, `scenario_timeout`, `cancel_grace` | `"30s"`, none, `"5s"` | Per-unit-test and per-scenario timeouts or `"disabled"`; how long a cancelled Python node's cancel callbacks may run ([Stopping on cancel](python-nodes/overview.md#stopping-on-cancel)) |
 | `test_run_on`, `scenario_run_on` | `"auto"` | `"auto"` (local DuckDB via SQLBabel when supported), `"local"`, or `"warehouse"` |
 | `delta_compile` | `true` | Incrementally recompile edited model/test SQL ([Compiling after an edit](../cli/compile.md#compiling-after-an-edit)) |
 | `allow_missing_secrets` | `false` | `sqlbuild_local.toml` only; skip missing-secret errors in static commands |
 | `allow_warehouse_round_trips` | `false` | Project file only; allow loaders and loads depending on SQL-reading assets ([Warehouse round trips](python-nodes/overview.md#warehouse-round-trips)) |
 | `auto_widen` | `false` | Project file only; let loads, loaders and sinks widen a column SQLLoad infers instead of failing; an entry's own `auto_widen` wins ([When a column's type changes](models/sinks.md#when-a-columns-type-changes)) |
+| `on_sub_millisecond` | `"fail"` | Project file only; `"truncate"` cuts digits finer than a millisecond from timestamps that loads, loaders and sinks write into an existing ClickHouse `DateTime64(3)` column; an entry's own setting wins ([ClickHouse tables another tool made](models/sinks.md#clickhouse-tables-another-tool-made)) |
 | `ignore_audit_failures` | `false` | Continue past failing audits (recorded as `fail`) |
 | `run_tests` | `true` | Run SQL unit tests in builds ([Skipping SQL unit tests](../cli/build.md#skipping-sql-unit-tests)) |
 | `build_functions` | `true` | Create functions in builds ([Building without functions](../cli/build.md#building-without-functions)) |

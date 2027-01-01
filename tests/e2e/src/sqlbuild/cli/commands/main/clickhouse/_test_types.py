@@ -398,6 +398,19 @@ class ClickHouseNativeColumnTypesE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ClickHouseMillisecondCursorLoaderE2ETestCase:
+    """A `delete_insert` loader whose undeclared TIMESTAMP cursor loads into an exporter's
+    `DateTime64(3)` column, under the project's `on_sub_millisecond`."""
+
+    description: str
+    microsecond: int
+    project_settings: str
+    expected_exit_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class ClickHouseLoaderCursorBoundsE2ETestCase:
     """A TIMESTAMP-cursor `delete_insert` loader loaded into ClickHouse three times: in full,
     again from the table's own maximum, then bounded by `bounds`: its calls and the table's rows."""
@@ -524,6 +537,32 @@ class ClickHouseExportedSinkE2ETestCase:
     description: str
     write_strategy: str
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseTimesSinkE2ETestCase:
+    """A replace sink into an exporter's ClickHouse table of `Date` and `DateTime64(3)` columns."""
+
+    description: str
+    seen_at: str
+    expected_exit_code: int
+    expected_rows: tuple[tuple[object, ...], ...]
+    # The sink entry's own keys, after its write_strategy.
+    entry_keys: str = ""
+    # Project settings, as TOML lines under [settings].
+    project_settings: str = ""
+    expected_fragment: str = ""
+
+
+@dataclass(frozen=True)
+class ClickHouseDroppedColumnSinkE2ETestCase:
+    """Two builds of a replace sink whose model's second build lacks a column the table holds."""
+
+    description: str
+    order_by: str
+    expected_second_exit_code: int
+    expected_columns: tuple[tuple[object, ...], ...]
+    expected_fragment: str = ""
 
 
 @dataclass(frozen=True)

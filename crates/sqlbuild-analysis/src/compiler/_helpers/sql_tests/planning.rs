@@ -19,6 +19,7 @@ use regex::Regex;
 use serde::Serialize;
 use sqlbabel_syntax::{Expression, Parsed};
 
+use crate::analysis_route::models::ParseFacts;
 use crate::analysis_route::types::NativeDialect;
 use crate::compiler::_helpers::sql_tests::cte_rename::defined_cte_keys;
 use crate::compiler::_helpers::sql_tests::cte_slices::{SliceDialect, strip_statement_terminators};
@@ -44,7 +45,9 @@ use crate::compiler::_helpers::sql_tests::reader_references::{
 use crate::compiler::_helpers::sql_tests::real_model_limit::{
     RealModelChain, real_model_limit_message,
 };
-use crate::compiler::_helpers::sql_tests::relation_markers::named_marker_calls;
+use crate::compiler::_helpers::sql_tests::relation_markers::{
+    RelationMarker, bind_markers, relation_markers,
+};
 use crate::compiler::_helpers::sql_tests::rendering::{
     RenderRequest, render_comparison_sql, rendered_chain_steps, sql_test_parser,
 };
@@ -169,8 +172,16 @@ pub(crate) struct AnalysisTemplate {
     pub(crate) marker_calls: Arc<[(String, String)]>,
 }
 
-type AnalysisTemplateCell = Arc<OnceLock<Option<AnalysisTemplate>>>;
-type AnalysisTemplateCache = Mutex<HashMap<String, AnalysisTemplateCell>>;
+#[derive(Default)]
+pub(crate) struct AnalysisTemplateCache {
+    queries: ParseFacts<Option<AnalysisTemplate>>,
+    statements: ParseFacts<Option<Arc<ParsedTemplate>>>,
+}
+
+struct ParsedTemplate {
+    names: HashSet<String>,
+    markers: Vec<RelationMarker>,
+}
 
 pub(crate) struct TestFixtures {
     pub(crate) mock_refs: BTreeMap<String, String>,
@@ -574,7 +585,7 @@ pub(crate) fn plan_batch(request: SqlTestPlanBatch) -> Result<SqlTestPlanBatchOu
             .unwrap_or_else(|| "generic".to_string()),
         set_difference_operator: request.set_difference_operator,
         requires_derived_table_aliases: request.requires_derived_table_aliases,
-        analysis_templates: Arc::new(Mutex::new(HashMap::new())),
+        analysis_templates: Arc::default(),
         patterns: SqlTestPatterns::new(request.lexical_syntax)?,
         parser,
         rejects_nested_with,
@@ -1492,8 +1503,7 @@ fn analyze_and_resolve_sql(
         request.query_sql,
         (request.parser, request.patterns),
         request.templates,
-    )?
-    else {
+    ) else {
         return Ok(None);
     };
     let mut generated_state = GeneratedCteState {
@@ -1599,33 +1609,48 @@ pub(crate) fn analysis_template(
     query_sql: &str,
     reader: (&dyn NativeDialect, &SqlTestPatterns),
     templates: &AnalysisTemplateCache,
-) -> Result<Option<AnalysisTemplate>, String> {
-    cached_analysis_template(query_sql, templates, || {
+) -> Option<AnalysisTemplate> {
+    templates.queries.read(reader.0.name(), query_sql, || {
         simple_analysis_template(query_sql, reader.0.name(), reader.1)
-            .or_else(|| parsed_analysis_template(query_sql, reader))
+            .or_else(|| parsed_analysis_template(query_sql, reader, &templates.statements))
     })
 }
 
-/// The template the parser reads whole from `query_sql`, its relation markers read as names.
-pub(crate) fn parsed_analysis_template(
+/// Cache the small facts from a statement, never its syntax tree or another model's bindings.
+fn parsed_analysis_template(
     query_sql: &str,
     (parser, patterns): (&dyn NativeDialect, &SqlTestPatterns),
+    statements: &ParseFacts<Option<Arc<ParsedTemplate>>>,
 ) -> Option<AnalysisTemplate> {
-    let Ok((named_sql, named)) = markers_as_names(query_sql, &patterns.lexical) else {
+    let Ok((sql, named)) = markers_as_names(query_sql, &patterns.lexical) else {
         return None;
     };
-    let mut statements = match parser.parse(&named_sql) {
-        Ok(Parsed { statements, gaps }) if gaps.is_empty() => statements,
-        _ => return None,
-    };
-    if statements.len() != 1 {
-        return None;
-    }
-    let expression = statements.remove(0);
+    let parsed = statements.read(parser.name(), &sql, || {
+        let Ok(Parsed { statements, gaps }) = parser.parse(&sql) else {
+            return None;
+        };
+        let [expression] = statements.as_slice() else {
+            return None;
+        };
+        gaps.is_empty().then(|| {
+            Arc::new(ParsedTemplate {
+                names: top_level_cte_names(expression),
+                markers: relation_markers(expression),
+            })
+        })
+    })?;
     Some(AnalysisTemplate {
-        existing_cte_names: top_level_cte_names(&expression),
-        marker_calls: named_marker_calls(&expression, &named).into(),
+        existing_cte_names: parsed.names.clone(),
+        marker_calls: bind_markers(&parsed.markers, &named).into(),
     })
+}
+
+#[cfg(test)]
+pub(crate) fn uncached_analysis_template(
+    query_sql: &str,
+    reader: (&dyn NativeDialect, &SqlTestPatterns),
+) -> Option<AnalysisTemplate> {
+    parsed_analysis_template(query_sql, reader, &ParseFacts::default())
 }
 
 /// Why SQL tests cannot be planned for a project whose SQL analysis dialect has no native parser.
@@ -1636,27 +1661,6 @@ fn unavailable_sql_tests(dialect: Option<&str>) -> String {
         ),
         None => "SQL tests are unavailable without a SQL analysis dialect".to_owned(),
     }
-}
-
-pub(crate) fn cached_analysis_template<F>(
-    query_sql: &str,
-    templates: &AnalysisTemplateCache,
-    initialize: F,
-) -> Result<Option<AnalysisTemplate>, String>
-where
-    F: FnOnce() -> Option<AnalysisTemplate>,
-{
-    let cached = {
-        let mut cache = templates.lock().map_err(|error| error.to_string())?;
-        if let Some(cached) = cache.get(query_sql) {
-            Arc::clone(cached)
-        } else {
-            let cached = Arc::new(OnceLock::new());
-            cache.insert(query_sql.to_owned(), Arc::clone(&cached));
-            cached
-        }
-    };
-    Ok(cached.get_or_init(initialize).clone())
 }
 
 /// Textually resolved SQL plus the mocks it reached and the top-level mock CTEs it reads.

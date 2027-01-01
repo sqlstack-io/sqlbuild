@@ -1,6 +1,8 @@
 //! One publication indexed for planning: its selector graphs are built once and shared by every command planned over it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use std::sync::OnceLock;
 
 use dagnet_selector_syntax::selector::constants::AUDIT_KIND;
@@ -39,6 +41,8 @@ pub(crate) struct IndexedPublication {
     pub(crate) no_python: PythonIndex,
     /// The values each selector type takes, built when first asked for.
     pub(crate) vocabulary: OnceLock<SelectionVocabulary>,
+    /// The assets whose own retry policy replaces their jobs' `[retry]`.
+    pub(crate) own_retry: BTreeSet<ObjectKey>,
 }
 
 /// The Python nodes a command may select, as the unified selector reads them.
@@ -109,7 +113,14 @@ impl IndexedPublication {
                 .or_default()
                 .push(resource.key.clone());
         }
+        let own_retry: BTreeSet<ObjectKey> = resources
+            .iter()
+            .filter(|resource| resource.own_retry)
+            .filter_map(|resource| resource.key.split_once(':'))
+            .map(|(kind, name)| (kind.to_owned(), name.to_owned()))
+            .collect();
         Self {
+            own_retry,
             audits,
             graph: build_project_graph(&graph_resources),
             with_jobs: [OnceLock::new(), OnceLock::new()],

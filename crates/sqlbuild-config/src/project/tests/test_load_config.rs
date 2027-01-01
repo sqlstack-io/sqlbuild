@@ -352,6 +352,21 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             ),
         },
         ProjectFailureTestCase {
+            description: "a local file cannot let timestamps lose their finer digits",
+            project: PROJECT,
+            local: "[settings]\non_sub_millisecond = \"truncate\"\n",
+            expected_failure: failure_at(
+                ConfigFile::Local,
+                "cannot set [settings] on_sub_millisecond; it is a shared project policy that only \
+                 sqlbuild_project.toml can set",
+                Some(
+                    "remove on_sub_millisecond from sqlbuild_local.toml\n  = help: to change the \
+                     policy for everyone, set this in sqlbuild_project.toml:\n            \
+                     [settings]\n\x20           on_sub_millisecond = \"truncate\"",
+                ),
+            ),
+        },
+        ProjectFailureTestCase {
             description: "a local file cannot turn warehouse comments off",
             project: PROJECT,
             local: "[settings]\nwarehouse_comments = false\n",

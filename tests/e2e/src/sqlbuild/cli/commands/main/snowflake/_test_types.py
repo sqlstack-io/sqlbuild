@@ -271,3 +271,24 @@ class NativeArrayLoadE2ETestCase:
     expected_fragment: str
     rows_sql: str
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class FloatArrayLoadE2ETestCase:
+    """A loader's float list loaded into a managed source column declared array(float)."""
+
+    description: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class SnowflakeCursorColumnE2ETestCase:
+    """One cursor column type, loaded incrementally at every grain, then given a newer row."""
+
+    description: str
+    column_type: str
+    # The first build's source rows, then the row added before the second build, as SQL values.
+    rows: tuple[str, ...]
+    later_row: str
+    expected_first_ids: tuple[int, ...]
+    expected_later_ids: tuple[int, ...]

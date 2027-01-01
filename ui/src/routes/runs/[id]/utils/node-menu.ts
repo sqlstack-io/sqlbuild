@@ -12,5 +12,5 @@ export const NODE_MENU: NodeMenuHost<Run> = {
 	// Only a build reruns by node: a clone, janitor, test or seed run reruns from the header's Rerun.
 	rerunsByNode: (run) => run.work.command === 'build' && (run.kind !== 'adhoc' || run.command?.[0] === 'build'),
 	carriedFlags,
-	words: { cancels: 'Its running queries are cancelled and its worker stops.', unwaited: 'without waiting for running queries to end' }
+	words: { cancels: 'Its running queries are cancelled and its run process stops.', unwaited: 'without waiting for running queries to end' }
 };

@@ -17,6 +17,10 @@ use sqlbuild_analysis::binding_locations::main::locate_binding_diagnostics::loca
 use sqlbuild_analysis::binding_locations::models::{
     AuthoredSpan, BindingSource, LocatedDiagnostic, RelatedSpot,
 };
+use sqlbuild_analysis::file_paths::constants::{
+    UNSPLICEABLE_FILE_PATH_CODE, UNSPLICEABLE_FILE_PATH_HELP,
+};
+use sqlbuild_analysis::file_paths::main::model_file_path_diagnostics::model_file_path_diagnostics;
 use sqlbuild_analysis::semantic_validation::models::{DiagnosticRow, Expansion};
 use sqlbuild_analysis::sql_macros::constants::{ARGUMENT_CODE, SUPERSEDED_ANALYSIS_CODE};
 use sqlbuild_analysis::sql_macros::main::marker_free_text::marker_free_text;
@@ -131,8 +135,7 @@ pub(crate) fn analysis_record(
         if let PivotOutcome::Proof(proof) = contract {
             record.proof = Some(proof.clone());
         }
-        record.binding =
-            with_sql_macro_findings(located(input, outcome, session.dialect())?, outcome);
+        record.binding = with_sql_macro_findings(located(input, outcome, &session)?, outcome);
         record.binding_validated = analysed.binding_validated;
     }
     if let Some(proof) = record.proof.as_ref().filter(|proof| proof.output_proven) {
@@ -146,12 +149,19 @@ pub(crate) fn analysis_record(
 fn located(
     input: &ModelInputRecord,
     outcome: &ModelOutcome,
-    dialect: &str,
+    session: &NativeModelAnalysisSession,
 ) -> PyResult<Vec<LocatedDiagnostic>> {
-    let rows: &[DiagnosticRow] = &outcome.analysis.binding_diagnostics;
-    if rows.is_empty() {
+    let dialect: &str = session.dialect();
+    let binding: &[DiagnosticRow] = &outcome.analysis.binding_diagnostics;
+    let file_paths: Vec<DiagnosticRow> = if session.anchors_file_paths() {
+        model_file_path_diagnostics(dialect, outcome).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    if binding.is_empty() && file_paths.is_empty() {
         return Ok(Vec::new());
     }
+    let rows: Vec<DiagnosticRow> = binding.iter().cloned().chain(file_paths).collect();
     let cleaned: Cow<'_, str> = resolved_cleaned_sql(outcome).map_err(compiler_error)?;
     let model_file: &NativeModelFile = input.host.model_file.get();
     let authored: &str = model_file.contents_text();
@@ -191,11 +201,14 @@ fn located(
         expansion: expansion.authored.then_some((expanded, passes.as_slice())),
     };
     let mut located: Vec<LocatedDiagnostic> =
-        locate_binding_diagnostics(rows, &source).map_err(PyValueError::new_err)?;
+        locate_binding_diagnostics(&rows, &source).map_err(PyValueError::new_err)?;
     for diagnostic in &mut located {
         diagnostic.message = marker_free_text(&diagnostic.message).into_owned();
         if let Some(help) = diagnostic.help.as_mut() {
             *help = marker_free_text(help).into_owned();
+        }
+        if diagnostic.code == UNSPLICEABLE_FILE_PATH_CODE {
+            diagnostic.help = Some(UNSPLICEABLE_FILE_PATH_HELP.to_owned());
         }
     }
     Ok(located)

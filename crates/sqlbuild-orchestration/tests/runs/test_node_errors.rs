@@ -110,7 +110,7 @@ fn given_a_failed_node_when_people_read_its_error_then_only_evidence_on_that_nod
                 .expect("a worker's report body");
                 change_run::<SqlRunHost>(
                     store,
-                    RunAuthority::Worker {
+                    RunAuthority::RunProcess {
                         run_id,
                         claim_id: claim.claim_id,
                     },
@@ -334,7 +334,7 @@ fn given_a_nul_in_a_failed_nodes_error_when_reported_then_its_failure_and_messag
                     "claim_id": claim.claim_id, "change": change,
                 }))
                 .expect("a worker's report body");
-                let authority = RunAuthority::Worker {
+                let authority = RunAuthority::RunProcess {
                     run_id,
                     claim_id: claim.claim_id,
                 };

@@ -12,8 +12,8 @@ use crate::adhoc::tests::helpers::{
     nightly_pin, resource, split_group, weekly_pin,
 };
 use crate::adhoc::tests::test_types::{
-    FunctionPinTestCase, GroupAuditRerunTestCase, GroupMemberCommandTestCase, JobPinTestCase,
-    NamedJobsTestCase,
+    CheckJobsTestCase, FunctionPinTestCase, GroupAuditRerunTestCase, GroupMemberCommandTestCase,
+    JobPinTestCase, NamedJobsTestCase,
 };
 
 #[test]
@@ -293,6 +293,58 @@ fn given_jobs_reaching_a_function_when_planned_then_only_a_job_naming_it_gives_i
         assert_eq!(
             planned.map_err(|refusal| refusal.split(',').next().unwrap_or_default().to_owned()),
             test_case.expected_plan.map_err(str::to_owned),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_jobs_giving_a_checks_assets_different_values_when_planned_then_the_check_is_refused() {
+    let resources = [
+        resource("asset:orders_file", &[], &[], Some("python/nodes")),
+        resource("asset:refunds_file", &[], &[], Some("python/nodes")),
+        resource(
+            "check:files_match",
+            &["asset:orders_file", "asset:refunds_file"],
+            &[],
+            Some("python/nodes"),
+        ),
+    ];
+    let mut jobs = PublishedJobs::default();
+    for (name, asset, warehouse) in [
+        ("orders_export", "asset:orders_file", "LARGE"),
+        ("refunds_export", "asset:refunds_file", "SMALL"),
+    ] {
+        jobs.selections
+            .insert(name.to_owned(), BTreeSet::from([asset.to_owned()]));
+        jobs.settings.insert(
+            name.to_owned(),
+            BTreeMap::from([("warehouse".to_owned(), json!(warehouse))]),
+        );
+    }
+    let publication = adhoc_planner().prepare(resources.to_vec(), jobs);
+    let test_cases = [CheckJobsTestCase {
+        description: "a check takes the jobs of the assets it checks, so a server build refuses it as a local build does",
+        expected_jobs: Err(
+            "S027: check:files_match is selected through jobs orders_export and refunds_export",
+        ),
+    }];
+    for test_case in test_cases {
+        let command: Vec<String> = [
+            "build",
+            "--select",
+            "job:orders_export",
+            "job:refunds_export",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let planned: Result<Value, String> = publication
+            .plan(&command, &PastRuns::new())
+            .map(|plan| json!(plan.jobs));
+        assert_eq!(
+            planned.map_err(|refusal| refusal.split(',').next().unwrap_or_default().to_owned()),
+            test_case.expected_jobs.map_err(str::to_owned),
             "{}",
             test_case.description
         );

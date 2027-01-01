@@ -50,7 +50,17 @@ pub fn project_facts(
         nodes: nodes.into_iter().map(node_fact).collect::<PyResult<_>>()?,
         hook_functions: each(inputs, "hook_functions", named)?,
         event_exporters: each(inputs, "event_exporters", named)?,
-        providers: each(inputs, "providers", named)?,
+        providers: match injection().filter(|delta| !delta.provider_paths.is_empty()) {
+            Some(delta) => delta
+                .provider_paths
+                .iter()
+                .map(|(name, path)| NamedPath {
+                    name: name.clone(),
+                    path: path.clone(),
+                })
+                .collect(),
+            None => each(inputs, "providers", named)?,
+        },
         path_default_keys: native_field(inputs, "project_config")?
             .getattr("path_defaults")?
             .try_iter()?

@@ -3,6 +3,7 @@
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple, PyTupleMethods};
+use sqlbuild_python_base::command_runtime::main::keeps_relative_file_paths::keeps_relative_file_paths;
 
 use sqlbuild_analysis::analysis_route::main::analysis_route::analysis_route;
 use sqlbuild_analysis::analysis_route::main::unapplied_nullability_rules::unapplied_nullability_rules;
@@ -471,6 +472,10 @@ fn model_analyses<'py>(
                 rich_type_inference: rich,
                 cache,
                 declared: Some(&context.declared),
+                anchors_file_paths: !keeps_relative_file_paths(&native_field(
+                    inputs,
+                    "effective_connection",
+                )?)?,
             })
             .map(Some)
         })

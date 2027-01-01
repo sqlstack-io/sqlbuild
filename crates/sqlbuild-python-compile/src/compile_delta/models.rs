@@ -21,6 +21,7 @@ use sqlbuild_analysis::assembly::analysis_session::types::Shapes;
 use sqlbuild_cache::project_reuse::types::ImageSections;
 use sqlbuild_core::full_compile::models::FullCompile;
 use sqlbuild_discovery::header_changes::types::HeaderKeys;
+use sqlbuild_python_base::compile_context::models::AnalysisOrder;
 use sqlbuild_python_base::compile_context::models::CapturedDiagnostic;
 use sqlbuild_python_base::compile_context::models::CapturedModel;
 use sqlbuild_python_base::compile_context::models::CapturedTest;
@@ -72,6 +73,7 @@ pub enum DeltaOutcome<'py> {
 /// Everything a delta compile reads of the compile it patches.
 #[derive(Debug, Default)]
 pub struct ProjectImage {
+    pub order: AnalysisOrder,
     pub format: String,
     pub json_output: bool,
     pub models: Vec<CapturedModel>,
@@ -80,6 +82,8 @@ pub struct ProjectImage {
     pub relations: ImageRelations,
     pub fact_digests: Vec<(Vec<String>, String)>,
     pub model_subjects: Option<Vec<(String, String, Option<String>)>>,
+    /// Compiled query text and source position by model path, only for custom rules.
+    pub rule_queries: BTreeMap<String, (String, String)>,
     pub diagnostics: Vec<CapturedDiagnostic>,
     pub text_models: Option<Vec<(String, bool, i64)>>,
     pub environment_names: Vec<String>,
@@ -93,6 +97,7 @@ pub struct ProjectImage {
     pub audit_references: BTreeMap<String, Vec<String>>,
     pub column_reads: ColumnReads,
     pub inferred_inputs: BTreeSet<String>,
+    pub provider_paths: Vec<(String, String)>,
     pub rules: Option<ImageRules>,
 }
 
@@ -152,6 +157,7 @@ impl From<RelationTables> for ImageRelations {
 /// What a delta compile reads first to decide, cheaply, whether it can patch the image.
 #[derive(Clone, Debug, Default)]
 pub struct ImageGate {
+    pub order: AnalysisOrder,
     pub format: String,
     pub json_output: bool,
     /// Whether the stored compile reported any error diagnostic.
@@ -171,6 +177,8 @@ impl ImageGate {
         encoder.flag(self.json_output);
         encoder.flag(self.has_errors);
         encoder.flag(self.has_model_subjects);
+        encoder.strings(self.order.declared.iter().map(String::as_str));
+        encoder.strings(self.order.dependent.iter().map(String::as_str));
         encoder.count(self.models.len());
         for model in &self.models {
             encoder.string(&model.name);
@@ -209,6 +217,10 @@ impl ImageGate {
             json_output: decoder.flag()?,
             has_errors: decoder.flag()?,
             has_model_subjects: decoder.flag()?,
+            order: AnalysisOrder {
+                declared: decoder.strings()?.into_iter().collect(),
+                dependent: decoder.strings()?.into_iter().collect(),
+            },
             models: decoder.list(|decoder| {
                 Some(CapturedModel {
                     name: decoder.string()?,
@@ -259,12 +271,14 @@ impl ProjectImage {
         Ok(Self {
             format: IMAGE_FORMAT.to_owned(),
             json_output,
+            order: capture.order,
             models: capture.models,
             usages: capture.usages,
             tests: capture.test_chains,
             relations: relations.into(),
             fact_digests: capture.fact_digests.into_iter().collect(),
             model_subjects: capture.model_subjects,
+            rule_queries: capture.rule_queries,
             diagnostics: capture.diagnostics,
             text_models: capture.text_models,
             environment_names,
@@ -282,6 +296,7 @@ impl ProjectImage {
             audit_references: capture.audit_references,
             column_reads: capture.column_reads,
             inferred_inputs: capture.inferred_inputs,
+            provider_paths: capture.provider_paths,
             rules: capture
                 .rules
                 .map(|rules| ImageRules::Retained(rules.retained)),
@@ -294,6 +309,7 @@ impl ProjectImage {
             format: self.format,
             json_output: self.json_output,
             has_errors: self.diagnostics.iter().any(|diagnostic| diagnostic.error),
+            order: self.order,
             has_model_subjects: self.model_subjects.is_some(),
             models: self.models,
             tests: self.tests,
@@ -314,6 +330,7 @@ impl ProjectImage {
             legacy_models: relations.legacy_models,
             families: relations.families,
             model_subjects: self.model_subjects,
+            rule_queries: self.rule_queries,
             diagnostics: self.diagnostics,
             text_models: self.text_models,
             environment_names: self.environment_names,
@@ -325,6 +342,7 @@ impl ProjectImage {
             audit_references: self.audit_references,
             column_reads: self.column_reads,
             inferred_inputs: self.inferred_inputs,
+            provider_paths: self.provider_paths,
         };
         let rules: Option<RetainedRows> = self.rules.and_then(ImageRules::retained);
         let (gate, facts) = rayon::join(|| gate.encode(), || facts.encode());
@@ -384,6 +402,7 @@ impl ProjectImage {
         let model_shapes: Shapes = restored(facts.model_shapes, &types)?;
         Some(Self {
             format: gate.format,
+            order: gate.order,
             json_output: gate.json_output,
             models: gate.models,
             usages: facts.usages,
@@ -391,6 +410,7 @@ impl ProjectImage {
             relations: ImageRelations { types, ..relations },
             fact_digests: gate.fact_digests,
             model_subjects: facts.model_subjects,
+            rule_queries: facts.rule_queries,
             diagnostics: facts.diagnostics,
             text_models: facts.text_models,
             environment_names: facts.environment_names,
@@ -404,6 +424,7 @@ impl ProjectImage {
             audit_references: facts.audit_references,
             column_reads: facts.column_reads,
             inferred_inputs: facts.inferred_inputs,
+            provider_paths: facts.provider_paths,
             rules,
         })
     }
@@ -422,6 +443,8 @@ impl ProjectImage {
 /// What the splice replaces: the rerun models, their audits and the rerun SQL tests.
 #[derive(Debug)]
 pub struct SpliceScope<'a> {
+    pub order: Option<Vec<String>>,
+    pub layers: Option<usize>,
     pub models: &'a BTreeSet<String>,
     pub tests: &'a BTreeSet<String>,
     /// The sources the delta discovered, when it discovered only some; `None` when all.

@@ -1,0 +1,24 @@
+"""Simulate an editor changing a compiled file while the compiler gathers reuse inputs."""
+
+import os
+from pathlib import Path
+
+from sqlbuild.compiler.macro_bridge.main import _macro_store_module_paths as modules
+
+original_paths = modules.macro_store_module_paths
+
+
+def edit_once():
+    paths = original_paths()
+    output = Path("target/compiled/sql/models/orders.sql")
+    before = Path("logs/before.sql")
+    if output.exists() and not before.exists():
+        stamp = output.stat()
+        content = output.read_bytes()
+        before.write_bytes(content)
+        output.write_bytes(content.replace(b"CAST(1", b"CAST(2"))
+        os.utime(output, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    return paths
+
+
+modules.macro_store_module_paths = edit_once

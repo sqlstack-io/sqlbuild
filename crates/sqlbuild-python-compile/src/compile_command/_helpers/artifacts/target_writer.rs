@@ -9,6 +9,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use pyo3::{IntoPyObjectExt, pyclass, pyfunction};
+use rayon::prelude::{IntoParallelRefIterator, ParallelExtend, ParallelIterator};
 use sqlbuild_cache::artifacts::constants::SQL_TEST_CACHE_FILE;
 use sqlbuild_cache::artifacts::main::new_sql_test_record::new_sql_test_record;
 use sqlbuild_cache::artifacts::main::reusable_sql_test_record::reusable_sql_test_record;
@@ -451,14 +452,14 @@ fn test_identities<'py>(
     };
     let py: Python<'py> = first.py();
     let empty: Bound<'py, PyTuple> = PyTuple::empty(py);
-    let mut payloads: Vec<String> = Vec::with_capacity(tests.len() * 2);
+    let mut payloads = Vec::with_capacity(tests.len() * 2);
     for (index, test) in tests.iter().enumerate() {
         let chain: Bound<'py, PyAny> = mapping_get_or(chains, native_field(test, "key")?, &empty)?;
         payloads.push(artifact_record_key_payload(test)?);
         payloads.push(artifact_identity_payload(test, &chain, context)?);
         yield_interpreter(py, index);
     }
-    let mut digests = payload_digests(py, &payloads).into_iter();
+    let mut digests = payload_digests(py, &payloads)?.into_iter();
     let mut identities: Vec<(String, String)> = Vec::with_capacity(tests.len());
     while let (Some(record_key), Some(identity)) = (digests.next(), digests.next()) {
         identities.push((record_key, identity));
@@ -640,7 +641,7 @@ pub(crate) fn artifact_diagnostics<'py>(
     Ok(diagnostics)
 }
 
-/// Write planned SQL test artifacts and the cache; returns managed paths and planning errors.
+/// Write SQL test artifacts and cache records in plan order so later records replace earlier ones.
 fn write_static_tests<'py>(
     target_dir: &Bound<'py, PyAny>,
     (adapter, project): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
@@ -666,19 +667,23 @@ fn write_static_tests<'py>(
     }
     batch.flush(py)?;
     let mut diagnostics: Vec<Bound<'py, PyAny>> = Vec::new();
+    let mut written: Vec<(&str, &Path, &str)> = Vec::new();
     for (((test, record_key, identity), artifact), path) in zipped(planned)?.zip(&test_paths) {
         let found: Vec<Bound<'py, PyAny>> = artifact_diagnostics(test.bind(py), artifact)?;
         if !found.is_empty() {
             diagnostics.extend(found);
             continue;
         }
-        if let (Some(record_key), Some(identity)) = (record_key, identity)
-            && let Some(record) = new_sql_test_record(tests_root, path, identity)
-        {
-            records.retain(|(key, _)| key != record_key);
-            records.push((record_key.clone(), record));
+        if let (Some(record_key), Some(identity)) = (record_key, identity) {
+            written.push((record_key, path, identity));
         }
     }
+    py.detach(|| {
+        records.par_extend(written.par_iter().filter_map(|&(key, path, identity)| {
+            let record = new_sql_test_record(tests_root, path, identity)?;
+            Some((key.to_owned(), record))
+        }));
+    });
     let cache_dir: Bound<'py, PyAny> = native_field(project, "compile_cache_dir")?;
     if sqlbuild_python_base::compile_context::main::delta::injection::injection().is_some() {
         let mut kept: HashMap<String, SqlTestArtifactRecord> = read_cache(&cache_dir)?;
@@ -700,8 +705,11 @@ pub(crate) fn write_static_target<'py>(
     prepared: Prepared<'_, 'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = target_dir.py();
+    let delta = sqlbuild_python_base::compile_context::main::delta::injection::injection();
     let remove_stale_files: bool = prepared_target(target_dir)?
-        && sqlbuild_python_base::compile_context::main::delta::injection::injection().is_none();
+        && delta
+            .as_ref()
+            .is_none_or(|delta| delta.retained_outputs.is_some());
     let mut batch: ArtifactBatch = ArtifactBatch::new(remove_stale_files, prepared.recorder);
     let mut managed: Vec<Bound<'py, PyAny>> = Vec::new();
     let mut managed_models: Vec<PathBuf> = Vec::new();
@@ -769,6 +777,12 @@ pub(crate) fn write_static_target<'py>(
     if remove_stale_files {
         let mut paths: Vec<PathBuf> = managed_models;
         paths.extend(extracted(&managed)?);
+        if let Some(retained) = delta
+            .as_ref()
+            .and_then(|delta| delta.retained_outputs.as_ref())
+        {
+            paths.extend(retained.iter().cloned());
+        }
         let cache_dir: Bound<'py, PyAny> = native_field(project, "compile_cache_dir")?;
         let cache_dir: Option<PathBuf> = if cache_dir.is_none() {
             None

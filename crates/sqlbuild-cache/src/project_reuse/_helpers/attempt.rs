@@ -124,6 +124,9 @@ pub(crate) fn check(check: ReuseCheck<'_>) -> ReuseAttempt {
             attempt.replay = Some(output);
             return attempt;
         }
+        if check.replay_only {
+            return attempt;
+        }
         attempt.restamped = restamped_paths(&inputs.project_files, &attempt.snapshot);
         if comparison.unchanged {
             attempt.delta = DeltaCandidate::Unavailable(OUTPUT_UNREADABLE);
@@ -149,9 +152,11 @@ pub(crate) fn check(check: ReuseCheck<'_>) -> ReuseAttempt {
             ));
         }
     }
-    let known: usize = attempt.digests.len();
-    attempt.digests = with_missing_digests(&attempt, &HashSet::new(), rules.racy_window_ns);
-    attempt.digested_files += attempt.digests.len() - known;
+    if !check.replay_only {
+        let known: usize = attempt.digests.len();
+        attempt.digests = with_missing_digests(&attempt, &HashSet::new(), rules.racy_window_ns);
+        attempt.digested_files += attempt.digests.len() - known;
+    }
     attempt
 }
 
@@ -219,7 +224,7 @@ fn identity_change(
 
 pub(crate) fn record(
     attempt: &ReuseAttempt,
-    record: &CompileRecord,
+    record: CompileRecord,
     rules: &ReuseRules,
 ) -> Result<RecordResult, ReuseRecordError> {
     if attempt.outcome != ReuseOutcome::Miss {
@@ -243,14 +248,14 @@ pub(crate) fn record(
 
 fn store(
     attempt: &ReuseAttempt,
-    record: &CompileRecord,
+    mut record: CompileRecord,
     rules: &ReuseRules,
 ) -> Result<RecordResult, ReuseRecordError> {
     let removed: RecordResult = RecordResult {
         outcome: RecordOutcome::Removed,
         digested_files: 0,
     };
-    let (Some(stdout), Ok(settings_inputs)) = (&record.stdout, &record.settings) else {
+    let (Some(stdout), Ok(settings_inputs)) = (record.stdout.take(), &record.settings) else {
         return Ok(removed);
     };
     if !record.compile_cache_enabled || record.read_run_id {
@@ -262,7 +267,7 @@ fn store(
     let digested_files: usize = digests.len() - attempt.digests.len();
     let unchanged_project: bool = same_snapshot(&snapshot(project_dir, rules), &attempt.snapshot);
     let target_files: Option<Vec<PathStamp>> = if unchanged_project {
-        verified_target_files(project_dir, record, attempt.snapshot_ns, rules)
+        verified_target_files(project_dir, &record, attempt.snapshot_ns, rules)
     } else {
         None
     };
@@ -277,23 +282,23 @@ fn store(
         digests: &digests,
         target_files,
     };
-    let inputs: StoredInputs = stored_inputs(attempt, record, rules, recorded);
-    let output: StoredOutput = StoredOutput {
-        stderr_lines: record.stderr_lines.clone(),
-        exit_code: record.exit_code,
-        timings_span: if record.json_output {
-            compile_timings_span(stdout)
-        } else {
-            None
-        },
-        stdout: stdout.clone(),
-    };
     if stdout.len() > rules.max_entry_bytes {
         return Ok(RecordResult {
             outcome: RecordOutcome::Removed,
             digested_files,
         });
     }
+    let inputs: StoredInputs = stored_inputs(attempt, &record, rules, recorded);
+    let output: StoredOutput = StoredOutput {
+        stderr_lines: record.stderr_lines,
+        exit_code: record.exit_code,
+        timings_span: if record.json_output {
+            compile_timings_span(&stdout)
+        } else {
+            None
+        },
+        stdout,
+    };
     write_entry(
         &attempt.store_path,
         (&inputs, &output, record.image.as_ref()),
@@ -357,11 +362,17 @@ fn stored_inputs(
 }
 
 fn same_snapshot(left: &[PathStamp], right: &[PathStamp]) -> bool {
-    let index = |stamps: &[PathStamp]| -> HashMap<String, PathStamp> {
-        stamps
-            .iter()
-            .map(|stamp| (stamp.relative_path.clone(), stamp.clone()))
-            .collect()
-    };
-    left.len() == right.len() && index(left) == index(right)
+    if left.len() != right.len() {
+        return false;
+    }
+    if left == right {
+        return true;
+    }
+    let mut index: HashMap<&str, &PathStamp> = left
+        .iter()
+        .map(|stamp| (stamp.relative_path.as_str(), stamp))
+        .collect();
+    right
+        .iter()
+        .all(|stamp| index.remove(stamp.relative_path.as_str()) == Some(stamp))
 }
