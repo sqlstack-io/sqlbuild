@@ -116,7 +116,8 @@ function render(trace: { traceEvents: TraceEvent[] }, origin: string) {
 /**
  * Runs in the page before the app. While a gesture runs (`__sqbHold(true)`), the graph canvas's settle
  * timer (`settleMs`) is held and run once at its end, and until the gesture's counts are read
- * (`__sqbCounting(false)`), interval ticks (the one-second clock, the shell's polls) are skipped.
+ * (`__sqbCounting(false)`), interval ticks (the one-second clock, the shell's polls) are skipped, and those
+ * of intervals chained as timeouts wait until then.
  * Otherwise how often either fires inside a gesture depends on how fast the machine runs the steps, and
  * the counts with it.
  */
@@ -128,18 +129,41 @@ function holdTimers(settleMs: number) {
 	let counting = false;
 	let next = 1e9;
 	const held = new Map<number, () => void>();
+	// A timeout that re-arms itself from its own run, at a second or more, is an interval written as a chain
+	// (`visibleInterval`): while counting, its tick waits until the counts are read, then runs and re-arms.
+	const chained = new WeakSet<(...a: unknown[]) => void>();
+	const deferred = new Map<number, () => void>();
+	let running: unknown;
 	window.setTimeout = ((handler: TimerHandler, ms?: number, ...args: unknown[]) => {
+		if (typeof handler === 'function' && (ms ?? 0) >= 1000) {
+			if (running === handler) chained.add(handler as (...a: unknown[]) => void);
+			const run = () => {
+				const outer = running;
+				running = handler;
+				try {
+					handler(...args);
+				} finally {
+					running = outer;
+				}
+			};
+			const id: number = realSetTimeout(() => (counting && chained.has(handler as (...a: unknown[]) => void) ? void deferred.set(id, run) : run()), ms);
+			return id;
+		}
 		if (!holding || ms !== settleMs || typeof handler !== 'function') return realSetTimeout(handler, ms, ...args);
 		held.set(++next, () => handler(...args));
 		return next;
 	}) as typeof window.setTimeout;
 	window.clearTimeout = ((id?: number) => {
-		if (id === undefined || !held.delete(id)) realClearTimeout(id);
+		if (id === undefined || !(held.delete(id) || deferred.delete(id))) realClearTimeout(id);
 	}) as typeof window.clearTimeout;
 	window.setInterval = ((handler: TimerHandler, ms?: number, ...args: unknown[]) =>
 		realSetInterval(typeof handler === 'function' ? (...a: unknown[]) => counting || handler(...a) : handler, ms, ...args)) as typeof window.setInterval;
 	(window as unknown as { __sqbCounting: (on: boolean) => void }).__sqbCounting = (on) => {
 		counting = on;
+		if (on) return;
+		const due = [...deferred.values()];
+		deferred.clear();
+		for (const run of due) run();
 	};
 	(window as unknown as { __sqbHold: (on: boolean) => void }).__sqbHold = (on) => {
 		holding = on;
