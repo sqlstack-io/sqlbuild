@@ -22,7 +22,7 @@ dependencies = [
   # Release Please rewrites the pin above; this line keeps its bumps from conflicting with edits below.
   "dagnet==0.42.1",
   "sqlload-api==0.126.0",
-  "sqlbabel==0.175.1",
+  "sqlbabel==0.176.0",
 ]
 
 [project.optional-dependencies]
