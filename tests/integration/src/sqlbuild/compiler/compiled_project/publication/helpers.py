@@ -190,7 +190,7 @@ def stop_location(
     *,
     expected_exit_code: int = 128 + signal.SIGTERM,
 ) -> None:
-    """Stop `sqb dev` (143) or `sqb location-worker serve` (0) with SIGTERM; its interpreter is reaped."""
+    """SIGTERM `sqb dev` (143) or `sqb location-worker serve` (0) and reap its interpreter."""
     process.send_signal(signal.SIGTERM)
     assert process.wait(timeout=15) == expected_exit_code, log.read_text()
     with pytest.raises(ProcessLookupError):

@@ -332,7 +332,7 @@ class ServedLocation:
 def served_duckshop_location(
     directory: Path, project: Path, *, env: dict[str, str] | None = None
 ) -> Iterator[ServedLocation]:
-    """A control server and `sqb location-worker serve` of the project, once the location has published."""
+    """A control server and `sqb location-worker serve` of the project, once it has published."""
     directory.mkdir(parents=True)
     with snapshot_api(
         directory / "control",
