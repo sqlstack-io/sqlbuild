@@ -602,8 +602,8 @@ fn written_project(root: &Path) -> Option<CombinedProject> {
     Some(project)
 }
 
-/// The configuration folder file that writes `path_defaults.<key>`, by its project-relative path and text.
-fn folder_file(model_loop: &NativeModelLoop, key: &str) -> Option<(String, String)> {
+/// The configuration folder file that writes `path_defaults.<key>`, by its project-relative path, its text and the byte its entry's line starts at.
+fn folder_file(model_loop: &NativeModelLoop, key: &str) -> Option<(String, String, usize)> {
     let root: &Path = Path::new(&model_loop.project_config_path).parent()?;
     let project = model_loop
         .written_config
@@ -613,7 +613,18 @@ fn folder_file(model_loop: &NativeModelLoop, key: &str) -> Option<(String, Strin
     let Ok(text) = std::fs::read_to_string(root.join(&origin.file)) else {
         return None;
     };
-    Some((origin.file.clone(), text))
+    let from: usize = line_start(&text, origin.line);
+    Some((origin.file.clone(), text, from))
+}
+
+/// The byte offset where one-based `line` of `text` starts, or the end of the text past its last line.
+fn line_start(text: &str, line: usize) -> usize {
+    if line <= 1 {
+        return 0;
+    }
+    text.match_indices('\n')
+        .nth(line - 2)
+        .map_or(text.len(), |(byte, _)| byte + 1)
 }
 
 /// `_opt_out_location`: the model header when it sets the key, else its path default entry.
@@ -648,14 +659,15 @@ fn location<'py>(
             .next()
             .unwrap_or_default()
             .to_owned();
-        let (file_name, config_text): (String, String) = match path_key.as_deref() {
-            Some(key) if !config_text.contains(key) => {
-                folder_file(model_loop, key).unwrap_or((file_name, config_text))
-            }
-            _ => (file_name, config_text),
+        let (file_name, config_text, from): (String, String, usize) = match path_key
+            .as_deref()
+            .and_then(|key| folder_file(model_loop, key))
+        {
+            Some(written) => written,
+            None => (file_name, config_text, 0),
         };
         let start: usize = path_key
-            .and_then(|key| config_text.find(&key))
+            .and_then(|key| config_text[from..].find(&key).map(|byte| from + byte))
             .map_or(0, |byte| config_text[..byte].chars().count());
         (file_name, opt_out_position(&config_text, start))
     };

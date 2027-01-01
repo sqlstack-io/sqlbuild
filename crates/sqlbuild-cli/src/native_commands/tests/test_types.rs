@@ -58,6 +58,15 @@ pub(super) struct ProjectFactsTestCase {
     pub(super) expected_native: bool,
 }
 
+/// A development project whose configuration is refused, and the title and reason its problem shows.
+pub(super) struct DevelopmentProblemTestCase {
+    pub(super) description: &'static str,
+    pub(super) directories: &'static [&'static str],
+    pub(super) files: &'static [(&'static str, &'static str)],
+    pub(super) expected_title: &'static str,
+    pub(super) expected_why_start: &'static str,
+}
+
 pub(super) struct ProjectNameTestCase {
     pub(super) description: &'static str,
     pub(super) project_file: &'static str,

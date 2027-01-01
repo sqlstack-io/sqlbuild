@@ -70,14 +70,23 @@ _COMPILE: tuple[str, ...] = ("--no-color", "compile", "--json", "--no-cache")
             repo_files=(
                 (
                     "sqlbuild_project.toml",
-                    f'config_dir = "config"\n{REQUIRE_SQL_ANALYSIS_PROJECT}',
+                    f'# marts defaults live in config/defaults.toml\nconfig_dir = "config"\n'
+                    f"{REQUIRE_SQL_ANALYSIS_PROJECT}",
                 ),
-                ("config/defaults.toml", '\n[path_defaults."marts"]\nsql_analysis = false\n'),
+                (
+                    "config/defaults.toml",
+                    '[path_defaults."marts_archive"]\nsql_analysis = true\n\n'
+                    '[path_defaults."marts"]\nsql_analysis = false\n',
+                ),
                 ("sql/models/marts/order_epochs.sql", PATH_DEFAULT_MODEL),
+                (
+                    "sql/models/marts_archive/order_archive.sql",
+                    "MODEL (description 'Archived orders.');\n\nSELECT 1 AS order_id\n",
+                ),
             ),
             command=_COMPILE,
             expected_returncode=1,
-            expected_diagnostics=(("P009", "config/defaults.toml", 3),),
+            expected_diagnostics=(("P009", "config/defaults.toml", 5),),
             expected_text_fragments=(
                 "remove `sql_analysis = false` from this [path_defaults] entry and fix the "
                 "findings it was hiding: 1 type mismatch",
