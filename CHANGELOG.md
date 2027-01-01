@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.424.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.424.2...v0.424.3) (2027-01-01)
+
+
+### Performance Improvements
+
+* prepare pure SQL macro expansions on compile workers ([#2916](https://github.com/sqlstack-io/sqlbuild/issues/2916)) ([838b4b6](https://github.com/sqlstack-io/sqlbuild/commit/838b4b63ec25eb09811af16f6fda53f19e52dfb7))
+
 ## [0.424.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.424.1...v0.424.2) (2026-12-31)
 
 
