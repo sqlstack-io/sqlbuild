@@ -159,6 +159,9 @@ def test_given_varied_shared_graph_when_compiling_warm_and_edits_then_budgets_an
         )
         assert wall_ratio < test_case.expected_max_cached_wall_ratio
         assert cpu_ratio < test_case.expected_max_cached_cpu_ratio
+    # The oracles are the denominators above, so they get the cold compile's own budget.
+    for label in _EDITS:
+        assert measurements[f"oracle_{label}"].elapsed_seconds < test_case.expected_cold_max_seconds
 
 
 if __name__ == "__main__":
