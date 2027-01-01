@@ -374,8 +374,7 @@ pub(crate) fn replaced<'py>(
     replaced_keywords(value, &keywords)
 }
 
-/// `dataclasses.replace(value, **keywords)`: a native record is rebuilt from its own values.
-/// Only registered classes with known fields accept the positional shortcut.
+/// Rebuild registered native records positionally when all replacement fields are known.
 pub(crate) fn replaced_keywords<'py>(
     value: &Bound<'py, PyAny>,
     keywords: &Bound<'py, PyDict>,
