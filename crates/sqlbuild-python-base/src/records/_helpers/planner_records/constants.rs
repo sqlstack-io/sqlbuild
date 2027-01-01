@@ -742,6 +742,8 @@ const R_SINK_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("privilege_refusal", FieldDefault::None),
         FieldSpec::new("windowed", FieldDefault::False),
         FieldSpec::new("window", FieldDefault::None),
+        FieldSpec::new("changes", FieldDefault::EmptyTuple),
+        FieldSpec::new("changes_unchecked", FieldDefault::None),
     ],
 };
 const R_SOURCE_LOAD_PLAN_ENTRY: RecordSpec = RecordSpec {

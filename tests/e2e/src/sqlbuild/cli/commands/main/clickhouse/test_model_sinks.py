@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse._test_types import (
     ClickHouseDroppedColumnSinkE2ETestCase,
     ClickHouseExportedSinkE2ETestCase,
+    ClickHouseSinkChangesPlanE2ETestCase,
     ClickHouseSinkE2ETestCase,
     ClickHouseTimesSinkE2ETestCase,
 )
@@ -257,7 +260,7 @@ def test_given_an_exporter_made_clickhouse_table_with_date_and_millisecond_colum
             order_by="(note, order_id)",
             expected_second_exit_code=1,
             expected_columns=(("order_id",), ("note",)),
-            expected_fragment="cannot drop column note: the sort key (note, order_id) uses it",
+            expected_fragment="[N016] cannot drop column note: the sort key (note, order_id) uses it",
         ),
     ],
     ids=lambda case: case.description,
@@ -301,3 +304,79 @@ def test_given_a_clickhouse_sink_whose_model_drops_a_column_when_it_replaces_the
     ]
     assert columns == test_case.expected_columns, output
     assert test_case.expected_fragment in output, output
+    assert "1/2 table orders OK" in output, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ClickHouseSinkChangesPlanE2ETestCase(
+            description="the plan lists the index and column the replace drops",
+            table_sql="(order_id Int64, note String, INDEX idx_note note TYPE bloom_filter) "
+            "ENGINE = MergeTree ORDER BY order_id",
+            expected_exit_code=0,
+            expected_fragments=("drop index idx_note on note", "drop column note"),
+            expected_json={
+                "changes": [
+                    {"change": "drop index", "name": "idx_note", "detail": "on note"},
+                    {"change": "drop column", "name": "note", "detail": None},
+                ]
+            },
+            expected_codes=(),
+        ),
+        ClickHouseSinkChangesPlanE2ETestCase(
+            description="a sort key using the column is a plan error naming it",
+            table_sql="(order_id Int64, note String) ENGINE = MergeTree ORDER BY (note, order_id)",
+            expected_exit_code=1,
+            expected_fragments=(
+                "N016",
+                "cannot drop column note: the sort key (note, order_id) uses it",
+            ),
+            expected_json={"changes": None},
+            expected_codes=("N016",),
+        ),
+        ClickHouseSinkChangesPlanE2ETestCase(
+            description="an unreachable destination leaves the changes unchecked and the plan ready",
+            table_sql="(order_id Int64, note String) ENGINE = MergeTree ORDER BY (note, order_id)",
+            expected_exit_code=0,
+            expected_fragments=("changes not checked",),
+            expected_json={"changes": None},
+            expected_codes=(),
+            destination={"host": "127.0.0.1", "port": 1},
+            expected_unchecked=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_clickhouse_replace_sink_whose_model_dropped_a_column_when_planning_then_the_plan_shows_what_drops(
+    tmp_path: Path,
+    clickhouse_e2e_config: dict[str, object],
+    sink_database: str,
+    test_case: ClickHouseSinkChangesPlanE2ETestCase,
+) -> None:
+    execute_clickhouse_sql(
+        config=clickhouse_e2e_config,
+        statements=(f"CREATE TABLE {sink_database}.orders {test_case.table_sql}",),
+    )
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "clickhouse", **clickhouse_e2e_config, **test_case.destination},
+        sink_keys=f'loader_schema = "{sink_database}"\n',
+        model_sql=_NOTES.format(note=""),
+    )
+    text: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "plan"), project_dir=project_dir
+    )
+    planned: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "plan", "--json"), project_dir=project_dir
+    )
+    output: str = " ".join((text.stdout + text.stderr).split())
+    plan: dict[str, Any] = json.loads(planned.stdout)
+    sink: dict[str, object] = plan["sinks"][0]
+
+    assert (text.returncode, planned.returncode) == (test_case.expected_exit_code,) * 2, output
+    assert all(fragment in output for fragment in test_case.expected_fragments), output
+    assert {key: sink.get(key) for key in test_case.expected_json} == test_case.expected_json, sink
+    assert ("changes_not_checked" in sink) == test_case.expected_unchecked, sink
+    assert plan["has_errors"] == bool(test_case.expected_codes), plan
+    assert tuple(warning["code"] for warning in plan["warnings"]) == test_case.expected_codes, plan
