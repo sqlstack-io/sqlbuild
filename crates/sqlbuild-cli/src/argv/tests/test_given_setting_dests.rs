@@ -12,9 +12,10 @@ fn given_a_command_line_when_reading_its_own_settings_then_every_written_option_
                 "--vars={\"a\": \"1\"}",
                 "--concurrency",
                 "3",
+                "--select",
                 "orders_job",
             ],
-            expected_given: Some(&["concurrency", "no_color", "vars.a"]),
+            expected_given: Some(&["concurrency", "no_color", "select", "vars.a"]),
         },
         GivenSettingsTestCase {
             description: "each variable of every --vars on its own, so a job's others still apply",
@@ -38,13 +39,13 @@ fn given_a_command_line_when_reading_its_own_settings_then_every_written_option_
         },
         GivenSettingsTestCase {
             description: "an option gives every setting of its mutually exclusive group",
-            argv: &["build", "--reload", "orders_job"],
-            expected_given: Some(&["load_sources", "reload"]),
+            argv: &["build", "--reload", "--select", "orders_job"],
+            expected_given: Some(&["load_sources", "reload", "select"]),
         },
         GivenSettingsTestCase {
-            description: "a selection alone gives no other setting",
-            argv: &["build", "orders_job"],
-            expected_given: Some(&[]),
+            description: "a selection alone gives only its own setting",
+            argv: &["build", "--select", "orders_job"],
+            expected_given: Some(&["select"]),
         },
         GivenSettingsTestCase {
             description: "a command line that does not parse",

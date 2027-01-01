@@ -14,20 +14,20 @@ use dagnet_commands::argv::models::{ArgvOutcome, Value};
 fn given_accepted_arguments_when_parsing_then_attributes_hold_the_parsed_values() {
     let test_cases = [
         ParsedValueTestCase {
-            description: "positional, trailing and --select selectors merge",
-            argv: &["build", "orders", "--select", "customers", "products"],
+            description: "every --select selector merges in order",
+            argv: &["build", "--select", "orders", "--select", "customers"],
             attribute: "select",
-            expected_value: strings(&["orders", "customers", "products"]),
+            expected_value: strings(&["orders", "customers"]),
         },
         ParsedValueTestCase {
-            description: "a bare --changed leaves the next string as a selector",
-            argv: &["build", "--changed", "definition"],
+            description: "a bare --changed leaves the next --select to the selection",
+            argv: &["build", "--changed", "--select", "definition"],
             attribute: "select",
             expected_value: strings(&["definition"]),
         },
         ParsedValueTestCase {
             description: "a bare --changed uses the configured counts",
-            argv: &["build", "--changed", "tag:finance"],
+            argv: &["build", "--changed", "--select", "tag:finance"],
             attribute: "changed_counts",
             expected_value: Value::None,
         },
@@ -45,7 +45,7 @@ fn given_accepted_arguments_when_parsing_then_attributes_hold_the_parsed_values(
         },
         ParsedValueTestCase {
             description: "--reach takes its value as the next string",
-            argv: &["build", "--changed", "--reach", "all", "orders"],
+            argv: &["build", "--changed", "--reach", "all", "--select", "orders"],
             attribute: "reach",
             expected_value: Value::Str("all".to_owned()),
         },

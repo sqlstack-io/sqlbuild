@@ -439,10 +439,15 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
                 [
                     Some(vec![
                         "build".to_owned(),
+                        "--select".to_owned(),
                         "model:orders".to_owned(),
                         "source:shop.orders".to_owned()
                     ]),
-                    Some(vec!["test".to_owned(), "model:orders".to_owned()]),
+                    Some(vec![
+                        "test".to_owned(),
+                        "--select".to_owned(),
+                        "model:orders".to_owned()
+                    ]),
                 ],
                 "{backend:?}: an ad-hoc run's record carries its command as the person typed it"
             );

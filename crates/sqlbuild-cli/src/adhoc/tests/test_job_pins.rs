@@ -744,6 +744,7 @@ fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singul
                     "weekly",
                     &[
                         "build",
+                        "--select",
                         RERUN_WEEKLY,
                         "--select",
                         "audit:customers_have_orders",
@@ -763,6 +764,7 @@ fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singul
                         "nightly",
                         &[
                             "build",
+                            "--select",
                             RERUN_NIGHTLY,
                             "--select",
                             "audit:customers_have_orders",
@@ -772,6 +774,7 @@ fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singul
                         "weekly",
                         &[
                             "build",
+                            "--select",
                             RERUN_WEEKLY,
                             "--select",
                             "audit:customers_have_orders",
@@ -787,7 +790,7 @@ fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singul
             ran_by: &[],
             expected_grouping: Ok(split_group(
                 "reports",
-                &[("nightly", &["build", RERUN_NIGHTLY])],
+                &[("nightly", &["build", "--select", RERUN_NIGHTLY])],
             )),
         },
         GroupAuditRerunTestCase {

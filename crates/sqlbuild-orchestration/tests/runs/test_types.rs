@@ -404,14 +404,16 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
         Ok(selected.difference(&excluded).cloned().collect())
     }
 
-    /// `build job_group:<group>` or `build job_group:<group>,<narrowing>` alone: each member as `build job:<member>`, narrowed the same way.
+    /// `build --select job_group:<group>` or `build --select job_group:<group>,<narrowing>` alone: each member as `build --select job:<member>`, narrowed the same way.
     fn grouped_build(
         &self,
         command: &[String],
         _past: &crate::runs::types::PastRuns,
     ) -> Result<Option<crate::runs::types::JobGroupBuild>, String> {
         let named = match command {
-            [verb, token] if verb == "build" => token.strip_prefix("job_group:"),
+            [verb, flag, token] if verb == "build" && flag == "--select" => {
+                token.strip_prefix("job_group:")
+            }
             _ => None,
         };
         let (group, narrowing) = match named.map(|named| named.split_once(',')) {
@@ -426,7 +428,11 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
                 .map(|member| {
                     (
                         member.clone(),
-                        vec!["build".into(), format!("job:{member}{narrowing}")],
+                        vec![
+                            "build".into(),
+                            "--select".into(),
+                            format!("job:{member}{narrowing}"),
+                        ],
                     )
                 })
                 .collect();

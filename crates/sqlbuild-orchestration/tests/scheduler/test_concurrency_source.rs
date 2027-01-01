@@ -616,7 +616,7 @@ fn given_a_snapshot_with_an_old_jobs_document_when_checking_an_ad_hoc_plan_then_
                 &AdhocCheckRequest {
                     location_id: location,
                     target: "development".into(),
-                    command: vec!["build".into(), "model:orders".into()],
+                    command: vec!["build".into(), "--select".into(), "model:orders".into()],
                     priority: 0,
                 },
             )

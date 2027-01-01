@@ -124,6 +124,7 @@ fn given_a_job_run_when_a_person_reruns_it_from_its_page_then_the_rerun_is_a_run
                             target: "development".into(),
                             command: vec![
                                 "build".into(),
+                                "--select".into(),
                                 test_case.select.replace("{source}", &source.to_string()),
                             ],
                             reason: "Rerun from the run page".into(),
@@ -159,7 +160,11 @@ fn given_a_job_run_when_a_person_reruns_it_from_its_page_then_the_rerun_is_a_run
                         run_id: Uuid::now_v7(),
                         location_id,
                         target: "development".into(),
-                        command: vec!["build".into(), format!("run:{}", Uuid::from_u128(JOB_RUN))],
+                        command: vec![
+                            "build".into(),
+                            "--select".into(),
+                            format!("run:{}", Uuid::from_u128(JOB_RUN)),
+                        ],
                         reason: "Rerun from the run page".into(),
                         priority: 0,
                     },

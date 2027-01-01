@@ -413,7 +413,11 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
                 expected_launch: Ok(true),
             };
             let mut again = adhoc_check(location_id, &rerun);
-            again.command = vec!["build".into(), format!("run:{}", launched[0])];
+            again.command = vec![
+                "build".into(),
+                "--select".into(),
+                format!("run:{}", launched[0]),
+            ];
             let check = check_adhoc_run(
                 store,
                 (&context, people.of(AdhocPerson::Operator)),
@@ -461,7 +465,7 @@ fn given_a_run_that_failed_an_audit_when_a_rerun_freezes_it_under_its_targets_th
         },
     )]
     .into();
-    let command: Vec<String> = vec!["build".into(), "failed:01a1e000".into()];
+    let command: Vec<String> = vec!["build".into(), "--select".into(), "failed:01a1e000".into()];
     for test_case in &test_cases {
         let frozen = request((Uuid::nil(), Uuid::nil()), ADHOC, 0, test_case.selection);
         assert_eq!(
@@ -854,7 +858,11 @@ fn given_a_group_run_that_ended_failed_when_a_rerun_names_it_then_each_past_run_
                     &AdhocCheckRequest {
                         location_id,
                         target: "development".into(),
-                        command: vec!["build".into(), format!("{selector}{group}")],
+                        command: vec![
+                            "build".into(),
+                            "--select".into(),
+                            format!("{selector}{group}"),
+                        ],
                         priority: 0,
                     },
                 )
