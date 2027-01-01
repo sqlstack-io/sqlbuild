@@ -108,8 +108,8 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [Job groups](concepts/orchestration/job-groups.md) (`concepts/orchestration/job-groups`) - Run dependent jobs as one coordinated run with failure policies and version pinning.
 - [Schedules and calendars](concepts/orchestration/schedules-and-calendars.md) (`concepts/orchestration/schedules-and-calendars`) - Run jobs and job groups on cron schedules or dynamic Python calendars.
 - [Sensors](concepts/orchestration/sensors.md) (`concepts/orchestration/sensors`) - React to runs, nodes, checks, source freshness, platform events, or external polls.
-- [Concurrency](concepts/concurrency.md) (`concepts/concurrency`) - Choose how many models and runs SQLBuild works on at once: concurrency, slots, write claims, overlap and pools.
-- [Server operations](concepts/orchestration/server.md) (`concepts/orchestration/server`) - Configure the SQLBuild control server: the control database, run process limits, pools, health, webhooks, retention, run output, backup, and upgrades.
+- [Concurrency](concepts/concurrency.md) (`concepts/concurrency`) - Choose how many models and runs SQLBuild works on at once: concurrency, slots, write claims, overlap and job concurrency limits.
+- [Server operations](concepts/orchestration/server.md) (`concepts/orchestration/server`) - Configure the SQLBuild control server: the control database, run process limits, job concurrency caps, health, webhooks, retention, run output, backup, and upgrades.
 - [Server access](concepts/orchestration/server-access.md) (`concepts/orchestration/server-access`) - Sign people in to the SQLBuild control server with passwords, a reverse proxy, or OIDC groups, give scripts service accounts, and define project roles.
 
 ## Refactor
@@ -194,7 +194,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [sqb dag](cli/dag.md) (`cli/dag`) - Generate the static DAG artifact for Dagster and other integrations.
 - [sqb dbt](cli/dbt.md) (`cli/dbt`) - Coordinate dbt and SQLBuild projects.
 - [sqb server](cli/server.md) (`cli/server`) - Run the control server, scheduler, and direct control-database administration commands.
-- [sqb location](cli/location.md) (`cli/location`) - Run a code location that publishes a project to the server, and check its health.
+- [sqb location-worker and sqb location](cli/location.md) (`cli/location`) - Serve a code location that publishes a project to the server, check its health, and ask it to publish again.
 - [sqb dev](cli/dev.md) (`cli/dev`) - Run the server, scheduler and a reloading code location for one project on your machine.
 - [sqb login and logout](cli/login.md) (`cli/login`) - Authorize a bounded CLI session through your server's browser sign-in.
 - [sqb runs and logs](cli/runs.md) (`cli/runs`) - Find a server run, see what failed, and read or follow its output from the terminal.

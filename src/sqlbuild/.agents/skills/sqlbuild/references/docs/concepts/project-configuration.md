@@ -27,7 +27,7 @@ Online: https://sqlbuild.com/docs/concepts/project-configuration/
 - Git
 - Review
 - Changes
-- Pools
+- Job concurrency limits
 - dbt
 - Skills
 - Project layout
@@ -551,17 +551,18 @@ reach = "job"             # "job" (stop at other triggered jobs) or "all"
 
 See [Building only what changed](../cli/build.md#building-only-what-changed).
 
-## Pools
+## Job concurrency limits
 
 ```toml
-[pools]
+[job_concurrency_limits]
 supplier_api = 2               # 1..10000 slots
 
-[targets.dev.pools]
+[targets.dev.job_concurrency_limits]
 supplier_api = 1
 ```
 
-Referenced by jobs/job groups via `pools = { supplier_api = 1 }`. See [Pools](concurrency.md#jobs-sharing-something-else-pools).
+Jobs and job groups take them with `job_concurrency_limits = { supplier_api = 1 }`. See
+[Job concurrency limits](concurrency.md#jobs-sharing-something-else-job-concurrency-limits).
 
 ## dbt
 

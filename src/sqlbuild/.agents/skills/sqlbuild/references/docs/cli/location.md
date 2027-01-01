@@ -1,8 +1,8 @@
 <!-- generated-by: sqlbuild skills -->
 
-# sqb location
+# sqb location-worker and sqb location
 
-> Run a code location that publishes a project to the server, and check its health.
+> Serve a code location that publishes a project to the server, check its health, and ask it to publish again.
 
 Online: https://sqlbuild.com/docs/cli/location/
 
@@ -12,8 +12,9 @@ Online: https://sqlbuild.com/docs/cli/location/
 - Provide settings and secrets
 - Republish
 
-Run a code location: it compiles the project in its own Python environment, publishes it to the
-server, and publishes again when the project changes:
+`sqb location-worker serve` runs a code location: it compiles the project in its own Python
+environment, publishes it to the server, publishes again when the project changes, and runs the
+work the server sends it. `sqb location` checks a location's health and asks it to publish again:
 
 ```bash
 export SQLBUILD_LOCATION_TOKEN=...

@@ -2,14 +2,14 @@
 
 # Server operations
 
-> Configure the SQLBuild control server: the control database, run process limits, pools, health, webhooks, retention, run output, backup, and upgrades.
+> Configure the SQLBuild control server: the control database, run process limits, job concurrency caps, health, webhooks, retention, run output, backup, and upgrades.
 
 Online: https://sqlbuild.com/docs/concepts/orchestration/server/
 
 ## Contents
 
 - Configure the server
-- Run process limits, pools, and resilience
+- Run process limits, job concurrency caps, and resilience
 - Health and platform events
 - Retention and run output
 - Backup and upgrade
@@ -64,8 +64,8 @@ executable = "/usr/local/bin/sqb"
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
 | `[trusted_proxy]` | `origin`, optional `trusted_peers` (`127.0.0.1`, `::1`), `allowed_hosts`, `username_header` (`X-SQB-User`), `display_name_header`, `email_header`, `unknown_users` (`provision_viewer`), `proxy_logout_url`, `identities` |
-| `[[sandbox_workers.docker]]` | `location`, `target`, `server_url`, `slots`, `socket`, `location_container`, `executable`, optional `run`, `pool_caps`, `launch_retry`, `failed_container_retention` (`"1h"`) |
-| `[[sandbox_workers.local]]` | `location`, `target`, `server_url`, `slots`, absolute `project_dir` and `executable`, optional `pool_caps` |
+| `[[sandbox_workers.docker]]` | `location`, `target`, `server_url`, `slots`, `socket`, `location_container`, `executable`, optional `run`, `job_concurrency_caps`, `launch_retry`, `failed_container_retention` (`"1h"`) |
+| `[[sandbox_workers.local]]` | `location`, `target`, `server_url`, `slots`, absolute `project_dir` and `executable`, optional `job_concurrency_caps` |
 
 `database_connections` sets the size of the server's PostgreSQL connection pool. The default grows
 with the sandbox workers' `slots` and is lowered to fit the database's `max_connections` less its
@@ -137,7 +137,7 @@ Details:
   restart it after rotating the password.
 - Run processes inherit neither variable. `sqb admin` and `sqb server migrate` read the file too.
 
-## Run process limits, pools, and resilience
+## Run process limits, job concurrency caps, and resilience
 
 ### Limit run process containers
 
@@ -163,14 +163,13 @@ max_memory = "4g"
 
 Local sandbox workers ignore `[resources]`.
 
-### Cap pools
+### Cap job concurrency limits
 
-Lower a project [pool](../concurrency.md#jobs-sharing-something-else-pools) limit for one
-sandbox worker in `server.toml` (caps only lower limits; a job requesting more than the cap runs alone in
-that pool):
+Lower a project [job concurrency limit](../concurrency.md#jobs-sharing-something-else-job-concurrency-limits) for one sandbox worker in `server.toml`. Caps only
+lower limits; a job requesting more than the cap runs alone under that limit:
 
 ```toml
-[sandbox_workers.local.pool_caps]
+[sandbox_workers.local.job_concurrency_caps]
 warehouse_heavy = 1
 ```
 
