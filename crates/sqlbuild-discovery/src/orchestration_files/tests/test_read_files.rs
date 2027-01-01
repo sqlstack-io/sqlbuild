@@ -12,8 +12,8 @@ use dagnet_project::orchestration_files::models::{
     Positioned, RetryPolicy, ScheduleFile, ScheduleSource, StartBy, WaitFor,
 };
 
-const JOB_KEYS_HELP: &str = "supported keys: clone, description, exclude, janitor, job_concurrency_limits, \
-     name, overlap, owner, resources, retry, schedule, select, settings, targets";
+const JOB_KEYS_HELP: &str = "supported keys: clone, container_limits, description, exclude, janitor, \
+     job_concurrency_limits, name, overlap, owner, retry, schedule, select, settings, targets";
 const DEPENDENCY_GROUP: &str = "name = \"nightly_job_group\"\ndescription = \"d\"\njobs = [\"orders_job\", \"partner_export_job\"]\n\n";
 
 const FULL_JOB: &str = r#"name = "orders_export_job"
@@ -29,7 +29,7 @@ schedule = { calendar = "trading_days_calendar", timezone = "Europe/London", def
 [retry]
 attempts = 3
 
-[resources]
+[container_limits]
 memory = "2g"
 cpus = 1.5
 
@@ -242,6 +242,13 @@ fn given_invalid_job_files_when_reading_then_reports_message_position_and_help()
             description: "the retired on_failure table gets the generic help",
             text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"orders\"\n\n[on_failure]\nretries = 2\n",
             expected_message: "unknown job key 'on_failure'",
+            expected_position: at(5, 2),
+            expected_help: Some(JOB_KEYS_HELP),
+        },
+        FileErrorTestCase {
+            description: "the renamed resources table gets the generic help",
+            text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"orders\"\n\n[resources]\ncpus = 1\n",
+            expected_message: "unknown job key 'resources'",
             expected_position: at(5, 2),
             expected_help: Some(JOB_KEYS_HELP),
         },
