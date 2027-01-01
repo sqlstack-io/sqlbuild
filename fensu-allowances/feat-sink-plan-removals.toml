@@ -1,4 +1,4 @@
 [[allowance]]
 cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 79
+lines = 142
 reason = "The plan-time check of ClickHouse replace sinks: what each drops from its existing table for the columns its model no longer has, a key refusal as a plan error, and why a sink wasn't checked."
