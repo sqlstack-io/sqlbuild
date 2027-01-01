@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.427.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.426.0...v0.427.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* pin DagNet 0.45.5, rename job pools to job concurrency limits and serve locations with location-worker ([#2931](https://github.com/sqlstack-io/sqlbuild/issues/2931))
+
+### Features
+
+* pin DagNet 0.45.5, rename job pools to job concurrency limits and serve locations with location-worker ([#2931](https://github.com/sqlstack-io/sqlbuild/issues/2931)) ([8882926](https://github.com/sqlstack-io/sqlbuild/commit/8882926054928327906da8ce240e5d065f16d0d5))
+
 ## [0.426.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.425.0...v0.426.0) (2027-01-01)
 
 
