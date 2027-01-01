@@ -3226,3 +3226,29 @@ class ProjectConfigFolderEdgeCaseE2ETestCase:
     query: str
     expected_rows: tuple[tuple[object, ...], ...]
     expected_prod_schema: str
+
+
+@dataclass(frozen=True)
+class DeferredLoadReadsE2ETestCase:
+    """A dev build, not running the lake load, of models reading the load's table in prod."""
+
+    description: str
+    sources_file: str
+    source_name: str
+    # Edge-case files the project also needs, each mapped to the project path it is copied to.
+    loader_files: dict[str, str]
+    settings: str
+    command: tuple[str, ...]
+    expected_totals: tuple[int, int]
+    expected_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class LoadRunCursorE2ETestCase:
+    """A build that runs the lake load from landed files, then builds the models reading it."""
+
+    description: str
+    targets: str
+    expected_loaded: tuple[tuple[str, int], ...]
+    expected_totals: tuple[int, int]
+    expected_ids: tuple[int, ...]

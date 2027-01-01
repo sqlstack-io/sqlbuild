@@ -49,7 +49,7 @@ use sqlbuild_python_project::planner_phases::main::tuple::tuple;
 use sqlbuild_python_project::planner_scope::main::build_upstream_intermediate_source_map::build_upstream_intermediate_source_map;
 use sqlbuild_python_project::resource_views::main::source_reads::source_entry::source_entry;
 use sqlbuild_sqltext::resolution::main::stored_quoted_name::stored_quoted_name;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 #[derive(Default)]
 struct StateSchemas {
@@ -950,6 +950,7 @@ pub(crate) fn warehouse_snapshot<'py>(
             selected_keys: cursor_selected,
             full_refresh_model_names: full_refresh_names,
             deferred_locations: request.deferred_locations.clone(),
+            deferred_source_relations: request.deferred_source_relations.clone(),
             runtime_producer_keys: scope_field(scope, "runtime_producer_keys")?,
             invocation_time: scope_field(scope, "invocation_time")?,
             start_cursor_config: scope_field(scope, "start_cursor_config")?,
@@ -1044,6 +1045,7 @@ pub(crate) fn gather_warehouse_snapshot<'py>(
         full_refresh_model_names: full_refresh_model_names.clone(),
         on_progress: on_progress.clone(),
         deferred_locations: deferred_locations.clone(),
+        deferred_source_relations: HashMap::new(),
         cursor_scope: cursor_scope.clone(),
         node_results_locations: None,
         own_tables_location: None,
@@ -1069,7 +1071,12 @@ pub(crate) fn gather_redirected_cursor_snapshots<'py>(
                 "cursor_scope",
                 "full_refresh_model_names",
             ],
-            &["deferred_locations", "on_progress", "origin_cursor_columns"],
+            &[
+                "deferred_locations",
+                "deferred_source_relations",
+                "on_progress",
+                "origin_cursor_columns",
+            ],
         ),
     )?;
     let project = &args.value("project")?;
@@ -1081,6 +1088,10 @@ pub(crate) fn gather_redirected_cursor_snapshots<'py>(
     let cursor_scope = &args.value("cursor_scope")?;
     let full_refresh_model_names = &args.value("full_refresh_model_names")?;
     let deferred_locations = &args.value("deferred_locations")?;
+    let deferred_source_relations: HashMap<String, String> = args
+        .value("deferred_source_relations")?
+        .extract::<Option<_>>()?
+        .unwrap_or_default();
     let origin_cursor_columns = args.value("origin_cursor_columns")?;
     let result = PyDict::new(py);
     if target_relations.is_empty() {
@@ -1099,6 +1110,7 @@ pub(crate) fn gather_redirected_cursor_snapshots<'py>(
         full_refresh_model_names: full_refresh_model_names.clone(),
         on_progress: args.value("on_progress")?,
         deferred_locations: deferred_locations.clone(),
+        deferred_source_relations: deferred_source_relations.clone(),
         cursor_scope: cursor_scope.clone(),
         node_results_locations: None,
         own_tables_location: None,
@@ -1110,6 +1122,7 @@ pub(crate) fn gather_redirected_cursor_snapshots<'py>(
             selected_keys: frozenset(py, &keys)?,
             full_refresh_model_names: full_refresh_model_names.clone(),
             deferred_locations: deferred_locations.clone(),
+            deferred_source_relations: deferred_source_relations.clone(),
             runtime_producer_keys: native_field(cursor_scope, "runtime_producer_keys")?,
             invocation_time: native_field(cursor_scope, "invocation_time")?,
             start_cursor_config: native_field(cursor_scope, "start_cursor_config")?,
