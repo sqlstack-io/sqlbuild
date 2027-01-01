@@ -448,12 +448,20 @@ fn refuse_short_warn_after(
     Ok(())
 }
 
+/// One checked `[cursors.<part>]` table.
+struct CursorPart<'a> {
+    entries: &'a Entries,
+    distance: Option<String>,
+    action: Built,
+    warn_after: Option<String>,
+}
+
 /// One `[cursors.<part>]` table: its cap distance, action and `warn_after`.
 fn cursor_part<'a>(
     mapping: &'a Entries,
     (part, distance_key): (&str, &str),
     file: ConfigFile,
-) -> Loaded<(&'a Entries, Option<String>, Built, Option<String>)> {
+) -> Loaded<CursorPart<'a>> {
     let label: String = format!("cursors.{part}");
     let checked = || {
         let entries = coerce_mapping(get(mapping, part), place(file, &label))?;
@@ -464,7 +472,12 @@ fn cursor_part<'a>(
         )?;
         let (distance, action) = cursor_limit(entries, (distance_key, "action"), &label)?;
         let warn_after = cursor_duration(entries, WARN_AFTER_KEY, &label)?;
-        Ok((entries, distance, action, warn_after))
+        Ok(CursorPart {
+            entries,
+            distance,
+            action,
+            warn_after,
+        })
     };
     checked().map_err(|failure: ConfigFailure| failure.within(&[part]))
 }
@@ -473,10 +486,18 @@ fn cursor_part<'a>(
 pub(crate) fn load_cursors(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
     let mapping = coerce_mapping(payload, place(file, "cursors"))?;
     validate_allowed_keys(mapping, &["future", "start"], place(file, "cursors"))?;
-    let (future, max_distance, action, future_warn_after) =
-        cursor_part(mapping, ("future", "max_distance"), file)?;
-    let (start, max_ahead, start_action, start_warn_after) =
-        cursor_part(mapping, ("start", "max_ahead"), file)?;
+    let CursorPart {
+        entries: future,
+        distance: max_distance,
+        action,
+        warn_after: future_warn_after,
+    } = cursor_part(mapping, ("future", "max_distance"), file)?;
+    let CursorPart {
+        entries: start,
+        distance: max_ahead,
+        action: start_action,
+        warn_after: start_warn_after,
+    } = cursor_part(mapping, ("start", "max_ahead"), file)?;
     for (entries, part, distance_key, distance, warn_after) in [
         (
             future,
