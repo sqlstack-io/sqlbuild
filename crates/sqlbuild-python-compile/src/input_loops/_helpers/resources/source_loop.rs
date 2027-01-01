@@ -2,6 +2,7 @@
 
 use dagnet_core::templates::main::environment_references::environment_references;
 use dagnet_core::templates::models::TemplateOptions;
+use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple, PyTupleMethods};
 use sqlbuild_analysis::assembly::project::models::{SyntaxCheck, SyntaxMode};
@@ -20,6 +21,7 @@ use sqlbuild_load::loads::main::created_array_type::created_array_type;
 use sqlbuild_load::warehouses::main::load_warehouse::load_warehouse;
 use sqlbuild_project::models::ReferenceRow;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::fields::replaced::replaced as replace_fields;
 use sqlbuild_python_front::model_config::main::config::expanded::expanded;
 use sqlbuild_python_front::model_config::main::config::native_config_error::native_config_error;
 use sqlbuild_python_front::model_config::main::config::raised_config_exception::raised_config_exception;
@@ -434,7 +436,6 @@ fn expanded_column(
     let py: Python<'_> = column.py();
     let column_name: String = native_field(column, "name")?.str()?.extract()?;
     let label = |field: &str| format!("source {source} column {column_name} {field}");
-    let changes: Bound<'_, PyDict> = PyDict::new(py);
     let column_type: Option<String> = template_text(context, column, "type", &label("type"))?;
     let column_type: Option<String> = match (column_type, created_by) {
         (Some(declared), Some(warehouse)) => {
@@ -442,22 +443,15 @@ fn expanded_column(
         }
         (column_type, _) => column_type,
     };
-    changes.set_item("type", column_type)?;
-    changes.set_item(
-        "description",
-        description_text(
-            context,
-            column,
-            (
-                &format!("source '{source}' column '{column_name}'"),
-                &label("description"),
-            ),
-        )?,
+    let description = description_text(
+        context,
+        column,
+        (
+            &format!("source '{source}' column '{column_name}'"),
+            &label("description"),
+        ),
     )?;
-    changes.set_item(
-        "meta",
-        template_value(context, &native_field(column, "meta")?, &label("meta"))?,
-    )?;
+    let meta = template_value(context, &native_field(column, "meta")?, &label("meta"))?;
     let mut audits: Vec<Py<PyAny>> = Vec::new();
     for audit in native_field(column, "audits")?.try_iter()? {
         let audit: Bound<'_, PyAny> = audit?;
@@ -468,8 +462,15 @@ fn expanded_column(
             &label(&format!("audit {definition}")),
         )?);
     }
-    changes.set_item("audits", PyTuple::new(py, audits)?)?;
-    replaced_spec(column, &changes)
+    replaced_spec(
+        column,
+        &[
+            ("type", column_type.into_bound_py_any(py)?),
+            ("description", description.into_bound_py_any(py)?),
+            ("meta", meta),
+            ("audits", PyTuple::new(py, audits)?.into_any()),
+        ],
+    )
 }
 
 /// `expand_schema_audit_instance_templates`.
@@ -478,33 +479,35 @@ fn expanded_audit(
     audit: &Bound<'_, PyAny>,
     label: &str,
 ) -> PyResult<Py<PyAny>> {
-    let changes: Bound<'_, PyDict> = PyDict::new(audit.py());
-    changes.set_item(
-        "arguments",
-        template_value(
-            context,
-            &native_field(audit, "arguments")?,
-            &format!("{label} arguments"),
-        )?,
+    let arguments = template_value(
+        context,
+        &native_field(audit, "arguments")?,
+        &format!("{label} arguments"),
     )?;
-    changes.set_item(
+    let description = template_text(
+        context,
+        audit,
         "description",
-        template_text(
-            context,
-            audit,
-            "description",
-            &format!("{label} description"),
-        )?,
+        &format!("{label} description"),
     )?;
-    replaced_spec(audit, &changes)
+    replaced_spec(
+        audit,
+        &[
+            ("arguments", arguments),
+            ("description", description.into_bound_py_any(audit.py())?),
+        ],
+    )
 }
 
 /// `dataclasses.replace(value, **changes)`, or `value` itself when every change keeps its field.
-fn replaced_spec(value: &Bound<'_, PyAny>, changes: &Bound<'_, PyDict>) -> PyResult<Py<PyAny>> {
-    for (name, changed) in changes.iter() {
-        let current: Bound<'_, PyAny> = native_field(value, &name.extract::<String>()?)?;
-        if !same_value(&current, &changed)? {
-            return replaced(value.py(), value, changes);
+fn replaced_spec<'py>(
+    value: &Bound<'py, PyAny>,
+    changes: &[(&str, Bound<'py, PyAny>)],
+) -> PyResult<Py<PyAny>> {
+    for (name, changed) in changes {
+        let current: Bound<'_, PyAny> = native_field(value, name)?;
+        if !same_value(&current, changed)? {
+            return replace_fields(value, changes).map(Bound::unbind);
         }
     }
     Ok(value.clone().unbind())

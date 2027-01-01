@@ -3,9 +3,8 @@
 use sqlbuild_python_base::boundary::main::text_item::text_item;
 use std::sync::Arc;
 
-use pyo3::FromPyObject;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods, PyTuple};
+use pyo3::types::{PyDict, PyDictMethods, PyTuple, PyTupleMethods};
 use sqlbuild_analysis::compiled_project::main::header_metadata_keys::is_header_metadata_key;
 use sqlbuild_analysis::compiled_project::main::plain_model_facts::plain_model_facts;
 use sqlbuild_analysis::compiled_project::models::{
@@ -13,6 +12,7 @@ use sqlbuild_analysis::compiled_project::models::{
 };
 use sqlbuild_analysis::sql_macros::models::TypedCall;
 use sqlbuild_discovery::model_files::models::HeaderFacts;
+use sqlbuild_python_project::compiled_views::main::project::declaration_rows::declaration_rows;
 
 use crate::input_loops::_helpers::model::model_loop_header::AttachedHeader;
 use crate::input_loops::_helpers::model::model_loop_inputs::HOOK_KEYS;
@@ -47,8 +47,6 @@ use sqlbuild_python_project::compiled_views::types::SchemaRecord;
 const HEADER_KEYS_ATTRIBUTE: &str = "model_header_keys";
 const LAYER_SCHEMA_ATTRIBUTE: &str = "layer_schema";
 const VALUES_ARGUMENT: &str = "values";
-const ENUMS_ARGUMENT: &str = "enums";
-const CONSTANTS_ARGUMENT: &str = "constants";
 const LOCAL_ENUMS_ATTRIBUTE: &str = "local_enums";
 const LOCAL_CONSTANTS_ATTRIBUTE: &str = "local_constants";
 const NAME_ATTRIBUTE: &str = "name";
@@ -119,28 +117,13 @@ pub(crate) struct FinishedModel<'py> {
     pub(crate) typed_calls: Vec<TypedCall>,
 }
 
-/// The Python classes a finished model's record is built with.
-#[derive(FromPyObject)]
-#[pyo3(from_item_all)]
-pub(crate) struct RecordClasses<'py> {
-    /// `declaration_rows`, the facts rows of the model's local enums and constants.
-    declaration_rows: Bound<'py, PyAny>,
-}
-
-/// What the loop knows about a finished model besides its loop row.
-pub(crate) struct RecordInputs<'a, 'py> {
-    pub(crate) classes: &'a RecordClasses<'py>,
-    /// The visible declarations, for the model's own enums and constants.
-    pub(crate) visible: &'a Bound<'py, PyAny>,
-}
-
 /// A natively finished model's input record, and the facts the project retains.
 pub(crate) fn finished_record<'py>(
-    inputs: &RecordInputs<'_, 'py>,
+    visible: &Bound<'py, PyAny>,
     row: ModelLoopRow,
     finished: FinishedModel<'py>,
 ) -> PyResult<(ModelInputRecord, CompiledModelFacts)> {
-    let py: Python<'py> = inputs.visible.py();
+    let py: Python<'py> = visible.py();
     let ModelLoopRow {
         paths:
             ModelFileTexts {
@@ -169,17 +152,16 @@ pub(crate) fn finished_record<'py>(
         None => Vec::new(),
     };
     let local_enums: Bound<'py, PyTuple> =
-        dict_values(&native_field(inputs.visible, LOCAL_ENUMS_ATTRIBUTE)?)?;
+        dict_values(&native_field(visible, LOCAL_ENUMS_ATTRIBUTE)?)?;
     let local_constants: Bound<'py, PyTuple> =
-        dict_values(&native_field(inputs.visible, LOCAL_CONSTANTS_ATTRIBUTE)?)?;
-    let rows_arguments: Bound<'py, PyDict> = PyDict::new(py);
-    rows_arguments.set_item(ENUMS_ARGUMENT, &local_enums)?;
-    rows_arguments.set_item(CONSTANTS_ARGUMENT, &local_constants)?;
-    let (enums, constants): (Vec<DeclarationPy<'py>>, Vec<DeclarationPy<'py>>) = inputs
-        .classes
-        .declaration_rows
-        .call((), Some(&rows_arguments))?
-        .extract()?;
+        dict_values(&native_field(visible, LOCAL_CONSTANTS_ATTRIBUTE)?)?;
+    let (enums, constants): (Vec<DeclarationPy<'py>>, Vec<DeclarationPy<'py>>) =
+        if local_enums.is_empty() && local_constants.is_empty() {
+            (Vec::new(), Vec::new())
+        } else {
+            let (enums, constants) = declaration_rows(&local_enums, &local_constants)?;
+            (enums.extract()?, constants.extract()?)
+        };
     let replaced: Bound<'py, PyDict> = PyDict::new(py);
     replaced.set_item(VALUES_ARGUMENT, &stripped)?;
     let config: Bound<'py, PyAny> = replaced_keywords(&finished.config, &replaced)?;
@@ -346,11 +328,10 @@ fn shared_sql(sql: &str, candidates: &[&Arc<str>]) -> Arc<str> {
 /// A dict's values in insertion order.
 fn dict_values<'py>(mapping: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let mapping: &Bound<'py, PyDict> = mapping.cast()?;
-    PyTuple::new(py_of(mapping), mapping.values())
-}
-
-fn py_of<'py>(mapping: &Bound<'py, PyDict>) -> Python<'py> {
-    mapping.py()
+    if mapping.is_empty() {
+        return Ok(PyTuple::empty(mapping.py()));
+    }
+    PyTuple::new(mapping.py(), mapping.values())
 }
 
 /// `dict.fromkeys(items)`: each item once, first occurrence first, by Python equality.

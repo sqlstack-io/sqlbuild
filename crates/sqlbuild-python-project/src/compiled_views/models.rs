@@ -754,13 +754,14 @@ impl NativeCompiledModel {
         if let Some(diagnostics) = &self.overlay.binding_diagnostics {
             return Ok(diagnostics.clone_ref(py));
         }
-        let classes: InputViewClasses<'_> = view_classes(&self.owner, py)?;
         self.read(py, |record, py| {
-            let name: String = model_name(record);
+            let analysis = &compiled_of(record)?.analysis;
+            if analysis.binding.is_empty() {
+                return Ok(PyTuple::empty(py).unbind());
+            }
+            let classes: InputViewClasses<'_> = view_classes(&self.owner, py)?;
             let path: Bound<'_, PyAny> = record.host.model_file.get().path_objects(py)?.1;
-            compiled_of(record)?
-                .analysis
-                .binding_tuple(py, &classes.compiled, (&name, &path))
+            analysis.binding_tuple(py, &classes.compiled, (&record.name, &path))
         })
     }
 

@@ -7,6 +7,7 @@ use crate::compiled_views::main::compiled_models::relation_location::relation_lo
 use crate::compiled_views::main::model_inputs::view_classes::view_classes;
 use crate::compiled_views::models::InputViewClasses;
 use crate::graph::models::ResourceRow;
+use crate::resource_views::_helpers::audit_views::read_audit;
 use crate::resource_views::_helpers::function_views::NOT_ASSEMBLED;
 use crate::resource_views::_helpers::function_views::read_function;
 use crate::resource_views::_helpers::seed_views::SEED_RESOURCE;
@@ -16,6 +17,7 @@ use crate::resource_views::_helpers::source_views::SourceAssemblyRow;
 use crate::resource_views::_helpers::source_views::read_source;
 use crate::resource_views::_helpers::source_views::{LOAD_FIELD, LOAD_RESOURCE, SOURCE_RESOURCE};
 use crate::resource_views::types::AttachedSource;
+use crate::resource_views::types::AuditRecord;
 use crate::resource_views::types::SourceViews;
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyRuntimeError;
@@ -79,6 +81,15 @@ pub struct NativeCompiledAudit {
 impl NativeCompiledAudit {
     pub fn new(owner: Py<NativeCompiledProject>, index: usize) -> Self {
         Self { owner, index }
+    }
+
+    /// Read an assembled audit without projecting its fields through Python.
+    pub fn read<'py, T>(
+        &self,
+        py: Python<'py>,
+        read: impl FnOnce(&AuditRecord, Python<'py>) -> PyResult<T>,
+    ) -> PyResult<T> {
+        read_audit(&self.owner, self.index, py, read)
     }
 }
 

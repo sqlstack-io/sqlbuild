@@ -583,9 +583,13 @@ pub(crate) fn managed_write_schemas(
     {
         return Ok(());
     }
-    let project_schema: Option<String> = explicit_write_schema(
+    if explicit_write_schema(
         optional_text(&native_field(project, "effective_target_schema")?)?.as_deref(),
-    );
+    )
+    .is_some()
+    {
+        return Ok(());
+    }
     for (label, attribute) in [
         ("Model", "models"),
         ("Seed", "seeds"),
@@ -599,7 +603,7 @@ pub(crate) fn managed_write_schemas(
                     native_field(&resource, "name")?.str()?.to_cow()?
                 ),
                 &native_field(&resource, "destination")?.getattr("schema")?,
-                (project_schema.as_deref(), ignored.as_deref()),
+                ignored.as_deref(),
             )?;
         }
     }
@@ -615,7 +619,7 @@ pub(crate) fn managed_write_schemas(
                 native_field(&source, "name")?.str()?.to_cow()?
             ),
             &native_field(&entry, "schema")?,
-            (project_schema.as_deref(), ignored.as_deref()),
+            ignored.as_deref(),
         )?;
     }
     if ignored.is_none() {
@@ -636,7 +640,7 @@ pub(crate) fn managed_write_schemas(
                 native_field(&loader, "name")?.str()?.to_cow()?
             ),
             &loader.py().None().into_bound(loader.py()),
-            (project_schema.as_deref(), ignored.as_deref()),
+            ignored.as_deref(),
         )?;
     }
     Ok(())

@@ -34,7 +34,6 @@ use crate::input_loops::_helpers::model::model_loop_hooks::HookModel;
 use crate::input_loops::_helpers::model::model_loop_hooks::expanded_hooks;
 use crate::input_loops::_helpers::model::model_loop_host::FinishedModel;
 use crate::input_loops::_helpers::model::model_loop_host::ModelLoopRow;
-use crate::input_loops::_helpers::model::model_loop_host::RecordInputs;
 use crate::input_loops::_helpers::model::model_loop_host::finished_record;
 use crate::input_loops::_helpers::model::model_loop_inputs::analysis_override;
 use crate::input_loops::_helpers::model::model_loop_inputs::hook_presence;
@@ -381,11 +380,7 @@ impl NativeModelLoop {
                     continue;
                 }
                 let finished: FinishedModel<'py> = finished?;
-                let record_inputs: RecordInputs<'_, 'py> = RecordInputs {
-                    classes: &classes.record,
-                    visible: &visible.declarations,
-                };
-                let (record, facts) = finished_record(&record_inputs, row, finished)?;
+                let (record, facts) = finished_record(&visible.declarations, row, finished)?;
                 let mut owner = project.borrow_mut();
                 owner.retain(facts);
                 let index: usize = owner.retain_input(record);

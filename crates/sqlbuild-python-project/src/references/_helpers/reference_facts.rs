@@ -1,5 +1,11 @@
 //! The explicit-reference facts of a compiled project, read from its Python views.
 
+use crate::compiled_views::main::compiled_models::config::config;
+use crate::compiled_views::main::compiled_models::dep_rows::dep_rows;
+use crate::compiled_views::main::compiled_models::model_name::model_name;
+use crate::compiled_views::main::compiled_models::native_model::native_model;
+use crate::compiled_views::main::compiled_models::relative_path::relative_path;
+use crate::resource_views::models::NativeCompiledAudit;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyList, PyTuple};
 use sqlbuild_analysis::explicit_references::models::{
@@ -39,8 +45,11 @@ pub(crate) fn project_facts(
     for model in native_field(project, "models")?.try_iter()? {
         let model: Bound<'_, PyAny> = model?;
         resources.push(GraphResource {
-            key: native_field(&model, "key_row")?.extract()?,
-            deps: native_field(&model, "dep_rows")?.extract()?,
+            key: match native_model(&model)? {
+                Some(view) => view.key_row(py)?,
+                None => native_field(&model, "key_row")?.extract()?,
+            },
+            deps: dep_rows(&model)?,
         });
         models.push(model_references(&model, &entries, retains_old_names)?);
     }
@@ -119,9 +128,12 @@ fn model_references(
     entries: &HookEntries<'_>,
     retains_old_names: bool,
 ) -> PyResult<ModelReferences> {
-    let values: Bound<'_, PyAny> = native_field(model, "config")?.getattr("values")?;
+    let values: Bound<'_, PyAny> = config(model)?.getattr("values")?;
     let (database, schema, name): (Option<String>, Option<String>, String) =
-        native_field(model, "destination_row")?.extract()?;
+        match native_model(model)? {
+            Some(view) => view.destination_row(model.py())?,
+            None => native_field(model, "destination_row")?.extract()?,
+        };
     let mut sql_hooks: Vec<SqlHook> = Vec::new();
     for hook_key in MODEL_HOOK_KEYS {
         for (index, entry) in hook_items(&mapping_get(&values, hook_key)?)?
@@ -146,8 +158,8 @@ fn model_references(
         }
     }
     Ok(ModelReferences {
-        name: native_field(model, "name")?.extract()?,
-        path: native_field(model, "relative_path")?.str()?.extract()?,
+        name: model_name(model)?,
+        path: relative_path(model)?.str()?.extract()?,
         destination: Relation {
             name,
             schema,
@@ -216,6 +228,24 @@ fn migrate_from(values: &Bound<'_, PyAny>, retains_old_names: bool) -> PyResult<
 }
 
 fn audit_gate(audit: &Bound<'_, PyAny>) -> PyResult<AuditGate> {
+    if let Ok(view) = audit.cast::<NativeCompiledAudit>() {
+        return view.get().read(audit.py(), |record, py| {
+            let attached = &record.attached;
+            Ok(AuditGate {
+                name: attached.compiled_name().to_owned(),
+                path: native_field(attached.host.audit_file.bind(py), "relative_path")?
+                    .str()?
+                    .extract()?,
+                target: attached
+                    .target
+                    .as_ref()
+                    .map(|target| (target.kind.clone(), target.name.clone())),
+                scope_deps: record.scope_deps.clone().ok_or_else(|| {
+                    pyo3::exceptions::PyRuntimeError::new_err("the audit was not assembled")
+                })?,
+            })
+        });
+    }
     let kind: Bound<'_, PyAny> = native_field(audit, "attached_target_kind")?;
     let name: Bound<'_, PyAny> = native_field(audit, "attached_target_name")?;
     let target: Option<ResourceKey> = if kind.is_none() || name.is_none() {
