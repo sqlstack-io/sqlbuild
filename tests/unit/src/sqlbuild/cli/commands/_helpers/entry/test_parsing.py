@@ -567,7 +567,7 @@ def test_given_conflicting_or_unknown_arguments_when_parsing_then_exits_with_usa
         ),
         TypedValueTestCase(
             description="undecodable selector bytes survive",
-            argv=("build", "orders\udcff"),
+            argv=("build", "--select", "orders\udcff"),
             attribute="select",
             expected_value=["orders\udcff"],
         ),

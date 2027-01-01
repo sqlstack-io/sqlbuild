@@ -32,7 +32,7 @@ export function carriedFlags(command: readonly string[] | null): string[] {
 	for (let i = 1; i < command.length; i++) {
 		const word = command[i];
 		if (!isOption(word)) {
-			// A selector: positional, or one more word of --select or --exclude.
+			// A selector: one more word of --select or --exclude, or a bare one an older run's command stored.
 			continue;
 		}
 		const equals = word.indexOf('=');
