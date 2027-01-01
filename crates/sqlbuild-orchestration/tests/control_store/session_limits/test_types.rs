@@ -27,3 +27,12 @@ pub(super) struct CutOffReport {
     pub(super) health: Option<ControlCauseCase>,
     pub(super) events: Vec<bool>,
 }
+
+#[derive(Debug)]
+pub(super) struct CancelledReadTestCase {
+    pub(super) description: &'static str,
+    /// The Recall view read, dropped, and read again.
+    pub(super) view: &'static str,
+    /// How many rows the second read returns, or its error.
+    pub(super) expected_read: Result<usize, String>,
+}
