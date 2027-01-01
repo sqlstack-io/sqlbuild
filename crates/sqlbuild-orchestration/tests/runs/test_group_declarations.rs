@@ -76,6 +76,20 @@ fn given_invalid_limits_or_reasons_when_publishing_then_the_snapshot_is_refused(
             expected_error: "job concurrency limit warehouse has conflicting values",
         },
         DeclarationCheckTestCase {
+            description: "a job taking limits under their old name",
+            jobs: json!({"orders": {"description": "Orders", "selection": ["orders"],
+                "pools": {"warehouse": {"amount": 1, "limit": 1}}}}),
+            groups: json!({}),
+            expected_error: "Unknown field `jobs.orders.pools`. Use `job_concurrency_limits` instead.",
+        },
+        DeclarationCheckTestCase {
+            description: "a group taking limits under their old name",
+            jobs: json!({"orders": {"description": "Orders", "selection": ["orders"]}}),
+            groups: json!({"daily": {"description": "Daily", "selection": ["orders"],
+                "jobs": {"orders": []}, "pools": {"warehouse": {"amount": 1, "limit": 1}}}}),
+            expected_error: "Unknown field `groups.daily.pools`. Use `job_concurrency_limits` instead.",
+        },
+        DeclarationCheckTestCase {
             description: "a wait reason naming a node outside the snapshot",
             jobs: json!({
                 "orders": {"description": "Orders", "selection": ["orders"]},

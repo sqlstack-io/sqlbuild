@@ -1882,3 +1882,14 @@ class WarehouseEdgeCaseUsesTestCase:
     model: str
     # Each column use the model makes: the model and column it reads, the clause and the expression.
     expected_uses: list[tuple[str, str, str, str]]
+
+
+@dataclass(frozen=True)
+class JobConcurrencyLimitNameTestCase:
+    """Project and job files naming job concurrency limits, and what `sqb compile` says of them."""
+
+    description: str
+    project_limits: str
+    job_limits: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]

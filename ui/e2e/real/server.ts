@@ -1,6 +1,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -12,8 +13,9 @@ import type { components } from '$control/schema.d.ts';
 // of it, signed in as one admin through the preview's proxy. `SQB` names the sqb executable (default: the
 // one on PATH). The control database is a new PostgreSQL database on the server `SQB_TEST_CONTROL_POSTGRES_URL`
 // names, owned by a new role of its own that the server and location log in as through a local TCP gate; `psql`
-// creates both as that URL's user, which needs CREATEROLE and CREATEDB, and drops both afterwards. Every wait
-// here watches the server's state; none sleeps for a fixed time.
+// creates both as that URL's user, which needs CREATEROLE and CREATEDB, and drops both afterwards. With
+// `store: 'sqlite'` it is a SQLite file beside the project instead, and the outages on the gate are unavailable.
+// Every wait here watches the server's state; none sleeps for a fixed time.
 
 const PROJECT = fileURLToPath(new URL('./project', import.meta.url));
 const UI_DIR = fileURLToPath(new URL('../..', import.meta.url));
@@ -146,6 +148,8 @@ export type RealServerOptions = {
 	postgresDelayMs?: number;
 	/** Who the UI signs in as: the administrator, or a colleague with only the roles the test gives them. */
 	uiUser?: 'tester' | 'colleague';
+	/** The control store: a new PostgreSQL database (the default), or a SQLite file beside the project. */
+	store?: 'postgres' | 'sqlite';
 };
 
 /** The first bytes waiting on process `pid`'s standard input pipe, copied with `tee` so the process still reads them. */
@@ -180,7 +184,8 @@ export class RealServer {
 	private readonly database = `sqb_ui_${randomUUID().replaceAll('-', '')}`;
 	private readonly role = this.database;
 	private readonly password = randomUUID();
-	private readonly databaseGate: DatabaseGate;
+	private readonly gateToPostgres: DatabaseGate | null = null;
+	private readonly store: 'postgres' | 'sqlite';
 	private control = '';
 	private readonly env: Record<string, string>;
 	private readonly launcherToml: string;
@@ -200,9 +205,10 @@ export class RealServer {
 	/** A second `sqb server` on the same control database, standing by to take over the scheduler; see `addStandby`. */
 	private standby: { config: string; url: string; child: ChildProcess | null } | null = null;
 
-	constructor({ projectToml = '', launcherToml = '', maxWorkers = 1, env = {}, postgres = POSTGRES, postgresDelayMs, uiUser = USER }: RealServerOptions = {}) {
-		if (!postgres) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
-		this.postgres = postgres;
+	constructor({ projectToml = '', launcherToml = '', maxWorkers = 1, env = {}, postgres = POSTGRES, postgresDelayMs, uiUser = USER, store = 'postgres' }: RealServerOptions = {}) {
+		if (!postgres && store === 'postgres') throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
+		this.store = store;
+		this.postgres = postgres ?? '';
 		this.uiUser = uiUser;
 		this.root = mkdtempSync(join(tmpdir(), 'sqb-real-ui-'));
 		mkdirSync(LOG_DIR, { recursive: true });
@@ -214,8 +220,34 @@ export class RealServer {
 		this.env = env;
 		this.launcherToml = launcherToml;
 		this.maxWorkers = maxWorkers;
-		const server = new URL(postgres);
-		this.databaseGate = new DatabaseGate({ host: server.hostname, port: Number(server.port || 5432) }, postgresDelayMs);
+		if (store === 'postgres') {
+			const server = new URL(this.postgres);
+			this.gateToPostgres = new DatabaseGate({ host: server.hostname, port: Number(server.port || 5432) }, postgresDelayMs);
+		}
+	}
+
+	/** The gate between the server and its PostgreSQL control database; a SQLite store has none. */
+	private get databaseGate(): DatabaseGate {
+		if (!this.gateToPostgres) throw new Error('a SQLite control store has no database gate');
+		return this.gateToPostgres;
+	}
+
+	/** The SQLite control store's file, outside the project so the location doesn't take its writes for edits. */
+	private get sqliteFile(): string {
+		return join(this.root, 'control.sqlite3');
+	}
+
+	/** The one value of a count `sql` reads from the control store. */
+	private controlCount(sql: string): string {
+		if (this.store === 'postgres') return this.psql(sql, this.control).trim();
+		type Sqlite = { prepare(sql: string): { get(): Record<string, unknown> | undefined }; close(): void };
+		const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as { DatabaseSync: new (path: string, options: { readOnly: boolean }) => Sqlite };
+		const database = new DatabaseSync(this.sqliteFile, { readOnly: true });
+		try {
+			return String(Object.values(database.prepare(sql).get() ?? {})[0] ?? '');
+		} finally {
+			database.close();
+		}
 	}
 
 	/** The control database's URL as its own role, through the gate. */
@@ -645,10 +677,14 @@ export class RealServer {
 		const serverUrl = `http://127.0.0.1:${serverPort}`;
 		this.serverUrl = serverUrl;
 		this.apiBase = serverUrl;
-		await this.databaseGate.open();
-		this.control = this.controlUrl();
-		this.psql(`CREATE ROLE ${this.role} LOGIN PASSWORD '${this.password}'`);
-		this.psql(`CREATE DATABASE ${this.database} OWNER ${this.role}`);
+		if (this.store === 'postgres') {
+			await this.databaseGate.open();
+			this.control = this.controlUrl();
+			this.psql(`CREATE ROLE ${this.role} LOGIN PASSWORD '${this.password}'`);
+			this.psql(`CREATE DATABASE ${this.database} OWNER ${this.role}`);
+		} else {
+			this.control = `sqlite://${this.sqliteFile}`;
+		}
 		this.personId = this.admin('create-user', USER).principal_id;
 		this.colleagueId = this.admin('create-principal', COLLEAGUE).principal_id;
 		this.locationId = this.admin('create-location', LOCATION).location_id;
@@ -667,7 +703,7 @@ export class RealServer {
 		this.startLocation();
 		await this.until('the first version to publish', async () => (await this.generation()) === 1);
 		// The location reports in a moment after it publishes, and a plan is refused until it has.
-		await this.until('the location to report in', async () => this.psql(`SELECT count(*) FROM sqb_location_instances WHERE target = '${TARGET}'`, this.control).trim() !== '0');
+		await this.until('the location to report in', async () => this.controlCount(`SELECT count(*) FROM sqb_location_instances WHERE target = '${TARGET}'`) !== '0');
 		await this.until('the UI preview to answer', async () => (await fetch(this.uiUrl).catch(() => null))?.ok === true);
 	}
 
@@ -689,6 +725,7 @@ export class RealServer {
 		// Workers run in process groups of their own, so a test that fails mid-build leaves them running after
 		// their server; each runs from this server's project, under its root.
 		spawnSync('pkill', ['-KILL', '-f', this.root]);
+		if (this.store === 'sqlite') return rmSync(this.root, { recursive: true, force: true });
 		await this.databaseGate.shut();
 		rmSync(this.root, { recursive: true, force: true });
 		// Roles belong to the whole PostgreSQL server, so the role goes even if its database couldn't.

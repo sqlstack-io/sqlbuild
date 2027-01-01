@@ -1,6 +1,5 @@
 //! Python node and unified SQL/Python selector resolution, and the Python node graph indexes.
 
-use crate::graph::constants::CHECK_KIND;
 use crate::graph::main::python_nodes::python_node_names::python_node_names;
 use sqlbuild_python_base::positional_record;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;

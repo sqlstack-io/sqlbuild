@@ -34,6 +34,7 @@ use dagnet_server::declarations::models::ServerJobConcurrencyCaps;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[test]
@@ -433,6 +434,62 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                         .iter()
                         .all(|child| child.settings.get("full_refresh") == Some(&json!(true))),
                 "{}: every group child rebuilds from scratch",
+                test_case.description
+            );
+            // Jobs and runs stored before the rename spell their limits `pools`, and still read.
+            let respell = match test_case.backend {
+                Backend::Sqlite => "replace({column}, '\"job_concurrency_limits\"', '\"pools\"')",
+                Backend::Postgres => {
+                    "replace({column}::text, '\"job_concurrency_limits\"', '\"pools\"')::jsonb"
+                }
+            };
+            let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+            let (transaction, _) = query(
+                transaction,
+                &format!(
+                    "UPDATE sqb_jobs SET definition_json={}",
+                    respell.replace("{column}", "definition_json")
+                ),
+                vec![],
+            )
+            .await
+            .expect("respell stored jobs");
+            let (transaction, _) = query(
+                transaction,
+                &format!(
+                    "UPDATE sqb_runs SET request_json={} WHERE run_id=$1",
+                    respell.replace("{column}", "request_json")
+                ),
+                vec![Parameter::Id(group_launch.run_id)],
+            )
+            .await
+            .expect("respell a stored run");
+            commit(transaction).await.expect("commit");
+            let stored = rows(
+                store,
+                "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+                vec![Parameter::Id(group_launch.run_id)],
+            )
+            .await;
+            let old_request = json_column(&stored[0]["request_json"]);
+            let reread: RunRequest =
+                serde_json::from_value(old_request.clone()).expect("old request");
+            let old_job = read(administrator, "daily_orders")
+                .await
+                .expect("administrator")
+                .expect("published job");
+            assert_eq!(
+                (
+                    old_request.get("pools").is_some() && !parent.job_concurrency_limits.is_empty(),
+                    json!(reread.job_concurrency_limits),
+                    json!(old_job.job_concurrency_limits)
+                ),
+                (
+                    true,
+                    json!(parent.job_concurrency_limits),
+                    json!(job.job_concurrency_limits)
+                ),
+                "{}: a run and a job stored with `pools` read their job concurrency limits unchanged",
                 test_case.description
             );
             close_test_store(fixture).await;
