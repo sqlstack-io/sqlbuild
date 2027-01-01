@@ -86,8 +86,10 @@ Every refusal names the file and line to fix:
 | `config/rules/b.toml:2 sets rules.rule_ignores to a value that is not a list, and config/rules/a.toml:1 lists it; …` | Write the entries as a list in every file |
 | `config/targets/again links to another folder; …` | Replace the link with the folder's files |
 
-A setting that fails validation is reported at the folder file and line that set it, for example
-`config/targets/dev.toml:2 targets.dev contains unknown key(s): shcema` or
+A setting that fails validation is reported at the file and line of the key it rejects: the folder
+file that wrote it, or `sqlbuild_project.toml` for the settings that stay there. For example,
+`config/targets/dev.toml:4 targets.dev contains unknown key(s): shcema`,
+`sqlbuild_project.toml:13 git.base_ref must be a non-empty git ref such as 'origin/main'` or
 `config/rules/exceptions.toml:1: rules.rule_exceptions.reason must be a non-empty value`.
 
 ## Details

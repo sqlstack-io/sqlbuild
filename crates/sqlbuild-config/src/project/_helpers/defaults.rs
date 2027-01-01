@@ -291,13 +291,15 @@ fn validate_path_default_tags(
                 Err(ConfigFailure::at(
                     file,
                     format!("path_defaults['{path_key}'].tags entries must be strings"),
-                ))
+                )
+                .within(&["tags"]))
             }
         }
         Some(_) => Err(ConfigFailure::at(
             file,
             format!("path_defaults['{path_key}'].tags must be a list"),
-        )),
+        )
+        .within(&["tags"])),
     }
 }
 
@@ -322,8 +324,10 @@ pub(crate) fn load_path_defaults(payload: Option<&ConfigValue>, file: ConfigFile
     let mut loaded: Vec<(String, Built)> = Vec::new();
     for (key, value) in mapping {
         let path_key = key_name(key);
-        let entry = path_default_entry(path_key, value, file)?;
-        let normalized = normalize_path_key(path_key, file)?;
+        let entry = path_default_entry(path_key, value, file)
+            .map_err(|failure| failure.within(&[path_key]))?;
+        let normalized =
+            normalize_path_key(path_key, file).map_err(|failure| failure.within(&[path_key]))?;
         if loaded.iter().any(|(existing, _)| *existing == normalized) {
             return Err(ConfigFailure::at(
                 file,
@@ -332,7 +336,8 @@ pub(crate) fn load_path_defaults(payload: Option<&ConfigValue>, file: ConfigFile
                      '{normalized}'. Use only the canonical model-relative form without a \
                      leading 'sql/models/' prefix."
                 ),
-            ));
+            )
+            .within(&[path_key]));
         }
         loaded.push((normalized, Built::Value(ConfigValue::Map(entry.to_vec()))));
     }
@@ -373,7 +378,8 @@ pub(crate) fn optional_retention_policy(
         return Err(ConfigFailure::at(
             file,
             format!("{label} must be a whole-day string like '7d'"),
-        ));
+        )
+        .within(&[field.key]));
     };
     if field.allow_inherit && text == INHERIT_VALUE {
         return Ok(none());
@@ -396,7 +402,8 @@ pub(crate) fn optional_retention_policy(
                     " or 'disabled'"
                 }
             ),
-        )),
+        )
+        .within(&[field.key])),
     }
 }
 
@@ -425,7 +432,8 @@ pub(crate) fn optional_table_type(
                     ""
                 }
             ),
-        )),
+        )
+        .within(&[field.key])),
     }
 }
 
@@ -486,7 +494,8 @@ pub(crate) fn load_materialization_defaults(
         .map(|materialization| {
             keyed(
                 materialization,
-                materialization_defaults(mapping, materialization, file),
+                materialization_defaults(mapping, materialization, file)
+                    .map_err(|failure| failure.within(&[materialization])),
             )
         })
         .collect::<Loaded<Fields>>()?;

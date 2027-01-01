@@ -3,7 +3,7 @@
 use crate::project::main::invalid_toml_text::invalid_toml_text;
 use crate::project_files::_helpers::spans::{Lines, line_of, section_lines};
 use crate::project_files::constants::CATEGORIES;
-use crate::project_files::models::CategoryFile;
+use crate::project_files::models::{CategoryFile, ParsedFile};
 use dagnet_discovery::errors::ConfigError;
 use dagnet_discovery::models::ConfigValue;
 use dagnet_discovery::toml::main::load_toml::load_toml;
@@ -15,15 +15,19 @@ fn invalid_toml(file: &CategoryFile, error: &ConfigError) -> String {
     format!("{} {}", file.relative, invalid_toml_text(error))
 }
 
-/// `file`'s root table and the lines its sections start on.
-pub(crate) fn parsed_file(file: &CategoryFile) -> Result<(ConfigValue, Lines), String> {
+/// `file`'s root table, the lines its sections start on, and its text.
+pub(crate) fn parsed_file(file: &CategoryFile) -> Result<ParsedFile, String> {
     let bytes = std::fs::read(&file.path)
         .map_err(|error| format!("could not read {}: {error}", file.relative))?;
     let text =
         String::from_utf8(bytes).map_err(|_| format!("{} is not UTF-8 text", file.relative))?;
     let text = text.strip_prefix(BYTE_ORDER_MARK).unwrap_or(&text);
     let document = load_toml(text).map_err(|error| invalid_toml(file, &error))?;
-    Ok((document, section_lines(text)))
+    Ok(ParsedFile {
+        document,
+        lines: section_lines(text),
+        text: text.to_owned(),
+    })
 }
 
 fn folder_home(files: &[CategoryFile], category: &str, folder: &str) -> String {

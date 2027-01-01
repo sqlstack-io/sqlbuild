@@ -66,6 +66,39 @@ pub(crate) fn section_lines(text: &str) -> Lines {
     lines
 }
 
+/// The line of the deepest key of `path` that `text` writes, or `None` when it writes none; an index after an array of tables names one of its tables.
+pub(crate) fn key_path_line(text: &str, path: &[String]) -> Option<usize> {
+    let Ok(document) = Document::parse(text.to_owned()) else {
+        return None;
+    };
+    let line = |span: Option<Range<usize>>| span.map(|span| line_at(text, span.start));
+    let mut table: &dyn TableLike = document.as_table();
+    let mut found: Option<usize> = None;
+    let mut segments = path.iter();
+    while let Some(segment) = segments.next() {
+        let Some((key, item)) = table.get_key_value(segment) else {
+            break;
+        };
+        found = line(key.span()).or(found);
+        if let Item::ArrayOfTables(tables) = item {
+            let Some(Ok(index)) = segments.next().map(|index| index.parse::<usize>()) else {
+                break;
+            };
+            let Some(entry) = tables.get(index) else {
+                break;
+            };
+            found = line(entry.span()).or(found);
+            table = entry;
+            continue;
+        }
+        let Some(next) = item.as_table_like() else {
+            break;
+        };
+        table = next;
+    }
+    found
+}
+
 /// The line `path` starts on, or the first line when it was not found.
 pub(crate) fn line_of(lines: &Lines, path: &[&str]) -> usize {
     let key: Vec<String> = path.iter().map(|part| (*part).to_owned()).collect();

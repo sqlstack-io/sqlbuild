@@ -1,5 +1,5 @@
 """A project file split into its `config_dir` folder: the same compiled project and plan, edits in the
-folder recompile, and refusals name the folder file and line."""
+folder recompile, and refusals name the file and line that wrote the refused key."""
 
 from __future__ import annotations
 
@@ -179,7 +179,34 @@ def test_given_a_split_project_when_a_folder_file_changes_then_the_next_compile_
                 "config/targets/dev.toml": '\n[targets.dev]\nschema = "dev"\nshcema = "x"\n'
             },
             expected_message=(
-                "error[D001]: config/targets/dev.toml:2 targets.dev contains unknown key(s): shcema"
+                "error[D001]: config/targets/dev.toml:4 targets.dev contains unknown key(s): shcema"
+            ),
+        ),
+        ProjectConfigFolderFailureE2ETestCase(
+            description="a refused value in a folder file, named only by its key",
+            project_file=f"{_SPLIT_HEAD}\n{_RULES}",
+            folder_files={
+                "config/targets/dev.toml": '[targets.dev]\nschema = "dev"\nplan_from = "cache"\n'
+            },
+            expected_message=(
+                "config/targets/dev.toml:3 Expected 'plan_from' to be one of: live, synced_state"
+            ),
+        ),
+        ProjectConfigFolderFailureE2ETestCase(
+            description="a refused setting the project file keeps in a split project",
+            project_file=f'{_SPLIT_HEAD}\n{_RULES}\n[git]\nbase_ref = ""\n',
+            folder_files={"config/targets/dev.toml": _DEV},
+            expected_message=(
+                "sqlbuild_project.toml:13 git.base_ref must be a non-empty git ref such as "
+                "'origin/main'"
+            ),
+        ),
+        ProjectConfigFolderFailureE2ETestCase(
+            description="an unknown target key in a project without a config folder",
+            project_file=f'{_HEAD}{_CONNECTION}\n{_RULES}\n[targets.dev]\nschema = "dev"\nshcema = "x"\n',
+            folder_files={},
+            expected_message=(
+                "sqlbuild_project.toml:13 targets.dev contains unknown key(s): shcema"
             ),
         ),
         ProjectConfigFolderFailureE2ETestCase(

@@ -48,7 +48,7 @@ materialized = "view"
 | `env_file` | No | Provider settings/secrets file loaded at startup (default `.env`; `""` disables; see [Env file](#env-file)) |
 | `config_dir` | No | Folder holding connections, targets, defaults or rules split out of this file ([Configuration folder](/docs/concepts/project-config-folder)) |
 | `extra_paths` | No | Additional allowed paths at the top level or directly inside `sql/` or `python/` ([Project layout](#project-layout)) |
-| Any other key | — | Must be a section such as `[settings]`, `[targets]`, `[rules]` or `[format]`; a key SQLBuild doesn't read fails with `D001`, which names it |
+| Any other key | — | Must be a section such as `[settings]`, `[targets]`, `[rules]` or `[format]`; a key SQLBuild doesn't read fails with `D001`, which names it with its file and line |
 
 ### Named connections
 

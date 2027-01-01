@@ -1,6 +1,7 @@
 //! The project document joined with its configuration folder.
 
-use crate::project_files::types::Origins;
+use crate::project_files::_helpers::spans::Lines;
+use crate::project_files::types::{FolderTexts, Origins};
 use dagnet_discovery::models::ConfigValue;
 use std::path::PathBuf;
 
@@ -18,12 +19,14 @@ impl ConfigOrigin {
     }
 }
 
-/// The project document with the folder's sections joined in, and where each entry came from.
+/// The project document with the folder's sections joined in, where each entry came from, and the text of each file read.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CombinedProject {
     pub document: ConfigValue,
     pub origins: Origins,
     pub files: Vec<String>,
+    pub text: String,
+    pub folder_texts: FolderTexts,
 }
 
 impl CombinedProject {
@@ -34,6 +37,14 @@ impl CombinedProject {
             .rev()
             .find_map(|length| self.origins.get(&key[..length]))
     }
+}
+
+/// A category file's root table, the lines its sections start on, and its text.
+#[derive(Debug)]
+pub(crate) struct ParsedFile {
+    pub(crate) document: ConfigValue,
+    pub(crate) lines: Lines,
+    pub(crate) text: String,
 }
 
 /// One file of a category, by its path relative to the project root and on disk.
