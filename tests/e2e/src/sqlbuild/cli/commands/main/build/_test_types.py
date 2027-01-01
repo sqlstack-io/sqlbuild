@@ -3135,3 +3135,12 @@ class StoppedRetryE2ETestCase:
     stop: Callable[[subprocess.Popen[str], Path], None]
     expected_exit_code: int
     expected_output: str
+
+
+@dataclass(frozen=True)
+class ReleasedIdentityE2ETestCase:
+    """Test case for one node kind's version identity as a released SQLBuild stored it."""
+
+    description: str
+    node: str
+    expected_version_hash: str
