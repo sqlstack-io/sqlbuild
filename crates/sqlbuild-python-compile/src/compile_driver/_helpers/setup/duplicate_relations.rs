@@ -18,6 +18,7 @@ use sqlbuild_python_base::boundary::main::optional_text::optional_text;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_front::compile_attachment::main::build_effective_runtime_config::build_effective_runtime_config;
+use sqlbuild_python_project::compiled_views::main::compiled_models::config_values::config_values;
 use std::collections::HashMap;
 
 /// Each written resource kind, its project attribute and whether it can be disabled.
@@ -103,7 +104,7 @@ fn reads_run_target(discovered: &Bound<'_, PyAny>) -> PyResult<bool> {
 
 /// Whether `model` is disabled, which a build skips instead of writing.
 fn disabled(model: &Bound<'_, PyAny>) -> PyResult<bool> {
-    let values: Bound<'_, PyAny> = native_field(&native_field(model, "config")?, "values")?;
+    let values: Bound<'_, PyAny> = config_values(model)?;
     let enabled: Bound<'_, PyAny> = mapping_get(&values, "enabled")?;
     Ok(enabled.is_instance_of::<pyo3::types::PyBool>() && !enabled.is_truthy()?)
 }

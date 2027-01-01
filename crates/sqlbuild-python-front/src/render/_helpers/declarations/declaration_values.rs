@@ -1,9 +1,10 @@
 //! Declaration scope resolvers, per-path declaration contexts and adapter-rendered constants.
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyList, PyString, PyTuple};
+use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyList, PyString, PyTuple, PyTupleMethods};
 use pyo3::{IntoPyObject, pyfunction};
 
+use crate::discovery::models::NativeModelFile;
 use crate::render::_helpers::declarations::declaration_expansion::interpolated_value;
 use crate::scopes::models::NativeDeclarationContexts;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -82,6 +83,12 @@ pub(crate) fn runtime_declarations<'py>(
     let model_kind: Bound<'py, PyAny> = enum_member(py, RecordId::ResourceKind, "MODEL")?;
     for model_file in native_field(discovered, "model_files")?.try_iter()? {
         let model_file: Bound<'py, PyAny> = model_file?;
+        if let Ok(native) = model_file.cast::<NativeModelFile>() {
+            let (enums, constants) = native.get().declaration_tuples(py);
+            if enums.is_empty() && constants.is_empty() {
+                continue;
+            }
+        }
         let name: Bound<'py, PyAny> =
             native_field(&model_file, "header_values")?.call_method1("get", ("name",))?;
         let name: Bound<'py, PyAny> = if name.is_instance_of::<PyString>() && name.is_truthy()? {

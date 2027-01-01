@@ -374,23 +374,54 @@ pub(crate) fn replaced<'py>(
     replaced_keywords(value, &keywords)
 }
 
-/// `dataclasses.replace(value, **keywords)`: a native record is rebuilt from its own values.
+/// Rebuild registered native records positionally when all replacement fields are known.
 pub(crate) fn replaced_keywords<'py>(
     value: &Bound<'py, PyAny>,
     keywords: &Bound<'py, PyDict>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = value.py();
-    let keywords: Bound<'py, PyDict> = keywords.copy()?;
     let Ok(record) = value.cast::<NativeRecord>() else {
-        return imported(py, "dataclasses", "replace")?.call((value,), Some(&keywords));
+        return imported(py, "dataclasses", "replace")?.call((value,), Some(keywords));
     };
     let record: &NativeRecord = record.get();
+    let class = value.get_type();
+    if REGISTERED_SPECS
+        .get(py)
+        .is_some_and(|specs| specs.contains_key(&(class.as_ptr() as usize)))
+    {
+        let mut values: Vec<_> = record
+            .values
+            .iter()
+            .map(|item| item.bind(py).clone())
+            .collect();
+        let mut matched = 0;
+        for (key, changed) in keywords.iter() {
+            let Ok(key) = key.cast_exact::<PyString>() else {
+                break;
+            };
+            let Ok(name) = key.to_cow() else { break };
+            let Some(index) = record
+                .spec
+                .fields
+                .iter()
+                .position(|field| field.name == name)
+            else {
+                break;
+            };
+            values[index] = changed;
+            matched += 1;
+        }
+        if matched == keywords.len() {
+            return class.call1(PyTuple::new(py, values)?);
+        }
+    }
+    let keywords: Bound<'py, PyDict> = keywords.copy()?;
     for (field, current) in record.spec.fields.iter().zip(&record.values) {
         if !keywords.contains(field.name)? {
             keywords.set_item(field.name, current.bind(py))?;
         }
     }
-    value.get_type().call((), Some(&keywords))
+    class.call((), Some(&keywords))
 }
 
 /// Field values bound from `args` and `kwargs` as a dataclass `__init__` binds them.

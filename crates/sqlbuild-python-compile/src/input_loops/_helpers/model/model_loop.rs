@@ -17,7 +17,6 @@ use crate::input_loops::_helpers::model::model_loop_hooks::SqlHookClasses;
 use crate::input_loops::_helpers::model::model_loop_host::DeclarationScan;
 use crate::input_loops::_helpers::model::model_loop_host::InterpolationRow;
 use crate::input_loops::_helpers::model::model_loop_host::ModelLoopRow;
-use crate::input_loops::_helpers::model::model_loop_host::RecordClasses;
 use crate::input_loops::_helpers::model_loop::model_loop_macros::MacroClasses;
 use crate::input_loops::_helpers::model_loop::model_loop_python_hooks::HookClasses;
 use crate::input_loops::_helpers::model_loop::model_loop_python_hooks::HookSignatures;
@@ -99,8 +98,6 @@ pub(crate) struct LoopClasses<'py> {
     pub(crate) source_syntax_help: String,
     /// `InvalidScopePathError`.
     pub(crate) scope_path_error: Bound<'py, PyAny>,
-    /// What each finished model's input record is built with.
-    pub(crate) record: RecordClasses<'py>,
     /// What model input views project their attributes with.
     pub(crate) input_view: Bound<'py, PyAny>,
 }

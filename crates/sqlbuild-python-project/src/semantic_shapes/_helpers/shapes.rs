@@ -1,5 +1,6 @@
 //! Closed relation shapes of a compiled project, as binding and semantic checks read them.
 
+use crate::compiled_views::main::compiled_models::config_values::config_values;
 use crate::semantic_shapes::main::snapshot_validity_columns::snapshot_validity_columns;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
@@ -307,8 +308,7 @@ fn model_shapes<'py>(
             let inferred: Option<Vec<InferredRow>> = inferred_rows(model)?;
             let (relations, referenced): (Vec<String>, bool) = model_relation_names(model)?;
             let contract: Bound<'py, PyAny> =
-                native_field(&native_field(model, "config")?, "values")?
-                    .call_method1("get", ("contract",))?;
+                config_values(model)?.call_method1("get", ("contract",))?;
             if contract.eq(enforced)?
                 && let Some(declared) = &declared
                 && !dynamic_columns_declared(model)?

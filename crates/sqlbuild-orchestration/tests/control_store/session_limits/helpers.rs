@@ -10,10 +10,15 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::health::main::report_session_cut_offs::report_session_cut_offs;
 use dagnet_server::health::models::ServerHealth;
 use dagnet_store::causes::main::control_cause::control_cause;
+use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::TransactionMode;
+use dagnet_store::store::models::{ControlStore, PostgresStore, TransactionMode};
+use futures_util::FutureExt;
+
+use crate::control_store::constants::SQLBUILD_STORE_HOST;
+use crate::store_recall::main::read_recall_view::read_recall_view;
 
 /// The statement and idle-in-transaction limits a pooled session holds inside a `mode` transaction.
 pub(super) async fn session_limits(mode: TransactionMode) -> Option<(String, String)> {
@@ -83,4 +88,37 @@ pub(super) async fn cut_off_session(
             .filter_map(|row| row["payload"]["platform"]["idle"].as_bool())
             .collect(),
     })
+}
+
+/// Read `view` on one session after a read dropped while beginning and a heartbeat on that session.
+pub(super) async fn read_after_cancelled_read(view: &str) -> Option<Result<usize, ControlError>> {
+    let test_store = open_test_store(Backend::Postgres).await?;
+    migrate_store(&test_store.store).await.expect("migrate");
+    // One session, with no ping on checkout, so the cancelled read's first poll sends BEGIN.
+    let pool = sqlx_postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .test_before_acquire(false)
+        .connect(&test_store.address)
+        .await
+        .expect("open a one-session pool");
+    let store = ControlStore::Postgres(PostgresStore {
+        pool: pool.clone(),
+        host: SQLBUILD_STORE_HOST,
+    });
+    assert!(
+        read_recall_view(&store, (view, "none"), 1)
+            .now_or_never()
+            .is_none(),
+        "the read waits for BEGIN's reply"
+    );
+    sqlx_core::query::query("SELECT statement_timestamp()")
+        .execute(&pool)
+        .await
+        .expect("a query of its own");
+    let read = read_recall_view(&store, (view, "none"), 1)
+        .await
+        .map(|rows| rows.len());
+    pool.close().await;
+    close_test_store(test_store).await;
+    Some(read)
 }

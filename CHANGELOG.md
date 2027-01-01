@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.425.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.424.5...v0.425.0) (2027-01-01)
+
+
+### Features
+
+* split project configuration into a folder and list several loads per sources file ([#2925](https://github.com/sqlstack-io/sqlbuild/issues/2925)) ([2c76d48](https://github.com/sqlstack-io/sqlbuild/commit/2c76d4857a8112bf86dc3e9afa848114bcec77c2))
+
+
+### Bug Fixes
+
+* keep PostgreSQL reads working after a dropped read's transaction start ([#2929](https://github.com/sqlstack-io/sqlbuild/issues/2929)) ([7d15a05](https://github.com/sqlstack-io/sqlbuild/commit/7d15a056eb611b443c3b02a70207f4660b14d52c))
+
+
+### Performance Improvements
+
+* read native compiler records without Python projections ([#2927](https://github.com/sqlstack-io/sqlbuild/issues/2927)) ([c70d2b2](https://github.com/sqlstack-io/sqlbuild/commit/c70d2b29006e71338c50a631a5a03529edff8d28))
+
 ## [0.424.5](https://github.com/sqlstack-io/sqlbuild/compare/v0.424.4...v0.424.5) (2027-01-01)
 
 

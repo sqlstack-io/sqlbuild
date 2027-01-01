@@ -32,6 +32,7 @@ use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_front::authored_values::main::project_var_text::project_var_text;
 use sqlbuild_python_front::model_config::main::config::record_reads::record_reads;
 use sqlbuild_python_project::compiled_views::main::model_inputs::input_reference_rows::input_reference_rows;
+use sqlbuild_python_project::compiled_views::models::NativeModelInput;
 
 const OS_MODULE: &str = "os";
 pub(crate) const PROJECT_ASSEMBLY_CONTEXT: &str = "native project assembly";
@@ -185,7 +186,6 @@ fn references(rows: Vec<ResourceReferenceRow>) -> Vec<Reference> {
 }
 
 fn model_facts(model_input: &Bound<'_, PyAny>, checks: &Bound<'_, PyAny>) -> PyResult<ModelFacts> {
-    let model_file: Bound<'_, PyAny> = native_field(model_input, "model_file")?;
     let reference_rows: Vec<ResourceReferenceRow> = input_reference_rows(model_input)?
         .into_iter()
         .map(
@@ -210,15 +210,28 @@ fn model_facts(model_input: &Bound<'_, PyAny>, checks: &Bound<'_, PyAny>) -> PyR
         };
         syntax_checks.push(SyntaxCheck { sql, placeholders });
     }
+    let (name, directory, config) = if let Ok(input) = model_input.cast::<NativeModelInput>() {
+        input.get().read(model_input.py(), |record, py| {
+            Ok((
+                record.name.clone(),
+                record.host.model_file.get().folder(py)?,
+                record.host.config.bind(py).clone(),
+            ))
+        })?
+    } else {
+        let file = native_field(model_input, "model_file")?;
+        (
+            native_field(&native_field(&file, "file_path")?, "stem")?.extract()?,
+            native_field(&native_field(&file, "relative_path")?, "parent")?
+                .str()?
+                .to_string(),
+            native_field(model_input, "config")?,
+        )
+    };
     Ok(ModelFacts {
-        name: native_field(&native_field(&model_file, "file_path")?, "stem")?.extract()?,
-        directory: native_field(&native_field(&model_file, "relative_path")?, "parent")?
-            .str()?
-            .to_string(),
-        tags: tag_texts(
-            &native_field(&native_field(model_input, "config")?, "values")?
-                .call_method1("get", ("tags",))?,
-        )?,
+        name,
+        directory,
+        tags: tag_texts(&mapping_get(&native_field(&config, "values")?, "tags")?)?,
         references: references(reference_rows),
         syntax_checks,
     })

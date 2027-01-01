@@ -6,9 +6,12 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
 use sqlbuild_model_config::header_metadata::models::DynamicFamily;
+use sqlbuild_python_project::compiled_views::main::compiled_models::config_values::config_values;
+use sqlbuild_python_project::compiled_views::main::model_inputs::input_model_name::input_model_name;
 
 use crate::project_assembly::_helpers::syntax_validation::hook_sql_statements;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_front::attachments::main::analysis_cursor_sql::analysis_cursor_sql;
 
 const HOOK_NAMES: [&str; 2] = ["pre_hooks", "post_hooks"];
@@ -20,15 +23,7 @@ pub(crate) fn config_value<'py>(
     model_input: &Bound<'py, PyAny>,
     key: &str,
 ) -> PyResult<Bound<'py, PyAny>> {
-    native_field(&native_field(model_input, "config")?, "values")?.call_method1("get", (key,))
-}
-
-pub(crate) fn model_name(model_input: &Bound<'_, PyAny>) -> PyResult<String> {
-    native_field(
-        &native_field(&native_field(model_input, "model_file")?, "file_path")?,
-        "stem",
-    )?
-    .extract()
+    mapping_get(&config_values(model_input)?, key)
 }
 
 /// The model query with cursor intrinsics replaced by typed literals for static analysis.
@@ -52,7 +47,7 @@ pub(crate) fn syntax_checks<'py>(
     analysis_succeeded: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = model_input.py();
-    let name: String = model_name(model_input)?;
+    let name: String = input_model_name(model_input)?;
     if !native_field(model_input, "sql_validation_enabled")?.is_truthy()?
         || (!analysis_model_names.is_none() && !analysis_model_names.contains(&name)?)
     {

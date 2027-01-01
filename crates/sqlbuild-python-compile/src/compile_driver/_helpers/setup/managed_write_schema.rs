@@ -16,11 +16,9 @@ use sqlbuild_python_base::boundary::main::optional_text::optional_text;
 pub(crate) fn managed_write_schema(
     resource_label: &str,
     schema: &Bound<'_, PyAny>,
-    (project_schema, ignored): (Option<&str>, Option<&str>),
+    ignored: Option<&str>,
 ) -> PyResult<()> {
-    if explicit_write_schema(optional_text(schema)?.as_deref()).is_some()
-        || project_schema.is_some()
-    {
+    if explicit_write_schema(optional_text(schema)?.as_deref()).is_some() {
         return Ok(());
     }
     let py: Python<'_> = schema.py();
