@@ -64,7 +64,6 @@ checksum = "54dae3d1d7b8956f3506c4e999a74e77f932a59153ccf38ab8cf96db74bb9dc0"
 dependencies = [
  "cfg-if",
  "const-random",
- "getrandom 0.3.4",
  "getrandom 0.4.3",
  "once_cell",
  "version_check",
@@ -1435,8 +1434,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-api"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "axum",
  "chrono",
@@ -1456,8 +1455,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-auth"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "argon2 0.5.3",
  "chrono",
@@ -1475,8 +1474,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-cli"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "blake3",
  "chrono",
@@ -1494,8 +1493,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-commands"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "chrono",
  "dagnet-api",
@@ -1519,8 +1518,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-control"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1536,8 +1535,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-core"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "getrandom 0.4.3",
  "regex",
@@ -1548,16 +1547,16 @@ dependencies = [
 
 [[package]]
 name = "dagnet-cursor"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "dagnet-core",
 ]
 
 [[package]]
 name = "dagnet-discovery"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "dagnet-core",
  "junction",
@@ -1572,13 +1571,13 @@ dependencies = [
 
 [[package]]
 name = "dagnet-engine"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 
 [[package]]
 name = "dagnet-history"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "dagnet-core",
  "dagnet-cursor",
@@ -1588,8 +1587,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-planner"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "dagnet-core",
  "dagnet-discovery",
@@ -1598,8 +1597,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-process"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "command-fds",
  "libc",
@@ -1610,8 +1609,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-project"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "dagnet-core",
  "dagnet-cursor",
@@ -1624,8 +1623,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-python"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "dagnet-core",
  "pyo3",
@@ -1633,8 +1632,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-run-process"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "dagnet-api",
  "reqwest 0.13.5",
@@ -1644,13 +1643,13 @@ dependencies = [
 
 [[package]]
 name = "dagnet-selector-syntax"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 
 [[package]]
 name = "dagnet-server"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "axum",
  "chrono",
@@ -1688,8 +1687,8 @@ dependencies = [
 
 [[package]]
 name = "dagnet-store"
-version = "0.45.5"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=d4270dcafee41f102a9b8ee8a85c1b81d129422b#d4270dcafee41f102a9b8ee8a85c1b81d129422b"
+version = "0.47.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=c351ef74e2c322fa8d095c31bba1e6df1e64ae8c#c351ef74e2c322fa8d095c31bba1e6df1e64ae8c"
 dependencies = [
  "chrono",
  "dagnet-core",
@@ -2283,7 +2282,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3480,7 +3479,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cde48f36530cbd91b65f050101e6c056d6eb743cea2a8f0f19beef69c6742ff8"
 dependencies = [
  "scopeguard",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5245,7 +5244,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5897,7 +5896,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5955,7 +5954,7 @@ dependencies = [
  "security-framework 3.7.0",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6573,7 +6572,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7935,7 +7934,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "psm",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8060,10 +8059,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8518,7 +8517,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
 dependencies = [
  "memoffset",
  "tempfile",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8920,7 +8919,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -9535,7 +9534,7 @@ dependencies = [
  "memchr",
  "nix 0.31.3",
  "typed-path",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
  "zeroize",
  "zopfli",
 ]
