@@ -42,8 +42,8 @@ pub(crate) fn read_job_file(text: &str) -> Result<JobFile, FileError> {
         });
     }
     let resources: Option<Positioned<serde_json::Map<String, serde_json::Value>>> = raw
-        .resources
-        .map(|resources| json_table(text, resources))
+        .container_limits
+        .map(|limits| json_table(text, limits))
         .transpose()?;
     let mut settings: BTreeMap<String, serde_json::Value> = BTreeMap::new();
     let mut setting_positions: BTreeMap<String, FilePosition> = BTreeMap::new();
@@ -183,7 +183,7 @@ fn json_table(
         Ok(_) | Err(_) => Err(error_at(
             text,
             start,
-            "resources must be a table of plain values".to_owned(),
+            "container_limits must be a table of plain values".to_owned(),
         )),
     }
 }
