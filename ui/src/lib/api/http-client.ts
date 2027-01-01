@@ -165,6 +165,8 @@ export class HttpChangeFeed implements ChangeSubscription {
 	#state: ConnectionState = 'connecting';
 	#source: EventSource | null = null;
 	#retry: ReturnType<typeof setTimeout> | null = null;
+	/** The access-checked retry that came due while the tab was hidden, run when it is shown. */
+	#retryWhenShown: (() => void) | null = null;
 	#silence: ReturnType<typeof setTimeout> | null = null;
 	#failures = 0;
 
@@ -192,7 +194,11 @@ export class HttpChangeFeed implements ChangeSubscription {
 		this.#stopStream = null;
 		if (!scope) return this.#connect(null);
 		this.#stopShown ??= onVisibilityChange((paused) => {
-			if (!paused) this.#release();
+			if (paused) return;
+			this.#release();
+			const retry = this.#retryWhenShown;
+			this.#retryWhenShown = null;
+			retry?.();
 		});
 		this.#stopStream = visibleStream(() => {
 			this.#connect(scope);
@@ -214,6 +220,7 @@ export class HttpChangeFeed implements ChangeSubscription {
 		this.#coalesced.clear();
 		if (this.#retry) clearTimeout(this.#retry);
 		this.#retry = null;
+		this.#retryWhenShown = null;
 		if (this.#silence) clearTimeout(this.#silence);
 		this.#silence = null;
 	}
@@ -248,11 +255,12 @@ export class HttpChangeFeed implements ChangeSubscription {
 			this.#failures += 1;
 			this.#setState(this.#failures > 3 ? 'offline' : 'reconnecting');
 			const delay = Math.min(30_000, 1000 * 2 ** (this.#failures - 1));
-			this.#retry = setTimeout(() => {
+			const retry = () =>
 				void this.stillAllowed(scope)
 					.catch(() => true)
 					.then((listed) => (listed && this.#source === source ? this.#connect(scope) : this.#setState('offline')));
-			}, delay);
+			// A hidden tab checks nothing; it retries once shown, unless the stream closed for the minute hidden by then.
+			this.#retry = setTimeout(() => (hidden() ? (this.#retryWhenShown = retry) : retry()), delay);
 		};
 		source.addEventListener('changed', (event) => {
 			heard();

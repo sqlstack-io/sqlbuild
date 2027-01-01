@@ -393,6 +393,24 @@ describe('HttpChangeFeed in a hidden tab', () => {
 		changes.follow(null);
 	});
 
+	it('holds the retry of a stream that failed while hidden, checking access only once shown', async () => {
+		const stillAllowed = vi.fn(async () => true);
+		const { changes } = feed(stillAllowed);
+		changes.follow(ORDERS);
+		const failed = latest();
+		failed.open();
+		show(true);
+		failed.fail();
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(stillAllowed).not.toHaveBeenCalled();
+		expect(FakeSource.opened).toHaveLength(1);
+		show(false);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(stillAllowed).toHaveBeenCalledOnce();
+		expect(FakeSource.opened).toHaveLength(2);
+		changes.follow(null);
+	});
+
 	it('keeps the stream of a tab shown again within the minute', () => {
 		const { changes } = feed(async () => true);
 		changes.follow(ORDERS);
