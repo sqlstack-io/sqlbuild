@@ -377,7 +377,10 @@ fn project_fields(payload: &Entries) -> Loaded<Fields> {
         ENV_FILE_KEY,
         optional_text_allowing_empty(payload, ENV_FILE_KEY)?,
     ));
-    fields.push((EXTRA_PATHS_KEY, Built::Tuple(extra_paths(payload)?)));
+    fields.push((
+        EXTRA_PATHS_KEY,
+        Built::Tuple(extra_paths(payload).map_err(|failure| failure.within(&[EXTRA_PATHS_KEY]))?),
+    ));
     Ok(fields)
 }
 

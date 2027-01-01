@@ -115,7 +115,7 @@ def test_given_typed_variables_when_building_then_each_layer_sets_the_value(
             description="a project declaration's date default",
             project_toml_tail="\n[vars.lookback_days]\ndefault = 2026-12-14\n",
             local_toml="",
-            expected_message=f"sqlbuild_project.toml:11 {_REJECTION}",
+            expected_message=f"sqlbuild_project.toml:12 {_REJECTION}",
         ),
         RejectedVariableValueCliTestCase(
             description="a project target time",

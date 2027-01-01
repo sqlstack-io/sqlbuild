@@ -53,12 +53,16 @@ fn validate_change_policies(
         if matches!(value, ConfigValue::String(text) if text.contains(TEMPLATE_OPEN_TOKEN)) {
             continue;
         }
-        if let Some(problem) = change_policy_problem(key, value)? {
-            return Err(
-                ConfigFailure::at(file, format!("[{section}] {problem}")).with_help(
-                    change_policy_toml_help(key, PROJECT_CONFIG_FILENAME, section),
-                ),
-            );
+        let problem =
+            change_policy_problem(key, value).map_err(|failure| failure.within(&[key]))?;
+        if let Some(problem) = problem {
+            return Err(ConfigFailure::at(file, format!("[{section}] {problem}"))
+                .with_help(change_policy_toml_help(
+                    key,
+                    PROJECT_CONFIG_FILENAME,
+                    section,
+                ))
+                .within(&[key]));
         }
     }
     Ok(())
@@ -116,7 +120,9 @@ fn cursor_fields(mapping: &Entries) -> Loaded<Fields> {
 
 fn sequences(mapping: &Entries, file: ConfigFile) -> Loaded<[Built; 3]> {
     let load = |key: &str, label: &str| {
-        string_sequence(get(mapping, key), place(file, label)).map(Built::Tuple)
+        string_sequence(get(mapping, key), place(file, label))
+            .map(Built::Tuple)
+            .map_err(|failure| failure.within(&[key]))
     };
     Ok([
         load(
@@ -133,9 +139,9 @@ fn column_names(mapping: &Entries, key: &str, file: ConfigFile) -> Loaded<Built>
     match get(mapping, key) {
         None => Ok(none()),
         Some(name @ ConfigValue::String(_)) => Ok(Built::Value(name.clone())),
-        payload => {
-            string_sequence(payload, place(file, &format!("defaults.{key}"))).map(Built::Tuple)
-        }
+        payload => string_sequence(payload, place(file, &format!("defaults.{key}")))
+            .map(Built::Tuple)
+            .map_err(|failure| failure.within(&[key])),
     }
 }
 

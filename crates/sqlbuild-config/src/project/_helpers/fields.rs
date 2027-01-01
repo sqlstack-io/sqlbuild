@@ -445,7 +445,7 @@ fn declaration(
     )?;
     let default: Option<ConfigValue> = get(fields, "default").cloned();
     if let Some(default) = &default {
-        undated(name, default, file)?;
+        undated(name, default, file).map_err(|failure| failure.within(&["default"]))?;
     }
     let description: Option<String> = optional_text(fields, "description", &label, file)?;
     let allowed: Option<Vec<ConfigValue>> = allowed_values(fields, &label, file)?;

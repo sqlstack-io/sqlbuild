@@ -102,7 +102,7 @@ pub(crate) fn development_config(
 }
 
 /// The `file.toml:line` a placed rejection leads with, and the rest of its message.
-fn folder_origin(message: &str) -> Option<(&str, &str)> {
+fn placed_origin(message: &str) -> Option<(&str, &str)> {
     let (origin, rest) = message.split_once(' ')?;
     let (file, line) = origin.rsplit_once(':')?;
     let placed =
@@ -136,10 +136,11 @@ fn load_problem(paths: &ConfigPaths, failure: LoadFailure) -> Box<Problem> {
                 MessagePiece::File(file) => Some(name(*file)),
                 MessagePiece::Text(_) => None,
             });
+            let placed: String = failure.render(name).trim().to_owned();
             let rendered: String = failure.render(|_| String::new()).trim().to_owned();
-            let (title, why): (String, String) = match (named, folder_origin(&rendered)) {
-                (Some(title), _) => (title, rendered),
-                (None, Some((origin, rest))) => (origin.to_owned(), rest.trim().to_owned()),
+            let (title, why): (String, String) = match (placed_origin(&placed), named) {
+                (Some((origin, rest)), _) => (origin.to_owned(), rest.trim().to_owned()),
+                (None, Some(title)) => (title, rendered),
                 (None, None) => ("configuration".to_owned(), rendered),
             };
             Problem {

@@ -1,7 +1,7 @@
 //! Read category files and keep each category in one place.
 
 use crate::project::main::invalid_toml_text::invalid_toml_text;
-use crate::project_files::_helpers::spans::{Lines, line_of, section_lines};
+use crate::project_files::_helpers::spans::{line_of, section_lines};
 use crate::project_files::constants::CATEGORIES;
 use crate::project_files::models::{CategoryFile, ParsedFile};
 use dagnet_discovery::errors::ConfigError;

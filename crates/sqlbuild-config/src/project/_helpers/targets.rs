@@ -61,10 +61,9 @@ pub(crate) fn load_connections(
     for (key, value) in mapping {
         let name = key_name(key);
         if str::trim(name).is_empty() {
-            return Err(ConfigFailure::at(
-                file,
-                format!("{label} contains an empty name"),
-            ));
+            return Err(
+                ConfigFailure::at(file, format!("{label} contains an empty name")).within(&[name]),
+            );
         }
         let label = format!("{label}.{name}");
         let entries = coerce_mapping(
@@ -286,8 +285,9 @@ fn retention_by_materialization(mapping: &Entries, target: TargetPlace<'_>) -> L
         file: target.file,
         label: &label,
     };
-    let retention = coerce_mapping(Some(payload), place)?;
-    validate_allowed_keys(retention, &RETENTION_MATERIALIZATIONS, place)?;
+    let in_retention = |failure: ConfigFailure| failure.within(&["time_travel_retention"]);
+    let retention = coerce_mapping(Some(payload), place).map_err(in_retention)?;
+    validate_allowed_keys(retention, &RETENTION_MATERIALIZATIONS, place).map_err(in_retention)?;
     let mut loaded: Vec<(String, Built)> = Vec::new();
     for materialization in RETENTION_MATERIALIZATIONS {
         let field_label = format!("{label}.{materialization}");
@@ -299,7 +299,8 @@ fn retention_by_materialization(mapping: &Entries, target: TargetPlace<'_>) -> L
                 allow_inherit: false,
             },
             target.file,
-        )?;
+        )
+        .map_err(in_retention)?;
         if policy != none() {
             loaded.push((materialization.to_owned(), policy));
         }
@@ -510,8 +511,9 @@ fn clone_mapping<'a>(mapping: &'a Entries, target: TargetPlace<'_>) -> Loaded<&'
         file: target.file,
         label: &label,
     };
-    let clone = coerce_mapping(get(mapping, "clone"), place)?;
-    validate_allowed_keys(clone, &CLONE_KEYS, place)?;
+    let in_clone = |failure: ConfigFailure| failure.within(&["clone"]);
+    let clone = coerce_mapping(get(mapping, "clone"), place).map_err(in_clone)?;
+    validate_allowed_keys(clone, &CLONE_KEYS, place).map_err(in_clone)?;
     Ok(clone)
 }
 
@@ -666,13 +668,16 @@ fn local_target(payload: &ConfigValue, target: TargetPlace<'_>) -> Loaded<Fields
         if matches!(target.file, ConfigFile::Local) {
             text_or_none(None)
         } else {
-            Built::Tuple(string_sequence(
-                get(mapping, ALLOW_MISSING_SECRETS_KEY),
-                Place {
-                    file: target.file,
-                    label: &allowed_label,
-                },
-            )?)
+            Built::Tuple(
+                string_sequence(
+                    get(mapping, ALLOW_MISSING_SECRETS_KEY),
+                    Place {
+                        file: target.file,
+                        label: &allowed_label,
+                    },
+                )
+                .map_err(|failure| failure.within(&[ALLOW_MISSING_SECRETS_KEY]))?,
+            )
         },
     ));
     Ok(fields)

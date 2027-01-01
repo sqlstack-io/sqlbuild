@@ -449,11 +449,11 @@ fn refuse_short_warn_after(
 }
 
 /// One `[cursors.<part>]` table: its cap distance, action and `warn_after`.
-fn cursor_part(
-    mapping: &Entries,
+fn cursor_part<'a>(
+    mapping: &'a Entries,
     (part, distance_key): (&str, &str),
     file: ConfigFile,
-) -> Loaded<(Option<String>, Built, Option<String>)> {
+) -> Loaded<(&'a Entries, Option<String>, Built, Option<String>)> {
     let label: String = format!("cursors.{part}");
     let checked = || {
         let entries = coerce_mapping(get(mapping, part), place(file, &label))?;
@@ -464,8 +464,7 @@ fn cursor_part(
         )?;
         let (distance, action) = cursor_limit(entries, (distance_key, "action"), &label)?;
         let warn_after = cursor_duration(entries, WARN_AFTER_KEY, &label)?;
-        refuse_short_warn_after(entries, (&label, distance_key), &distance, &warn_after)?;
-        Ok((distance, action, warn_after))
+        Ok((entries, distance, action, warn_after))
     };
     checked().map_err(|failure: ConfigFailure| failure.within(&[part]))
 }
@@ -474,10 +473,24 @@ fn cursor_part(
 pub(crate) fn load_cursors(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
     let mapping = coerce_mapping(payload, place(file, "cursors"))?;
     validate_allowed_keys(mapping, &["future", "start"], place(file, "cursors"))?;
-    let (max_distance, action, future_warn_after) =
+    let (future, max_distance, action, future_warn_after) =
         cursor_part(mapping, ("future", "max_distance"), file)?;
-    let (max_ahead, start_action, start_warn_after) =
+    let (start, max_ahead, start_action, start_warn_after) =
         cursor_part(mapping, ("start", "max_ahead"), file)?;
+    for (entries, part, distance_key, distance, warn_after) in [
+        (
+            future,
+            "future",
+            "max_distance",
+            &max_distance,
+            &future_warn_after,
+        ),
+        (start, "start", "max_ahead", &max_ahead, &start_warn_after),
+    ] {
+        let label: String = format!("cursors.{part}");
+        refuse_short_warn_after(entries, (&label, distance_key), distance, warn_after)
+            .map_err(|failure| failure.within(&[part]))?;
+    }
     Ok(object(
         "CursorsConfig",
         vec![
@@ -513,7 +526,7 @@ fn positive_max_batches(limits: &Entries) -> Loaded<Option<ConfigValue>> {
     }
     let invalid = || {
         ConfigFailure::plain("microbatches.limits.max_batches must be a positive integer")
-            .within(&["limits", MAX_BATCHES_KEY])
+            .within(&[MAX_BATCHES_KEY])
     };
     if matches!(get(limits, MAX_BATCHES_KEY), Some(ConfigValue::Bool(_))) {
         return Err(invalid());
@@ -529,14 +542,19 @@ fn positive_max_batches(limits: &Entries) -> Loaded<Option<ConfigValue>> {
 pub(crate) fn load_microbatches(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
     let mapping = coerce_mapping(payload, place(file, "microbatches"))?;
     validate_allowed_keys(mapping, &["limits"], place(file, "microbatches"))?;
-    let limits = coerce_mapping(get(mapping, "limits"), place(file, "microbatches.limits"))?;
+    let in_limits = |failure: ConfigFailure| failure.within(&["limits"]);
+    let limits = coerce_mapping(get(mapping, "limits"), place(file, "microbatches.limits"))
+        .map_err(in_limits)?;
     validate_allowed_keys(
         limits,
         &[MAX_BATCHES_KEY, "action"],
         place(file, "microbatches.limits"),
-    )?;
-    let max_batches = positive_max_batches(limits)?;
-    let action = optional_str(limits, "action")?.unwrap_or_else(|| "error".to_owned());
+    )
+    .map_err(in_limits)?;
+    let max_batches = positive_max_batches(limits).map_err(in_limits)?;
+    let action = optional_str(limits, "action")
+        .map_err(in_limits)?
+        .unwrap_or_else(|| "error".to_owned());
     if !MICROBATCH_LIMIT_ACTIONS.contains(&action.as_str()) {
         return Err(
             ConfigFailure::plain("microbatches.limits.action must be one of: error, warn")
@@ -1176,7 +1194,8 @@ pub(crate) fn load_testing(payload: Option<&ConfigValue>, file: ConfigFile) -> L
             file,
             label: "testing.local",
         },
-    )?;
+    )
+    .map_err(|failure| failure.within(&["local"]))?;
     validate_allowed_keys(
         local,
         &TESTING_LOCAL_KEYS,
@@ -1184,14 +1203,16 @@ pub(crate) fn load_testing(payload: Option<&ConfigValue>, file: ConfigFile) -> L
             file,
             label: "testing.local",
         },
-    )?;
+    )
+    .map_err(|failure| failure.within(&["local"]))?;
     let allow = coerce_mapping(
         get(local, "allow"),
         Place {
             file,
             label: "testing.local.allow",
         },
-    )?;
+    )
+    .map_err(|failure| failure.within(&["local", "allow"]))?;
     allow
         .iter()
         .map(|(name, allowed)| match allowed {
@@ -1204,7 +1225,7 @@ pub(crate) fn load_testing(payload: Option<&ConfigValue>, file: ConfigFile) -> L
                     key_name(name)
                 ),
             )
-            .within(&["local"])),
+            .within(&["local", "allow", key_name(name)])),
         })
         .collect::<Loaded<Vec<_>>>()
         .map(Built::Dict)

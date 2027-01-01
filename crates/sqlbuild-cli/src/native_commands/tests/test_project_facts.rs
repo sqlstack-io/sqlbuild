@@ -105,7 +105,7 @@ fn given_a_refused_development_project_when_reading_its_config_then_the_problem_
                 "sqlbuild_project.toml",
                 "name = \"shop\"\nadapter = \"duckdb\"\n\n[targets.dev]\nshcema = \"x\"\n",
             )],
-            expected_title: "sqlbuild_project.toml",
+            expected_title: "sqlbuild_project.toml:5",
             expected_why_start: "targets.dev contains unknown key(s): shcema",
         },
         DevelopmentProblemTestCase {
@@ -121,7 +121,7 @@ fn given_a_refused_development_project_when_reading_its_config_then_the_problem_
                     "\n[targets.dev]\nshcema = \"x\"\n",
                 ),
             ],
-            expected_title: "config/targets/dev.toml:2",
+            expected_title: "config/targets/dev.toml:3",
             expected_why_start: "targets.dev contains unknown key(s): shcema",
         },
     ];

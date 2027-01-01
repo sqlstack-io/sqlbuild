@@ -1,4 +1,3 @@
-use crate::project::errors::ConfigFailure;
 use crate::project::main::load_changes_config::load_changes_config;
 use crate::project::main::load_control_config::load_control_config;
 use crate::project::main::load_dynamic_config::load_dynamic_config;
@@ -1363,6 +1362,18 @@ fn given_a_rejected_setting_of_a_split_project_when_loading_then_the_message_nam
                 "[path_defaults.marts]\ntags = 'daily'\n",
             )],
             expected_message: "config/defaults.toml:2 path_defaults['marts'].tags must be a list",
+        },
+        FolderFailureTestCase {
+            description: "a defaults list written in a folder file",
+            project: "name = 'orders'\nadapter = 'duckdb'\nconfig_dir = 'config'\n",
+            folder_files: &[("config/defaults.toml", "[defaults]\ntags = 'nightly'\n")],
+            expected_message: "config/defaults.toml:2 defaults.tags must be a list of strings",
+        },
+        FolderFailureTestCase {
+            description: "a connection name written in a folder file",
+            project: "name = 'orders'\nadapter = 'duckdb'\nconfig_dir = 'config'\n",
+            folder_files: &[("config/connections.toml", "[connections]\nwarehouse = 1\n")],
+            expected_message: "config/connections.toml:2 connections.warehouse must be a mapping",
         },
         FolderFailureTestCase {
             description: "a top-level key of the project file keeps the project file",
