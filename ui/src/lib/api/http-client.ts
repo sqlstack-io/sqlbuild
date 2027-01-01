@@ -36,6 +36,7 @@ import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
 import { channelMatches } from './signals';
 import { throttled, type Throttled } from '$lib/state/throttle';
+import { hidden, onVisibilityChange, visibleStream } from '@sqlstack/dagnet-ui/document-activity';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
@@ -141,9 +142,23 @@ const LOCATION_SIGNALS_MS = 5_000;
  */
 const SILENT_STREAM_MS = 35_000;
 
-/** The change feed of the followed location: one `EventSource`, recreated when the scope changes. */
+/** Two `node_status` changes held as one: both changes' states, or a full change across a version gap; none without both. */
+export function joinedNodeStatus(earlier: NodeStatusDelta | null, later: NodeStatusDelta | null): NodeStatusDelta | null {
+	if (!earlier || !later) return null;
+	if (earlier.full || later.full || later.previousVersion !== earlier.version) return { version: later.version, previousVersion: earlier.previousVersion, full: true };
+	return { version: later.version, previousVersion: earlier.previousVersion, states: { ...earlier.states, ...later.states } };
+}
+
+/**
+ * The change feed of the followed location: one `EventSource`, recreated when the scope changes. A hidden tab holds
+ * its signals, one per channel, and passes them on when shown, so it reads nothing while hidden. After a minute hidden
+ * the stream closes; reopened when the tab is shown, it starts with `all`, which every page reads again once.
+ */
 export class HttpChangeFeed implements ChangeSubscription {
 	#handlers = new Set<(signal: ChangedSignal) => void>();
+	#held = new Map<ChangedChannel, NodeStatusDelta | null>();
+	#stopStream: (() => void) | null = null;
+	#stopShown: (() => void) | null = null;
 	/** Warehouse sync and location health signals waiting to be passed on, by channel. */
 	#coalesced = new Map<ChangedChannel, Throttled>();
 	#stateHandlers = new Set<(state: ConnectionState) => void>();
@@ -172,10 +187,27 @@ export class HttpChangeFeed implements ChangeSubscription {
 
 	follow(scope: Scope | null): void {
 		this.#failures = 0;
-		this.#connect(scope);
+		this.#held.clear();
+		this.#stopStream?.();
+		this.#stopStream = null;
+		if (!scope) return this.#connect(null);
+		this.#stopShown ??= onVisibilityChange((paused) => {
+			if (!paused) this.#release();
+		});
+		this.#stopStream = visibleStream(() => {
+			this.#connect(scope);
+			return () => this.#pause();
+		});
 	}
 
-	#connect(scope: Scope | null) {
+	/** Closes the stream of a tab hidden for a while; the stream opened when it is shown again starts with `all`. */
+	#pause() {
+		this.#close();
+		this.#held.clear();
+		this.#setState('connecting');
+	}
+
+	#close() {
 		this.#source?.close();
 		this.#source = null;
 		for (const waiting of this.#coalesced.values()) waiting.cancel();
@@ -184,6 +216,10 @@ export class HttpChangeFeed implements ChangeSubscription {
 		this.#retry = null;
 		if (this.#silence) clearTimeout(this.#silence);
 		this.#silence = null;
+	}
+
+	#connect(scope: Scope | null) {
+		this.#close();
 		if (!scope) return this.#setState('offline');
 		const source = new EventSource(feedUrl(this.baseUrl, scope));
 		this.#source = source;
@@ -234,8 +270,20 @@ export class HttpChangeFeed implements ChangeSubscription {
 	}
 
 	#emit(channel: ChangedChannel, nodeStatus: NodeStatusDelta | null = null) {
+		if (hidden()) {
+			this.#held.set(channel, this.#held.has(channel) ? joinedNodeStatus(this.#held.get(channel) ?? null, nodeStatus) : nodeStatus);
+			return;
+		}
 		const signal: ChangedSignal = { channel, at: new Date().toISOString(), ...(nodeStatus ? { nodeStatus } : {}) };
 		for (const handler of this.#handlers) handler(signal);
+	}
+
+	/** The signals held while the tab was hidden; `all` alone when it came, as it reads everything again. */
+	#release() {
+		const held = this.#held;
+		this.#held = new Map();
+		if (held.has('all')) return this.#emit('all');
+		for (const [channel, nodeStatus] of held) this.#emit(channel, nodeStatus);
 	}
 
 	#setState(state: ConnectionState) {
