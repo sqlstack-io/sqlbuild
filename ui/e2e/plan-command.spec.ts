@@ -6,6 +6,9 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
 
+/** The page's clock in the date specs, so their labels say the same in any year the suite runs. */
+const NOW = new Date('2026-12-15T12:00:00Z');
+
 /** The command the Plan page reads from a link. */
 const planned = (href: string | null) => new URL(href ?? '', 'http://x').searchParams.get('cmd');
 
@@ -165,6 +168,7 @@ test('a range that ends before it starts is refused on its end flag, and Run sta
 });
 
 test('a time end at its start is refused as sqb refuses it, and no check or plan is asked for', async ({ page }) => {
+	await page.clock.setFixedTime(NOW);
 	// Counts the mock's checks: each one reads the hold first.
 	await page.addInitScript(() => {
 		const w = window as unknown as { __checks: number };
@@ -206,6 +210,7 @@ test('a whole day not over yet plans as typed while its list is open, and Enter 
 });
 
 test('when the date list closes under the calendar, the focus goes back to the command box', async ({ page }) => {
+	await page.clock.setFixedTime(NOW);
 	// The selection's cursors turn out to be integers only once the held check comes back, while the keys are in the calendar.
 	await page.addInitScript(() => {
 		const w = window as unknown as { __sqbIntegerCursors: string[]; __sqbHoldCheck: Promise<void>; __sqbReleaseCheck: () => void };
@@ -220,19 +225,20 @@ test('when the date list closes under the calendar, the focus goes back to the c
 	const rows = await list.getByRole('option').count();
 	for (let i = 1; i <= rows; i++) await command.press('ArrowDown');
 	// Nothing is typed, so the keys start on yesterday.
-	await expect(page.locator('[data-testid=month-grid] :focus')).toHaveAttribute('data-day', new Date(Date.now() - 86_400_000).toISOString().slice(0, 10));
+	await expect(page.locator('[data-testid=month-grid] :focus')).toHaveAttribute('data-day', new Date(NOW.getTime() - 86_400_000).toISOString().slice(0, 10));
 	await page.evaluate(() => (window as unknown as { __sqbReleaseCheck: () => void }).__sqbReleaseCheck());
 	await expect(list).toHaveCount(0);
 	await expect(command).toBeFocused();
 });
 
 test('the date list’s calendar takes the keys: Down from the last row, arrows, Enter picks, Up and Esc go back', async ({ page }) => {
+	await page.clock.setFixedTime(NOW);
 	await page.goto('/plan?mock');
 	const command = field(page, 'Command');
 	const list = page.getByTestId('assist-dates');
 	const focused = page.locator('[data-testid=month-grid] :focus');
 	const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-	const yesterday = day(Date.now() - 86_400_000);
+	const yesterday = day(NOW.getTime() - 86_400_000);
 	const toCalendar = async (typed = '') => {
 		await command.fill(`sqb build --select customer_status --start-cursor-ts ${typed}`);
 		await expect(list.getByRole('option').first()).toBeVisible({ timeout: 20_000 });
@@ -246,7 +252,7 @@ test('the date list’s calendar takes the keys: Down from the last row, arrows,
 	await expect(list.locator('.keys')).toContainText('↓ calendar');
 	// The day the keys are on is the one said under the calendar; the list stays open while the focus is in it.
 	await page.keyboard.press('ArrowLeft');
-	const before = day(Date.now() - 2 * 86_400_000);
+	const before = day(NOW.getTime() - 2 * 86_400_000);
 	await expect(focused).toHaveAttribute('data-day', before);
 	await expect(page.getByTestId('assist-dates-said')).toContainText(`From ${new Date(`${before}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')}`);
 	await page.keyboard.press('Enter');

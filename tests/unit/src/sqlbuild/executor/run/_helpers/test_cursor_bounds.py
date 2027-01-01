@@ -33,6 +33,8 @@ from sqlbuild._native import cursor_render as render
 from sqlbuild._native import cursor_sentinel_to_token as sentinel_to_token
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
+from sqlbuild.adapters.sqlite.classes.sqlite_adapter import SqliteAdapter
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
@@ -82,6 +84,32 @@ _DEC_15_AT_10_40: datetime = datetime(2026, 12, 15, 10, 40, tzinfo=UTC)
             sql="SELECT '__SQB_CURSOR_START__', '__SQB_CURSOR_END__'",
             expected_sql="SELECT '2026-01-01', '2026-02-01T00:00:00+00:00'",
         ),
+        CursorSentinelSubstitutionTestCase(
+            description="a planned Snowflake literal renders naive bounds as timestamps",
+            start="2026-12-10",
+            end="2026-12-20T00:00:01",
+            sql="SELECT 1 WHERE d >= '__SQB_CURSOR_START__' AND d < '__SQB_CURSOR_END__'",
+            expected_sql=(
+                "SELECT 1 WHERE d >= TO_TIMESTAMP_NTZ('2026-12-10')"
+                " AND d < TO_TIMESTAMP_NTZ('2026-12-20T00:00:01')"
+            ),
+            adapter=SnowflakeAdapter,
+            cursor_type="timestamp",
+        ),
+        CursorSentinelSubstitutionTestCase(
+            description="a planned SQLite literal renders bounds in SQLite's text form",
+            start="2026-12-20T23:59:59.500000",
+            end="2026-12-21T07:59:59+00:00",
+            sql=(
+                "SELECT 1 WHERE t > sqb_cursor_text('__SQB_CURSOR_START__')"
+                " AND t < sqb_cursor_text('__SQB_CURSOR_END__')"
+            ),
+            expected_sql=(
+                "SELECT 1 WHERE t > '2026-12-20 23:59:59.5' AND t < '2026-12-21 07:59:59'"
+            ),
+            adapter=SqliteAdapter,
+            cursor_type="timestamp",
+        ),
     ),
     ids=lambda case: case.description,
 )
@@ -91,6 +119,8 @@ def test_given_typed_runtime_bounds_when_substituting_then_preserves_sql_formats
     result: str = substitute_cursor_sentinels(
         sql=test_case.sql,
         bounds=CursorBounds(start=test_case.start, end=test_case.end),
+        adapter=test_case.adapter(),
+        cursor_type=test_case.cursor_type,
     )
 
     assert result == test_case.expected_sql
@@ -303,6 +333,8 @@ def test_given_runtime_bounds_when_substituting_then_rejects_unresolved_intrinsi
         substitute_cursor_sentinels(
             sql=test_case.sql,
             bounds=CursorBounds(start="1", end="2"),
+            adapter=DuckDbAdapter(),
+            cursor_type=None,
         )
 
 
