@@ -13,6 +13,7 @@ from typing import Any
 from scripts.rules_benchmark._helpers.custom_rules import write_custom_rules
 from sqlbuild._native import MAX_FUNCTION_CALL_DEPTH, rules_bulk_cache_path
 from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import replace_project_text
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
 
 __all__ = ("write_custom_rules",)
 
@@ -744,3 +745,26 @@ def rules_unevaluated(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _reports_rules_unevaluated(item: dict[str, Any]) -> bool:
     return item["code"] == "rules-unevaluated"
+
+
+def write_rule_selection_project(
+    *, tmp_path: Path, rules_section: str, models: dict[str, str]
+) -> Path:
+    """A fresh `sqb init` project with `rules_section` appended and one described model per body."""
+
+    project_dir: Path = tmp_path / "shop"
+    project_dir.mkdir()
+    initialized: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "init"), project_dir=project_dir
+    )
+    assert initialized.returncode == 0, initialized.stdout + initialized.stderr
+    project_toml: Path = project_dir / "sqlbuild_project.toml"
+    project_toml.write_text(
+        project_toml.read_text(encoding="utf-8") + rules_section, encoding="utf-8"
+    )
+    name: str
+    sql: str
+    for name, sql in models.items():
+        header: str = f"MODEL (description 'The {name} model.');\n"
+        (project_dir / "sql" / "models" / f"{name}.sql").write_text(header + sql, encoding="utf-8")
+    return project_dir

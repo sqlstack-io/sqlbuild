@@ -7,4 +7,4 @@ pub mod register_catalogue;
 pub mod register_guidance;
 pub mod register_rules_config;
 pub mod register_selection;
-pub mod rules_config_of;
+pub(in crate::rules) mod _rules_config_of;

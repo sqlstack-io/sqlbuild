@@ -42,7 +42,6 @@ use crate::compile_driver::_helpers::stages::phases::target_dir;
 use crate::compile_driver::_helpers::stages::phases::write_artifacts;
 use crate::compile_driver::_helpers::stages::phases::write_dag_artifact;
 use crate::rules::main::checking::format_skipped_type_proof_rules::format_skipped_type_proof_rules;
-use crate::rules::main::configuration::rules_config_of::rules_config_of;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -59,7 +58,6 @@ use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::main::registry::native_attr::native_attr;
 use sqlbuild_python_base::records::types::NativeAttr;
 use sqlbuild_python_base::records::types::RecordId;
-use sqlbuild_rules::rule_results::main::default_rules_notice::default_rules_notice;
 use sqlbuild_rules::rule_results::main::format_skipped_models::format_skipped_models;
 
 const BYPASS_OUTCOME: &str = "bypass";
@@ -515,14 +513,6 @@ fn record_output<'py>(
     } else {
         let use_color: bool =
             !native_field(request, "no_color")?.is_truthy()? && stdout_supports_color(py)?;
-        let project_dir: PathBuf = native_field(request, "project_dir")?.extract()?;
-        let select_omitted: bool =
-            matches!(rules_config_of(&project_dir)?, Ok(config) if config.select.is_none());
-        let codes: Vec<String> = diagnostics
-            .try_iter()?
-            .map(|diagnostic| native_field(&diagnostic?, "code")?.extract::<Option<String>>())
-            .filter_map(Result::transpose)
-            .collect::<PyResult<_>>()?;
         format_compile_text(
             (&graph, written, &native_field(analysis, "lineage")?),
             (
@@ -536,10 +526,6 @@ fn record_output<'py>(
             ),
             &CompileTextOptions {
                 use_color,
-                default_rules_notice: default_rules_notice(
-                    select_omitted,
-                    codes.iter().map(String::as_str),
-                ),
                 verbose: native_field(request, "verbose")?.is_truthy()?,
             },
         )?

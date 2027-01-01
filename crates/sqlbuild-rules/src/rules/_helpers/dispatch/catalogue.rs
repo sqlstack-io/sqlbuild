@@ -416,7 +416,6 @@ pub(crate) fn catalogue() -> Vec<RuleMetadata> {
             "Add RuleCase values evaluated by evaluate_rule under tests/.",
         ),
     ];
-    let defaults: Vec<&str> = sqlclean::sql_lint::main::default_rules::default_rules();
     rules.extend(
         sqlclean::sql_lint::main::catalogue::catalogue()
             .into_iter()
@@ -428,7 +427,7 @@ pub(crate) fn catalogue() -> Vec<RuleMetadata> {
                 remediation: rule.remediation.into(),
                 guidance: None,
                 implementation_fingerprint: native_build_identity().into(),
-                enabled_by_default: defaults.contains(&rule.code),
+                enabled_by_default: true,
                 project_wide: false,
                 custom: false,
                 scope: RuleScope::SqlLint,
@@ -511,7 +510,7 @@ pub(crate) fn select<'a>(
     let _ = resolve_policy(&references, &(), &configured, &grammar).map_err(rules_error)?;
     let (mut effective_select, custom_selected) =
         activate_explicit_custom_matches(catalogue, selected_or_none, &grammar);
-    effective_select.extend(sql_lint_selection(catalogue, selected, &grammar));
+    effective_select.extend(sql_lint_selection(catalogue, selected_or_none, &grammar));
     if custom_selected
         && !effective_select
             .iter()
@@ -550,19 +549,16 @@ fn without_unnamed_python<'a>(
         .collect()
 }
 
-/// SQLClean's selection: its default Rules without a selection, and every Rule a selector names, whatever its default.
+/// SQLClean's selection: every SQL Rule a selector names.
 pub(crate) fn sql_lint_selection(
     catalogue: &[RuleMetadata],
-    selected: Option<&[String]>,
+    selected: &[String],
     grammar: &RulesCodeGrammar,
 ) -> Vec<String> {
     catalogue
         .iter()
         .filter(|rule| rule.code.starts_with(SQL_RULE_PREFIX))
-        .filter(|rule| match selected {
-            None => rule.enabled_by_default,
-            Some(selectors) => matches_any_selector(grammar, &rule.code, selectors),
-        })
+        .filter(|rule| matches_any_selector(grammar, &rule.code, selected))
         .map(|rule| rule.code.clone())
         .collect()
 }

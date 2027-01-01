@@ -5925,16 +5925,6 @@ def dialect_syntax_model(description: str, sql: str, config: str = "") -> str:
     return f"MODEL (description '{description}'{config});\n{sql}\n"
 
 
-def dialect_ignored_rules_entry(codes: tuple[str, ...]) -> str:
-    """A scoped ignore of `codes` for cases whose SQL shape is the parser input under test."""
-
-    ignored: str = ", ".join(f'"{code}"' for code in codes)
-    return (
-        f'\n[[rules.rule_ignores]]\nrules = [{ignored}]\npaths = ["sql/models/**"]\n'
-        'reason = "The case covers parsing this SQL shape."\n'
-    )
-
-
 def compile_dialect_syntax_project(
     test_case: DialectSyntaxCompileE2ETestCase, tmp_path: Path
 ) -> tuple[subprocess.CompletedProcess[str], tuple[str, ...], dict[str, int]]:
@@ -5948,9 +5938,7 @@ def compile_dialect_syntax_project(
                 f'name = "shop"\nadapter = "{test_case.adapter}"\n\n'
                 f"{DIALECT_SYNTAX_CONNECTIONS[test_case.adapter]}\n"
                 "[scopes]\nenforce_placement = false\n"
-                + {True: dialect_ignored_rules_entry(test_case.ignored_rules), False: ""}[
-                    bool(test_case.ignored_rules)
-                ]
+                + f"\n[rules]\nselect = {json.dumps(list(test_case.selected_rules))}\n"
             ),
             **{f"sql/models/{name}.sql": sql for name, sql in test_case.models.items()},
         },

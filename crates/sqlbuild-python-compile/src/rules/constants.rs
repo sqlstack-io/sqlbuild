@@ -47,9 +47,6 @@ pub const CUSTOM_HOST_RUNTIME_VERSION: &str = "sqlbuild-rules-custom-v3";
 /// Native rules evaluations answered from the response memo.
 pub(crate) const RULES_MEMO_REUSES: &str = "rules_memo_reuses";
 
-/// The `RulesError` attribute holding how to turn off default Rules, printed only with human error text.
-pub const DEFAULT_RULES_NOTICE_ATTR: &str = "default_rules_notice";
-
 /// The getter readers of this module's native pyclasses.
 pub const GETTERS: &[GetterEntry] = &[GetterEntry {
     class: class_of::<EarlySqlLint>,

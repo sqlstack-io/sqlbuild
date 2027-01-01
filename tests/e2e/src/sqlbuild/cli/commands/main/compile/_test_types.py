@@ -1476,7 +1476,7 @@ class DialectSyntaxCompileE2ETestCase:
     expected_exit_code: int
     expected_codes: tuple[str, ...]
     expected_column_counts: dict[str, int]
-    ignored_rules: tuple[str, ...] = ()
+    selected_rules: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

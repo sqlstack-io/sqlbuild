@@ -36,7 +36,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
             expected_exit_code=0,
             expected_codes=(),
             expected_column_counts={"unaliased": 2, "set_operation": 1, "renamed": 2},
-            ignored_rules=("SQLCLEAN039",),
         ),
         DialectSyntaxCompileE2ETestCase(
             description="star EXCLUDE drops a column before set operation arms are compared",
@@ -51,7 +50,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
             expected_exit_code=0,
             expected_codes=(),
             expected_column_counts={"orders": 1},
-            ignored_rules=("SQLCLEAN007", "SQLCLEAN039"),
         ),
         DialectSyntaxCompileE2ETestCase(
             description="column alias lists name table function and table columns",
@@ -97,7 +95,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
             expected_exit_code=0,
             expected_codes=(),
             expected_column_counts={"neighbours": 4, "items": 2, "groups": 2},
-            ignored_rules=("SQLCLEAN039",),
         ),
         DialectSyntaxCompileE2ETestCase(
             description="DuckDB JSON and AT TIME ZONE outputs prove their contract types",
@@ -140,7 +137,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
             expected_exit_code=0,
             expected_codes=(),
             expected_column_counts={"totals": 1, "names": 1},
-            ignored_rules=("SQLCLEAN039",),
         ),
         DialectSyntaxCompileE2ETestCase(
             description="Snowflake rejects Oracle's CONNECT_BY_ISLEAF pseudo-column",
@@ -170,7 +166,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
             expected_exit_code=0,
             expected_codes=(),
             expected_column_counts={"codes": 1},
-            ignored_rules=("SQLCLEAN039",),
         ),
         DialectSyntaxCompileE2ETestCase(
             description="a ClickHouse DATE_TRUNC timestamp cursor keeps its timestamp type",
@@ -185,7 +180,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
                 ),
             },
             expected_exit_code=0,
-            expected_codes=("L007", "L007"),
+            expected_codes=(),
             expected_column_counts={"hourly_events": 1},
         ),
         DialectSyntaxCompileE2ETestCase(
@@ -231,6 +226,7 @@ def test_given_dialect_syntax_when_compiling_then_analysis_parses_and_types_it(
             expected_exit_code=1,
             expected_codes=("P001",),
             expected_column_counts={},
+            selected_rules=("SQLCLEAN001",),
         ),
     ],
     ids=lambda case: case.description,

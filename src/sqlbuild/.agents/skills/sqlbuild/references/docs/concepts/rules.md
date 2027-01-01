@@ -59,16 +59,19 @@ sqb rules show SQLCLEAN004
 ```
 
 ```text
-SQLCLEAN004: Row selection is nondeterministic
+SQLCLEAN004: sqlclean004
 Family: SQLCLEAN
-Slug: unordered-limit
-Subject: model
-Enabled by default: yes
+Selected by its family: yes
+Kind: built-in
+
+Row selection is nondeterministic
+
 Remediation: Add ORDER BY with a deterministic tie-breaker before LIMIT or OFFSET.
 ```
 
-`Enabled by default` means the Rule runs when `select` is unset. Without `select`, SQLBuild runs
-the default SQL Rules and no other configurable Rules.
+No configurable Rule runs until you select it. Without `select`, `sqb compile` runs only the
+mandatory compiler checks. `Selected by its family` says whether a family code such as `SQLCLEAN`
+includes the Rule; a Rule that says `no` runs only when you name its exact code.
 
 Select Rules in `sqlbuild_project.toml`. This example enables the complete built-in SQL family:
 
@@ -78,9 +81,8 @@ select = ["SQLCLEAN"]
 ```
 
 An exact code such as `SQLCLEAN004` selects one Rule. A family code such as `SQLCLEAN` selects every
-Rule in that family, including Rules that are not enabled by default. To run no configurable Rules, set
-`select = []`; to turn off only the SQL Rules, add `SQLCLEAN` to `ignore`. Mandatory compiler
-correctness still applies.
+Rule in that family except the few that run only by exact code. To turn off only the SQL Rules, add
+`SQLCLEAN` to `ignore`. Mandatory compiler correctness always applies.
 
 Now consider a model that returns an arbitrary row because its `LIMIT` has no ordering:
 
@@ -127,7 +129,7 @@ project as valid.
 
 SQL linting is part of the Rules system rather than a separate command. The SQL Rules come from
 [SQLClean](https://sqlclean.io), the SQL linter and formatter SQLBuild runs on every SQL body.
-They have the same codes, defaults, findings and fixes as in the `sqlclean` command; see the
+They have the same codes, findings and fixes as in the `sqlclean` command; see the
 [SQLClean Rule reference](https://sqlclean.io/docs/rules/overview/).
 
 The `SQLCLEAN` family covers deterministic SQL diagnostics such as:
@@ -140,6 +142,10 @@ The `SQLCLEAN` family covers deterministic SQL diagnostics such as:
 - unstable window ordering;
 - risky set-operation shapes;
 - selected SQL structure and convention requirements.
+
+`SQLCLEAN039` reports a query written as a relation in `FROM` or `JOIN`, such as
+`FROM (SELECT ...) AS a`. It does not report a query inside an expression, such as
+`EXISTS (SELECT ...)`, `IN (SELECT ...)` or a scalar subquery, or a `LATERAL` query.
 
 These checks run through ordinary compilation. There is intentionally no separate `sqb lint`
 lifecycle. If an SQL requirement affects whether the project is acceptable, the compiler enforces
@@ -204,7 +210,8 @@ Where SQLBuild does not parse the dialect yet, `sqb compile` and `sqb rules run`
 warnings that name it: one per file for SQL Rules, and one per model or SQL test listing the
 built-in Rules that did not run. `L007` never changes an exit code, including for `sqb plan` and
 `sqb build`: it reports a gap in SQLBuild's dialect support, not a problem in your SQL. A syntax
-error in a supported dialect still fails the Rules that read it.
+error in a supported dialect fails the Rules that read it. With no Rule selected, SQL the parser
+can't read compiles with warning `P026`, and the error shows when the warehouse runs it.
 
 ## When Rules run
 

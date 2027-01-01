@@ -3549,7 +3549,6 @@ def format_compile_text(
     use_color: bool,
     selected_keys: frozenset[CompiledObjectKey] | None = None,
     sql_validation_enabled: bool = True,
-    default_rules_notice: str | None = None,
     verbose: bool = False,
 ) -> str: ...
 def format_compile_json(

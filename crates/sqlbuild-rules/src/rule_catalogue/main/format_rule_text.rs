@@ -11,8 +11,12 @@ pub fn format_rule_text(rule: &RuleText, config: Option<&RulesConfig>) -> String
         format!("{}: {}", rule.code, rule.slug),
         format!("Family: {}", rule.family),
         format!(
-            "Enabled by default: {}",
-            if rule.enabled_by_default { "yes" } else { "no" }
+            "Selected by its family: {}",
+            if rule.enabled_by_default || rule.custom {
+                "yes"
+            } else {
+                "no, only by its exact code"
+            }
         ),
         format!("Kind: {}", if rule.custom { "custom" } else { "built-in" }),
         String::new(),

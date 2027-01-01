@@ -10,7 +10,6 @@ use sqlbuild_python_planner::planner_phases::constants::{COMPILING, CONNECTING, 
 use sqlbuild_python_planner::planner_phases::main::timing::timed::timed;
 use sqlbuild_python_planner::planner_warehouse::models::PlannerReads;
 use sqlbuild_rules::lint_text::main::counts_toward_exit::counts_toward_exit;
-use sqlbuild_rules::rule_results::main::default_rules_notice::default_rules_notice;
 use sqlbuild_rules::rule_results::main::format_skipped_models::format_skipped_models;
 
 use crate::bindings::_helpers::compile_driver::plan_result::PlanUse;
@@ -44,7 +43,6 @@ use sqlbuild_python_compile::compile_driver::main::stages::resolve_configured_ru
 use sqlbuild_python_compile::frontier::main::write_plan_capture::write_plan_capture;
 use sqlbuild_python_compile::provider_check::main::secret_block_error::secret_block_error;
 use sqlbuild_python_compile::provider_check::main::selection_secret_blocks::selection_secret_blocks;
-use sqlbuild_python_compile::rules::constants::DEFAULT_RULES_NOTICE_ATTR;
 use sqlbuild_python_compile::rules::constants::RULES_PHASE;
 use sqlbuild_python_compile::rules::main::checking::format_rules_result::format_rules_result;
 use sqlbuild_python_compile::rules::main::checking::rules_progress::rules_progress;
@@ -192,8 +190,8 @@ fn require_selected_secrets(
     Err(secret_block_error(discovered.py(), &blocks, &project_dir))
 }
 
-/// The failing findings' `RulesResult`, their rendered text and the default-rules notice.
-pub(crate) type RuleFailures<'py> = (Bound<'py, PyAny>, String, Option<String>);
+/// The failing findings' `RulesResult` and their rendered text.
+pub(crate) type RuleFailures<'py> = (Bound<'py, PyAny>, String);
 
 /// Run the configured rules and stop the command when any of them finds a fault.
 fn run_rules_gate<'py>(
@@ -205,7 +203,7 @@ fn run_rules_gate<'py>(
     (options, on_progress): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (project, graph): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<()> {
-    let Some((_, rendered, notice)) = configured_rule_failures(
+    let Some((_, rendered)) = configured_rule_failures(
         (discovered, adapter, expansion_reuse),
         (options, on_progress),
         (project, graph),
@@ -213,15 +211,11 @@ fn run_rules_gate<'py>(
     else {
         return Ok(());
     };
-    let notice: Vec<(&str, String)> = notice
-        .map(|notice| (DEFAULT_RULES_NOTICE_ATTR, notice))
-        .into_iter()
-        .collect();
     Err(new_annotated_error(
         discovered.py(),
         ErrorId::Rules,
         format!("configured compiler rules failed:\n{rendered}"),
-        &notice,
+        &[],
     ))
 }
 
@@ -319,14 +313,7 @@ pub(crate) fn configured_rule_failures<'py>(
         ],
     )?;
     let rendered: String = format_rules_result(&summary, false, None)?;
-    let codes: Vec<String> = native_field(&summary, "findings")?
-        .try_iter()?
-        .map(|finding| native_field(&finding?, "code")?.extract())
-        .collect::<PyResult<_>>()?;
-    let select_omitted: bool = native_field(&config, "select")?.is_none();
-    let notice: Option<String> =
-        default_rules_notice(select_omitted, codes.iter().map(String::as_str));
-    Ok(Some((summary, rendered, notice)))
+    Ok(Some((summary, rendered)))
 }
 
 /// Open the planning connection, plan, and record the compile and planning times.
