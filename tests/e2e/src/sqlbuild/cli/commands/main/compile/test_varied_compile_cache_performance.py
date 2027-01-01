@@ -1,4 +1,12 @@
-"""Fresh-process warm and edit budgets for structurally diverse all-rules SQL."""
+"""Fresh-process warm and edit budgets for structurally diverse all-rules SQL.
+
+The test suite disables whole-project compile reuse, so every compile here, warm ones included,
+runs the compiler and measures the per-model analysis and Rule caches. Each warm and edit compile is
+bounded as a fraction of a full compile of the same project timed in the same job, so a slower
+runner slows both sides and only a slower cached path fails. CPU time is the tight bound: the
+cached path runs on fewer cores than a full compile, so its wall ratio varies with the runner's
+core speed while its CPU ratio does not.
+"""
 
 import logging
 from pathlib import Path
@@ -21,6 +29,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
 )
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
+_EDITS: tuple[str, ...] = ("leaf", "shared", "macro")
 
 
 @pytest.mark.performance
@@ -32,8 +41,8 @@ _LOGGER: logging.Logger = logging.getLogger(__name__)
             "models_1000_varied_shared_graph",
             1000,
             9.0,
-            2.5,
-            2.5,
+            0.52,
+            0.33,
             832 * 1024**2,
             950,
             900,
@@ -103,7 +112,6 @@ def test_given_varied_shared_graph_when_compiling_warm_and_edits_then_budgets_an
         == test_case.expected_fingerprints
     )
     for label in ("warm", "after_leaf", "after_shared", "after_macro"):
-        assert measurements[label].elapsed_seconds < test_case.expected_warm_max_seconds
         batch_hits, entry_hits, misses, bypasses = fresh_process_compile_cache_metrics(
             measurements[label]
         )
@@ -114,9 +122,8 @@ def test_given_varied_shared_graph_when_compiling_warm_and_edits_then_budgets_an
         )
         assert timings["rule_cache_misses"] == 0
         assert timings["rule_cache_hits"] > 0
-    for label in ("leaf", "shared", "macro"):
+    for label in _EDITS:
         result: FreshProcessCompileBenchmarkResult = measurements[label]
-        assert result.elapsed_seconds < test_case.expected_edit_max_seconds
         assert result.semantic_fingerprint == measurements[f"after_{label}"].semantic_fingerprint
         assert result.semantic_fingerprint == measurements[f"oracle_{label}"].semantic_fingerprint
         batch_hits, entry_hits, misses, bypasses = fresh_process_compile_cache_metrics(result)
@@ -133,6 +140,25 @@ def test_given_varied_shared_graph_when_compiling_warm_and_edits_then_budgets_an
             dict[str, int], measurements[f"oracle_{label}"].payload["compile_timings"]
         )
         assert oracle_timings["rule_cache_hits"] == 0
+    # Timing comes last, so a wrong result fails as such. Each cached compile is compared with the
+    # full compile of the same project state: cold for warm, and each edit's uncached oracle for
+    # the edit and the compile after it.
+    full_compiles: dict[str, str] = {
+        "warm": "cold",
+        **{f"{prefix}{edit}": f"oracle_{edit}" for edit in _EDITS for prefix in ("", "after_")},
+    }
+    for label, full in full_compiles.items():
+        wall_ratio: float = measurements[label].elapsed_seconds / measurements[full].elapsed_seconds
+        cpu_ratio: float = measurements[label].cpu_seconds / measurements[full].cpu_seconds
+        _LOGGER.info(
+            "varied cache path=%s against=%s wall_ratio=%.3f cpu_ratio=%.3f",
+            label,
+            full,
+            wall_ratio,
+            cpu_ratio,
+        )
+        assert wall_ratio < test_case.expected_max_cached_wall_ratio
+        assert cpu_ratio < test_case.expected_max_cached_cpu_ratio
 
 
 if __name__ == "__main__":
