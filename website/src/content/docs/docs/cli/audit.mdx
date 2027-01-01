@@ -10,10 +10,10 @@ Runs all attached audits without rebuilding models. Useful for verifying data qu
 ## Usage
 
 ```bash
-sqb audit [SELECTOR ...] [flags]
+sqb audit [flags]
 ```
 
-Positional `SELECTOR` arguments work like `--select`, and both forms can be combined. `--project-dir <path>`, `--no-color`, and `--debug` can go before or after the command name.
+`--project-dir <path>`, `--no-color`, and `--debug` can go before or after the command name.
 
 ## Flags
 
@@ -21,7 +21,6 @@ Positional `SELECTOR` arguments work like `--select`, and both forms can be comb
 |------|-------------|
 | `--no-sql-analysis` | Disable compile-time SQL analysis |
 | `--defer-to` | Resolve model references against another target |
-| `SELECTOR ...` | Positional selectors, the same as `--select` |
 | `--select`, `-s` | Select audits attached to specific models |
 | `--select-file` | Read selectors from a file |
 | `--exclude` | Exclude audits attached to specific models |
@@ -66,7 +65,7 @@ guarantee immediate cancellation of a query already running in the warehouse.
 sqb audit
 
 # Run audits for marts only
-sqb audit path:sql/models/marts
+sqb audit --select path:sql/models/marts
 
 # Run up to 8 audit queries concurrently
 sqb audit --concurrency 8

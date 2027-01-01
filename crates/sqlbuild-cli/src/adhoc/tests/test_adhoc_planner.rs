@@ -79,6 +79,7 @@ fn given_ad_hoc_commands_when_planned_then_flags_follow_the_allowlist_and_select
             description: "positional selectors join --select, and --exclude removes",
             command: &[
                 "build",
+                "--select",
                 "tag:daily",
                 "-s",
                 "customers",
@@ -366,17 +367,23 @@ fn given_ad_hoc_commands_when_planned_then_flags_follow_the_allowlist_and_select
         },
         AdhocPlanTestCase {
             description: "seed runs only the seeds its selectors reach",
-            command: &["seed", "+orders"],
+            command: &["seed", "--select", "+orders"],
             expected_plan: Ok((&["seed:currencies"], json!({}))),
         },
         AdhocPlanTestCase {
             description: "seed refuses a selection without seeds, which would run nothing",
-            command: &["seed", "orders"],
+            command: &["seed", "--select", "orders"],
             expected_plan: Err("the selectors match no seeds"),
         },
         AdhocPlanTestCase {
             description: "freshness observes every source upstream of a selected model",
-            command: &["freshness", "order_totals", "--state", "--fail-on-stale"],
+            command: &[
+                "freshness",
+                "--select",
+                "order_totals",
+                "--state",
+                "--fail-on-stale",
+            ],
             expected_plan: Ok((
                 &["source:shop.raw_orders"],
                 json!({"fail_on_stale": true, "state": true}),

@@ -72,7 +72,11 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
         RerunScopeTestCase {
             description: "an Operator reruns a run's failure and what depends on it, all inside the run, under run.rerun",
             person: AdhocPerson::Operator,
-            command: &["build", "failed:01a1e000-0000-7000-8000-000000000001+"],
+            command: &[
+                "build",
+                "--select",
+                "failed:01a1e000-0000-7000-8000-000000000001+",
+            ],
             expected_check: json!({"selection": ["model:customers", "source:shop.customers"], "write_set": CUSTOMERS_WRITES,
                 "permissions": [["run.rerun", true]], "error": null, "launchable": true}),
             expected_beyond: None,
@@ -83,6 +87,7 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
             person: AdhocPerson::Operator,
             command: &[
                 "build",
+                "--select",
                 "failed:01a1e000-0000-7000-8000-000000000002+,run:01a1e000-0000-7000-8000-000000000002",
             ],
             expected_check: json!({"selection": ["source:shop.customers"], "write_set": ["source:shop.customers"],
@@ -95,6 +100,7 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
             person: AdhocPerson::Operator,
             command: &[
                 "build",
+                "--select",
                 "failed:01a1e000-0000-7000-8000-000000000001+",
                 "--no-inherit",
             ],
@@ -106,7 +112,11 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
         RerunScopeTestCase {
             description: "a person whose role may build by hand but not rerun builds a rerun under run.adhoc",
             person: AdhocPerson::Builder,
-            command: &["build", "failed:01a1e000-0000-7000-8000-000000000001+"],
+            command: &[
+                "build",
+                "--select",
+                "failed:01a1e000-0000-7000-8000-000000000001+",
+            ],
             expected_check: json!({"selection": ["model:customers", "source:shop.customers"], "write_set": CUSTOMERS_WRITES,
                 "permissions": [["run.adhoc", true]], "error": null, "launchable": true}),
             expected_beyond: None,
@@ -117,6 +127,7 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
             person: AdhocPerson::Operator,
             command: &[
                 "build",
+                "--select",
                 "failed:01a1e000-0000-7000-8000-000000000002",
                 "--exclude",
                 "run:01a1e000-0000-7000-8000-000000000003",
@@ -131,6 +142,7 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
             person: AdhocPerson::Developer,
             command: &[
                 "build",
+                "--select",
                 "run:01a1e000-0000-7000-8000-000000000001",
                 "--full-refresh",
             ],
@@ -142,7 +154,11 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
         RerunScopeTestCase {
             description: "an Operator is refused a descendant the run didn't select, and the refusal names it",
             person: AdhocPerson::Operator,
-            command: &["build", "failed:01a1e000-0000-7000-8000-000000000002+"],
+            command: &[
+                "build",
+                "--select",
+                "failed:01a1e000-0000-7000-8000-000000000002+",
+            ],
             expected_check: json!({"selection": ["model:customers", "source:shop.customers"], "write_set": CUSTOMERS_WRITES,
                 "permissions": [["run.adhoc", false]], "error": null, "launchable": false}),
             expected_beyond: Some("model:customers was not in the runs it names"),
@@ -153,6 +169,7 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
             person: AdhocPerson::Operator,
             command: &[
                 "build",
+                "--select",
                 "run:01a1e000-0000-7000-8000-000000000001",
                 "--full-refresh",
             ],
@@ -166,6 +183,7 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
             person: AdhocPerson::Operator,
             command: &[
                 "build",
+                "--select",
                 "run:01a1e000-0000-7000-8000-000000000001",
                 "model:orders",
             ],
@@ -180,6 +198,7 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
             person: AdhocPerson::Developer,
             command: &[
                 "build",
+                "--select",
                 "run:01a1e000-0000-7000-8000-000000000001",
                 "model:orders",
             ],
@@ -192,7 +211,11 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
         RerunScopeTestCase {
             description: "an Operator is refused a rerun of an ad-hoc run, which needs run.adhoc as through the rerun API",
             person: AdhocPerson::Operator,
-            command: &["build", "run:01a1e000-0000-7000-8000-000000000003"],
+            command: &[
+                "build",
+                "--select",
+                "run:01a1e000-0000-7000-8000-000000000003",
+            ],
             expected_check: json!({"selection": ["model:orders"], "write_set": ["model:orders"],
                 "permissions": [["run.adhoc", false]], "error": null, "launchable": false}),
             expected_beyond: Some(
@@ -208,7 +231,11 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
         RerunScopeTestCase {
             description: "an Operator is refused a build of a clone run's nodes, which a build doesn't repeat",
             person: AdhocPerson::Operator,
-            command: &["build", "run:01a1e000-0000-7000-8000-000000000007"],
+            command: &[
+                "build",
+                "--select",
+                "run:01a1e000-0000-7000-8000-000000000007",
+            ],
             expected_check: json!({"selection": ["model:orders"], "write_set": ["model:orders"],
                 "permissions": [["run.adhoc", false]], "error": null, "launchable": false}),
             expected_beyond: Some(
@@ -224,7 +251,11 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
         RerunScopeTestCase {
             description: "an Operator is refused a rerun of the job run a person's build of the job froze, which needs run.adhoc as rerunning that build did",
             person: AdhocPerson::Operator,
-            command: &["build", "run:01a1e000-0000-7000-8000-000000000008"],
+            command: &[
+                "build",
+                "--select",
+                "run:01a1e000-0000-7000-8000-000000000008",
+            ],
             expected_check: json!({"selection": ["model:orders"], "write_set": ["model:orders"],
                 "permissions": [["run.adhoc", false]], "error": null, "launchable": false}),
             expected_beyond: Some(
@@ -450,37 +481,61 @@ fn given_a_run_still_under_way_when_a_rerun_names_it_then_it_freezes_what_had_fa
     let test_cases = [
         RunSoFarTestCase {
             description: "failed: takes the node that had failed, not the pending ones",
-            command: &["build", "failed:01a1e000-0000-7000-8000-000000000004"],
+            command: &[
+                "build",
+                "--select",
+                "failed:01a1e000-0000-7000-8000-000000000004",
+            ],
             expected_selection: &["source:shop.customers"],
             expected_so_far: (job, 1, 1),
         },
         RunSoFarTestCase {
             description: "skipped: takes the pending node downstream of the failure, not orders, which nothing failed upstream of",
-            command: &["build", "skipped:01a1e000-0000-7000-8000-000000000004"],
+            command: &[
+                "build",
+                "--select",
+                "skipped:01a1e000-0000-7000-8000-000000000004",
+            ],
             expected_selection: &["model:customers"],
             expected_so_far: (job, 1, 1),
         },
         RunSoFarTestCase {
             description: "run: takes the run's selection as admitted, pending nodes too",
-            command: &["build", "run:01a1e000-0000-7000-8000-000000000004"],
+            command: &[
+                "build",
+                "--select",
+                "run:01a1e000-0000-7000-8000-000000000004",
+            ],
             expected_selection: &["model:customers", "model:orders", "source:shop.customers"],
             expected_so_far: (job, 1, 1),
         },
         RunSoFarTestCase {
             description: "a group run's failure so far is read from its member, though the group's own rows are pending",
-            command: &["build", "failed:01a1e000-0000-7000-8000-000000000005"],
+            command: &[
+                "build",
+                "--select",
+                "failed:01a1e000-0000-7000-8000-000000000005",
+            ],
             expected_selection: &["source:shop.customers"],
             expected_so_far: (group, 1, 1),
         },
         RunSoFarTestCase {
             description: "what a group's failure blocks in a member still queued is skipped:, and the rest of that member is not",
-            command: &["build", "skipped:01a1e000-0000-7000-8000-000000000005"],
+            command: &[
+                "build",
+                "--select",
+                "skipped:01a1e000-0000-7000-8000-000000000005",
+            ],
             expected_selection: &["model:customers"],
             expected_so_far: (group, 1, 1),
         },
         RunSoFarTestCase {
             description: "a member that runs whether or not what it depends on failed is not blocked by its failure",
-            command: &["build", "run:01a1e000-0000-7000-8000-000000000006"],
+            command: &[
+                "build",
+                "--select",
+                "run:01a1e000-0000-7000-8000-000000000006",
+            ],
             expected_selection: &["model:customers", "model:orders", "source:shop.customers"],
             expected_so_far: ("01a1e000-0000-7000-8000-000000000006", 1, 0),
         },
@@ -614,7 +669,11 @@ fn given_a_run_still_under_way_when_a_rerun_names_it_then_it_freezes_what_had_fa
                 );
             }
             let rerun_id = Uuid::now_v7();
-            let request = checked(&["build", "failed:01a1e000-0000-7000-8000-000000000004+"]);
+            let request = checked(&[
+                "build",
+                "--select",
+                "failed:01a1e000-0000-7000-8000-000000000004+",
+            ]);
             request_person_run(
                 store,
                 (&context, operator),

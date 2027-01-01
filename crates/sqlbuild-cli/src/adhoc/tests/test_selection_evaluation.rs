@@ -362,7 +362,7 @@ fn given_a_refused_command_when_checked_then_the_word_it_comes_from_is_located()
         },
         RefusedWordTestCase {
             description: "a refusal of the whole selection names no word",
-            command: &["seed", "orders"],
+            command: &["seed", "--select", "orders"],
             expected_location: None,
         },
     ];

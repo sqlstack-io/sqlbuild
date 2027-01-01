@@ -46,7 +46,7 @@ def test_given_an_unselected_model_between_two_selected_ones_when_built_concurre
     _ = orders.write_text(orders.read_text().replace("+ 1 AS", "+ 2 AS"))
 
     built: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build", "orders", "order_totals", "--concurrency", "2"),
+        command=("--no-color", "build", "--select", "orders", "order_totals", "--concurrency", "2"),
         project_dir=project_dir,
     )
 

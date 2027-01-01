@@ -178,10 +178,10 @@ history. See [Planning](/docs/concepts/planning).
 
 ```bash
 # Rebuild a specific model
-sqb build daily_revenue
+sqb build --select daily_revenue
 
 # Rebuild models under a path
-sqb build path:sql/models/marts
+sqb build --select path:sql/models/marts
 
 # Full refresh of everything
 sqb build --full-refresh

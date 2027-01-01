@@ -165,7 +165,7 @@ fn given_a_newer_publication_when_a_command_is_checked_again_then_it_resolves_ov
  {
     let test_cases = [NewerPublicationTestCase {
         description: "a node the newer publication adds is selectable once it is current",
-        command: &["build", "model:invoices"],
+        command: &["build", "--select", "model:invoices"],
         added_node: "model:invoices",
         expected_before_error: "model:invoices is not available for ad-hoc runs",
         expected_after_selection: &["model:invoices"],

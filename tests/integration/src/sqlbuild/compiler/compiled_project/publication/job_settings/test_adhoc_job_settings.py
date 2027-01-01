@@ -1001,7 +1001,7 @@ def test_given_two_runs_of_a_job_when_a_run_of_it_is_narrowed_to_both_then_it_ru
         ),
         RefusedWordTestCase(
             description="a refusal of the whole selection names no word",
-            command=("seed", "orders"),
+            command=("seed", "--select", "orders"),
             expected_location=None,
         ),
     ],

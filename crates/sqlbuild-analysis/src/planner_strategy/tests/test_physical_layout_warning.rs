@@ -27,7 +27,7 @@ fn given_changed_layout_when_planning_then_only_kept_incremental_and_snapshot_ta
             current_metadata_json: WEEKLY_SORTED,
             expected_message: Some(
                 "orders: clickhouse.order_by, clickhouse.partition_by changed, but the existing table keeps its old \
-                 physical layout; a full refresh (`sqb build orders --full-refresh`) applies the new \
+                 physical layout; a full refresh (`sqb build --select orders --full-refresh`) applies the new \
                  layout by rebuilding it from the model's query, which drops rows its sources no \
                  longer hold",
             ),
@@ -41,7 +41,7 @@ fn given_changed_layout_when_planning_then_only_kept_incremental_and_snapshot_ta
             current_metadata_json: SNAPSHOT_HEAP,
             expected_message: Some(
                 "orders: sqlserver.index changed, but the existing table keeps its old physical \
-                 layout; a full refresh (`sqb build orders --full-refresh`) applies the new layout \
+                 layout; a full refresh (`sqb build --select orders --full-refresh`) applies the new layout \
                  by rebuilding it from the model's query, which loses the history it recorded",
             ),
         },
@@ -81,7 +81,7 @@ fn given_changed_layout_when_planning_then_only_kept_incremental_and_snapshot_ta
             current_metadata_json: MONTHLY_UNLAID,
             expected_message: Some(
                 "orders: clickhouse.partition_by changed, but the existing table keeps its old \
-                 physical layout; a full refresh (`sqb build orders --full-refresh`) applies the new \
+                 physical layout; a full refresh (`sqb build --select orders --full-refresh`) applies the new \
                  layout by rebuilding it from the model's query, which drops rows its sources no \
                  longer hold",
             ),
@@ -104,7 +104,7 @@ fn given_changed_layout_when_planning_then_only_kept_incremental_and_snapshot_ta
             current_metadata_json: BIGQUERY_DAILY,
             expected_message: Some(
                 "orders: bigquery.partition_by changed, but the existing table keeps its old \
-                 physical layout; a full refresh (`sqb build orders --full-refresh`) applies the new \
+                 physical layout; a full refresh (`sqb build --select orders --full-refresh`) applies the new \
                  layout by rebuilding it from the model's query, which drops rows its sources no \
                  longer hold",
             ),

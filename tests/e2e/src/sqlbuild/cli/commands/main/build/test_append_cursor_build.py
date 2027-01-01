@@ -1138,7 +1138,7 @@ def test_given_timestamp_cursor_start_override_when_building_then_lower_bound_is
         ),
         UntypedCursorOverrideSelectionE2ETestCase(
             description="positional selection of one cursor type types the flags",
-            command=("--no-color", "plan", "+order_ids", "--start-cursor", "1"),
+            command=("--no-color", "plan", "--select", "+order_ids", "--start-cursor", "1"),
             expected_exit_code=0,
             expected_output_fragments=("order_ids",),
         ),

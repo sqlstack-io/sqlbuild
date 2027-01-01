@@ -11,16 +11,16 @@ scope—without modifying the warehouse.
 ## Usage
 
 ```bash
-sqb plan [SELECTOR ...] [flags]
+sqb plan [flags]
 ```
 
-Positional `SELECTOR` arguments work like `--select`.
+
 
 ## Flags
 
 | Flag | Description |
 | --- | --- |
-| `SELECTOR ...`, `--select`, `-s`, `--exclude` | Select or exclude resources |
+| `--select`, `-s`, `--exclude` | Select or exclude resources |
 | `--as <target>` | Compile and plan for another target through the active connection (read-only) |
 | `--defer-to <target>` | Resolve unselected references against another target |
 | `--plan-from live\|synced_state` | Override target's [`plan_from`](/docs/concepts/project-configuration#planning-from-synced-state) |

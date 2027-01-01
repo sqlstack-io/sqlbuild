@@ -8,13 +8,13 @@ Selectors let you scope commands to specific subsets of your project. They work 
 ## Basic usage
 
 ```bash
-sqb build daily_revenue
-sqb build daily_revenue customer_status_snapshot
 sqb build --select daily_revenue
+sqb build --select daily_revenue customer_status_snapshot
+sqb build -s daily_revenue
 sqb build --exclude stg_customers
 ```
 
-Selectors can be written as positional arguments on `compile`, `plan`, `build`, `test`, `seed`, `freshness`, `audit`, and `check`, or with `--select` (or `-s` for short) on any command that selects. Both forms accept one or more names, can be combined, and are unioned. `--exclude` subtracts from the selected set.
+Every command that selects takes its selectors after `--select` (or `-s` for short). It accepts one or more names, which are unioned, and `--exclude` subtracts from the selected set. A selector written without `--select` is refused, and the error prints the command with `--select` added.
 
 When no `--select` is provided, all models are selected.
 
@@ -117,7 +117,7 @@ job group names are globally unique, so a bare name works. `job:` is the explici
 `job_group:` for a job group; both accept glob patterns:
 
 ```bash
-sqb build nightly_orders_job
+sqb build --select nightly_orders_job
 sqb build --select job:nightly_orders_job --exclude order_totals
 sqb build --select "job:nightly_orders_job,tag:finance"
 sqb build --select job_group:daily_job_group
@@ -153,8 +153,8 @@ SQLBuild reads job and job group files without running project Python.
 name works; `test:` is the explicit form and accepts glob patterns:
 
 ```bash
-sqb test order_status_rules
-sqb test "test:orders_*" stg_customers
+sqb test --select order_status_rules
+sqb test --select "test:orders_*" stg_customers
 ```
 
 Test selectors are unioned with other selectors and cannot use `+` or `,`. Other commands reject
@@ -166,9 +166,9 @@ them with `S013`.
 patterns:
 
 ```bash
-sqb build audit:orders_match_payments
-sqb audit "audit:not_null_*"
-sqb build daily_revenue audit:revenue_reconciles
+sqb build --select audit:orders_match_payments
+sqb audit --select "audit:not_null_*"
+sqb build --select daily_revenue audit:revenue_reconciles
 ```
 
 An audit has no upstream or downstream nodes, so `+` adds nothing to it, and it composes with `,`
@@ -272,9 +272,9 @@ They compose like any other selector, so `failed:<id>+` reruns what didn't succe
 downstream of it, and `run:<id> --exclude skipped:<id>` repeats what the run didn't skip:
 
 ```bash
-sqb plan failed:20261125T142600Z_1732548e8aea+
-sqb build failed:20261125T1426+
-sqb build model_a model_b failed:20261125T1426+
+sqb plan --select failed:20261125T142600Z_1732548e8aea+
+sqb build --select failed:20261125T1426+
+sqb build --select model_a model_b failed:20261125T1426+
 ```
 
 The last command builds `model_a` and `model_b` too, for example when a failed audit read them
@@ -283,12 +283,12 @@ and they don't exist in the target yet.
 ### Starting from the run's settings
 
 A command that selects from a past run starts from the settings that run was launched with, so a
-rerun repeats the run as it ran. If the run was `sqb build orders --full-refresh --vars '{"region": "eu"}'`,
+rerun repeats the run as it ran. If the run was `sqb build --select orders --full-refresh --vars '{"region": "eu"}'`,
 these two commands run the same way:
 
 ```bash
-sqb build failed:01a1d3b9+
-sqb build failed:01a1d3b9+ --full-refresh --vars '{"region": "eu"}'
+sqb build --select failed:01a1d3b9+
+sqb build --select failed:01a1d3b9+ --full-refresh --vars '{"region": "eu"}'
 ```
 
 | You type | Result |
@@ -320,7 +320,7 @@ With `--server`, `--location-id` and an [`sqb login`](/docs/cli/login) session, 
 the server's runs of that location on the command's target, as the web UI shows them:
 
 ```bash
-sqb plan failed:0192c1a4+ --server https://control.example.com --location-id <uuid>
+sqb plan --select failed:0192c1a4+ --server https://control.example.com --location-id <uuid>
 ```
 
 `plan`, `check` and the commands that run nodes (`build`, `test`, `audit`, `seed`, `load`,

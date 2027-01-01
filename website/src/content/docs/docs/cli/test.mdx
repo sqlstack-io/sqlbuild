@@ -11,14 +11,14 @@ followed by the project's [Python tests](#python-tests) via pytest.
 ## Usage
 
 ```bash
-sqb test [SELECTOR ...] [flags]
+sqb test [flags]
 ```
 
 ## Flags
 
 | Flag | Description |
 | --- | --- |
-| `SELECTOR ...`, `--select`, `-s`, `--exclude` | Select tests by bare name, `test:<name>` (supports globs), or target model name (unioned; test selectors do not take `+` or `,`) |
+| `--select`, `-s`, `--exclude` | Select tests by bare name, `test:<name>` (supports globs), or target model name (unioned; test selectors do not take `+` or `,`) |
 | `--case <name>` | Run one case of a parameterized test |
 | `--run-on auto\|local\|warehouse` | Override `test_run_on` ([Local and warehouse runs](#local-and-warehouse-runs)) |
 | `--since <ref>` | Run only tests affected since `<ref>` (`@base` reads `[git] base_ref`; see [Run only affected tests](#run-only-affected-tests)) |
@@ -185,8 +185,8 @@ External packages not tracked by those files and direct `os.environ` reads in Py
 
 ```bash
 sqb test                                       # all SQL and Python tests
-sqb test stg_orders                            # tests targeting stg_orders
-sqb test test:order_status_rules --case open   # one parameterized case
+sqb test --select stg_orders                            # tests targeting stg_orders
+sqb test --select test:order_status_rules --case open   # one parameterized case
 sqb test --since origin/main --explain         # only branch-affected tests
 sqb test --test-timeout 2m                     # per-test timeout override
 ```

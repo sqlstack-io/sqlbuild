@@ -49,12 +49,13 @@ class GlobalFlagPlacementTestCase:
 
 
 @dataclass(frozen=True)
-class PositionalSelectTestCase:
-    """Selectors given as positional arguments, alone or with --select."""
+class BareSelectorTestCase:
+    """Selectors written without --select, and the command the refusal tells the user to run."""
 
     description: str
     argv: tuple[str, ...]
-    expected_select: tuple[str, ...]
+    expected_command: str
+    expected_exit_code: int = 2
 
 
 @dataclass(frozen=True)

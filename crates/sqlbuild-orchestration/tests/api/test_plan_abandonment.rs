@@ -92,7 +92,7 @@ fn given_200_stalled_plans_and_100_abandoned_when_cleanup_retries_then_each_turn
                         "request_id": request_id, "location_id": location, "target": published.target,
                         "reason": "Preview orders",
                         "work": {
-                            "kind": "plan", "command": ["build", "orders"],
+                            "kind": "plan", "command": ["build", "--select", "orders"],
                             "selection": ["orders"], "settings": {}, "fresh": false
                         }
                     });
@@ -247,7 +247,7 @@ fn given_an_unfinished_plan_when_its_requester_stops_waiting_then_the_server_can
                 &[BuiltinRole::Viewer],
             )
             .await;
-            let plan = plan_request(&["build", "orders"]);
+            let plan = plan_request(&["build", "--select", "orders"]);
             request_person_plan(
                 store,
                 (&context, viewer, &ExactKeyPlanner),
@@ -397,19 +397,19 @@ fn given_an_unfinished_plan_when_its_requester_cancels_or_leaves_it_then_only_th
                     .await
                 }
             };
-            let mine = plan_request(&["build", "orders"]);
+            let mine = plan_request(&["build", "--select", "orders"]);
             plan(viewer, mine.clone()).await.expect("viewer's plan");
-            let theirs = plan_request(&["build", "orders"]);
+            let theirs = plan_request(&["build", "--select", "orders"]);
             plan(colleague, theirs.clone())
                 .await
                 .expect("colleague's plan");
             for other in [analyst, auditor] {
-                plan(other, plan_request(&["build", "products"]))
+                plan(other, plan_request(&["build", "--select", "products"]))
                     .await
                     .expect("queue has room");
             }
             queue_plans(store, (&context, admin), location, PLAN_QUEUE_LIMIT - 4).await;
-            let full = plan(late, plan_request(&["build", "products"])).await;
+            let full = plan(late, plan_request(&["build", "--select", "products"])).await;
             let key = |request: &PlanRequest| (location, "development", request.request_id);
             leave_person_plan(store, (&context, colleague), key(&mine))
                 .await
@@ -437,7 +437,7 @@ fn given_an_unfinished_plan_when_its_requester_cancels_or_leaves_it_then_only_th
                 .await
                 .expect("cancel");
             let cancelled = plan_state(store, mine.request_id).await;
-            let again = plan(viewer, plan_request(&["build", "orders"]))
+            let again = plan(viewer, plan_request(&["build", "--select", "orders"]))
                 .await
                 .expect("the cancelled plan's place is free");
             assert_eq!(

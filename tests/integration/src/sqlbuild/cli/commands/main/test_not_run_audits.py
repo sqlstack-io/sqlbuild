@@ -20,7 +20,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import write_not_r
         NotRunAuditTestCase(
             description="in a fresh schema the audit is not run, named with its missing read",
             setup=(),
-            command=("build", "orders"),
+            command=("build", "--select", "orders"),
             expected_exit_code=0,
             expected_texts=(
                 "NOT RUN",
@@ -32,7 +32,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import write_not_r
         NotRunAuditTestCase(
             description="when every read exists the audit runs against what is there",
             setup=(("build", "payments"),),
-            command=("build", "orders"),
+            command=("build", "--select", "orders"),
             expected_exit_code=0,
             expected_texts=(
                 "Checks  PASS=1  WARN=0  FAIL=0  INSUFFICIENT=0  TOTAL=1",
@@ -43,7 +43,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import write_not_r
         NotRunAuditTestCase(
             description="audit: with every read in the target plans that audit and no models",
             setup=(("build", "orders", "payments"),),
-            command=("plan", "audit:orders_have_payments"),
+            command=("plan", "--select", "audit:orders_have_payments"),
             expected_exit_code=0,
             expected_texts=("Plan ready  1 audit", "Audits (1)"),
             expected_absent=("Models (", "not run"),
@@ -51,7 +51,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import write_not_r
         NotRunAuditTestCase(
             description="selecting the audit itself fails planning with S301",
             setup=(),
-            command=("build", "audit:orders_have_payments"),
+            command=("build", "--select", "audit:orders_have_payments"),
             expected_exit_code=1,
             expected_texts=(
                 "S301",
@@ -61,7 +61,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import write_not_r
         NotRunAuditTestCase(
             description="the plan lists the audit as not run, with its missing read",
             setup=(),
-            command=("plan", "orders"),
+            command=("plan", "--select", "orders"),
             expected_exit_code=0,
             expected_texts=(
                 "1 audit not run",
@@ -100,7 +100,7 @@ def test_given_a_singular_audit_reading_an_unbuilt_model_when_building_then_it_i
         NotRunAuditTestCase(
             description="the plan JSON lists the audit under audits_not_run, with its missing read",
             setup=(),
-            command=("plan", "--json", "orders"),
+            command=("plan", "--json", "--select", "orders"),
             expected_exit_code=0,
             expected_texts=(),
         ),
@@ -130,7 +130,7 @@ def test_given_a_singular_audit_reading_an_unbuilt_model_when_planning_json_then
         NotRunAuditTestCase(
             description="the build JSON counts the audit as not run, apart from skipped and failed",
             setup=(),
-            command=("build", "--json", "orders"),
+            command=("build", "--json", "--select", "orders"),
             expected_exit_code=0,
             expected_texts=(),
         ),

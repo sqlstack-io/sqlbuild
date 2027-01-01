@@ -16,6 +16,7 @@ const COMMANDS: Record<string, string[]> = {
 	unknownJob: ['build', '--select', 'job:zzz'],
 	unknownRun: ['build', '--select', 'failed:zz'],
 	unknownFlag: ['build', '--select', 'stg_orders', '--zz'],
+	bareSelector: ['build', 'stg_orders', '--full-refresh'],
 	badValue: ['build', '--concurrency', 'x'],
 	badVars: ['build', '--vars', 'notjson'],
 	notAdhocFlag: ['build', '--to', 'prod'],

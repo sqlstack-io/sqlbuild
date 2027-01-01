@@ -11,10 +11,10 @@ and Python checks. Pass `--no-tests --no-audits` when iterating quickly.
 ## Usage
 
 ```bash
-sqb build [SELECTOR ...] [flags]
+sqb build [flags]
 ```
 
-Positional `SELECTOR` arguments work like `--select` and can be combined with it.
+
 
 ## Global options
 
@@ -34,7 +34,7 @@ the subcommand, except before `dbt` so `sqb dbt` forwards trailing `--project-di
 | Flag | Description |
 | --- | --- |
 | `--target <name>` | Override the active/default target |
-| `SELECTOR ...`, `--select`, `-s`, `--exclude` | Select or exclude models, Python nodes, or unit tests (`test:<name>`) |
+| `--select`, `-s`, `--exclude` | Select or exclude models, Python nodes, or unit tests (`test:<name>`) |
 | `--no-tests`, `--no-audits` | Skip SQL unit tests or audits (`sqb build` never runs [Python tests](/docs/cli/test#python-tests)) |
 | `--no-functions` | Create no functions; models call the ones already in the warehouse ([Building without functions](#building-without-functions)) |
 | `--ignore-audit-failures`, `--no-ignore-audit-failures` | Override `ignore_audit_failures` ([Ignoring audit failures](/docs/concepts/audits#ignoring-audit-failures)); incompatible with `--no-audits` |

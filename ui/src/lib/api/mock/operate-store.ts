@@ -1554,6 +1554,8 @@ export class MockOperate {
 		}
 		const unknownFlag = Object.keys(parts.flags).find((f) => !flagSpec(parts.verb, f));
 		if (unknownFlag) return refused(serverRefusal('unknownFlag', unknownFlag), flagWord(unknownFlag));
+		// Words no flag takes are selectors written without --select, which the server refuses naming no word.
+		if (parts.selectionError) return refused(parts.selectionError.text);
 		const notWhole = Object.entries(parts.flags).find(([f, v]) => flagSpec(parts.verb, f)?.type === 'int' && typeof v === 'string' && !/^-?\d+$/.test(v));
 		if (notWhole) return refused(serverRefusal('badValue', parts.verb, notWhole[0], `'${notWhole[1]}'`), flagWord(notWhole[0]));
 		// Run and audit selectors resolve as the selection bar's evaluation does; the rest as before.

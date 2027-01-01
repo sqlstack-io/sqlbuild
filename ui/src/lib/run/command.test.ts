@@ -47,7 +47,7 @@ describe('the plan page command line', () => {
 	});
 
 	it('keeps each --vars value exactly as typed and in order, so a rebuilt command passes the CLI the same words', () => {
-		const typed = `sqb build orders --vars '{"id": 12345678901234567890}' --vars f=1.10 --vars 'note=late run' --vars=f=2`;
+		const typed = `sqb build --select orders --vars '{"id": 12345678901234567890}' --vars f=1.10 --vars 'note=late run' --vars=f=2`;
 		expect(parseCommand(typed).vars).toEqual(['{"id": 12345678901234567890}', 'f=1.10', 'note=late run', 'f=2']);
 		const rebuilt = buildCommand(parseCommand(typed));
 		expect(commandTokens(rebuilt)).toEqual(['build', '--select', 'orders', '--vars', '{"id": 12345678901234567890}', '--vars', 'f=1.10', '--vars', 'note=late run', '--vars', 'f=2']);
@@ -95,7 +95,8 @@ describe('the plan page command line', () => {
 			['job_group:warehouse_nightly', 'Job groups', '8']
 		]);
 		expect(values('sqb build --select job')).toEqual(expect.arrayContaining(['job:', 'job_group:', 'job:core_build', 'job:shop_daily', 'job_group:nightly_all']));
-		for (const typed of ['sqb build -s job', 'sqb build --exclude job', 'sqb build job']) expect(values(typed), typed).toEqual(values('sqb build --select job'));
+		for (const typed of ['sqb build -s job', 'sqb build --exclude job']) expect(values(typed), typed).toEqual(values('sqb build --select job'));
+		expect(values('sqb build job'), 'a word without --select is no selector').toEqual([]);
 		expect(values('sqb build --select clos')).toEqual(['job_group:close_of_business']);
 		expect(values('sqb build --select kind:s')).toEqual(['kind:seed', 'kind:source']);
 		expect(values('sqb build --select fin')).toEqual(['tag:finance']);
@@ -140,7 +141,10 @@ describe('the plan page command line', () => {
 		const jobs = (...names: string[]): SelectionVocabulary => ({ ...VOCABULARY, jobs: names.map((value) => ({ value, count: 1 })), jobGroups: [] });
 		const none = (typed: string, vocabulary: SelectionVocabulary | null = jobs('nightly')) => unmatched(typed, vocabulary);
 		expect(none('sqb build --select zzz')).toBe('zzz');
-		expect(none('sqb build zzz'), 'a bare selector').toBe('zzz');
+		expect(none('sqb build zzz'), 'a word without --select is refused, not matched').toBeNull();
+		expect(parseCommand(`sqb build job:nightly --vars region=eu 'tag:a b'`).selectionError?.text, 'the refusal sqb prints').toBe(
+			`sqb build: error: selectors need --select. Run: sqb build --select job:nightly 'tag:a b' --vars region=eu`
+		);
 		expect(none('sqb build --select tag:zzz')).toBe('tag:zzz');
 		expect(values('sqb build --select customers~ord'), 'a source by kind, as sqb reads it').toEqual(['customers~source:shop.orders']);
 		// A word that starts a type's values lists them, as written.
@@ -152,7 +156,8 @@ describe('the plan page command line', () => {
 	});
 
 	it('reads --changed as the CLI does: its counts only after =, never the next token', () => {
-		expect(parseCommand('sqb build --changed customers').select).toEqual(['customers']);
+		expect(parseCommand('sqb build --changed customers').select).toEqual([]);
+		expect(parseCommand('sqb build --changed customers').selectionError, 'the next token is a selector missing --select').toBeDefined();
 		expect(parseCommand('sqb build --changed customers').flags).toEqual({ '--changed': true });
 		expect(parseCommand('sqb build --changed=definition,source_data --reach all').flags).toEqual({ '--changed': 'definition,source_data', '--reach': 'all' });
 		expect(withVerb('sqb build --select customers --changed=source_data --reach all', 'build')).toBe('sqb build --select customers --changed=source_data --reach all ');
@@ -164,8 +169,8 @@ describe('the plan page command line', () => {
 
 	it('narrows a job run by intersecting every selector with the job, as sqb build would select it', () => {
 		expect(jobBuildTokens('nightly', parseCommand('sqb build --exclude customers'))).toEqual(['build', '--select', 'job:nightly', '--exclude', 'customers']);
-		expect(jobBuildTokens('nightly', parseCommand('sqb build orders +tag:finance --full-refresh'))).toEqual(['build', '--select', 'job:nightly,orders', 'job:nightly,+tag:finance', '--full-refresh']);
-		expect(jobBuildTokens('daily', parseCommand('sqb build orders'), true)).toEqual(['build', '--select', 'job_group:daily,orders']);
+		expect(jobBuildTokens('nightly', parseCommand('sqb build --select orders +tag:finance --full-refresh'))).toEqual(['build', '--select', 'job:nightly,orders', 'job:nightly,+tag:finance', '--full-refresh']);
+		expect(jobBuildTokens('daily', parseCommand('sqb build --select orders'), true)).toEqual(['build', '--select', 'job_group:daily,orders']);
 	});
 
 	it("reads the job a command runs from the command alone, and only a build within one job with a job run's options", () => {
@@ -205,7 +210,7 @@ describe('the plan page command line', () => {
 		const clone = { command: 'clone', settings: { from_target: 'prod', hard_copy: true, concurrency: '4' } };
 		expect(jobCommandTokens('copy', parseCommand('sqb build'), clone)).toEqual(['clone', '--from', 'prod', '--hard-copy', '--concurrency', '4', '--select', 'job:copy']);
 		// Narrowed within the job; a setting left unset or off gives no flag.
-		const narrowed = jobCommandTokens('copy', parseCommand('sqb build orders --exclude customers'), { command: 'clone', settings: { from_target: 'prod', hard_copy: false } });
+		const narrowed = jobCommandTokens('copy', parseCommand('sqb build --select orders --exclude customers'), { command: 'clone', settings: { from_target: 'prod', hard_copy: false } });
 		expect(narrowed).toEqual(['clone', '--from', 'prod', '--select', 'job:copy,orders', '--exclude', 'customers']);
 		// A build job, and a job whose kind isn't known yet, run sqb build.
 		expect(jobCommandTokens('nightly', parseCommand('sqb build --full-refresh'), { command: 'build', settings: { concurrency: '4' } })).toEqual(['build', '--select', 'job:nightly', '--full-refresh']);

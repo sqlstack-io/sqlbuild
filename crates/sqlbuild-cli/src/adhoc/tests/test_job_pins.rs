@@ -392,8 +392,8 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
         Some(split_group(
             "reports",
             &[
-                ("nightly", &["build", "job:nightly"]),
-                ("weekly", &["build", "job:weekly"]),
+                ("nightly", &["build", "--select", "job:nightly"]),
+                ("weekly", &["build", "--select", "job:weekly"]),
             ],
         ))
     };
@@ -427,7 +427,7 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
         },
         GroupMemberCommandTestCase {
             description: "a positional group",
-            command: &["build", "job_group:reports"],
+            command: &["build", "--select", "job_group:reports"],
             expected_grouping: both(),
         },
         GroupMemberCommandTestCase {
@@ -488,22 +488,22 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
         },
         GroupMemberCommandTestCase {
             description: "the bare group name",
-            command: &["build", "reports"],
+            command: &["build", "--select", "reports"],
             expected_grouping: both(),
         },
         GroupMemberCommandTestCase {
             description: "a pattern matching one group",
-            command: &["build", "job_group:rep*"],
+            command: &["build", "--select", "job_group:rep*"],
             expected_grouping: both(),
         },
         GroupMemberCommandTestCase {
             description: "a pattern matching two groups is merged",
-            command: &["build", "job_group:r*"],
+            command: &["build", "--select", "job_group:r*"],
             expected_grouping: Some(merged_groups(&["reports", "rollups"])),
         },
         GroupMemberCommandTestCase {
             description: "a group expanded with + is merged",
-            command: &["build", "+job_group:reports"],
+            command: &["build", "--select", "+job_group:reports"],
             expected_grouping: Some(merged_groups(&["reports"])),
         },
         GroupMemberCommandTestCase {
@@ -513,7 +513,7 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
         },
         GroupMemberCommandTestCase {
             description: "a job pattern matching a job and a group's name matches the job only",
-            command: &["build", "job:[nr][ie]*"],
+            command: &["build", "--select", "job:[nr][ie]*"],
             expected_grouping: Some(named_jobs(&[(
                 "nightly",
                 &["build", "--select", "job:nightly"],
@@ -540,12 +540,20 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
         },
         GroupMemberCommandTestCase {
             description: "a past-run filter leaves out each member it selects no node of",
-            command: &["build", "job_group:reports,failed:01a1d3b9,run:01a1d3b9"],
+            command: &[
+                "build",
+                "--select",
+                "job_group:reports,failed:01a1d3b9,run:01a1d3b9",
+            ],
             expected_grouping: Some(split_group(
                 "reports",
                 &[(
                     "weekly",
-                    &["build", "job:weekly,failed:01a1d3b9,run:01a1d3b9"],
+                    &[
+                        "build",
+                        "--select",
+                        "job:weekly,failed:01a1d3b9,run:01a1d3b9",
+                    ],
                 )],
             )),
         },
@@ -632,7 +640,12 @@ fn given_a_build_naming_jobs_when_split_then_each_job_is_a_member_in_wait_order_
         },
         NamedJobsTestCase {
             description: "a job narrowed after its name keeps the narrowing; independent jobs run as named",
-            command: &["build", "job:orders_job,tag:daily", "job:customers_job"],
+            command: &[
+                "build",
+                "--select",
+                "job:orders_job,tag:daily",
+                "job:customers_job",
+            ],
             expected_grouping: Some(named_jobs(&[
                 (
                     "orders_job",
@@ -709,8 +722,12 @@ fn given_a_build_naming_jobs_when_split_then_each_job_is_a_member_in_wait_order_
 #[test]
 fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singular_audit_reruns_in_the_members_that_ran_it()
  {
-    const RERUN: &[&str] = &["build", "job_group:reports,failed:01a1d3b9+,run:01a1d3b9"];
-    const FAILED_SINCE: &[&str] = &["build", "job_group:reports,failed:01a1d3b9+"];
+    const RERUN: &[&str] = &[
+        "build",
+        "--select",
+        "job_group:reports,failed:01a1d3b9+,run:01a1d3b9",
+    ];
+    const FAILED_SINCE: &[&str] = &["build", "--select", "job_group:reports,failed:01a1d3b9+"];
     const RERUN_NIGHTLY: &str = "job:nightly,failed:01a1d3b9+,run:01a1d3b9";
     const RERUN_WEEKLY: &str = "job:weekly,failed:01a1d3b9+,run:01a1d3b9";
     const NO_RECORD: &str = "run 01a1d3b9 records no member of reports that ran audit:customers_have_orders, so a rerun of reports can't run it; rerun it on its own with 'Rerun the failed audit only', or leave it out with --exclude audit:customers_have_orders";
@@ -775,7 +792,11 @@ fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singul
         },
         GroupAuditRerunTestCase {
             description: "a filter that leaves out the failed audit reruns it in no member, as the launch reads the filter",
-            command: &["build", "job_group:reports,failed:01a1d3b9,model:orders"],
+            command: &[
+                "build",
+                "--select",
+                "job_group:reports,failed:01a1d3b9,model:orders",
+            ],
             failed: &["model:orders", "audit:customers_have_orders"],
             ran_by: &[("audit:customers_have_orders", &["weekly"])],
             expected_grouping: Ok(split_group(
@@ -783,11 +804,19 @@ fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singul
                 &[
                     (
                         "nightly",
-                        &["build", "job:nightly,failed:01a1d3b9,model:orders"],
+                        &[
+                            "build",
+                            "--select",
+                            "job:nightly,failed:01a1d3b9,model:orders",
+                        ],
                     ),
                     (
                         "weekly",
-                        &["build", "job:weekly,failed:01a1d3b9,model:orders"],
+                        &[
+                            "build",
+                            "--select",
+                            "job:weekly,failed:01a1d3b9,model:orders",
+                        ],
                     ),
                 ],
             )),
@@ -810,6 +839,7 @@ fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singul
             description: "excluding the audit the rerun can't place reruns the rest",
             command: &[
                 "build",
+                "--select",
                 "job_group:reports,failed:01a1d3b9+",
                 "--exclude",
                 "audit:customers_have_orders",
@@ -822,6 +852,7 @@ fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singul
                     "nightly",
                     &[
                         "build",
+                        "--select",
                         "job:nightly,failed:01a1d3b9+",
                         "--exclude",
                         "audit:customers_have_orders",

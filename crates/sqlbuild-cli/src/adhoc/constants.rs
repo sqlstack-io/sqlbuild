@@ -86,7 +86,7 @@ pub(crate) const CHANGED_DEST: &str = "changed";
 pub(crate) const INCLUDE_PYTHON_DEST: &str = "include_python";
 
 /// Parser destinations that carry selectors, resolved to exact node keys on the server.
-pub(crate) const SELECTOR_DESTS: [&str; 3] = ["select", "exclude", "positional_select"];
+pub(crate) const SELECTOR_DESTS: [&str; 2] = ["select", "exclude"];
 
 /// Destinations an ad-hoc run may set; the control plane gates history rewrites and warehouses.
 pub(crate) const ALLOWED_DESTS: [&str; 40] = [

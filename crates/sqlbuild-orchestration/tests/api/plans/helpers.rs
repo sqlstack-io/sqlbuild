@@ -87,7 +87,7 @@ pub(crate) async fn queue_plans(
         )
         .await
         .expect("assign");
-        let request = plan_request(&["build", "products"]);
+        let request = plan_request(&["build", "--select", "products"]);
         ask(store, (context, viewer), location, &request)
             .await
             .expect("queue has room");

@@ -136,6 +136,7 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                 fresh: test_case.fresh,
                 ..plan_request(&[
                     "build",
+                    "--select",
                     "customers",
                     "orders",
                     "--full-refresh",
@@ -161,7 +162,7 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
             );
             assert!(
                 matches!(
-                    ask(store, (&context, viewer), location, &plan_request(&["seed", "customers"])).await,
+                    ask(store, (&context, viewer), location, &plan_request(&["seed", "--select", "customers"])).await,
                     Err(ControlError::Invalid(message)) if message.contains("cannot be planned")
                 ),
                 "{description}: only builds are planned",
@@ -177,7 +178,7 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
             );
             let live = PlanRequest {
                 live: true,
-                ..plan_request(&["build", "orders"])
+                ..plan_request(&["build", "--select", "orders"])
             };
             assert!(
                 matches!(
@@ -193,7 +194,13 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                         store,
                         (&context, viewer),
                         location,
-                        &plan_request(&["build", "orders", "--vars", r#"{"day": "7"}"#])
+                        &plan_request(&[
+                            "build",
+                            "--select",
+                            "orders",
+                            "--vars",
+                            r#"{"day": "7"}"#
+                        ])
                     )
                     .await,
                     Err(ControlError::Denied { .. })
@@ -283,7 +290,7 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                         store,
                         (&context, queued),
                         location,
-                        &plan_request(&["build", "products"])
+                        &plan_request(&["build", "--select", "products"])
                     )
                     .await
                     .expect("queue has room"),
@@ -294,7 +301,7 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
             queue_plans(store, owner, location, PLAN_QUEUE_LIMIT - 4).await;
             assert!(
                 matches!(
-                    ask(store, (&context, admin), location, &plan_request(&["build", "products", "--vars", r#"{"day": "7"}"#])).await,
+                    ask(store, (&context, admin), location, &plan_request(&["build", "--select", "products", "--vars", r#"{"day": "7"}"#])).await,
                     Err(ControlError::Invalid(message)) if message.contains("already waiting")
                 ),
                 "{description}: an admin may plan with variables, up to the queue limit per target",
@@ -648,7 +655,7 @@ fn given_a_plan_whose_document_left_diffs_out_when_read_then_pages_count_them_an
                 .await
                 .expect("publish");
             let poll = register_instance(store, location).await;
-            let request = plan_request(&["build", "orders", "customers"]);
+            let request = plan_request(&["build", "--select", "orders", "customers"]);
             ask(store, (&context, admin), location, &request)
                 .await
                 .expect("plan");
@@ -853,7 +860,7 @@ fn given_a_plan_with_timings_when_its_summary_is_read_then_timings_of_another_sh
                 .await
                 .expect("publish");
             let poll = register_instance(store, location).await;
-            let request = plan_request(&["build", "orders"]);
+            let request = plan_request(&["build", "--select", "orders"]);
             ask(store, (&context, admin), location, &request)
                 .await
                 .expect("plan");
@@ -932,7 +939,7 @@ fn given_a_location_whose_load_fails_when_planning_then_waiting_and_new_plans_fa
             )
             .await;
             let poll = register_instance(store, location).await;
-            let waiting = plan_request(&["build", "customers"]);
+            let waiting = plan_request(&["build", "--select", "customers"]);
             assert_eq!(
                 ask(store, (&context, viewer), location, &waiting)
                     .await
@@ -982,7 +989,7 @@ fn given_a_location_whose_load_fails_when_planning_then_waiting_and_new_plans_fa
                 store,
                 (&context, viewer),
                 location,
-                &plan_request(&["build", "orders"]),
+                &plan_request(&["build", "--select", "orders"]),
             )
             .await;
             assert!(
@@ -1007,7 +1014,7 @@ fn given_a_location_whose_load_fails_when_planning_then_waiting_and_new_plans_fa
                     store,
                     (&context, viewer),
                     location,
-                    &plan_request(&["build", "orders"])
+                    &plan_request(&["build", "--select", "orders"])
                 )
                 .await
                 .ok(),
@@ -1155,7 +1162,7 @@ fn given_a_plan_whose_location_stops_reporting_when_read_then_it_fails_at_its_li
             )
             .await;
             let poll = register_instance(store, location).await;
-            let asked = plan_request(&["build", "customers"]);
+            let asked = plan_request(&["build", "--select", "customers"]);
             assert_eq!(
                 ask(store, (&context, viewer), location, &asked).await.ok(),
                 Some(true),
@@ -1311,7 +1318,7 @@ fn given_a_plan_whose_location_stops_reporting_when_read_then_it_fails_at_its_li
                     store,
                     (&context, viewer),
                     location,
-                    &plan_request(&["build", "orders"])
+                    &plan_request(&["build", "--select", "orders"])
                 )
                 .await
                 .ok(),
@@ -1370,7 +1377,7 @@ fn given_a_stalled_plan_nobody_reads_when_the_watchdog_scans_then_its_failure_is
             )
             .await;
             register_instance(store, location).await;
-            let asked = plan_request(&["build", "customers"]);
+            let asked = plan_request(&["build", "--select", "customers"]);
             assert_eq!(
                 ask(store, (&context, viewer), location, &asked).await.ok(),
                 Some(true),
@@ -1549,7 +1556,7 @@ fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through
             )
             .await;
             let poll = register_instance(store, location).await;
-            let asked = plan_request(&["build", "customers"]);
+            let asked = plan_request(&["build", "--select", "customers"]);
             assert_eq!(
                 ask(store, (&context, viewer), location, &asked).await.ok(),
                 Some(true),
@@ -1716,7 +1723,7 @@ fn given_a_group_plan_when_planned_and_read_then_each_member_is_planned_on_its_o
             let poll = register_instance(store, location).await;
             let owner = (&context, admin);
 
-            let single = plan_request(&["build", "job:marts_job"]);
+            let single = plan_request(&["build", "--select", "job:marts_job"]);
             ask(store, owner, location, &single)
                 .await
                 .expect("plan one job");
@@ -1765,7 +1772,7 @@ fn given_a_group_plan_when_planned_and_read_then_each_member_is_planned_on_its_o
                 description = test_case.description
             );
 
-            let request = plan_request(&["build", "job_group:nightly_job_group"]);
+            let request = plan_request(&["build", "--select", "job_group:nightly_job_group"]);
             ask(store, owner, location, &request)
                 .await
                 .expect("plan group");

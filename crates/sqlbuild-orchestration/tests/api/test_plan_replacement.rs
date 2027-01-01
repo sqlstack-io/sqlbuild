@@ -41,7 +41,7 @@ fn given_an_unfinished_plan_when_its_person_plans_again_then_the_same_command_fo
             claimed: false,
             republished: false,
             expected_followed: true,
-            replacement: (&["build", "customers"], false),
+            replacement: (&["build", "--select", "customers"], false),
             expected_late_reports_fenced: None,
         },
         PlanReplaceTestCase {
@@ -51,7 +51,7 @@ fn given_an_unfinished_plan_when_its_person_plans_again_then_the_same_command_fo
             claimed: true,
             republished: false,
             expected_followed: true,
-            replacement: (&["build", "customers"], false),
+            replacement: (&["build", "--select", "customers"], false),
             expected_late_reports_fenced: Some(true),
         },
         PlanReplaceTestCase {
@@ -61,7 +61,7 @@ fn given_an_unfinished_plan_when_its_person_plans_again_then_the_same_command_fo
             claimed: true,
             republished: false,
             expected_followed: true,
-            replacement: (&["build", "orders"], true),
+            replacement: (&["build", "--select", "orders"], true),
             expected_late_reports_fenced: Some(true),
         },
         PlanReplaceTestCase {
@@ -71,7 +71,7 @@ fn given_an_unfinished_plan_when_its_person_plans_again_then_the_same_command_fo
             claimed: false,
             republished: true,
             expected_followed: false,
-            replacement: (&["build", "customers"], false),
+            replacement: (&["build", "--select", "customers"], false),
             expected_late_reports_fenced: None,
         },
     ];
@@ -123,7 +123,7 @@ fn given_an_unfinished_plan_when_its_person_plans_again_then_the_same_command_fo
             };
             let first = PlanRequest {
                 fresh: test_case.first_fresh,
-                ..plan_request(&["build", "orders"])
+                ..plan_request(&["build", "--select", "orders"])
             };
             plan(viewer, first.clone()).await.expect("first plan");
             let claimed = claim_when(store, location, (&poll, test_case.claimed)).await;
@@ -133,16 +133,16 @@ fn given_an_unfinished_plan_when_its_person_plans_again_then_the_same_command_fo
                     .then(|| republish_customers(store, &mut published, 2)),
             )
             .await;
-            let (followed, _) = plan(viewer, plan_request(&["build", "orders"]))
+            let (followed, _) = plan(viewer, plan_request(&["build", "--select", "orders"]))
                 .await
                 .expect("same command");
             let (colleagues, colleague_request) =
-                plan(colleague, plan_request(&["build", "orders"]))
+                plan(colleague, plan_request(&["build", "--select", "orders"]))
                     .await
                     .expect("colleague's plan");
             let mut queued = vec![colleague_request];
             for other in [analyst, auditor] {
-                let (_, request_id) = plan(other, plan_request(&["build", "products"]))
+                let (_, request_id) = plan(other, plan_request(&["build", "--select", "products"]))
                     .await
                     .expect("queue has room");
                 queued.push(request_id);
@@ -164,7 +164,7 @@ fn given_an_unfinished_plan_when_its_person_plans_again_then_the_same_command_fo
                     .into_iter()
                     .map(|(_, request_id)| request_id),
             );
-            let full = plan(late, plan_request(&["build", "products"])).await;
+            let full = plan(late, plan_request(&["build", "--select", "products"])).await;
             let first_plan = || async {
                 rows(
                     store,

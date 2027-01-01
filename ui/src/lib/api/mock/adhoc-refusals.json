@@ -80,6 +80,15 @@
 			"end": 4
 		}
 	},
+	"bareSelector": {
+		"command": [
+			"build",
+			"stg_orders",
+			"--full-refresh"
+		],
+		"error": "sqb build: error: selectors need --select. Run: sqb build --select stg_orders --full-refresh",
+		"error_location": null
+	},
 	"badValue": {
 		"command": [
 			"build",

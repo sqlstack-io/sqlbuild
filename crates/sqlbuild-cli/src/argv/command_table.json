@@ -1682,7 +1682,6 @@
        {"shared": "select"},
        {"shared": "select_file"},
        {"shared": "exclude"},
-       {"shared": "positional_select"},
        {"shared": "vars"},
        {
         "kind": "store",
@@ -2198,7 +2197,6 @@
         "help": "published location UUID; required with --server",
         "group": 1
        },
-       {"shared": "positional_select"},
        {"shared": "vars"},
        {
         "kind": "store_false",
@@ -2748,7 +2746,6 @@
         "help": "published location UUID; required with --server",
         "group": 1
        },
-       {"shared": "positional_select"},
        {"shared": "vars"},
        {
         "kind": "store_false",
@@ -2903,7 +2900,6 @@
        {"shared": "select"},
        {"shared": "select_file"},
        {"shared": "exclude"},
-       {"shared": "positional_select"},
        {"shared": "vars"},
        {
         "kind": "store_false",
@@ -3152,7 +3148,6 @@
         "help": "published location UUID; required with --server",
         "group": 1
        },
-       {"shared": "positional_select"},
        {"shared": "vars"},
        {
         "kind": "store_false",
@@ -3292,7 +3287,6 @@
         "help": "published location UUID; required with --server",
         "group": 1
        },
-       {"shared": "positional_select"},
        {"shared": "vars"},
        {
         "kind": "store",
@@ -3429,7 +3423,6 @@
         "help": "published location UUID; required with --server",
         "group": 1
        },
-       {"shared": "positional_select"},
        {"shared": "vars"},
        {
         "kind": "store_false",
@@ -3782,7 +3775,6 @@
        {"shared": "select"},
        {"shared": "select_file"},
        {"shared": "exclude"},
-       {"shared": "positional_select"},
        {"shared": "vars"},
        {
         "kind": "store_false",
@@ -4441,7 +4433,6 @@
        {"shared": "target"},
        {"shared": "concurrency"},
        {"shared": "select"},
-       {"shared": "positional_select"},
        {"shared": "vars"},
        {
         "kind": "store",

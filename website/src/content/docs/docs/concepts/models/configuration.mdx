@@ -308,7 +308,7 @@ The applied block is part of the model's version, so changing it is a config cha
 - An incremental model keeps its existing table and every row in it. Builds keep writing into it
   with the old layout, and `sqb plan` warns with `PHYSICAL_LAYOUT_PENDING`, naming each changed
   field such as `snowflake.cluster_by`. SQLBuild applies the new layout only when you run a full
-  refresh (`sqb build <model> --full-refresh`), which rebuilds the table from the model's query:
+  refresh (`sqb build --select <model> --full-refresh`), which rebuilds the table from the model's query:
   rows its sources no longer hold are not kept.
 - Changing a block the target doesn't apply changes nothing for that target.
 

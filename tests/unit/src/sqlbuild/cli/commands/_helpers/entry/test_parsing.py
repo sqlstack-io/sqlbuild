@@ -17,12 +17,12 @@ from sqlbuild._native import (
 )
 from tests.unit.src.sqlbuild.cli.commands._helpers.entry._test_types import (
     AuditConcurrencyParsingTestCase,
+    BareSelectorTestCase,
     ChoiceListTestCase,
     DbtProjectDirParsingTestCase,
     GlobalFlagPlacementTestCase,
     HelpOutputTestCase,
     OutputFormatAliasTestCase,
-    PositionalSelectTestCase,
     QueryDiffParsingTestCase,
     RejectedArgumentsTestCase,
     TypedValueTestCase,
@@ -309,56 +309,93 @@ def test_given_dbt_project_dir_when_parsing_then_it_is_not_the_sqlbuild_project_
 @pytest.mark.parametrize(
     "test_case",
     [
-        PositionalSelectTestCase(
+        BareSelectorTestCase(
             description="build graph selector",
             argv=("build", "stg_orders+"),
-            expected_select=("stg_orders+",),
+            expected_command="sqb build --select stg_orders+",
         ),
-        PositionalSelectTestCase(
-            description="positional and select are combined",
+        BareSelectorTestCase(
+            description="several bare selectors",
+            argv=("build", "stg_orders", "dim_customers"),
+            expected_command="sqb build --select stg_orders dim_customers",
+        ),
+        BareSelectorTestCase(
+            description="a bare selector mixed with --select",
             argv=("plan", "stg_orders", "--select", "dim_customers"),
-            expected_select=("stg_orders", "dim_customers"),
+            expected_command="sqb plan --select stg_orders --select dim_customers",
         ),
-        PositionalSelectTestCase(
-            description="selectors on both sides of an option",
-            argv=("build", "stg_orders", "--full-refresh", "tag:daily"),
-            expected_select=("stg_orders", "tag:daily"),
+        BareSelectorTestCase(
+            description="bare selectors on both sides of an option, other flags kept",
+            argv=("build", "stg_orders", "--full-refresh", "tag:daily", "--vars", "region=eu"),
+            expected_command=(
+                "sqb build --select stg_orders tag:daily --full-refresh --vars region=eu"
+            ),
         ),
-        PositionalSelectTestCase(
-            description="compile",
-            argv=("compile", "+fact_orders"),
-            expected_select=("+fact_orders",),
+        BareSelectorTestCase(
+            description="options before the command stay there",
+            argv=("--no-color", "compile", "+fact_orders"),
+            expected_command="sqb --no-color compile --select +fact_orders",
         ),
-        PositionalSelectTestCase(
-            description="test", argv=("test", "stg_orders"), expected_select=("stg_orders",)
+        BareSelectorTestCase(
+            description="a word the shell must quote",
+            argv=("test", "test:orders *"),
+            expected_command="sqb test --select 'test:orders *'",
         ),
-        PositionalSelectTestCase(
-            description="seed", argv=("seed", "waffle_types"), expected_select=("waffle_types",)
+        BareSelectorTestCase(
+            description="seed",
+            argv=("seed", "waffle_types"),
+            expected_command="sqb seed --select waffle_types",
         ),
-        PositionalSelectTestCase(
+        BareSelectorTestCase(
             description="freshness",
             argv=("freshness", "source:raw__orders"),
-            expected_select=("source:raw__orders",),
+            expected_command="sqb freshness --select source:raw__orders",
         ),
-        PositionalSelectTestCase(
-            description="audit", argv=("audit", "fact_orders"), expected_select=("fact_orders",)
+        BareSelectorTestCase(
+            description="audit",
+            argv=("audit", "fact_orders"),
+            expected_command="sqb audit --select fact_orders",
         ),
-        PositionalSelectTestCase(
-            description="check", argv=("check", "fact_orders"), expected_select=("fact_orders",)
+        BareSelectorTestCase(
+            description="check",
+            argv=("check", "fact_orders"),
+            expected_command="sqb check --select fact_orders",
         ),
-        PositionalSelectTestCase(
-            description="select only", argv=("build", "-s", "a", "b"), expected_select=("a", "b")
+        BareSelectorTestCase(
+            description="load",
+            argv=("load", "raw__orders"),
+            expected_command="sqb load --select raw__orders",
+        ),
+        BareSelectorTestCase(
+            description="review, which exits with its own usage status",
+            argv=("review", "stg_orders", "--since", "main"),
+            expected_command="sqb review --select stg_orders --since main",
+            expected_exit_code=3,
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_positional_selectors_when_parsing_then_they_join_the_selection(
-    test_case: PositionalSelectTestCase,
+def test_given_bare_selectors_when_parsing_then_refuses_with_the_command_to_run(
+    test_case: BareSelectorTestCase,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     parsed: ParsedCliInvocation = parse_cli_invocation(argv=test_case.argv, use_color=False)
 
+    prog: str = "sqb " + next(word for word in test_case.argv if not word.startswith("-"))
+    assert parsed.args is None
+    assert parsed.exit_code == test_case.expected_exit_code
+    assert capsys.readouterr().err == (
+        f"{prog}: error: selectors need --select. Run: {test_case.expected_command}\n"
+    )
+
+
+def test_given_several_words_after_select_when_parsing_then_all_are_selected() -> None:
+    parsed: ParsedCliInvocation = parse_cli_invocation(
+        argv=("build", "-s", "a", "b", "--full-refresh"), use_color=False
+    )
+
     assert parsed.args is not None
-    assert tuple(parsed.args.select) == test_case.expected_select
+    assert tuple(parsed.args.select) == ("a", "b")
 
 
 @pytest.mark.parametrize(
@@ -437,12 +474,12 @@ def test_given_untyped_cursor_flags_when_parsing_then_values_are_kept_raw(
     [
         RejectedArgumentsTestCase(
             description="unknown option among selectors",
-            argv=("build", "stg_orders", "--no-such-flag", "fact_orders"),
+            argv=("build", "--select", "stg_orders", "--no-such-flag", "fact_orders"),
             expected_message="unrecognized arguments: --no-such-flag fact_orders",
         ),
         RejectedArgumentsTestCase(
-            description="positional on a command without positional selection",
-            argv=("load", "raw__orders"),
+            description="a bare word on a command that takes no selection",
+            argv=("debug", "raw__orders"),
             expected_message="unrecognized arguments: raw__orders",
         ),
         RejectedArgumentsTestCase(

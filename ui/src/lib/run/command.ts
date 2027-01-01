@@ -99,10 +99,8 @@ const JANITOR_JOB_FLAG = '--job';
 
 /** `sqb janitor --job <name>` alone: a run of that janitor job, which cleans up with the job's own settings. */
 function janitorJob(parts: CommandParts): { job: string; jobGroup: boolean; narrowing: CommandParts } | null {
-	const named = parts.flags[JANITOR_JOB_FLAG];
-	// The ad-hoc table has no `--job`, so a spaced value reads as the command's one selector.
-	const job = named === true ? (parts.select.length === 1 ? parts.select[0] : null) : named !== undefined && !parts.select.length ? named : null;
-	if (!job || parts.exclude.length || parts.vars?.length || Object.keys(parts.flags).length !== 1) return null;
+	const job = parts.flags[JANITOR_JOB_FLAG];
+	if (typeof job !== 'string' || parts.selectionError || parts.select.length || parts.exclude.length || parts.vars?.length || Object.keys(parts.flags).length !== 1) return null;
 	return { job, jobGroup: false, narrowing: { verb: 'build', select: [], exclude: [], flags: {} } };
 }
 

@@ -30,14 +30,17 @@ pub(crate) fn rerun_fit(
 ) -> RerunFit {
     let mut tokens = command.iter().map(String::as_str);
     let verb = tokens.next().unwrap_or_default();
-    let (mut selecting, mut options, mut unnamed) = (true, Vec::new(), Vec::new());
+    let (mut selecting, mut options, mut unnamed) = (false, Vec::new(), Vec::new());
     let mut named_ids: BTreeSet<&str> = BTreeSet::new();
     for token in tokens {
         match token {
             "--select" | "-s" => selecting = true,
             "--exclude" => selecting = false,
             NO_INHERIT_OPTION => {}
-            option if option.starts_with('-') => options.push(option),
+            option if option.starts_with('-') => {
+                selecting = false;
+                options.push(option);
+            }
             term if selecting => {
                 let ids = run_ids(term);
                 if ids.is_empty() {
@@ -150,13 +153,13 @@ fn added_settings<'a>(
 
 /// The one past run `command`'s selectors name, when they name exactly one; a run named only in `--exclude` is not rerun, so doesn't count.
 pub(crate) fn rerun_source(command: &[String], past: &PastRuns) -> Option<Uuid> {
-    let mut selecting = true;
+    let mut selecting = false;
     let mut named: BTreeSet<Uuid> = BTreeSet::new();
     for token in command.iter().skip(1).map(String::as_str) {
         match token {
             "--select" | "-s" => selecting = true,
             "--exclude" => selecting = false,
-            option if option.starts_with('-') => {}
+            option if option.starts_with('-') => selecting = false,
             term if selecting => {
                 for written in run_ids(term) {
                     if let Some(run) = past.get(written) {

@@ -4,12 +4,11 @@ use crate::argv::constants::{
     CHANGE_COUNTS, COMMAND_DEST, CONCURRENCY_COMMANDS, CONCURRENCY_ENV_VAR, CURSOR_COMMANDS,
     DBT_COMMAND, DBT_DEBUG_COMMAND, DBT_PASSTHROUGH_COMMANDS, DBT_PASSTHROUGH_SEPARATOR,
     DBT_VERBOSE_OPTION, DBT_VERBOSE_OPTIONS, DEBUG_OPTION, INT_CONVERTER, JANITOR_COMMAND,
-    NO_COLOR_OPTION, POSITIONAL_SELECT_COMMANDS, RENAME_COMMAND, SCOPE_COMMAND,
-    SCOPE_DEFAULT_PAGE_SIZE, SCOPE_GLOBAL_SUMMARY, SCOPE_KIND_DEST,
+    NO_COLOR_OPTION, RENAME_COMMAND, SCOPE_COMMAND, SCOPE_DEFAULT_PAGE_SIZE, SCOPE_GLOBAL_SUMMARY,
+    SCOPE_KIND_DEST,
 };
-use dagnet_commands::argv::models::{Namespace, ParserSpec, Value};
+use dagnet_commands::argv::models::{Namespace, ParserSpec, Stream, UsageFailure, Value};
 use dagnet_commands::argv::{
-    main::normalize_selection::normalize_selection,
     models::{Exit, Run},
     types::KnownArgs,
 };
@@ -19,6 +18,7 @@ impl crate::argv::types::SqlArguments for Run<'_> {
     fn normalized(
         &mut self,
         parser: &ParserSpec,
+        argv: &[String],
         (mut namespace, unknown): KnownArgs,
     ) -> Result<Namespace, Exit> {
         let command: Option<String> = text(&namespace.value(COMMAND_DEST));
@@ -44,17 +44,24 @@ impl crate::argv::types::SqlArguments for Run<'_> {
                 passthrough.push(Value::Str(arg));
             }
             namespace.set("dbt_args", Value::List(passthrough));
-        } else {
-            let mut unknown: Vec<String> = unknown;
-            if POSITIONAL_SELECT_COMMANDS.contains(&command) {
-                (namespace, unknown) = normalize_selection(namespace, unknown);
+        } else if !unknown.is_empty() {
+            let prog: String = self
+                .command_prog
+                .clone()
+                .unwrap_or_else(|| parser.prog.clone());
+            if command_parser(parser, &prog).is_some_and(accepts_select)
+                && let Some(corrected) = self.selection_error(&parser.prog, argv, &unknown)
+            {
+                let message: String = format!("selectors need --select. Run: {corrected}");
+                self.write(Stream::Stderr, format!("{prog}: error: {message}\n"));
+                let status: i64 = self.host.usage_exit(&prog);
+                self.usage_failure = Some(UsageFailure { prog, message });
+                return Err(Exit(status));
             }
-            if !unknown.is_empty() {
-                return Err(self.error(
-                    parser,
-                    &format!("unrecognized arguments: {}", unknown.join(" ")),
-                ));
-            }
+            return Err(self.error(
+                parser,
+                &format!("unrecognized arguments: {}", unknown.join(" ")),
+            ));
         }
         let verbose: bool =
             truthy(&namespace.value("verbose")) || truthy(&namespace.value("debug"));
@@ -277,6 +284,26 @@ fn rename_error(namespace: &Namespace) -> Option<String> {
         "NEW_NAME"
     };
     Some(format!("the following arguments are required: {missing}"))
+}
+
+/// The parser at any depth below `parser` whose `prog` is `prog`.
+fn command_parser<'a>(parser: &'a ParserSpec, prog: &str) -> Option<&'a ParserSpec> {
+    if parser.prog == prog {
+        return Some(parser);
+    }
+    parser
+        .actions
+        .iter()
+        .flat_map(|action| &action.parsers)
+        .find_map(|(_, spec)| command_parser(spec, prog))
+}
+
+/// Whether `parser` takes `--select`, so bare words there are selectors missing the flag.
+fn accepts_select(parser: &ParserSpec) -> bool {
+    parser
+        .actions
+        .iter()
+        .any(|action| action.dest.as_deref() == Some("select"))
 }
 
 /// The parser of sub-command `name` below `parser`.

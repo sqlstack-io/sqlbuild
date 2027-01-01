@@ -339,7 +339,7 @@ def test_given_a_failed_statement_when_recalled_then_its_sql_is_readable(
         encoding="utf-8",
     )
 
-    built: subprocess.CompletedProcess[bytes] = run(project_dir, "build", "orders")
+    built: subprocess.CompletedProcess[bytes] = run(project_dir, "build", "--select", "orders")
     recorded: list[list[object]] = recall_rows(
         project_dir,
         "SELECT s.sql_available, s.sql_unavailable_reason, a.text FROM statements s "
@@ -403,7 +403,7 @@ def test_given_a_failing_audit_when_recalled_then_its_evidence_follows_the_setti
         encoding="utf-8",
     )
 
-    built: subprocess.CompletedProcess[bytes] = run(project_dir, "build", "customers")
+    built: subprocess.CompletedProcess[bytes] = run(project_dir, "build", "--select", "customers")
     with duckdb.connect(str(project_dir / "warehouse.duckdb"), read_only=True) as warehouse:
         warehouse_evidence: list[tuple[object, ...]] = warehouse.execute(
             "SELECT evidence_json FROM dev._sqlbuild_audit_results"
@@ -460,7 +460,7 @@ def test_given_cost_attribution_when_a_build_ends_then_the_invocation_records_ho
     adapter.parent.mkdir(parents=True)
     _ = adapter.write_text(COSTED_ADAPTER.format(collected=test_case.collected), encoding="utf-8")
 
-    built: subprocess.CompletedProcess[bytes] = run(project_dir, "build", "orders")
+    built: subprocess.CompletedProcess[bytes] = run(project_dir, "build", "--select", "orders")
     recorded: list[list[object]] = recall_rows(
         project_dir, "SELECT status, cost_status FROM invocations"
     )

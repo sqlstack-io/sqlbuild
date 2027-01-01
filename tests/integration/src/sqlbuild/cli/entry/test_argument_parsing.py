@@ -58,12 +58,12 @@ def test_given_rejected_arguments_when_running_sqb_then_usage_and_coded_error_ex
     [
         SelectorCompileTestCase(
             description="positional selector",
-            args=("compile", "orders", "--json"),
+            args=("compile", "--select", "orders", "--json"),
             expected_model=b"orders",
         ),
         SelectorCompileTestCase(
             description="positional selector after an option",
-            args=("compile", "--json", "orders"),
+            args=("compile", "--json", "--select", "orders"),
             expected_model=b"orders",
         ),
     ],

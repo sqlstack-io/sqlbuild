@@ -10,16 +10,15 @@ Runs Python [checks](/docs/concepts/python-nodes/checks) in isolation. Checks va
 ## Usage
 
 ```bash
-sqb check [SELECTOR ...] [flags]
+sqb check [flags]
 ```
 
-Positional `SELECTOR` arguments work like `--select`, and both forms can be combined. `--project-dir <path>`, `--no-color`, and `--debug` can go before or after the command name.
+`--project-dir <path>`, `--no-color`, and `--debug` can go before or after the command name.
 
 ## Flags
 
 | Flag | Description |
 |------|-------------|
-| `SELECTOR ...` | Positional selectors, the same as `--select` |
 | `--select`, `-s` | Select checks to run (by name, `check:`, `tag:`, or the checks a past run's `run:`, `failed:` or `skipped:` names); graph operators such as `+` are rejected with `C681` |
 | `--exclude` | Exclude checks from the selection |
 | `--server`, `--location-id`, `--ca-cert` | Read the runs that [`run:`, `failed:` and `skipped:`](/docs/concepts/selectors#selecting-from-a-past-run) name from this server's runs of the location, with your [`sqb login`](/docs/cli/login) session, instead of the local Recall history |
@@ -38,13 +37,13 @@ Selecting a non-check node is rejected; use [`sqb build`](/docs/cli/build) to ru
 sqb check
 
 # Run one check
-sqb check check_orders_exported
+sqb check --select check_orders_exported
 
 # Run checks by tag
-sqb check tag:exports
+sqb check --select tag:exports
 
 # Rerun the checks that failed in a past run
-sqb check failed:20261125T1426
+sqb check --select failed:20261125T1426
 
 # Print results as JSON
 sqb check --json

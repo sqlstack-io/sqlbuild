@@ -97,7 +97,7 @@ fn given_a_group_whose_members_conflict_or_wait_when_dry_run_and_planned_then_ea
                 store,
                 owner,
                 &ExactKeyPlanner,
-                &dry_run(&["build", "job_group:nightly_job_group"]),
+                &dry_run(&["build", "--select", "job_group:nightly_job_group"]),
             )
             .await
             .expect("dry run");
@@ -134,7 +134,7 @@ fn given_a_group_whose_members_conflict_or_wait_when_dry_run_and_planned_then_ea
                 store,
                 owner,
                 &ExactKeyPlanner,
-                &dry_run(&["build", "job_group:nightly_job_group,missing"]),
+                &dry_run(&["build", "--select", "job_group:nightly_job_group,missing"]),
             )
             .await
             .expect("dry run");
@@ -163,7 +163,7 @@ fn given_a_group_whose_members_conflict_or_wait_when_dry_run_and_planned_then_ea
                 store,
                 owner,
                 location,
-                &plan_request(&["build", "job_group:nightly_job_group"]),
+                &plan_request(&["build", "--select", "job_group:nightly_job_group"]),
             )
             .await
             .expect("plan group");

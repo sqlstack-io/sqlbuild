@@ -166,7 +166,7 @@ _BOTH_JOBS: tuple[str, ...] = (
         ),
         JobWarehouseSwitchTestCase(
             description="--warehouse wins over every named job, even ones that would conflict",
-            argv=("build", "--warehouse", "cli", *_BOTH_JOBS, "job:refunds_alt_job"),
+            argv=("build", "--warehouse", "cli", *_BOTH_JOBS, "--select", "job:refunds_alt_job"),
             expected_connect_warehouses=frozenset({"CLI_WH"}),
             expected_switches=(),
         ),
@@ -306,7 +306,7 @@ def test_given_named_jobs_with_warehouses_when_building_then_each_node_runs_on_i
         ),
         JobWarehouseOutputTestCase(
             description="a job naming a warehouse its target does not define fails before planning",
-            argv=("plan", *_BOTH_JOBS, "job:typo_wh_job"),
+            argv=("plan", *_BOTH_JOBS, "--select", "job:typo_wh_job"),
             expected_exit_code=1,
             expected_fragment=_TYPO_MESSAGE,
             extra_files=_TYPO_JOB,

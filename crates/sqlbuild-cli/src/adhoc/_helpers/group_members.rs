@@ -23,7 +23,7 @@ use crate::adhoc::constants::{
 /// A command's selection as group detection reads it, or why the command is refused.
 struct Selection {
     verb: String,
-    /// Distinct select tokens: `--select` and positional ones, split at whitespace.
+    /// Distinct `--select` tokens, split at whitespace.
     select: Vec<String>,
     exclude: Vec<String>,
     settings: BTreeMap<String, Json>,
@@ -32,9 +32,7 @@ struct Selection {
 fn selection_of(command: &[String]) -> Result<Selection, String> {
     let (verb, mut selectors, settings) = command_parts(command)?;
     let mut select: Vec<String> = Vec::new();
-    let written = selectors.remove("select").unwrap_or_default().into_iter();
-    let positional = selectors.remove("positional_select").unwrap_or_default();
-    for token in written.chain(positional) {
+    for token in selectors.remove("select").unwrap_or_default() {
         for token in token.split_whitespace() {
             if !select.iter().any(|known| known == token) {
                 select.push(token.to_owned());

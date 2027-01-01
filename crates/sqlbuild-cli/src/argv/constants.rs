@@ -40,16 +40,6 @@ pub(crate) const DBT_VERBOSE_OPTIONS: [&str; 2] = ["--verbose", "-v"];
 pub(crate) const DBT_VERBOSE_OPTION: &str = "--verbose";
 pub(crate) const NO_COLOR_OPTION: &str = "--no-color";
 pub(crate) const DEBUG_OPTION: &str = "--debug";
-pub(crate) const POSITIONAL_SELECT_COMMANDS: [&str; 8] = [
-    "audit",
-    "build",
-    "check",
-    "compile",
-    "freshness",
-    "plan",
-    "seed",
-    "test",
-];
 pub(crate) const CONCURRENCY_COMMANDS: [&str; 6] =
     ["audit", "build", "clone", "load", "seed", "test"];
 pub(crate) const CURSOR_COMMANDS: [&str; 3] = ["build", "load", "plan"];
@@ -236,7 +226,6 @@ pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 206] = [
     ("skills_target", NamespaceDefault::EmptyList),
     ("skills_force", NamespaceDefault::Bool(false)),
     ("select", NamespaceDefault::EmptyList),
-    ("positional_select", NamespaceDefault::EmptyList),
     ("select_file", NamespaceDefault::EmptyList),
     ("exclude", NamespaceDefault::EmptyList),
     ("dbt_command", NamespaceDefault::None),

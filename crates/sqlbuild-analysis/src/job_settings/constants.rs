@@ -22,7 +22,7 @@ pub const JOB_SETTING_CONFLICT_CODE: &str = "S027";
 /// How a conflict names a job's `[retry]` table.
 pub const RETRY_SETTING: &str = "[retry]";
 /// Every option of `sqb build`, in the parser's order, as a job setting.
-pub const JOB_SETTINGS: [JobSettingSpec; 61] = [
+pub const JOB_SETTINGS: [JobSettingSpec; 60] = [
     JobSettingSpec {
         name: "help",
         options: &["-h", "--help"],
@@ -506,16 +506,6 @@ pub const JOB_SETTINGS: [JobSettingSpec; 61] = [
     JobSettingSpec {
         name: "person_location",
         options: &["--location-id"],
-        scope: RunRequest,
-        python_nodes: false,
-        whole_run: false,
-        command_line: CommandLineValues::Any,
-        consumer: None,
-        group: OneBuild,
-    },
-    JobSettingSpec {
-        name: "positional_select",
-        options: &[],
         scope: RunRequest,
         python_nodes: false,
         whole_run: false,

@@ -76,6 +76,8 @@ function rustStrings(path, name) {
 
 const ADHOC_VERBS = rustStrings(ALLOWLIST, 'ADHOC_VERBS');
 const ACCEPTED = new Set([...rustStrings(ALLOWLIST, 'ALLOWED_DESTS'), ...rustStrings(ALLOWLIST, 'SELECTOR_DESTS')]);
+/** Flags that name the job a command runs, so the control plane runs that job instead of planning the command ad hoc. */
+const JOB_DESTS = new Map([['janitor', 'job']]);
 /** Why the ad-hoc planner refuses a destination it names, by destination (`REFUSED_DESTS`: destination, flag, reason). */
 const REFUSED_REASONS = (() => {
 	const source = readFileSync(ALLOWLIST, 'utf8');
@@ -130,7 +132,7 @@ function extract(table) {
 				refused.push({ flag, aliases: action.options.filter((o) => o !== flag), reason: REFUSED_REASONS.get(action.dest) });
 				continue;
 			}
-			if (!ACCEPTED.has(action.dest)) continue;
+			if (!ACCEPTED.has(action.dest) && JOB_DESTS.get(name) !== action.dest) continue;
 			const help = typeof action.help === 'string' ? action.help : null;
 			if (action.help && typeof action.help === 'object') continue;
 			flags.push({

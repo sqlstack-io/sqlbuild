@@ -373,7 +373,9 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
     land_file(root=tmp_path, name="1.csv", text="id,name\n1,first\n")
 
     run: CliRun = run_sqb(
-        project_dir=project_dir, args=("plan", "--json", test_case.selector), capsys=capsys
+        project_dir=project_dir,
+        args=("plan", "--json", "--select", test_case.selector),
+        capsys=capsys,
     )
 
     plan: dict[str, Any] = json.loads(run.stdout)
@@ -513,9 +515,11 @@ def test_given_files_snowflake_reads_in_place_when_planning_then_the_plan_shows_
                 f'region = "us-east-1"\nendpoint = "{endpoint}"\n'
             )
         run: CliRun = run_sqb(
-            project_dir=project_dir, args=("plan", "--json", "load:lake"), capsys=capsys
+            project_dir=project_dir, args=("plan", "--json", "--select", "load:lake"), capsys=capsys
         )
-        text: CliRun = run_sqb(project_dir=project_dir, args=("plan", "load:lake"), capsys=capsys)
+        text: CliRun = run_sqb(
+            project_dir=project_dir, args=("plan", "--select", "load:lake"), capsys=capsys
+        )
 
     lines: list[str] = json.loads(run.stdout)["loads"][0]["plan"]
     completion: str = text.stdout.rstrip().splitlines()[-1]
@@ -591,7 +595,7 @@ def test_given_a_snowflake_load_method_naming_a_stage_connection_when_planning_t
             encoding="utf-8",
         )
         run: CliRun = run_sqb(
-            project_dir=project_dir, args=("plan", "--json", "load:lake"), capsys=capsys
+            project_dir=project_dir, args=("plan", "--json", "--select", "load:lake"), capsys=capsys
         )
 
     lines: list[str] = json.loads(run.stdout)["loads"][0]["plan"]
@@ -659,7 +663,7 @@ def test_given_a_target_naming_the_only_database_when_planning_a_table_name_sour
             _TARGET_DATABASE_PROJECT.replace("ENDPOINT", endpoint)
         )
         run: CliRun = run_sqb(
-            project_dir=project_dir, args=("plan", "+lake_order_count"), capsys=capsys
+            project_dir=project_dir, args=("plan", "--select", "+lake_order_count"), capsys=capsys
         )
 
     metadata: list[str] = list(
@@ -1718,14 +1722,14 @@ def test_given_a_load_fed_by_python_reading_sql_when_planning_an_empty_landing_t
     [
         TypeChangeRebuildTestCase(
             description="the plan refuses the rebuild and names the flag",
-            args=("plan", "load:shop"),
+            args=("plan", "--select", "load:shop"),
             expected_exit_code=1,
             expected_fragment="--allow-type-change-rebuild",
             expected_table=("JSON", 1),
         ),
         TypeChangeRebuildTestCase(
             description="the plan with the flag plans the rebuild and names its statement",
-            args=("plan", "--allow-type-change-rebuild", "load:shop"),
+            args=("plan", "--allow-type-change-rebuild", "--select", "load:shop"),
             expected_exit_code=0,
             expected_fragment=(
                 'rebuild  payload json -> native("VARIANT") (VARIANT): '

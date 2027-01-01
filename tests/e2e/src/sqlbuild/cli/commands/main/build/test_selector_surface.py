@@ -71,7 +71,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
         ),
         SelectorSurfaceBuildE2ETestCase(
             description="positional selector and global flag after the subcommand",
-            command=("build", "stg_*", "--no-color"),
+            command=("build", "--select", "stg_*", "--no-color"),
             expected_exit_code=0,
             expected_stdout_fragments=(
                 "Plan ready  3 selected",

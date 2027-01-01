@@ -16,7 +16,7 @@ pub fn parse_cli_arguments(
         run,
         (root_parser(), defaults),
         argv,
-        |run, parser, known| run.normalized(parser, known),
+        |run, parser, known| run.normalized(parser, argv, known),
     );
     let parsed = outcome
         .parsed

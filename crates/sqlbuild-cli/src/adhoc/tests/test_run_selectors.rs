@@ -20,7 +20,7 @@ fn given_past_runs_and_audits_when_planned_then_run_and_audit_selectors_freeze_e
     let test_cases = [
         RunSelectorPlanTestCase {
             description: "failed: freezes the failed model and the failed end-of-build audit",
-            command: &["build", "failed:01a1d3b9"],
+            command: &["build", "--select", "failed:01a1d3b9"],
             expected_selection: Ok(&["audit:orders_match_payments", "model:stg_orders"]),
         },
         RunSelectorPlanTestCase {
@@ -51,7 +51,7 @@ fn given_past_runs_and_audits_when_planned_then_run_and_audit_selectors_freeze_e
         },
         RunSelectorPlanTestCase {
             description: "an attached audit freezes under its target",
-            command: &["build", "audit:not_null_*"],
+            command: &["build", "--select", "audit:not_null_*"],
             expected_selection: Ok(&["audit:not_null_orders_id:model:orders:order_id"]),
         },
         RunSelectorPlanTestCase {
@@ -67,12 +67,12 @@ fn given_past_runs_and_audits_when_planned_then_run_and_audit_selectors_freeze_e
         },
         RunSelectorPlanTestCase {
             description: "run: of a build of orders freezes orders, not every audit sharing the name of its attached audit",
-            command: &["build", "run:01a1d3c2"],
+            command: &["build", "--select", "run:01a1d3c2"],
             expected_selection: Ok(&["model:orders"]),
         },
         RunSelectorPlanTestCase {
             description: "audit: still names every attached audit of that name",
-            command: &["build", "audit:not_null"],
+            command: &["build", "--select", "audit:not_null"],
             expected_selection: Ok(&[
                 "audit:not_null:model:customers:customer_id",
                 "audit:not_null:model:orders:order_id",
@@ -80,7 +80,7 @@ fn given_past_runs_and_audits_when_planned_then_run_and_audit_selectors_freeze_e
         },
         RunSelectorPlanTestCase {
             description: "an unknown audit is refused",
-            command: &["build", "audit:orders_match_payment"],
+            command: &["build", "--select", "audit:orders_match_payment"],
             expected_selection: Err("unknown audit name 'orders_match_payment'"),
         },
     ];
@@ -121,6 +121,7 @@ fn given_command_texts_when_scanned_then_the_run_ids_they_name_are_listed() {
             description: "every run a command names, in expansions and intersections, flags ignored",
             texts: &[
                 "build",
+                "--select",
                 "failed:01a1d3b9+",
                 "--exclude",
                 "skipped:01a1d3c0,tag:x",
@@ -129,7 +130,12 @@ fn given_command_texts_when_scanned_then_the_run_ids_they_name_are_listed() {
         },
         RunSelectorIdsTestCase {
             description: "audits and jobs name no run",
-            texts: &["build", "audit:orders_match_payments", "job:carrier_sync"],
+            texts: &[
+                "build",
+                "--select",
+                "audit:orders_match_payments",
+                "job:carrier_sync",
+            ],
             expected_ids: &[],
         },
     ];

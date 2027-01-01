@@ -1364,6 +1364,16 @@
 					"description": "list every entry of each preview section and every skipped object"
 				},
 				{
+					"flag": "--job",
+					"dest": "job",
+					"aliases": [],
+					"type": "string",
+					"choices": null,
+					"repeatable": false,
+					"requires": null,
+					"description": "run this janitor job: clean up with its [janitor] settings and on its target; flags given here override them"
+				},
+				{
 					"flag": "--warehouse",
 					"dest": "warehouse",
 					"aliases": [],

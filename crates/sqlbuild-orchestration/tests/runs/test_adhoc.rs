@@ -26,7 +26,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "run.adhoc covers the resolved selection, not only its writers",
             person: AdhocPerson::Developer,
-            command: &["build", "model:orders", "source:shop.orders"],
+            command: &["build", "--select", "model:orders", "source:shop.orders"],
             priority: 0,
             reason: "Refresh orders",
             expected_check: json!({"selection": ["model:orders", "source:shop.orders"], "write_set": ["model:orders"],
@@ -36,7 +36,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "a Developer's plain build loads the managed source a selected model reads, and its loader chain, under run.adhoc alone",
             person: AdhocPerson::Developer,
-            command: &["build", "model:customers"],
+            command: &["build", "--select", "model:customers"],
             priority: 0,
             reason: "Refresh customers",
             expected_check: json!({"selection": ["model:customers"], "write_set": ["model:customers", "source:shop.accounts", "source:shop.customers"],
@@ -46,7 +46,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "a build of a selected source claims it alone, as only its own loader runs",
             person: AdhocPerson::Developer,
-            command: &["build", "source:shop.customers"],
+            command: &["build", "--select", "source:shop.customers"],
             priority: 0,
             reason: "Reload customers",
             expected_check: json!({"selection": ["source:shop.customers"], "write_set": ["source:shop.customers"],
@@ -56,7 +56,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "a build that does not load sources claims only its own writers",
             person: AdhocPerson::Developer,
-            command: &["build", "model:customers", "--no-load-sources"],
+            command: &["build", "--select", "model:customers", "--no-load-sources"],
             priority: 0,
             reason: "Refresh customers only",
             expected_check: json!({"selection": ["model:customers"], "write_set": ["model:customers"],
@@ -68,6 +68,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
             person: AdhocPerson::Developer,
             command: &[
                 "build",
+                "--select",
                 "model:orders",
                 "--full-refresh",
                 "--warehouse",
@@ -83,7 +84,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "Developer lacks run.rewrite_history alone",
             person: AdhocPerson::Developer,
-            command: &["build", "model:orders", "--full-refresh"],
+            command: &["build", "--select", "model:orders", "--full-refresh"],
             priority: 0,
             reason: "Rebuild orders",
             expected_check: json!({"selection": ["model:orders"], "write_set": ["model:orders"],
@@ -93,7 +94,13 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "Developer lacks run.warehouse alone",
             person: AdhocPerson::Developer,
-            command: &["build", "model:orders", "--warehouse", "BUILD_XS"],
+            command: &[
+                "build",
+                "--select",
+                "model:orders",
+                "--warehouse",
+                "BUILD_XS",
+            ],
             priority: 0,
             reason: "Refresh orders",
             expected_check: json!({"selection": ["model:orders"], "write_set": ["model:orders"],
@@ -103,7 +110,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "Developer lacks run.load for an explicit --load of the sources a model reads",
             person: AdhocPerson::Developer,
-            command: &["build", "model:customers", "--load"],
+            command: &["build", "--select", "model:customers", "--load"],
             priority: 0,
             reason: "Refresh customers",
             expected_check: json!({"selection": ["model:customers"], "write_set": ["model:customers", "source:shop.accounts", "source:shop.customers"],
@@ -113,7 +120,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "Developer lacks run.load for --reload",
             person: AdhocPerson::Developer,
-            command: &["build", "model:customers", "--reload"],
+            command: &["build", "--select", "model:customers", "--reload"],
             priority: 0,
             reason: "Reload customers",
             expected_check: json!({"selection": ["model:customers"], "write_set": ["model:customers", "source:shop.accounts", "source:shop.customers"],
@@ -133,7 +140,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "--load that loads no managed source needs no run.load",
             person: AdhocPerson::Developer,
-            command: &["build", "model:orders", "--load"],
+            command: &["build", "--select", "model:orders", "--load"],
             priority: 0,
             reason: "Refresh orders",
             expected_check: json!({"selection": ["model:orders"], "write_set": ["model:orders"],
@@ -143,7 +150,13 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "Developer lacks run.vars",
             person: AdhocPerson::Developer,
-            command: &["build", "model:orders", "--vars", "{\"day\": 1}"],
+            command: &[
+                "build",
+                "--select",
+                "model:orders",
+                "--vars",
+                "{\"day\": 1}",
+            ],
             priority: 0,
             reason: "Refresh orders for one day",
             expected_check: json!({"selection": ["model:orders"], "write_set": ["model:orders"],
@@ -170,7 +183,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "Developer lacks run.prioritise alone",
             person: AdhocPerson::Developer,
-            command: &["build", "model:orders"],
+            command: &["build", "--select", "model:orders"],
             priority: 1,
             reason: "Refresh orders",
             expected_check: json!({"selection": ["model:orders"], "write_set": ["model:orders"],
@@ -182,6 +195,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
             person: AdhocPerson::Admin,
             command: &[
                 "build",
+                "--select",
                 "model:orders",
                 "--full-refresh",
                 "--warehouse",
@@ -197,7 +211,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "Operator may run jobs but not ad-hoc commands",
             person: AdhocPerson::Operator,
-            command: &["build", "model:orders"],
+            command: &["build", "--select", "model:orders"],
             priority: 0,
             reason: "Refresh orders",
             expected_check: json!({"selection": ["model:orders"], "write_set": ["model:orders"],
@@ -207,7 +221,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "without view the dry run reveals no node, and no role is the default",
             person: AdhocPerson::Stranger,
-            command: &["build", "model:orders"],
+            command: &["build", "--select", "model:orders"],
             priority: 0,
             reason: "Refresh orders",
             expected_check: json!({"selection": [], "write_set": [], "permissions": [],
@@ -217,7 +231,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "other commands launch with their own verb and write nothing",
             person: AdhocPerson::Developer,
-            command: &["test", "model:orders"],
+            command: &["test", "--select", "model:orders"],
             priority: 0,
             reason: "Check orders",
             expected_check: json!({"selection": ["model:orders"], "write_set": [], "permissions": [["run.adhoc", true]],
@@ -287,7 +301,7 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
         AdhocCommandTestCase {
             description: "a launch needs a reason, which the dry run does not",
             person: AdhocPerson::Admin,
-            command: &["build", "model:orders"],
+            command: &["build", "--select", "model:orders"],
             priority: 0,
             reason: " ",
             expected_check: json!({"selection": ["model:orders"], "write_set": ["model:orders"],

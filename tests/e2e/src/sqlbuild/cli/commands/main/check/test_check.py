@@ -409,7 +409,7 @@ def test_given_python_check_dependency_result_when_persisted_then_check_reads_re
         PastRunCheckCommandTestCase(
             description="failed: reruns only the checks that failed in the run",
             build_command=("--no-color", "build"),
-            check_command=("--no-color", "check", "failed:{run}"),
+            check_command=("--no-color", "check", "--select", "failed:{run}"),
             expected_returncode=1,
             expected_fragments=(
                 "fail_orders_export",
@@ -421,7 +421,7 @@ def test_given_python_check_dependency_result_when_persisted_then_check_reads_re
         PastRunCheckCommandTestCase(
             description="a tag that also names a model selects its checks alongside failed:",
             build_command=("--no-color", "build"),
-            check_command=("--no-color", "check", "tag:failure", "failed:{run}"),
+            check_command=("--no-color", "check", "--select", "tag:failure", "failed:{run}"),
             expected_returncode=1,
             expected_fragments=(
                 "fail_orders_export",
@@ -436,6 +436,7 @@ def test_given_python_check_dependency_result_when_persisted_then_check_reads_re
             check_command=(
                 "--no-color",
                 "check",
+                "--select",
                 "tag:failure",
                 "export_orders",
                 "failed:{run}",
@@ -464,16 +465,16 @@ def test_given_python_check_dependency_result_when_persisted_then_check_reads_re
         ),
         PastRunCheckCommandTestCase(
             description="run: of a run with no checks is refused",
-            build_command=("--no-color", "build", "totals"),
-            check_command=("--no-color", "check", "run:{run}"),
+            build_command=("--no-color", "build", "--select", "totals"),
+            check_command=("--no-color", "check", "--select", "run:{run}"),
             expected_returncode=1,
             expected_fragments=("C682",),
             expected_absent_fragments=("E001",),
         ),
         PastRunCheckCommandTestCase(
             description="audit: is refused with a pointer to sqb audit",
-            build_command=("--no-color", "build", "totals"),
-            check_command=("--no-color", "check", "audit:totals_id_not_null"),
+            build_command=("--no-color", "build", "--select", "totals"),
+            check_command=("--no-color", "check", "--select", "audit:totals_id_not_null"),
             expected_returncode=1,
             expected_fragments=("C682", "sqb audit"),
             expected_absent_fragments=("E001",),
