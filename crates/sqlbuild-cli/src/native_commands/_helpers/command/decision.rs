@@ -127,7 +127,7 @@ pub(crate) fn control_api_settings(
             scheduler: scheduler_enabled(namespace, standalone, &config.server),
             cli_login: CliLoginPolicy {
                 allow_http_login: config.server.allow_http_login,
-                session_minutes: None,
+                session_minutes: config.server.cli_session_minutes,
             },
             anonymous_republish: AnonymousRepublish {
                 allowed: config.server.allow_anonymous_republish.unwrap_or(false),

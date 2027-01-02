@@ -26,15 +26,20 @@ def free_port() -> int:
         return int(listener.getsockname()[1])
 
 
-def http_server(root: Path, *, allow_http_login: bool) -> tuple[str, tuple[str, ...]]:
+def http_server(
+    root: Path, *, allow_http_login: bool, cli_session_minutes: int | None = None
+) -> tuple[str, tuple[str, ...]]:
     """A trusted-proxy server on plain HTTP; the test client is the proxy on 127.0.0.1."""
     port: int = free_port()
     origin: str = f"http://127.0.0.1:{port}"
     path: Path = root / "server.toml"
+    idle: dict[str, int] = (
+        {} if cli_session_minutes is None else {"cli_session_minutes": cli_session_minutes}
+    )
     write_server_config(
         path,
         {
-            "server": {"allow_http_login": allow_http_login},
+            "server": {"allow_http_login": allow_http_login} | idle,
             "trusted_proxy": {
                 "origin": origin,
                 "trusted_peers": ["127.0.0.1"],
