@@ -3772,14 +3772,16 @@ def built_source_column_drift_project(*, tmp_path: Path, alter_sql: str) -> Path
     return project_dir
 
 
-def prepare_repeated_keys_project(*, strategy: str, tmp_path: Path) -> tuple[Path, Path]:
-    """A DuckDB project over an empty `main.raw_orders`, with its directory and database."""
+def prepare_repeated_keys_project(
+    *, strategy: str, tmp_path: Path, settings: str = ""
+) -> tuple[Path, Path]:
+    """A DuckDB project over an empty `main.raw_orders`, with `settings` in its project file."""
 
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="repeated_keys",
         repo_files=repeated_key_project_files(
-            strategy=strategy, project_toml=_REPEATED_KEYS_TOML, source_schema="main"
+            strategy=strategy, project_toml=_REPEATED_KEYS_TOML + settings, source_schema="main"
         ),
     )
     db_path: Path = project_dir / "repeated_keys.duckdb"

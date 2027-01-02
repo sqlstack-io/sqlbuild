@@ -4,7 +4,7 @@ adapter = "duckdb"
 [connection]
 database = "shop.duckdb"
 
-# Repeated order keys: each keyed model keeps the newest row of a key by newest_by; the append and
-# replace_key models keep every row.
+# Repeated order keys: each keyed model keeps the newest row of a key by newest_by, a list here as in
+# a model header; the append and replace_key models keep every row.
 [defaults]
-newest_by = "updated_at"
+newest_by = ["updated_at"]
