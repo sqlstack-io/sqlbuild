@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::runs::_helpers::lifecycle::withheld_vars::shown_run;
+use crate::runs::main::listings::shown_run::shown_run;
 use crate::runs::models::{RunListing, RunRecord, SqlRunHost};
 use dagnet_server::runs::main::lifecycle::list_runs_in::list_runs_in;
 use dagnet_server::runs::types::RunsListing;
