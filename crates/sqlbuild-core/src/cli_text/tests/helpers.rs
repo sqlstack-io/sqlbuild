@@ -90,5 +90,7 @@ pub(super) fn sink(model: &str, name: &str, action: &str, reason: Option<&str>) 
         action: action.to_owned(),
         reason: reason.map(str::to_owned),
         window: None,
+        changes: Vec::new(),
+        changes_unchecked: None,
     }
 }

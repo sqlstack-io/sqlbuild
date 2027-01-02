@@ -14606,6 +14606,8 @@ class SinkPlanEntry(NativeRecord):
     privilege_refusal: PlanWarning | None
     windowed: bool
     window: str | None
+    changes: tuple[tuple[str, str, str | None], ...]
+    changes_unchecked: str | None
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14620,6 +14622,8 @@ class SinkPlanEntry(NativeRecord):
         privilege_refusal: PlanWarning | None = ...,
         windowed: bool = ...,
         window: str | None = ...,
+        changes: tuple[tuple[str, str, str | None], ...] = ...,
+        changes_unchecked: str | None = ...,
     ) -> None: ...
 
 class SourceLoadPlanEntry(NativeRecord):

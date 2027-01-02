@@ -1,5 +1,6 @@
 //! `sqb build`: resolve, compile, gate, execute and report one direct build.
 
+use crate::bindings::_helpers::plan_command::sink_changes::with_sink_changes;
 use sqlbuild_python_compile::compile_driver::main::setup::with_load_privileges::with_load_privileges;
 use sqlbuild_python_compile::compile_driver::main::setup::with_sink_privileges::with_sink_privileges;
 use std::sync::Arc;
@@ -171,6 +172,7 @@ fn run_captured_build(context: &BuildContext<'_>, providers: &Bound<'_, PyAny>) 
         &context.get("loader_connection_config")?,
     )?;
     let pipeline: Bound<'_, PyAny> = with_sink_privileges(&discovered, &pipeline)?;
+    let pipeline: Bound<'_, PyAny> = with_sink_changes(&discovered, &pipeline)?;
     require_plan_secrets(context, &pipeline)?;
     if let Some(worker) = &context.worker {
         worker.enforce_plan_writers(&pipeline)?;

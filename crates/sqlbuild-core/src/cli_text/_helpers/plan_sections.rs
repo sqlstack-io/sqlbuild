@@ -10,9 +10,10 @@ use crate::cli_text::constants::{
     COLUMN_TYPE_CHANGED, CONFIG_CHANGED_REASON, CREATE_DYNAMIC_ACTION, CREATE_VIEW_ACTION,
     CUSTOM_ACTION, DIFF_HEADER_MARKER, EFFECTIVE_BATCH_SIZE_TOKEN, ERROR_ACTION,
     ERROR_SEVERITY_VALUE, FIRST_RUN_REASON, FORWARD_BACKFILL, FULL_BACKFILL, FULL_REFRESH_REASON,
-    INFO_SEVERITY_VALUE, NESTED_ROW_PREFIX, NO_CHANGE_REASON, NORMAL_INCREMENTAL_REASON,
-    QUERY_CHANGED_REASON, REASON_GROUPS, SCHEMA_CHANGED_REASON, SKIP_ACTION,
-    SOURCE_FRESHNESS_UNKNOWN_WARNING_TITLE, STALE_INPUT_WARNING_TITLE, UNBOUNDED_RANGE,
+    INFO_SEVERITY_VALUE, LEAF_ROW_PREFIX, NESTED_ROW_PREFIX, NO_CHANGE_REASON,
+    NORMAL_INCREMENTAL_REASON, QUERY_CHANGED_REASON, REASON_GROUPS, SCHEMA_CHANGED_REASON,
+    SKIP_ACTION, SOURCE_FRESHNESS_UNKNOWN_WARNING_TITLE, STALE_INPUT_WARNING_TITLE,
+    UNBOUNDED_RANGE,
 };
 use crate::cli_text::models::{
     CliStyle, CursorPlanText, DiagnosticTone, DisplayLimit, FunctionPlanText, ModelPlanText,
@@ -366,8 +367,41 @@ pub(crate) fn sink_lines(report: &PlanTextReport, width: usize) -> Vec<String> {
         return Vec::new();
     }
     section_lines("Sinks", &report.sinks, &report.display, |sink| {
-        vec![name_value_line(&sink.model, &sink_label(sink), width, true)]
+        let mut lines: Vec<String> =
+            vec![name_value_line(&sink.model, &sink_label(sink), width, true)];
+        lines.extend(sink_change_lines(sink));
+        lines
     })
+}
+
+/// One leaf row per change a sink's full `replace` makes to its existing table, its changes and names padded into columns, or why they weren't checked.
+fn sink_change_lines(sink: &SinkPlanText) -> Vec<String> {
+    if let Some(reason) = &sink.changes_unchecked {
+        return vec![format!("{LEAF_ROW_PREFIX}changes not checked: {reason}")];
+    }
+    let change_width: usize = sink
+        .changes
+        .iter()
+        .map(|(change, _, _)| change.len())
+        .max()
+        .unwrap_or(0);
+    let name_width: usize = sink
+        .changes
+        .iter()
+        .map(|(_, name, _)| name.len())
+        .max()
+        .unwrap_or(0);
+    sink.changes
+        .iter()
+        .map(|(change, name, detail)| match detail {
+            Some(detail) => {
+                format!("{LEAF_ROW_PREFIX}{change:<change_width$}  {name:<name_width$}  {detail}")
+            }
+            None => format!("{LEAF_ROW_PREFIX}{change:<change_width$}  {name}")
+                .trim_end()
+                .to_owned(),
+        })
+        .collect()
 }
 
 /// `sink <name>`, then ` · ` and why it delivers nothing, or how it delivers when that differs, and the cursor window it covers.

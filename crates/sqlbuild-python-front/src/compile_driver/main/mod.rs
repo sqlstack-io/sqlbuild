@@ -2,6 +2,7 @@ pub mod configured_target_sinks;
 pub mod discovered_loads;
 pub mod planned_load_projects;
 pub mod planned_loader_projects;
+pub mod planned_sink_checks;
 pub mod planned_sink_projects;
 pub mod planned_sink_writes;
 pub mod project_load_warehouse;

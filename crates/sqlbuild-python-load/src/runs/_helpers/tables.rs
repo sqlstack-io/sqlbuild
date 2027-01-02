@@ -9,11 +9,13 @@ use sqlload::load_cancel::constants::LOAD_CANCELLED;
 use sqlload::loader::models::{ProjectPlan, TableOutcome, TablePlan};
 use sqlload::project::models::ProjectConfig;
 use sqlload::routing::models::{Route, Step};
+use sqlload::schema_plan::models::{ColumnChange, TableAction};
 
 use crate::runs::constants::{
-    IN_PLACE_ROUTE, LOADER_ROUTE, NO_OUTCOME, PLAN_SUMMARY_MARKS, SQLLOAD_COMMAND,
+    DROP_REFUSAL_PREFIX, IN_PLACE_ROUTE, LOADER_ROUTE, NO_OUTCOME, PLAN_SUMMARY_MARKS,
+    SQLLOAD_COMMAND,
 };
-use crate::runs::models::LoadedTable;
+use crate::runs::models::{LoadedTable, SinkChange, SinkChanges};
 
 /// The destination table of every table `plan` loads or leaves as it is, in plan order.
 pub(crate) fn planned_tables(plan: &ProjectPlan) -> Vec<String> {
@@ -220,4 +222,54 @@ pub(crate) fn load_messages(project: &ProjectConfig, messages: Vec<String>) -> V
         .into_iter()
         .map(|message| load_message(load, &message))
         .collect()
+}
+
+/// What `plan`, a sink's plan from its model's column names, changes in its table for the columns the model dropped: each dropped or rebuilt table object and new key, split as SQLLoad words it (`change  name  (detail)`), and SQLLoad's refusal to drop one; a table blocked for another reason is left unchecked, with why; else the plan's problems, as it checked nothing.
+pub(crate) fn sink_changes(plan: &ProjectPlan) -> Result<SinkChanges, String> {
+    if !plan.problems.is_empty() {
+        return Err(plan.problems.join("; "));
+    }
+    let mut found = SinkChanges::default();
+    for table in &plan.tables {
+        if let Some(blocked) = &table.schema.blocked {
+            let drops: bool = blocked
+                .reasons
+                .iter()
+                .all(|reason| reason.starts_with(DROP_REFUSAL_PREFIX));
+            if drops {
+                found.refusal = Some(blocked.message());
+            } else {
+                found.unchecked = Some(blocked.message());
+            }
+        }
+        let TableAction::Alter(changes) = &table.schema.action else {
+            continue;
+        };
+        found.changes.extend(
+            changes
+                .iter()
+                .filter(|change| {
+                    matches!(change, ColumnChange::Remove(_) | ColumnChange::Rekey { .. })
+                })
+                .map(sink_change),
+        );
+    }
+    Ok(found)
+}
+
+/// `change` as SQLLoad's plan words it, `change  name  (detail)`, split into its parts.
+pub(crate) fn sink_change(change: &ColumnChange) -> SinkChange {
+    let line: String = change.to_string();
+    let mut parts = line.splitn(3, "  ");
+    SinkChange {
+        change: parts.next().unwrap_or_default().to_owned(),
+        name: parts.next().unwrap_or_default().to_owned(),
+        detail: parts.next().map(|detail| {
+            detail
+                .strip_prefix('(')
+                .and_then(|detail| detail.strip_suffix(')'))
+                .unwrap_or(detail)
+                .to_owned()
+        }),
+    }
 }
