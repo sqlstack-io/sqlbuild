@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.432.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.431.0...v0.432.0) (2027-01-02)
+
+
+### Features
+
+* **ui:** draw clone and janitor plans with DagNet 0.50.0's shared plan view ([#2943](https://github.com/sqlstack-io/sqlbuild/issues/2943)) ([ea9863d](https://github.com/sqlstack-io/sqlbuild/commit/ea9863d74375da71b1bba859c0406771f5c3d3af))
+
 ## [0.431.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.430.0...v0.431.0) (2027-01-02)
 
 
