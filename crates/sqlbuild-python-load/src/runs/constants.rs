@@ -16,3 +16,5 @@ pub(crate) const LOADER_ROUTE: &str = "through the loader";
 /// Why a table SQLLoad planned and left unblocked fails when its load reports no outcome.
 pub(crate) const NO_OUTCOME: &str =
     "SQLLoad planned this table but reported no outcome for it, so nothing was loaded";
+/// How SQLLoad starts each reason a full `replace` can't drop a column its model no longer has, because a key or another column of the table uses it.
+pub(crate) const DROP_REFUSAL_PREFIX: &str = "cannot drop column ";

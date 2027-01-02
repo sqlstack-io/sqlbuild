@@ -385,6 +385,8 @@ fn sink_text(entry: &Bound<'_, PyAny>) -> PyResult<SinkPlanText> {
         action: text(&native_field(entry, "action")?)?,
         reason: optional_text(&native_field(entry, "reason")?)?,
         window: optional_text(&native_field(entry, "window")?)?,
+        changes: native_field(entry, "changes")?.extract()?,
+        changes_unchecked: optional_text(&native_field(entry, "changes_unchecked")?)?,
     })
 }
 
