@@ -23,6 +23,8 @@
 
 	/** How long a change may wait for the page to read it before the bar says the page is behind. */
 	const BEHIND_MS = 5_000;
+	/** How far behind the page is: in seconds for the first minute, as the bar says so from five. */
+	const behindAge = (ms: number) => (ms < 60_000 ? `${Math.floor(ms / 1000)}s ago` : formatAgo(new Date(Date.now() - ms).toISOString(), Date.now()));
 
 	const connectionTone: Record<ConnectionState, string> = {
 		live: 'var(--sb-success)',
@@ -57,7 +59,7 @@
 			: serverState === 'degraded'
 				? health.degraded.map((part) => `${part.name}: ${part.reason ?? 'degraded'}`).join('\n')
 				: behindSince !== null
-					? `The server is slow to answer: this page shows what it read ${formatAgo(new Date(behindSince).toISOString(), app.now)}, and catches up when it answers.`
+					? `The server is slow to answer: this page shows what it read ${behindAge(app.now - behindSince)}, and catches up when it answers.`
 					: connectionTitle[app.connection]
 	);
 
