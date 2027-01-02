@@ -265,6 +265,7 @@ its phases has that phase's `R` code; other failures have one of these:
 | `N012` | A Python node ran, but SQLBuild couldn't record its result, so the node fails and the nodes downstream of it skip. The message names the warehouse error. Build the node again once the warehouse accepts writes. |
 | `N014` | You named the sink, as `sink:<model>.<sink>`, `kind:sink`, through a job or with `failed:<id>`, but its model failed in the same run, an end-of-build error audit on the model failed, or a failure upstream held it back, so it couldn't deliver. The message names the model or audit and why. |
 | `N015` | Two sinks resolve to one table once their connections show the destination's existing tables, or would once either creates its table, though compile saw two, so neither delivers. The message names both sinks and the table, or both tables when neither exists yet ([sinks](../concepts/models/sinks.md#building-sinks)). |
+| `N016` | A ClickHouse `replace` sink would drop a column its model no longer has, but the table's sort, primary, partition or sampling key, or another column, uses it, so the sink doesn't deliver and the table stays as it was. `sqb plan` reports it as an error. The message names the column, what uses it and the fix ([sinks](../concepts/models/sinks.md#clickhouse-tables-another-tool-made)). |
 
 Two codes are build warnings rather than node failures. They appear under `warnings` in
 `sqb build --json`, in the build's `Warnings:` section, and as warning diagnostics in Recall:

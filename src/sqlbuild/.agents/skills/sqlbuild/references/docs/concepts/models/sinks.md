@@ -113,6 +113,9 @@ Sinks (2)
 
 `sqb plan --json` lists the same sinks under `sinks`, each with its `action` and `reload`.
 
+A full `replace` into an existing ClickHouse table also lists what it drops there, because the
+model no longer has a column; see [ClickHouse tables another tool made](#clickhouse-tables-another-tool-made).
+
 ## Building sinks
 
 `sqb build` delivers each selected sink after its model, and lists it with the rows it wrote and
@@ -236,6 +239,24 @@ A full `replace` drops the columns the model no longer has, with the indexes and
 use them, on the run that drops them. When the table's sort, primary or partition key uses one,
 the sink fails naming it and the table stays as it was; set `order_by` or `partition_by` on the
 sink without the column. Other strategies, and `on_schema_change` `ignore` or `fail`, keep it.
+
+`sqb plan` and `sqb build` show these changes before anything runs. They compare the model's
+columns from compile with the table, under the sink's line:
+
+```text
+Sinks (1)
+└── orders               sink serving
+    ├── drop index          idx_note  on note
+    ├── rebuild projection  by_c      without note
+    └── drop column         note
+```
+
+A key or another column that uses a dropped column is a plan error with code `N016`: `sqb plan`
+exits 1, and `sqb build` builds the models but fails the sink. When the plan can't compare, it says
+why on a `changes not checked` line and still succeeds. That happens when the destination can't be
+reached, when compile doesn't know all the model's columns, as with a model that selects `*`, or
+when the sink delivers the model's existing table. `sqb plan --json` gives each sink's `changes` as `change`, `name` and `detail`, or its
+`changes_not_checked` reason.
 
 ## DuckDB sinks
 

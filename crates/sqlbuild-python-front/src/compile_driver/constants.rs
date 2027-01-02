@@ -18,3 +18,7 @@ pub(crate) const TARGETED_NODE_FIELDS: [(&str, &str); 5] = [
     ("check_functions", "check"),
     ("discover_functions", "discover"),
 ];
+/// The connection kind of a ClickHouse sink, whose full `replace` drops what its table holds for a column its model no longer has.
+pub(crate) const CLICKHOUSE_KIND: &str = "clickhouse";
+/// The sink `write_strategy` that rebuilds its table from the model.
+pub(crate) const REPLACE_STRATEGY: &str = "replace";
