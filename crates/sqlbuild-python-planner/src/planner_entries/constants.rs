@@ -54,3 +54,6 @@ pub(crate) const PLAN_MODEL_OPTIONS: (&[&str], &[&str]) = (
     ],
     &["external_sql_reference_resolver"],
 );
+
+/// The code of a sink refused because a key of its existing table uses a column its model no longer has; unlike a privilege refusal, it is a plan error.
+pub const SINK_KEY_REFUSED_CODE: &str = "N016";

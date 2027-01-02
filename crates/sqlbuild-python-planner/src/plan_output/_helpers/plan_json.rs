@@ -370,7 +370,7 @@ pub(crate) fn load_json<'py>(entry: &Bound<'py, PyAny>) -> PyResult<Bound<'py, P
     .into_any())
 }
 
-/// A planned sink: what it will do, whether it reloads, and why it delivers nothing when it doesn't.
+/// A planned sink: what it will do, whether it reloads, why it delivers nothing when it doesn't, and what its full `replace` drops from its existing table, or why that wasn't checked.
 pub(crate) fn sink_json<'py>(entry: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = entry.py();
     let sink: Bound<'py, PyDict> = dict(
@@ -391,6 +391,28 @@ pub(crate) fn sink_json<'py>(entry: &Bound<'py, PyAny>) -> PyResult<Bound<'py, P
     let window: Bound<'py, PyAny> = native_field(entry, "window")?;
     if !window.is_none() {
         sink.set_item("window", window)?;
+    }
+    let mut changes: Vec<Bound<'py, PyAny>> = Vec::new();
+    for change in native_field(entry, "changes")?.try_iter()? {
+        let change: Bound<'py, PyAny> = change?;
+        changes.push(
+            dict(
+                py,
+                vec![
+                    ("change", change.get_item(0)?),
+                    ("name", change.get_item(1)?),
+                    ("detail", change.get_item(2)?),
+                ],
+            )?
+            .into_any(),
+        );
+    }
+    if !changes.is_empty() {
+        sink.set_item("changes", changes)?;
+    }
+    let unchecked: Bound<'py, PyAny> = native_field(entry, "changes_unchecked")?;
+    if !unchecked.is_none() {
+        sink.set_item("changes_not_checked", unchecked)?;
     }
     Ok(sink.into_any())
 }

@@ -59,3 +59,20 @@ pub struct SinkDelivery {
     /// The connection's name, which SQLLoad writes it through as a session, its kind, and its settings SQLBuild's adapter opens it with (`database` and `token`), its templates expanded; `None` for a destination of another kind.
     pub opened: Option<(String, String, toml::Table)>,
 }
+
+/// A sink whose existing table a plan checks for the columns its model dropped: its node name, its model, and its SQLLoad project text with the sessions it reads and writes through, none of which opens; else why that project can't be made.
+#[derive(Debug)]
+pub struct PlannedSinkCheck {
+    pub node: String,
+    pub model: String,
+    pub project: Result<
+        (
+            String,
+            std::collections::BTreeMap<
+                String,
+                sqlload::adapters::session::models::SessionConnection,
+            >,
+        ),
+        String,
+    >,
+}

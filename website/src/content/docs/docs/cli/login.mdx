@@ -60,7 +60,8 @@ sync a signed-in `sqb build` asks for, always read the target's setting. Command
 `--target` use that target's setting.
 
 Every command that signs in over plain HTTP prints a warning, because anyone who can read the
-network traffic can read the session. An HTTP session ends after 15 idle minutes instead of 60.
+network traffic can read the session. An HTTP session ends after 15 idle minutes instead of 60,
+unless the server sets `cli_session_minutes`.
 
 | Refusal | Fix |
 | --- | --- |
