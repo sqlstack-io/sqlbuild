@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { RealServer } from './server';
+import { ownFeed } from '../support/own-feed';
 
 // Schedules and sensors on a real server, driven from the Triggers page. A job published with a paused
 // every-minute schedule is turned on in the UI, fires a real tick that starts a real run, and is reset to its
@@ -265,6 +266,7 @@ test('a provider a sensor injects lists the sensor among what uses it', async ({
 test("a person's own pause or turn-on shows at once on every page, even while the change feed delivers nothing", async ({ page }) => {
 	// The feed is held open and never speaks, as while it reconnects to a server that has just restarted. Each page
 	// still shows the state its own change set, from the server's answer and not from a change signal.
+	await ownFeed(page);
 	await page.route(/\/targets\/[^/]+\/changes$/, () => new Promise<void>(() => {}));
 	const name = 'overnight_orders_job';
 	const turnOn = page.getByRole('button', { name: `Turn on ${name}` });
@@ -291,6 +293,7 @@ test("a person's own pause or turn-on shows at once on every page, even while th
 
 test("a switch moves on the click and waits for the server, a trigger's page opened meanwhile agrees, and a refused change moves back", async ({ page }) => {
 	// No change signals arrive, so each page shows only what it read and what was chosen here.
+	await ownFeed(page);
 	await page.route(/\/targets\/[^/]+\/changes$/, () => new Promise<void>(() => {}));
 	const name = 'overnight_orders_job';
 	const turnOn = page.getByRole('button', { name: `Turn on ${name}` });

@@ -64,7 +64,6 @@ describe('a throttled reload', () => {
 		expect(running).toBe(1);
 		finish();
 		await settle();
-		await advance(0);
 		expect(running).toBe(1);
 		finish();
 		await settle();

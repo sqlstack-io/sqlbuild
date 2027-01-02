@@ -75,8 +75,7 @@ export function throttled(load: () => Promise<unknown>, minMs: number, timers: T
 			.catch(() => {})
 			.finally(() => {
 				running = false;
-				// Through the timers, as a load that finished in a tab hidden since waits until it is shown.
-				if (again) waiting = timers.set(start, Math.max(0, lastStart + minMs - timers.now()));
+				if (again) request();
 			});
 	};
 	function request() {

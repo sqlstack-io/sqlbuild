@@ -17,6 +17,7 @@ const model = (name: string) => `MODEL (\n  description "${name}",\n  columns (o
 const models = (job: string) => ['early', 'late'].flatMap((folder) => Array.from({ length: PER_FOLDER }, (_, i) => `${job}_${folder}_${String(i).padStart(2, '0')}`));
 const hold = (job: string) => `import os
 import time
+import { ownFeed } from '../support/own-feed';
 from pathlib import Path
 
 from sqlbuild.assets import asset
@@ -91,6 +92,8 @@ test('a live group page shows a member that ended as built within seconds, its c
 	const groupRunId = server.startGroupRun('live_job_group');
 	const memberOf = async (job: string) => (await server.members(groupRunId)).find((m) => m.job_key === `${job}_job`);
 	const nodes = async (job: string, status: string) => server.query(`SELECT count(*) FROM sqb_run_nodes WHERE run_id='${(await memberOf(job))?.run_id ?? randomUUID()}' AND kind='node' AND status='${status}'`).trim();
+	// The server's restart below holds the page's requests through its routes, which a shared worker's stream skips.
+	await ownFeed(page);
 	await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
 	await server.until('every held member to hold', async () => (await Promise.all(HELD.map((job) => nodes(job, 'running')))).every((n) => n === '1'));
 	const row = async (job: string) => page.locator(`.line.job[data-row="j:${(await memberOf(job))!.run_id}"]`);
