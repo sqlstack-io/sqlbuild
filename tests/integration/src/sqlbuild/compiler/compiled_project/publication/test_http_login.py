@@ -9,8 +9,13 @@ from typing import Any
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    CliIdleTestCase,
     HttpConsentTestCase,
     HttpLoginTestCase,
+)
+from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    control_database,
+    control_query,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.http_login.helpers import (
     http_server,
@@ -219,3 +224,72 @@ def test_given_both_sides_consent_when_signing_in_over_http_then_each_command_ne
         in sync_allowed.stderr,
         test_case.expected_consent_refusal in sync_allowed.stderr,
     ) == (0, True, False), sync_allowed.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CliIdleTestCase("five idle minutes on SQLite", "sqlite", (("cli_session_minutes", 5),), 5),
+        CliIdleTestCase(
+            "five idle minutes on PostgreSQL", "postgres", (("cli_session_minutes", 5),), 5
+        ),
+        CliIdleTestCase("the plain-HTTP default without the setting", "sqlite", (), 15),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_cli_session_minutes_when_a_person_signs_in_then_the_session_idles_out_after_them(
+    test_case: CliIdleTestCase,
+    tmp_path: Path,
+) -> None:
+    binary: str | None = shutil.which("sqb")
+    assert binary is not None
+    installation: tuple[Path, Path] = Path(binary), tmp_path
+    home: Path = tmp_path / "person-home"
+    home.mkdir()
+    outside: Path = tmp_path / "empty-project"
+    outside.mkdir()
+    origin, arguments = http_server(
+        tmp_path, allow_http_login=True, server_settings=test_case.server_settings
+    )
+    with control_database(test_case.backend) as url:
+        store: dict[str, str] = {True: {}, False: {"SQLBUILD_CONTROL_DATABASE_URL": str(url)}}[
+            url is None
+        ]
+        database: str = url or f"sqlite://{tmp_path / '.sqlbuild/control.sqlite3'}"
+        successful(
+            administer(installation, ["create-user", "orders-admin"], extra_environment=store)
+        )
+        location: dict[str, Any] = successful(
+            administer(installation, ["create-location", "orders"], extra_environment=store)
+        )
+        reads: list[str] = [
+            "runs",
+            "--server",
+            origin,
+            "--location-id",
+            location["location_id"],
+            "--target",
+            "development",
+            "--allow-http-login",
+        ]
+        with serve(installation, extra_environment=store, authentication_arguments=arguments):
+            log: Path = tmp_path / "login.log"
+            assert sign_in(origin, outside, home, log) == 0, log.read_text()
+            stored: list[tuple[Any, ...]] = control_query(
+                database, "SELECT cli_idle_minutes FROM sqb_sessions"
+            )
+            signed_in: subprocess.CompletedProcess[str] = sqb(reads, outside, home)
+            expired: list[tuple[Any, ...]] = control_query(
+                database, "UPDATE sqb_sessions SET expires_at = created_at RETURNING session_id"
+            )
+            idled_out: subprocess.CompletedProcess[str] = sqb(reads, outside, home)
+
+    assert (stored, len(expired)) == ([(test_case.expected_idle_minutes,)], 1), (
+        test_case.description
+    )
+    assert signed_in.returncode == 0, signed_in.stderr
+    # Past its idle time the server no longer accepts the session, so the read asks for a new sign-in.
+    assert (
+        idled_out.returncode,
+        "CLI session is unavailable or revoked; run sqb login again" in idled_out.stderr,
+    ) == (1, True), idled_out.stderr

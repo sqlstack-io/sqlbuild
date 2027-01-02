@@ -1014,6 +1014,15 @@ class HttpConsentTestCase:
 
 
 @dataclass(frozen=True)
+class CliIdleTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # `[server]` settings beyond allow_http_login, as (key, value) pairs.
+    server_settings: tuple[tuple[str, int], ...]
+    expected_idle_minutes: int
+
+
+@dataclass(frozen=True)
 class CliCleanupTestCase:
     description: str
     server: str
