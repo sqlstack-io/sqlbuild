@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { RealServer } from './server';
+import { ownFeed } from '../support/own-feed';
 
 // A live group run's page follows each member as it ends: within seconds its row reads built with its final
 // counts, and the header counts one job fewer running. Three jobs run at once, each building 50 models over two
@@ -17,7 +18,6 @@ const model = (name: string) => `MODEL (\n  description "${name}",\n  columns (o
 const models = (job: string) => ['early', 'late'].flatMap((folder) => Array.from({ length: PER_FOLDER }, (_, i) => `${job}_${folder}_${String(i).padStart(2, '0')}`));
 const hold = (job: string) => `import os
 import time
-import { ownFeed } from '../support/own-feed';
 from pathlib import Path
 
 from sqlbuild.assets import asset
