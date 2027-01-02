@@ -3,6 +3,6 @@ name = "annual_orders_job"
 description = "Build orders."
 select = "orders"
 
-[resources]
+[container_limits]
 memory = "2g"
 cpus = 0.5

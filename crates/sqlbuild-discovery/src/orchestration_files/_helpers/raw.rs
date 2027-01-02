@@ -10,7 +10,7 @@ use toml::Spanned;
 pub(crate) struct RawJob {
     pub(crate) select: Option<Spanned<String>>,
     pub(crate) exclude: Option<Spanned<String>>,
-    pub(crate) resources: Option<Spanned<toml::Table>>,
+    pub(crate) container_limits: Option<Spanned<toml::Table>>,
     #[serde(default)]
     pub(crate) settings: BTreeMap<String, Spanned<toml::Value>>,
     pub(crate) clone: Option<Spanned<RawClone>>,
