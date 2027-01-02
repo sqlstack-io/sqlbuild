@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.430.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.429.0...v0.430.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* sqb plan exits 1 when a ClickHouse replace sink can't drop a column its model no longer has.
+
+### Features
+
+* show what ClickHouse replace sinks drop at plan time, on SQLLoad 0.129.0 ([#2936](https://github.com/sqlstack-io/sqlbuild/issues/2936)) ([31533f3](https://github.com/sqlstack-io/sqlbuild/commit/31533f362393f43c40041e22cc1f50d56ff201ea))
+
 ## [0.429.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.428.0...v0.429.0) (2027-01-02)
 
 
