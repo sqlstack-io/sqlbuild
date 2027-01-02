@@ -19,6 +19,8 @@ pub(crate) struct AgedStoreDialect {
     pub(crate) node_separator: &'static str,
     /// The time `$1` less `i` seconds, stored as the backend stores a time, so seeded rows each have a time of their own.
     pub(crate) seconds_before: &'static str,
+    /// Each index with its table and leading column, as `index_name`, `table_name` and `leading_column`, where a plan's index condition may leave that column out and walk the whole index; no rows for SQLite, whose `SEARCH` always uses the leading column and whose whole-index walk is a `SCAN`.
+    pub(crate) leading_columns: &'static str,
 }
 
 /// How much of a target's history an aged store holds: runs of the target's jobs, each with its job's nodes, and check results, table statistics and fingerprints spread over the models.

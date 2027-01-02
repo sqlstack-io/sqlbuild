@@ -12,6 +12,7 @@ use dagnet_store::store::models::{
     ControlStore, ControlTransaction, Parameter, StoreHost, TransactionMode,
 };
 use dagnet_store::store::testing::writer_turn_so_far;
+use std::collections::HashMap;
 
 use uuid::Uuid;
 
@@ -132,16 +133,22 @@ pub(crate) const SQLITE_AGED_STORE: AgedStoreDialect = AgedStoreDialect {
     plan_column: "detail",
     node_separator: "\n->",
     seconds_before: "strftime('%Y-%m-%dT%H:%M:%S', $1, '-' || i || ' seconds') || '.000000Z'",
+    leading_columns: "SELECT '' AS index_name, '' AS table_name, '' AS leading_column WHERE 0",
 };
 
-/// PostgreSQL numbers rows `$3` to `$4` with generate_series, and reads a plan and the buffers a statement touches with EXPLAIN ANALYZE.
+/// PostgreSQL numbers rows `$3` to `$4` with generate_series, and reads a plan and the rows each of its nodes examined with EXPLAIN ANALYZE.
 pub(crate) const POSTGRES_AGED_STORE: AgedStoreDialect = AgedStoreDialect {
     series: "FROM generate_series(CAST($3 AS BIGINT), CAST($4 AS BIGINT)) AS i",
     uuid: "CAST(lpad(to_hex(i), 32, '0') AS UUID)",
-    explain: "EXPLAIN (ANALYZE, BUFFERS)",
+    explain: "EXPLAIN ANALYZE",
     plan_column: "QUERY PLAN",
     node_separator: "\n",
     seconds_before: "CAST($1 AS TIMESTAMPTZ) - i * INTERVAL '1 second'",
+    leading_columns: "SELECT c.relname AS index_name, t.relname AS table_name, a.attname AS leading_column \
+        FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_class t ON t.oid = i.indrelid \
+        JOIN pg_namespace n ON n.oid = c.relnamespace \
+        JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0] \
+        WHERE n.nspname = current_schema()",
 };
 
 /// A migrated `backend` store holding `history` Recall events, and a fifth as many server requests and completed plans with their diffs, that no retention deletes, plus `expired` rows of each kind past its horizon: heartbeats, alerts, server requests and plans. Nothing runs ANALYZE, as nothing does on a production store, so a statement must find its index without planner statistics.
@@ -456,14 +463,14 @@ async fn rows_left(
     rows[0]["left"].as_i64().expect("count")
 }
 
-/// The last of `deletions` deleting one page, after the ones before it each delete theirs as a pass does, in a transaction rolled back so the retention pass after it still finds every expired row: the buffers its PostgreSQL plan touched and the VM steps SQLite took for it alone, with each node of its plan that reads a history table whole.
+/// The last of `deletions` deleting one page, after the ones before it each delete theirs as a pass does, in a transaction rolled back so the retention pass after it still finds every expired row: the rows its PostgreSQL plan's nodes examined and the VM steps SQLite took for it alone, with each node of its plan that reads a history table whole.
 async fn statement_cost(
     store: &ControlStore,
     dialect: &AgedStoreDialect,
     deletions: &[PagedDeletion],
 ) -> StatementCost {
     let (measured, earlier) = deletions.split_last().expect("a deletion to measure");
-    let ((buffers, steps, scans), _) = costliest_writer_turn(async {
+    let ((examined, steps, scans), _) = costliest_writer_turn(async {
         let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
         let now = transaction.now;
         let parameters = |deletion: &PagedDeletion| {
@@ -485,7 +492,7 @@ async fn statement_cost(
     .await;
     StatementCost {
         name: measured.name,
-        work: buffers + steps,
+        work: examined + steps,
         full_scans: scans,
     }
 }
@@ -496,7 +503,7 @@ pub(crate) async fn read_cost(
     dialect: &AgedStoreDialect,
     (name, sql, parameters): MeasuredRead<'_>,
 ) -> StatementCost {
-    let ((buffers, steps, scans), _) = costliest_writer_turn(async {
+    let ((examined, steps, scans), _) = costliest_writer_turn(async {
         let transaction = begin(store, TransactionMode::Write).await.expect("begin");
         let now = transaction.now;
         let (transaction, cost) = measured_run(transaction, dialect, (sql, parameters(now))).await;
@@ -506,17 +513,29 @@ pub(crate) async fn read_cost(
     .await;
     StatementCost {
         name,
-        work: buffers + steps,
+        work: examined + steps,
         full_scans: scans,
     }
 }
 
-/// `sql`'s plan, then `sql` run once in `transaction`: the buffers its PostgreSQL plan touched, the VM steps SQLite took for it, and each node of its plan that reads a history table whole.
+/// `sql`'s plan, then `sql` run once in `transaction`: the rows its PostgreSQL plan's nodes examined, the VM steps SQLite took for it, and each node of its plan that reads a history table whole.
 async fn measured_run(
     transaction: ControlTransaction,
     dialect: &AgedStoreDialect,
     (sql, parameters): (&str, Vec<Parameter>),
 ) -> (ControlTransaction, (u64, u64, Vec<String>)) {
+    let (transaction, leading) = query(transaction, dialect.leading_columns, Vec::new())
+        .await
+        .expect("leading index columns");
+    let leading: HashMap<&str, (&str, &str)> = leading
+        .iter()
+        .filter_map(|row| {
+            Some((
+                row["index_name"].as_str()?,
+                (row["table_name"].as_str()?, row["leading_column"].as_str()?),
+            ))
+        })
+        .collect();
     let (transaction, plan) = query(
         transaction,
         &format!("{} {sql}", dialect.explain),
@@ -534,31 +553,39 @@ async fn measured_run(
         .filter_map(|row| row[dialect.plan_column].as_str())
         .collect();
     let cost = (
-        plan_buffers(&lines),
+        plan_rows(&lines),
         steps,
-        full_scans(&lines.join(dialect.node_separator)),
+        full_scans(&lines.join(dialect.node_separator), &leading),
     );
     (transaction, cost)
 }
 
-/// The shared buffers a PostgreSQL plan's top node touched, hit or read; none for a SQLite plan.
-fn plan_buffers(lines: &[&str]) -> u64 {
-    lines
-        .iter()
-        .find(|line| line.trim_start().starts_with("Buffers:"))
-        .into_iter()
-        .flat_map(|line| line.split_whitespace())
-        .filter_map(|token| {
-            token
-                .strip_prefix("hit=")
-                .or_else(|| token.strip_prefix("read="))
-        })
-        .filter_map(|count| count.parse::<u64>().ok())
-        .sum()
+/// The rows a PostgreSQL plan's nodes examined: each node's rows, and those its filter or index recheck removed, as PostgreSQL averages them per loop (with decimals from version 18), times its loops; none for a SQLite plan. Unlike the buffers a plan touches, which move with index depth, hint bits and dead tuples, the count is the same for the same plan and data.
+fn plan_rows(lines: &[&str]) -> u64 {
+    let number = |line: &str, key: &str| -> Option<f64> {
+        let (_, rest) = line.split_once(key)?;
+        rest.split(|c: char| !(c.is_ascii_digit() || c == '.'))
+            .next()?
+            .parse()
+            .ok()
+    };
+    let (_, examined) = lines.iter().fold((1.0, 0.0), |(loops, examined), line| {
+        let actual = line.split_once("(actual ").map(|(_, actual)| actual);
+        let loops = actual
+            .and_then(|actual| number(actual, "loops="))
+            .unwrap_or(loops);
+        let rows = actual
+            .and_then(|actual| number(actual, "rows="))
+            .or_else(|| number(line, "Rows Removed by Filter: "))
+            .or_else(|| number(line, "Rows Removed by Index Recheck: "))
+            .unwrap_or(0.0);
+        (loops, examined + rows * loops)
+    });
+    examined.round() as u64
 }
 
-/// Each node of `plan` that reads a history table whole: a sequential scan, a SQLite SCAN, or an index scan with no index condition, which walks the index end to end. Each node runs from its `->` to the next. PostgreSQL names the table a node scans after ` on `; SQLite names its alias after `SCAN `.
-fn full_scans(plan: &str) -> Vec<String> {
+/// Each node of `plan` that reads a history table whole: a sequential scan, a SQLite SCAN, an index scan with no index condition, or, by `leading` (each index's table and leading column), an index or bitmap index scan of a history table's index whose condition leaves its leading column out; each of the last two walks the index end to end. Each node runs from its `->` to the next. PostgreSQL names the table a node scans after ` on `, and its index after `using ` or, for a bitmap index scan, after ` on `; SQLite names its alias after `SCAN `.
+fn full_scans(plan: &str, leading: &HashMap<&str, (&str, &str)>) -> Vec<String> {
     plan.split("->")
         .map(str::trim)
         .filter(|node| {
@@ -569,17 +596,36 @@ fn full_scans(plan: &str) -> Vec<String> {
                 .or_else(|| first_line.strip_prefix("SCAN "))
                 .and_then(|rest| rest.split_whitespace().next())
                 .unwrap_or_default();
-            HISTORY_RELATIONS.contains(&scanned)
-        })
-        .filter(|node| {
-            node.starts_with("Seq Scan")
+            let whole = node.starts_with("Seq Scan")
                 || node.starts_with("SCAN ")
                 || (node.contains("Index")
                     && node.contains(" Scan ")
-                    && !node.contains("Index Cond"))
+                    && !node.contains("Index Cond"));
+            (HISTORY_RELATIONS.contains(&scanned) && whole) || walks_index(node, leading)
         })
         .map(|node| node.lines().next().unwrap_or_default().to_owned())
         .collect()
+}
+
+/// Whether PostgreSQL plan node `node` scans an index of a history table whose leading column its index condition leaves out, reading every entry of the index however few rows it returns.
+fn walks_index(node: &str, leading: &HashMap<&str, (&str, &str)>) -> bool {
+    let first_line = node.lines().next().unwrap_or_default();
+    first_line
+        .split_once("using ")
+        .map(|(_, rest)| rest)
+        .or_else(|| first_line.strip_prefix("Bitmap Index Scan on "))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|index| leading.get(index))
+        .filter(|(table, _)| HISTORY_RELATIONS.contains(table))
+        .is_some_and(|(_, column)| {
+            node.lines()
+                .find_map(|line| line.trim_start().strip_prefix("Index Cond: "))
+                .is_some_and(|condition| {
+                    !condition
+                        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                        .any(|word| word == *column)
+                })
+        })
 }
 
 /// Copies of run `$5`, one per row of the dialect's series, each an ended run of job `'job_' || i % 20` at `$1` less `i` seconds, its last event's storage ID `$2` less `i`, so later runs' are higher; one in 25 failed. `{uuid}` numbers each.
