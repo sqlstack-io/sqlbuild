@@ -163,9 +163,9 @@ class SharedStream implements StreamSource {
 			} else if (data.kind === 'error') {
 				this.readyState = data.closed ? CLOSED : 0;
 				this.onerror?.(new Event('error'));
-			} else for (const listener of this.#listeners.get(data.type) ?? []) listener(new MessageEvent(data.type, { data: data.data }));
+			} else for (const listener of this.#listeners.get(data.type) ?? []) listener(new MessageEvent(data.type, { data: data.data, lastEventId: data.lastEventId }));
 		};
-		this.#port.postMessage({ kind: 'follow', url, replace } satisfies ToHub);
+		this.#port.postMessage({ kind: 'follow', url, session: csrfToken(document.cookie), replace } satisfies ToHub);
 	}
 
 	addEventListener(type: string, listener: (event: MessageEvent<string>) => void) {
@@ -180,32 +180,10 @@ class SharedStream implements StreamSource {
 }
 
 /**
- * Without shared streams each tab holds its own, and a hidden tab closes its stream at once, so tabs in the
- * background never hold the six connections a browser opens to a server over HTTP/1.1.
- */
-function streamWhileShown(open: () => () => void): () => void {
-	let close: (() => void) | undefined;
-	const update = (paused: boolean) => {
-		if (!paused) close ??= open();
-		else {
-			close?.();
-			close = undefined;
-		}
-	};
-	update(hidden());
-	const stop = onVisibilityChange(update);
-	return () => {
-		stop();
-		close?.();
-	};
-}
-
-/**
  * The change feed of the followed location, recreated when the scope changes: a stream the browser's shared worker
  * holds for every tab following it, or where there is none, the tab's own `EventSource`. A hidden tab holds its
- * signals, one per channel, and passes them on when shown, so it reads nothing while hidden. It leaves a shared stream
- * after a minute hidden, and closes its own at once; when shown it follows again, starting with `all`, which every
- * page reads again once.
+ * signals, one per channel, and passes them on when shown, so it reads nothing while hidden. After a minute hidden it
+ * leaves the stream; when shown it follows again, starting with `all`, which every page reads again once.
  */
 export class HttpChangeFeed implements ChangeSubscription {
 	#handlers = new Set<(signal: ChangedSignal) => void>();
@@ -253,13 +231,13 @@ export class HttpChangeFeed implements ChangeSubscription {
 			this.#retryWhenShown = null;
 			retry?.();
 		});
-		this.#stopStream = (sharesStreams() ? visibleStream : streamWhileShown)(() => {
+		this.#stopStream = visibleStream(() => {
 			this.#connect(scope);
 			return () => this.#pause();
 		});
 	}
 
-	/** Closes the stream of a hidden tab; the one it follows when shown again starts with `all`. */
+	/** Closes the stream of a tab hidden for a while; the one it follows when shown again starts with `all`. */
 	#pause() {
 		this.#close();
 		this.#held.clear();

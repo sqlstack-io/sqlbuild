@@ -54,20 +54,36 @@ function counted(page: Page): { reads: string[]; at: number[] } {
 	return { reads, at };
 }
 
-/** Records when the page's change feed hears each notice, so reads a later notice asks for can be told apart. */
+/**
+ * Records when the page's change feed hears each notice, so reads a later notice asks for can be told apart: from the
+ * tab's own stream, or from the stream the browser's shared worker holds for every tab.
+ */
 async function heardNotices(page: Page): Promise<void> {
 	await page.addInitScript(() => {
-		const Native = window.EventSource;
 		const heard: [number, string][] = [];
 		Object.assign(window, { heardNotices: heard });
-		window.EventSource = class extends Native {
+		const NativeSource = window.EventSource;
+		window.EventSource = class extends NativeSource {
 			constructor(url: string | URL, init?: EventSourceInit) {
 				super(url, init);
 				this.addEventListener('changed', (event) => heard.push([Date.now(), JSON.parse((event as MessageEvent<string>).data).topic]));
 			}
 		};
+		const NativeWorker = window.SharedWorker;
+		if (!NativeWorker) return;
+		window.SharedWorker = class extends NativeWorker {
+			constructor(url: string | URL, options?: string | WorkerOptions) {
+				super(url, options);
+				this.port.addEventListener('message', ({ data }) => {
+					if (data?.kind === 'event' && data.type === 'changed') heard.push([Date.now(), JSON.parse(data.data).topic]);
+				});
+			}
+		};
 	});
 }
+
+const heardSince = (page: Page, since: number) =>
+	page.evaluate((since) => (window as unknown as { heardNotices: [number, string][] }).heardNotices.filter(([when, topic]) => when >= since && topic !== 'all').length, since);
 
 /**
  * Requests a run of `stage_job` every few seconds, so the server keeps sending run and node changes, until the
@@ -113,6 +129,29 @@ for (const store of ['postgres', 'sqlite'] as const) {
 			await server?.down();
 		});
 
+		// Over HTTP/1.1 a browser opens at most six connections to a server; a change-feed stream held by each tab would
+		// leave the seventh waiting for one.
+		test('ten tabs each load their runs at once and follow changes', async () => {
+			test.setTimeout(300_000);
+			const context = chrome.browser.contexts()[0];
+			const pages: Page[] = [];
+			for (let i = 0; i < TABS; i++)
+				await test.step(`tab ${i + 1} loads its runs within 10 s`, async () => {
+					const page = await context.newPage();
+					pages.push(page);
+					await heardNotices(page);
+					const listed = page.waitForResponse((response) => /\/runs\/page$/.test(new URL(response.url()).pathname) && response.ok(), { timeout: 10_000 });
+					await page.goto(`${server.uiUrl}/runs`, { timeout: 10_000 });
+					await listed;
+					await expect(page.locator('.app-topbar h1')).toHaveText('Runs');
+				});
+			const since = Date.now();
+			server.startGroupRun('stage_job');
+			for (const [i, page] of pages.entries()) await expect.poll(() => heardSince(page, since), { message: `tab ${i + 1} hears the run change`, timeout: 30_000 }).toBeGreaterThan(0);
+			await server.until('every run to end', async () => (await server.runs()).every((r) => !['queued', 'launched', 'running', 'unresponsive'].includes(r.status)), 240_000);
+			for (const page of pages) await page.close();
+		});
+
 		test('nine hidden tabs read nothing while runs change, and one shown again catches up once', async () => {
 			test.setTimeout(400_000);
 			const context = chrome.browser.contexts()[0];
@@ -137,7 +176,7 @@ for (const store of ['postgres', 'sqlite'] as const) {
 			const perTab = counts.map((count) => count.reads.length);
 			test.info().annotations.push({ type: 'reads per tab', description: `${store}: ${perTab.join(', ')} while runs changed for ${WINDOW_MS / 1000} s and ended` });
 			expect(perTab[0], 'the shown tab follows the changing runs').toBeGreaterThan(0);
-			expect(perTab.slice(1), 'hidden tabs read nothing').toEqual(Array(TABS - 1).fill(0));
+			expect(counts.slice(1).map((count) => count.reads), 'hidden tabs read nothing').toEqual(Array(TABS - 1).fill([]));
 
 			// Hidden for over a minute, the tab's feed has closed; shown, it reads once what its feed's `all` covers.
 			// A notice heard after that `all` asks for its own reads, so only the reads before it are the catch-up.
