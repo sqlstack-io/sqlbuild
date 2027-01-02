@@ -64,6 +64,7 @@ checksum = "54dae3d1d7b8956f3506c4e999a74e77f932a59153ccf38ab8cf96db74bb9dc0"
 dependencies = [
  "cfg-if",
  "const-random",
+ "getrandom 0.3.4",
  "getrandom 0.4.3",
  "once_cell",
  "version_check",
@@ -2662,7 +2663,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3859,7 +3860,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cde48f36530cbd91b65f050101e6c056d6eb743cea2a8f0f19beef69c6742ff8"
 dependencies = [
  "scopeguard",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5630,7 +5631,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6288,7 +6289,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6346,7 +6347,7 @@ dependencies = [
  "security-framework 3.7.0",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6964,7 +6965,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -7013,7 +7014,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "sqlbabel-diagnostics 0.178.0",
- "sqlbabel-format",
+ "sqlbabel-format 0.178.0",
  "sqlbabel-semantics 0.178.0",
 ]
 
@@ -7083,17 +7084,6 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-fingerprint"
-version = "0.178.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=c72fc2809095dc054ec9a381ffdb37e88b8a6d51#c72fc2809095dc054ec9a381ffdb37e88b8a6d51"
-dependencies = [
- "sha2 0.10.9",
- "sqlbabel-parse 0.178.0",
- "sqlbabel-syntax 0.178.0",
- "sqlbabel-tokenize 0.178.0",
-]
-
-[[package]]
-name = "sqlbabel-fingerprint"
 version = "0.179.0"
 source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=b8f42fc8bfc12db175f6526a4781949108eaad25#b8f42fc8bfc12db175f6526a4781949108eaad25"
 dependencies = [
@@ -7115,6 +7105,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqlbabel-format"
+version = "0.179.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=b8f42fc8bfc12db175f6526a4781949108eaad25#b8f42fc8bfc12db175f6526a4781949108eaad25"
+dependencies = [
+ "serde_json",
+ "sqlbabel-parse 0.179.0",
+ "sqlbabel-syntax 0.179.0",
+ "sqlbabel-tokenize 0.179.0",
+]
+
+[[package]]
 name = "sqlbabel-parse"
 version = "0.178.0"
 source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=c72fc2809095dc054ec9a381ffdb37e88b8a6d51#c72fc2809095dc054ec9a381ffdb37e88b8a6d51"
@@ -7124,10 +7125,7 @@ dependencies = [
  "sqlbabel-syntax-clickhouse 0.178.0",
  "sqlbabel-syntax-databricks 0.178.0",
  "sqlbabel-syntax-duckdb 0.178.0",
- "sqlbabel-syntax-postgres 0.178.0",
  "sqlbabel-syntax-snowflake 0.178.0",
- "sqlbabel-syntax-sqlite 0.178.0",
- "sqlbabel-syntax-sqlserver 0.178.0",
 ]
 
 [[package]]
@@ -7140,10 +7138,10 @@ dependencies = [
  "sqlbabel-syntax-clickhouse 0.179.0",
  "sqlbabel-syntax-databricks 0.179.0",
  "sqlbabel-syntax-duckdb 0.179.0",
- "sqlbabel-syntax-postgres 0.179.0",
+ "sqlbabel-syntax-postgres",
  "sqlbabel-syntax-snowflake 0.179.0",
- "sqlbabel-syntax-sqlite 0.179.0",
- "sqlbabel-syntax-sqlserver 0.179.0",
+ "sqlbabel-syntax-sqlite",
+ "sqlbabel-syntax-sqlserver",
 ]
 
 [[package]]
@@ -7293,15 +7291,6 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-postgres"
-version = "0.178.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=c72fc2809095dc054ec9a381ffdb37e88b8a6d51#c72fc2809095dc054ec9a381ffdb37e88b8a6d51"
-dependencies = [
- "sqlbabel-syntax 0.178.0",
- "stacker",
-]
-
-[[package]]
-name = "sqlbabel-syntax-postgres"
 version = "0.179.0"
 source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=b8f42fc8bfc12db175f6526a4781949108eaad25#b8f42fc8bfc12db175f6526a4781949108eaad25"
 dependencies = [
@@ -7339,29 +7328,10 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-sqlite"
-version = "0.178.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=c72fc2809095dc054ec9a381ffdb37e88b8a6d51#c72fc2809095dc054ec9a381ffdb37e88b8a6d51"
-dependencies = [
- "sqlbabel-syntax 0.178.0",
- "stacker",
-]
-
-[[package]]
-name = "sqlbabel-syntax-sqlite"
 version = "0.179.0"
 source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=b8f42fc8bfc12db175f6526a4781949108eaad25#b8f42fc8bfc12db175f6526a4781949108eaad25"
 dependencies = [
  "sqlbabel-syntax 0.179.0",
- "stacker",
-]
-
-[[package]]
-name = "sqlbabel-syntax-sqlserver"
-version = "0.178.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=c72fc2809095dc054ec9a381ffdb37e88b8a6d51#c72fc2809095dc054ec9a381ffdb37e88b8a6d51"
-dependencies = [
- "sqlbabel-syntax 0.178.0",
- "sqlbabel-tokenize 0.178.0",
  "stacker",
 ]
 
@@ -7410,7 +7380,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "sqlbabel-fingerprint 0.179.0",
+ "sqlbabel-fingerprint",
  "sqlbabel-parse 0.179.0",
  "sqlbabel-semantics 0.179.0",
  "sqlbabel-syntax 0.179.0",
@@ -7418,9 +7388,9 @@ dependencies = [
  "sqlbabel-syntax-clickhouse 0.179.0",
  "sqlbabel-syntax-databricks 0.179.0",
  "sqlbabel-syntax-duckdb 0.179.0",
- "sqlbabel-syntax-postgres 0.179.0",
- "sqlbabel-syntax-sqlite 0.179.0",
- "sqlbabel-syntax-sqlserver 0.179.0",
+ "sqlbabel-syntax-postgres",
+ "sqlbabel-syntax-sqlite",
+ "sqlbabel-syntax-sqlserver",
  "sqlbabel-tokenize 0.179.0",
  "sqlbuild-attachments",
  "sqlbuild-cache",
@@ -7692,7 +7662,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
- "sqlbabel-fingerprint 0.179.0",
+ "sqlbabel-fingerprint",
  "sqlbuild-core",
  "sqlbuild-model-config",
  "sqlbuild-recall",
@@ -8165,44 +8135,44 @@ dependencies = [
 
 [[package]]
 name = "sqlclean"
-version = "0.37.0"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=9760f823b2f1f91571a081f1850097bf4a1a1773#9760f823b2f1f91571a081f1850097bf4a1a1773"
+version = "0.39.0"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=a3126128e9b027e65e7e59594ea869fbce352984#a3126128e9b027e65e7e59594ea869fbce352984"
 dependencies = [
  "rayon",
  "rustc-hash",
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "sqlbabel-fingerprint 0.178.0",
- "sqlbabel-format",
- "sqlbabel-parse 0.178.0",
- "sqlbabel-syntax 0.178.0",
- "sqlbabel-syntax-sqlserver 0.178.0",
- "sqlbabel-tokenize 0.178.0",
+ "sqlbabel-fingerprint",
+ "sqlbabel-format 0.179.0",
+ "sqlbabel-parse 0.179.0",
+ "sqlbabel-syntax 0.179.0",
+ "sqlbabel-syntax-sqlserver",
+ "sqlbabel-tokenize 0.179.0",
  "sqlclean-lint",
 ]
 
 [[package]]
 name = "sqlclean-lint"
-version = "0.37.0"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=9760f823b2f1f91571a081f1850097bf4a1a1773#9760f823b2f1f91571a081f1850097bf4a1a1773"
+version = "0.39.0"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=a3126128e9b027e65e7e59594ea869fbce352984#a3126128e9b027e65e7e59594ea869fbce352984"
 dependencies = [
  "rayon",
  "serde",
  "serde_json",
- "sqlbabel-parse 0.178.0",
- "sqlbabel-semantics 0.178.0",
- "sqlbabel-syntax 0.178.0",
- "sqlbabel-tokenize 0.178.0",
+ "sqlbabel-parse 0.179.0",
+ "sqlbabel-semantics 0.179.0",
+ "sqlbabel-syntax 0.179.0",
+ "sqlbabel-tokenize 0.179.0",
  "sqlclean-rules",
 ]
 
 [[package]]
 name = "sqlclean-rules"
-version = "0.37.0"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=9760f823b2f1f91571a081f1850097bf4a1a1773#9760f823b2f1f91571a081f1850097bf4a1a1773"
+version = "0.39.0"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=a3126128e9b027e65e7e59594ea869fbce352984#a3126128e9b027e65e7e59594ea869fbce352984"
 dependencies = [
- "sqlbabel-syntax 0.178.0",
+ "sqlbabel-syntax 0.179.0",
 ]
 
 [[package]]
@@ -8496,7 +8466,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "psm",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -8621,10 +8591,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -9079,7 +9049,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
 dependencies = [
  "memoffset",
  "tempfile",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -9493,7 +9463,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
@@ -10114,7 +10084,7 @@ dependencies = [
  "memchr",
  "nix 0.31.3",
  "typed-path",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
  "zeroize",
  "zopfli",
 ]
