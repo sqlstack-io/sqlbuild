@@ -240,6 +240,51 @@ def test_given_snowflake_syntax_error_when_compiling_then_compile_fails_with_an_
     assert codes, compiled.stdout + compiled.stderr
 
 
+def _nested(depth: int) -> str:
+    """A query whose one value sits inside `depth` pairs of parentheses."""
+
+    return f"SELECT {'(' * depth}1{')' * depth} AS x"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DialectSyntaxCompileE2ETestCase(
+            description="DuckDB runs nesting deeper than its parser's guard",
+            adapter="duckdb",
+            models={"deep": dialect_syntax_model("Deep.", _nested(250))},
+            expected_exit_code=0,
+            expected_codes=("P026",),
+            expected_column_counts={},
+        ),
+        DialectSyntaxCompileE2ETestCase(
+            description="BigQuery nesting past its parser's guard is no syntax verdict",
+            adapter="bigquery",
+            models={"deep": dialect_syntax_model("Deep.", _nested(700))},
+            expected_exit_code=0,
+            expected_codes=("P026",),
+            expected_column_counts={},
+        ),
+        DialectSyntaxCompileE2ETestCase(
+            description="Snowflake nesting past its parser's guard is no syntax verdict",
+            adapter="snowflake",
+            models={"deep": dialect_syntax_model("Deep.", _nested(700))},
+            expected_exit_code=0,
+            expected_codes=("P026",),
+            expected_column_counts={},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_sql_the_parser_declines_without_a_syntax_verdict_when_compiling_then_it_only_warns(
+    test_case: DialectSyntaxCompileE2ETestCase, tmp_path: Path
+) -> None:
+    compiled, codes, _ = compile_dialect_syntax_project(test_case, tmp_path)
+
+    assert compiled.returncode == test_case.expected_exit_code, compiled.stdout + compiled.stderr
+    assert codes == test_case.expected_codes
+
+
 @pytest.mark.xfail(
     strict=True,
     reason="Native Snowflake parse errors carry no syntax flag, so a bare VALUES CTE reports P026",
