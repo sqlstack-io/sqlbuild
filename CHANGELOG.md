@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.431.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.430.0...v0.431.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* run no configurable Rule until [rules] select names it ([#2939](https://github.com/sqlstack-io/sqlbuild/issues/2939))
+* apply the server's cli_session_minutes to CLI sessions ([#2944](https://github.com/sqlstack-io/sqlbuild/issues/2944))
+
+### Features
+
+* run no configurable Rule until [rules] select names it ([#2939](https://github.com/sqlstack-io/sqlbuild/issues/2939)) ([1d60414](https://github.com/sqlstack-io/sqlbuild/commit/1d604147ff76e9bb27e9f95b3512272dfd45fb54))
+
+
+### Bug Fixes
+
+* apply the server's cli_session_minutes to CLI sessions ([#2944](https://github.com/sqlstack-io/sqlbuild/issues/2944)) ([b8fc1c5](https://github.com/sqlstack-io/sqlbuild/commit/b8fc1c55e0509a1404644a2e7b5b7ef82a597bc5))
+* **ui:** share one change-feed stream among tabs and keep hidden tabs from reading ([#2949](https://github.com/sqlstack-io/sqlbuild/issues/2949)) ([1d66064](https://github.com/sqlstack-io/sqlbuild/commit/1d66064e1188a48da8c253330a4f6e765d4d9179))
+
 ## [0.430.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.429.0...v0.430.0) (2027-01-02)
 
 
