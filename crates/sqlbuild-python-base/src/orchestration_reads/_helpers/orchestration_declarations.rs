@@ -80,7 +80,8 @@ pub(crate) fn run_resources(
     name: &str,
     written: &serde_json::Map<String, Value>,
 ) -> PyResult<RunResources> {
-    let invalid = |reason: String| PyValueError::new_err(format!("job {name} resources: {reason}"));
+    let invalid =
+        |reason: String| PyValueError::new_err(format!("job {name} container_limits: {reason}"));
     let resources: RunResources = serde_json::from_value(Value::Object(written.clone()))
         .map_err(|error| invalid(error.to_string()))?;
     resources

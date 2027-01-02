@@ -226,8 +226,8 @@ fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors()
             ),
             expected_sources: parse_error(
                 "/project/sources/shop.yml source 'orders' is filled by the load 'lake', \
-                 so it can't set schema; the load writes into the target's loader_schema, or its \
-                 own destination_schema",
+                 so it can't set schema; the load writes into its own destination_schema, or the \
+                 target's loader_schema",
             ),
         },
         SourcesDocumentTestCase {
@@ -256,8 +256,8 @@ fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors()
             ),
             expected_sources: parse_error(
                 "/project/sources/shop.yml source 'shop__orders' is filled by the load 'shop', \
-                 so it can't set schema; the load writes into the target's loader_schema, or its \
-                 own destination_schema",
+                 so it can't set schema; the load writes into its own destination_schema, or the \
+                 target's loader_schema",
             ),
         },
         SourcesDocumentTestCase {

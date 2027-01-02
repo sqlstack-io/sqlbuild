@@ -287,8 +287,9 @@ loading), or `--reload` (`ctx.is_reload = True`).
 
 ### Source deferral
 
-`loader_schema` controls where a target's loaders write; `defer_sources_to` optionally redirects
-`__source()` and Python `source()` reads to another target without changing loader writes:
+`loader_schema` controls where a target's loads and loaders write; `defer_sources_to` optionally
+redirects `__source()` and Python `source()` reads of the sources they fill to another target,
+without changing where they write:
 
 ```toml
 [targets.dev]
@@ -302,7 +303,14 @@ loader_schema = "raw_prod"
 ```
 
 With this config, `sqb load --target dev` writes to `raw_dev`, while dev models read `raw_prod`.
-Two targets on the same database cannot share a managed-loader write schema.
+Cursor bounds and freshness checks read the same table as the models.
+
+- A source a [load](/docs/concepts/sources#loads) fills reads the schema the load writes into on
+  the other target: the load's own `destination_schema`, then that target's `loader_schema`, then
+  its `schema`.
+- Finding that table never lists the load's files or needs its connection's credentials, so
+  `sqb build --no-load` works without them.
+- Two targets on the same database cannot share a managed-loader write schema.
 
 ## Loader and transformer roles
 

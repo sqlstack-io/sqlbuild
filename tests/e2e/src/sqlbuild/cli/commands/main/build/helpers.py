@@ -3911,3 +3911,84 @@ def compiled_sql_files(project_dir: Path) -> dict[str, str]:
         path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
         for path in sorted(root.rglob("*.sql"))
     }
+
+
+# The DuckShop edge case whose models read a load's table, deferred to another target.
+DEFERRED_READS_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/loads/deferred_reads"
+# The edge case's models, each reading the source `lake__orders`.
+DEFERRED_READS_MODELS: tuple[str, ...] = ("order_totals.sql", "order_ids.sql", "daily_orders.sql")
+# No source credentials at all, so a read that lists the lake's files fails.
+NO_SOURCE_CREDENTIALS: dict[str, str] = {
+    "AWS_ACCESS_KEY_ID": "",
+    "AWS_SECRET_ACCESS_KEY": "",
+    "AWS_SESSION_TOKEN": "",
+    "AWS_SHARED_CREDENTIALS_FILE": "/nonexistent",
+    "AWS_CONFIG_FILE": "/nonexistent",
+    "AWS_EC2_METADATA_DISABLED": "true",
+}
+
+
+def deferred_reads_project(
+    tmp_path: Path, *, sources: tuple[str, str], toml: str, extra_files: dict[str, str]
+) -> Path:
+    """The edge case's sources file and models, reading the named source, with `extra_files`
+    copied from the edge case to their project paths."""
+
+    sources_file, source_name = sources
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": toml,
+        "sql/sources/lake.yml": (DEFERRED_READS_FIXTURE / sources_file).read_text(encoding="utf-8"),
+    }
+    for name in DEFERRED_READS_MODELS:
+        text: str = (DEFERRED_READS_FIXTURE / name).read_text(encoding="utf-8")
+        text = text.replace('__source("lake__orders")', f'__source("{source_name}")')
+        files[f"sql/models/{name}"] = text.replace(
+            "cursor_inputs (lake__orders", f"cursor_inputs ({source_name}"
+        )
+    for fixture_name, project_path in extra_files.items():
+        files[project_path] = (DEFERRED_READS_FIXTURE / fixture_name).read_text(encoding="utf-8")
+    return prepare_inline_project(tmp_path=tmp_path, project_name="shop", repo_files=files)
+
+
+def sqb_without_source_credentials(
+    project_dir: Path, *command: str
+) -> subprocess.CompletedProcess[str]:
+    """`sqb --no-color <command>` on `project_dir`, with no source credentials set."""
+
+    return run_sqb(
+        command=("--no-color", *command), project_dir=project_dir, env=NO_SOURCE_CREDENTIALS
+    )
+
+
+def deferred_reads_models(
+    db_path: Path, schema: str
+) -> tuple[tuple[int, int], tuple[int, ...], tuple[int, ...]]:
+    """`order_totals`' row, and the ids `order_ids` and `daily_orders` hold, in `schema`."""
+
+    totals: list[tuple[int, int]] = query_duckdb(
+        db_path=db_path, sql=f"SELECT order_count, total_amount FROM {schema}.order_totals"
+    )
+    order_ids: list[tuple[int]] = query_duckdb(
+        db_path=db_path, sql=f"SELECT id FROM {schema}.order_ids ORDER BY id"
+    )
+    daily_ids: list[tuple[int]] = query_duckdb(
+        db_path=db_path, sql=f"SELECT id FROM {schema}.daily_orders ORDER BY id"
+    )
+    return totals[0], tuple(row[0] for row in order_ids), tuple(row[0] for row in daily_ids)
+
+
+def tables_named(db_path: Path, name: str) -> tuple[tuple[str, int], ...]:
+    """Each schema holding a table called `name`, with its row count, by schema."""
+
+    schemas: list[tuple[str]] = query_duckdb(
+        db_path=db_path,
+        sql=f"SELECT table_schema FROM information_schema.tables WHERE table_name = '{name}' "
+        "ORDER BY 1",
+    )
+    counts: list[tuple[str, int]] = []
+    for (schema,) in schemas:
+        rows: list[tuple[int]] = query_duckdb(
+            db_path=db_path, sql=f"SELECT count(*) FROM {schema}.{name}"
+        )
+        counts.append((schema, rows[0][0]))
+    return tuple(counts)

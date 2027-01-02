@@ -371,6 +371,8 @@ pub struct SnapshotRequest<'py> {
     pub(crate) full_refresh_model_names: Bound<'py, PyAny>,
     pub(crate) on_progress: Bound<'py, PyAny>,
     pub(crate) deferred_locations: Bound<'py, PyAny>,
+    /// The other target's relation of each deferred source the cursor models read, by source name.
+    pub(crate) deferred_source_relations: HashMap<String, String>,
     pub(crate) cursor_scope: Bound<'py, PyAny>,
     /// Python nodes' `(database, schema)`; their fingerprints are read there too. `None` when unknown.
     pub(crate) node_results_locations: Option<Vec<(Option<String>, Option<String>)>>,
