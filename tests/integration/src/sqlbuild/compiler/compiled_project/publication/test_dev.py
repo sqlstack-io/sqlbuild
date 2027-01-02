@@ -7,7 +7,7 @@ import sqlite3
 import subprocess
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import islice, pairwise
 from pathlib import Path
 from typing import Any
@@ -29,6 +29,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     DevelopmentDiscoveryTestCase,
     DevelopmentExposureTestCase,
     DevelopmentInvalidEnvFileTestCase,
+    DevelopmentPruneTestCase,
     DevelopmentSecretReloadTestCase,
     DevelopmentTestCase,
     DevelopmentWarningTestCase,
@@ -46,6 +47,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     wait_for_connection_health,
     wait_for_development_ready,
     wait_for_generation,
+    wait_for_generation_after,
     wait_for_log,
     wait_for_run,
     wait_for_warehouse_sync_health,
@@ -549,3 +551,111 @@ def test_given_an_unusable_allowed_host_when_development_starts_then_it_is_refus
     )
     assert started.returncode == test_case.expected_exit_code, started.stderr
     assert "--allow-host" in started.stderr
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Unix signal and process ownership contract")
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DevelopmentPruneTestCase(
+            "copies past the seven days kept",
+            8,
+            "ran\nran\n",
+            "written beside the asset",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_aged_snapshot_copies_when_development_prunes_them_then_run_outputs_survive(
+    test_case: DevelopmentPruneTestCase, tmp_path: Path
+) -> None:
+    project: Path = tmp_path / "project"
+    write_files(
+        project_dir=project,
+        files={
+            "sqlbuild_project.toml": (
+                'name = "outputs"\nadapter = "duckdb"\ndefault_target = "development"\n'
+                '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+                '[targets.development]\nschema = "main"\n'
+            ),
+            "python/nodes/write_output/asset.py": (
+                "from pathlib import Path\n\n"
+                "from sqlbuild.assets import AssetContext, asset\n\n\n"
+                "@asset\n"
+                "def write_output(ctx: AssetContext) -> None:\n"
+                '    """Append a line under the working directory and write a file beside this one."""\n'
+                "    out = Path('outputs/result.txt')\n"
+                "    out.parent.mkdir(exist_ok=True)\n"
+                "    with out.open('a') as handle:\n"
+                "        handle.write('ran\\n')\n"
+                "    Path(__file__).with_name('beside.txt').write_text('written beside the asset')\n"
+            ),
+            "orchestration/jobs/write_output_job.toml": (
+                'name = "write_output_job"\ndescription = "Write the outputs."\n'
+                'select = "write_output"\n'
+            ),
+            ".gitignore": "outputs/\npython/nodes/write_output/beside.txt\n",
+        },
+    )
+    job_file: Path = project / "orchestration/jobs/write_output_job.toml"
+    control: Path = project / ".sqlbuild/control.sqlite3"
+    executable: str = str(Path(sys.executable).with_name("sqb"))
+    environment: dict[str, str] = dict(os.environ)
+    for name in ("SQLBUILD_PLATFORM_WEBHOOK_URL", "SQLBUILD_CONTROL_DATABASE_URL"):
+        _ = environment.pop(name, None)
+    admin: dict[str, str] = environment | {"SQLBUILD_CONTROL_DATABASE_URL": str(control)}
+    log: Path = tmp_path / "development.log"
+    output: Path = tmp_path / "development.stdout"
+    arguments: list[str] = [executable, "dev", "--project-dir", str(project), "--port", "0"]
+    copies: list[Path] = []
+    with location_process(arguments, log, output, env=environment) as process:
+        url, identity = wait_for_development_ready(process, log)
+        api: SnapshotApi = SnapshotApi(url, identity, "local-development")
+        generation: int = wait_for_generation(api, "development", 1, process, log)["record"][
+            "generation"
+        ]
+        for edit in ("Write the outputs again.", "Write the outputs once more."):
+            run_id: str = request_identified_run(
+                executable, project, identity, admin, job="write_output_job"
+            )
+            assert wait_for_run(api, process, log, run_id=run_id)["status"] == "success", (
+                log.read_text()
+            )
+            with sqlite3.connect(control) as connection:
+                snapshot_id, generation = connection.execute(
+                    "SELECT s.snapshot_id, s.generation FROM sqb_runs r "
+                    "JOIN sqb_snapshots s ON s.snapshot_id = r.snapshot_id WHERE r.run_id = ?",
+                    (run_id,),
+                ).fetchone()
+            copies.append(project / ".sqlbuild/snapshots" / identity / snapshot_id)
+            # A newer generation leaves the run's snapshot no longer current.
+            _ = job_file.write_text(
+                f'name = "write_output_job"\ndescription = "{edit}"\nselect = "write_output"\n'
+            )
+            generation = wait_for_generation_after(api, "development", generation, process, log)
+    assert all(copy.is_dir() for copy in copies), copies
+    aged: str = (datetime.now(UTC) - timedelta(days=test_case.aged_days)).strftime(
+        "%Y-%m-%dT%H:%M:%S.%fZ"
+    )
+    with sqlite3.connect(control) as connection:
+        _ = connection.execute(
+            "UPDATE sqb_snapshots SET published_at = ? "
+            "WHERE snapshot_id NOT IN (SELECT snapshot_id FROM sqb_current_snapshots)",
+            (aged,),
+        )
+        _ = connection.execute("UPDATE sqb_runs SET ended_at = ?", (aged,))
+        _ = connection.execute("DELETE FROM sqb_scheduler_lease")
+
+    with location_process(arguments, log, output, env=environment) as restarted:
+        _ = wait_for_development_ready(restarted, log)
+        deadline: float = time.monotonic() + 30
+        # Both runs' copies are past the 7 days the prune keeps, so it removes them on start.
+        while any(copy.exists() for copy in copies):
+            assert restarted.poll() is None, log.read_text()
+            assert time.monotonic() < deadline, f"Aged copies were not pruned: {log.read_text()}"
+            time.sleep(0.1)
+
+    assert (project / "outputs/result.txt").read_text() == test_case.expected_result
+    assert (
+        project / "python/nodes/write_output/beside.txt"
+    ).read_text() == test_case.expected_beside

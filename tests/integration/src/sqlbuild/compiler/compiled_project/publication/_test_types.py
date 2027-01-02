@@ -1311,6 +1311,16 @@ class DevelopmentSecretReloadTestCase:
 
 
 @dataclass(frozen=True)
+class DevelopmentPruneTestCase:
+    description: str
+    # How long ago every run ended and every snapshot but the current one was published.
+    aged_days: int
+    # The file the asset appends to under the working directory, and the one beside the asset.
+    expected_result: str
+    expected_beside: str
+
+
+@dataclass(frozen=True)
 class LocationCantRunTestCase:
     description: str
     # The plan request's settings, such as variables that make the location compile again.
