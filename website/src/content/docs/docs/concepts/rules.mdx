@@ -198,9 +198,14 @@ that read SQL support these adapters:
 Where SQLBuild does not parse the dialect yet, `sqb compile` and `sqb rules run` show `L007`
 warnings that name it: one per file for SQL Rules, and one per model or SQL test listing the
 built-in Rules that did not run. `L007` never changes an exit code, including for `sqb plan` and
-`sqb build`: it reports a gap in SQLBuild's dialect support, not a problem in your SQL. A syntax
-error in a supported dialect fails the Rules that read it. With no Rule selected, SQL the parser
-can't read compiles with warning `P026`, and the error shows when the warehouse runs it.
+`sqb build`: it reports a gap in SQLBuild's dialect support, not a problem in your SQL.
+
+Whether or not a Rule is selected, `sqb compile` fails with `P001` on SQL the parser reports as
+invalid. The error gives the file, line and column and the token the parser stopped at, such as
+``(sql/models/orders.sql:5:7): the duckdb parser stops at `AND` ``. Valid SQL the parser doesn't
+read yet, such as `WITH TOTALS` without `GROUP BY` on ClickHouse, compiles with warning `P026`. On
+Snowflake, SQLBuild can't yet tell the two apart, so both compile with `P026` and an error shows
+when the warehouse runs the SQL.
 
 ## When Rules run
 

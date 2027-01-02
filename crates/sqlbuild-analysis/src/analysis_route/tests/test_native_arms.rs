@@ -39,6 +39,7 @@ fn given_model_sql_when_probing_a_dialects_parser_then_only_sql_it_reads_whole_h
                 column: 15,
                 syntax: true,
                 source_offset: Some(14),
+                token: Some("FROM".to_owned()),
             }),
         },
         ArmGapTestCase {
@@ -53,6 +54,7 @@ fn given_model_sql_when_probing_a_dialects_parser_then_only_sql_it_reads_whole_h
                 column: 9,
                 syntax: true,
                 source_offset: Some(24),
+                token: Some("(".to_owned()),
             }),
         },
         ArmGapTestCase {
@@ -67,6 +69,7 @@ fn given_model_sql_when_probing_a_dialects_parser_then_only_sql_it_reads_whole_h
                 column: 1,
                 syntax: false,
                 source_offset: Some(0),
+                token: None,
             }),
         },
         ArmGapTestCase {
@@ -102,6 +105,7 @@ fn given_model_sql_when_probing_a_dialects_parser_then_only_sql_it_reads_whole_h
                 column: 15,
                 syntax: false,
                 source_offset: Some(14),
+                token: None,
             }),
         },
         ArmGapTestCase {
@@ -116,6 +120,7 @@ fn given_model_sql_when_probing_a_dialects_parser_then_only_sql_it_reads_whole_h
                 column: 1,
                 syntax: false,
                 source_offset: Some(0),
+                token: None,
             }),
         },
     ];

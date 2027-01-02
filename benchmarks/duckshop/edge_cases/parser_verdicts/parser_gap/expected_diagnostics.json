@@ -1,0 +1,4 @@
+{
+  "exit_code": 0,
+  "diagnostics": [["P026", "warning", "deep_nesting.sql): the duckdb parser cannot read"]]
+}

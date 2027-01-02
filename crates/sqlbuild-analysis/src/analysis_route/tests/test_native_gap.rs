@@ -1,12 +1,13 @@
+use crate::analysis_route::_helpers::analysis::located_gap::located;
 use crate::analysis_route::main::analysis_route::analysis_route;
 use crate::analysis_route::main::native_gap::native_gap;
 use crate::analysis_route::main::skipped_analysis::skipped_analysis;
 use crate::analysis_route::models::{
-    AnalysisRoute, GapPosition, GapSite, LocatedGap, SnowflakeDialect, TsqlDialect,
+    AnalysisRoute, GapPosition, GapSite, LocatedGap, ParserGap, SnowflakeDialect, TsqlDialect,
 };
 use crate::analysis_route::tests::test_types::{
-    NativeGapTestCase, PivotlessDialect, RouteTestCase, SkippedAnalysisTestCase, TsqlParseTestCase,
-    TsqlTypeTestCase,
+    NativeGapTestCase, PivotlessDialect, RouteTestCase, SkippedAnalysisTestCase,
+    SyntaxTokenTestCase, TsqlParseTestCase, TsqlTypeTestCase,
 };
 use crate::analysis_route::types::NativeDialect;
 use crate::assembly::analysis_session::main::native_dialect::native_dialect;
@@ -147,6 +148,7 @@ fn given_model_sql_when_probing_the_native_parser_then_its_gap_is_located_after_
                 column: 3,
                 syntax: false,
                 source_offset: Some(25),
+                token: None,
             }),
         },
         NativeGapTestCase {
@@ -160,6 +162,7 @@ fn given_model_sql_when_probing_the_native_parser_then_its_gap_is_located_after_
                 column: 46,
                 syntax: false,
                 source_offset: Some(36),
+                token: None,
             }),
         },
         NativeGapTestCase {
@@ -173,6 +176,7 @@ fn given_model_sql_when_probing_the_native_parser_then_its_gap_is_located_after_
                 column: 46,
                 syntax: false,
                 source_offset: None,
+                token: None,
             }),
         },
     ];
@@ -203,6 +207,7 @@ fn given_multibyte_snowflake_text_when_probing_then_the_gap_column_counts_charac
         column,
         syntax: false,
         source_offset: Some(source_offset),
+        token: None,
     };
     let test_cases = [
         NativeGapTestCase {
@@ -246,6 +251,7 @@ fn given_a_located_gap_when_skipping_analysis_then_p026_names_the_model_its_site
                 column: 15,
                 syntax: true,
                 source_offset: Some(14),
+                token: Some("FROM".to_owned()),
             },
             site: GapSite {
                 label: None,
@@ -256,9 +262,8 @@ fn given_a_located_gap_when_skipping_analysis_then_p026_names_the_model_its_site
                 }),
             },
             expected_code: "P001",
-            expected_message: "SQL syntax error in model 'orders' (sql/models/orders.sql): the \
-                               postgres parser cannot read syntax error at line 5, column 18: \
-                               syntax error at or near \"FROM\"",
+            expected_message: "SQL syntax error in model 'orders' (sql/models/orders.sql:5:18): \
+                               the postgres parser stops at `FROM`: syntax error at or near \"FROM\"",
         },
         SkippedAnalysisTestCase {
             description: "a hook gap names the hook and is placed in its statement",
@@ -271,6 +276,7 @@ fn given_a_located_gap_when_skipping_analysis_then_p026_names_the_model_its_site
                 column: 13,
                 syntax: true,
                 source_offset: Some(12),
+                token: Some("WHERE".to_owned()),
             },
             site: GapSite {
                 label: Some("post_hooks[0] sql(\"record_refresh\")"),
@@ -283,8 +289,31 @@ fn given_a_located_gap_when_skipping_analysis_then_p026_names_the_model_its_site
             expected_code: "P001",
             expected_message: "SQL syntax error in model 'customer_totals' post_hooks[0] \
                                sql(\"record_refresh\") (sql/hooks/sql/record_refresh.sql): the duckdb \
-                               parser cannot read Syntax error at or near 'WHERE' at line 1, \
-                               column 13 of its SQL",
+                               parser stops at `WHERE`, line 1, column 13 of its SQL: Syntax error \
+                               at or near 'WHERE'",
+        },
+        SkippedAnalysisTestCase {
+            description: "SQL that ends too soon names the end, placed in the analysed SQL",
+            model: "orders",
+            dialect: "duckdb",
+            gap: LocatedGap {
+                construct: "syntax error at end of input".to_owned(),
+                message: "syntax error at end of input".to_owned(),
+                line: 2,
+                column: 9,
+                syntax: true,
+                source_offset: None,
+                token: None,
+            },
+            site: GapSite {
+                label: None,
+                path: "sql/models/orders.sql",
+                position: GapPosition::Analysed,
+            },
+            expected_code: "P001",
+            expected_message: "SQL syntax error in model 'orders' (sql/models/orders.sql): the duckdb \
+                               parser stops at the end of the SQL, line 2, column 9 of the analysed \
+                               SQL: syntax error at end of input",
         },
         SkippedAnalysisTestCase {
             description: "a gap only the analysed SQL places says so",
@@ -297,6 +326,7 @@ fn given_a_located_gap_when_skipping_analysis_then_p026_names_the_model_its_site
                 column: 3,
                 syntax: false,
                 source_offset: None,
+                token: None,
             },
             site: GapSite {
                 label: None,
@@ -321,6 +351,80 @@ fn given_a_located_gap_when_skipping_analysis_then_p026_names_the_model_its_site
                 test_case.expected_code,
                 test_case.expected_message.to_owned()
             ),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_syntax_error_offset_when_locating_it_then_the_token_there_is_quoted() {
+    let test_cases = [
+        SyntaxTokenTestCase {
+            description: "a word ends at the first character that cannot continue it",
+            sql: "SELECT a FROM t WHERE AND b",
+            offset: 22,
+            expected_token: Some("AND"),
+        },
+        SyntaxTokenTestCase {
+            description: "whitespace before the token is skipped",
+            sql: "SELECT a FROM t WHERE   AND b",
+            offset: 21,
+            expected_token: Some("AND"),
+        },
+        SyntaxTokenTestCase {
+            description: "a string literal is quoted through its closing quote",
+            sql: "SELECT 'a b' 'c d' AS x",
+            offset: 13,
+            expected_token: Some("'c d'"),
+        },
+        SyntaxTokenTestCase {
+            description: "an operator run is one token",
+            sql: "SELECT a <> = b",
+            offset: 12,
+            expected_token: Some("="),
+        },
+        SyntaxTokenTestCase {
+            description: "a two-character operator stays whole",
+            sql: "SELECT a FROM t WHERE <> b",
+            offset: 22,
+            expected_token: Some("<>"),
+        },
+        SyntaxTokenTestCase {
+            description: "other punctuation is one character",
+            sql: "SELECT (1))",
+            offset: 10,
+            expected_token: Some(")"),
+        },
+        SyntaxTokenTestCase {
+            description: "a word after multibyte text is cut at its byte offset",
+            sql: "SELECT 'é' grösse",
+            offset: 12,
+            expected_token: Some("grösse"),
+        },
+        SyntaxTokenTestCase {
+            description: "a long token is cut to forty characters",
+            sql: "SELECT a_very_long_column_name_that_keeps_going_past_forty",
+            offset: 7,
+            expected_token: Some("a_very_long_column_name_that_keeps_going…"),
+        },
+        SyntaxTokenTestCase {
+            description: "an error at the end of the SQL names no token",
+            sql: "SELECT (1",
+            offset: 9,
+            expected_token: None,
+        },
+    ];
+    for test_case in test_cases {
+        let gap = ParserGap {
+            construct: "syntax error".to_owned(),
+            message: "syntax error".to_owned(),
+            offset: test_case.offset,
+            syntax: true,
+        };
+        assert_eq!(
+            located(test_case.sql, gap, None).token.as_deref(),
+            test_case.expected_token,
             "{}",
             test_case.description
         );
@@ -383,6 +487,7 @@ fn given_tsql_model_sql_when_probing_its_parser_then_only_sql_it_reads_whole_has
                 column: 9,
                 syntax: true,
                 source_offset: Some(19),
+                token: Some("(".to_owned()),
             }),
         },
         NativeGapTestCase {
@@ -396,6 +501,7 @@ fn given_tsql_model_sql_when_probing_its_parser_then_only_sql_it_reads_whole_has
                 column: 24,
                 syntax: true,
                 source_offset: Some(23),
+                token: Some("5".to_owned()),
             }),
         },
         NativeGapTestCase {
@@ -409,6 +515,7 @@ fn given_tsql_model_sql_when_probing_its_parser_then_only_sql_it_reads_whole_has
                 column: 1,
                 syntax: false,
                 source_offset: Some(0),
+                token: None,
             }),
         },
     ];

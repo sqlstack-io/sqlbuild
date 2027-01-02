@@ -1,0 +1,6 @@
+extra_paths = ["expected_diagnostics.json"]
+name = "orders"
+adapter = "duckdb"
+
+[connection]
+database = "warehouse.duckdb"

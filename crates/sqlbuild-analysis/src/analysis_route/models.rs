@@ -65,6 +65,8 @@ pub struct LocatedGap {
     pub syntax: bool,
     /// The gap's character offset in the SQL as checked, before normalisation, when its text holds.
     pub source_offset: Option<usize>,
+    /// For a syntax error, the token the parser stopped at; `None` at the end of the SQL.
+    pub token: Option<String>,
 }
 
 /// Where P026 places a gap.

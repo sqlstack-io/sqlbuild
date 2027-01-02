@@ -97,6 +97,13 @@ DIALECT_SYNTAX_CONNECTIONS: dict[str, str] = {
     "bigquery": (
         '[connection]\nproject = "example"\n\n[defaults]\ndatabase = "example"\nschema = "marts"\n'
     ),
+    "sqlserver": (
+        '[connection]\nhost = "localhost"\n\n'
+        '[defaults]\ndatabase = "warehouse"\nschema = "analytics"\n'
+    ),
+    "postgres": (
+        '[connection]\nhost = "localhost"\n\n[defaults]\ndatabase = "shop"\nschema = "marts"\n'
+    ),
 }
 REUSE_LOGGER_NAME: str = "sqlbuild.compile.reuse"
 _DBT_SHAPED_SQL_SIZE_PROFILE: tuple[tuple[float, int], ...] = (

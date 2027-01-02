@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
+import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -13,6 +16,9 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     compile_dialect_syntax_project,
     dialect_syntax_model,
 )
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import REPO_ROOT, run_sqb
+
+_PARSER_VERDICTS: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/parser_verdicts"
 
 
 @pytest.mark.parametrize(
@@ -273,6 +279,52 @@ def _nested(depth: int) -> str:
             expected_codes=("P026",),
             expected_column_counts={},
         ),
+        DialectSyntaxCompileE2ETestCase(
+            description="ClickHouse WITH TOTALS without GROUP BY is a parser gap",
+            adapter="clickhouse",
+            models={
+                "totals": dialect_syntax_model(
+                    "Totals.", "SELECT count() AS n FROM numbers(3) WITH TOTALS"
+                )
+            },
+            expected_exit_code=0,
+            expected_codes=("P026",),
+            expected_column_counts={},
+        ),
+        DialectSyntaxCompileE2ETestCase(
+            description="ClickHouse star EXCEPT with a pattern is a parser gap",
+            adapter="clickhouse",
+            models={
+                "kept": dialect_syntax_model(
+                    "Kept.", "SELECT * EXCEPT('^b') FROM (SELECT 1 AS a, 2 AS b)"
+                )
+            },
+            expected_exit_code=0,
+            expected_codes=("P026",),
+            expected_column_counts={},
+        ),
+        DialectSyntaxCompileE2ETestCase(
+            description="SQL Server GROUP BY WITH ROLLUP is a parser gap",
+            adapter="sqlserver",
+            models={
+                "rollup": dialect_syntax_model(
+                    "Rollup.",
+                    "SELECT o.grp, COUNT(*) AS n FROM (SELECT 'a' AS grp) AS o "
+                    "GROUP BY o.grp WITH ROLLUP",
+                )
+            },
+            expected_exit_code=0,
+            expected_codes=("P026",),
+            expected_column_counts={},
+        ),
+        DialectSyntaxCompileE2ETestCase(
+            description="SQL Server bit shift operators are a parser gap",
+            adapter="sqlserver",
+            models={"shifted": dialect_syntax_model("Shifted.", "SELECT 1 << 2 AS x")},
+            expected_exit_code=0,
+            expected_codes=("P026",),
+            expected_column_counts={},
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -283,6 +335,79 @@ def test_given_sql_the_parser_declines_without_a_syntax_verdict_when_compiling_t
 
     assert compiled.returncode == test_case.expected_exit_code, compiled.stdout + compiled.stderr
     assert codes == test_case.expected_codes
+
+
+_MISPLACED_AND: str = "SELECT t.x AS id\nFROM (SELECT 1 AS x) AS t\nWHERE AND t.x = 1"
+
+
+def _syntax_error_case(
+    adapter: str, sql: str, expected_message_part: str
+) -> DialectSyntaxCompileE2ETestCase:
+    return DialectSyntaxCompileE2ETestCase(
+        description=f"{adapter}: {expected_message_part}",
+        adapter=adapter,
+        models={"orders": dialect_syntax_model("Orders.", sql)},
+        expected_exit_code=1,
+        expected_codes=("P001",),
+        expected_column_counts={},
+        expected_message_part=expected_message_part,
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        _syntax_error_case(
+            "duckdb", _MISPLACED_AND, "orders.sql:4:7): the duckdb parser stops at `AND`"
+        ),
+        _syntax_error_case(
+            "postgres", _MISPLACED_AND, "orders.sql:4:7): the postgres parser stops at `AND`"
+        ),
+        _syntax_error_case(
+            "bigquery", _MISPLACED_AND, "orders.sql:4:7): the bigquery parser stops at `AND`"
+        ),
+        _syntax_error_case(
+            "sqlserver", _MISPLACED_AND, "orders.sql:4:7): the tsql parser stops at `AND`"
+        ),
+        _syntax_error_case(
+            "clickhouse", _MISPLACED_AND, "orders.sql:4:11): the clickhouse parser stops at `t`"
+        ),
+        _syntax_error_case(
+            "sqlserver",
+            "SELECT t.x AS id,\n  LENGTH(t.x) AS n\nFROM (SELECT 'a' AS x) AS t",
+            "orders.sql:3:9): the tsql parser stops at `(`: not a recognized built-in function name",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_sql_the_parser_reports_as_invalid_when_compiling_then_p001_places_the_token(
+    test_case: DialectSyntaxCompileE2ETestCase, tmp_path: Path
+) -> None:
+    compiled, codes, _ = compile_dialect_syntax_project(test_case, tmp_path)
+
+    assert compiled.returncode == test_case.expected_exit_code, compiled.stdout + compiled.stderr
+    assert codes == test_case.expected_codes
+    assert test_case.expected_message_part in compiled.stdout, compiled.stdout
+
+
+@pytest.mark.parametrize("case", ["syntax_error", "parser_gap"])
+def test_given_duckshop_parser_verdicts_when_compiling_then_only_invalid_sql_fails(
+    case: str, tmp_path: Path
+) -> None:
+    fixture: Path = _PARSER_VERDICTS / case
+    _ = shutil.copytree(fixture, tmp_path, dirs_exist_ok=True)
+    expected: dict[str, Any] = json.loads(
+        (fixture / "expected_diagnostics.json").read_text(encoding="utf-8")
+    )
+
+    compiled = run_sqb(command=("--no-color", "compile", "--json"), project_dir=tmp_path)
+
+    diagnostics: list[dict[str, str]] = json.loads(compiled.stdout)["diagnostics"]
+    assert compiled.returncode == expected["exit_code"], compiled.stdout + compiled.stderr
+    assert [
+        (item["code"], item["severity"], message_part in item["message"])
+        for item, (_, _, message_part) in zip(diagnostics, expected["diagnostics"], strict=True)
+    ] == [(code, severity, True) for code, severity, _ in expected["diagnostics"]], compiled.stdout
 
 
 @pytest.mark.xfail(

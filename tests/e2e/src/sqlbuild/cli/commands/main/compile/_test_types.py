@@ -1477,6 +1477,7 @@ class DialectSyntaxCompileE2ETestCase:
     expected_codes: tuple[str, ...]
     expected_column_counts: dict[str, int]
     selected_rules: tuple[str, ...] = ()
+    expected_message_part: str = ""
 
 
 @dataclass(frozen=True)

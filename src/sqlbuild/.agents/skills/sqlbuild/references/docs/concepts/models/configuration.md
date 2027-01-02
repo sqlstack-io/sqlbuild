@@ -270,8 +270,9 @@ when that test or audit SQL cannot be parsed, otherwise compile reports `P009` a
 `require_sql_analysis` itself can only be set in `sqlbuild_project.toml`. `--no-sql-analysis` still
 turns analysis off for one run, including the checks on audits, SQL tests and SQL hooks.
 
-When the parser cannot read a model, the `P001` syntax error shows the exact MODEL header entry
-(`sql_analysis false,`) and asks you to report the SQL so the parser can support it.
+When the parser reports a model's SQL as invalid, the `P001` error names the file, line, column and
+token where the parser stopped. If the SQL is valid for your warehouse, it shows the exact MODEL
+header entry (`sql_analysis false,`) and asks you to report the SQL so the parser can support it.
 
 ## Table fields
 

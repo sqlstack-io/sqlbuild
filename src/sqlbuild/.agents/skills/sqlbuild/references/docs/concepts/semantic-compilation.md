@@ -183,4 +183,4 @@ To allow those opt-outs only for SQL the parser can't read, set
 | B301 | Incompatible declared metadata, audit or UDF argument type |
 | B302 | Unknown SQL-test fixture or expected column |
 | B303 | Scenario ref fixture value that can't convert to the type the model's enforced contract declares |
-| P001 | SQL the parser can't read, including in audits and tests |
+| P001 | SQL the parser reports as invalid, including in audits and tests |
