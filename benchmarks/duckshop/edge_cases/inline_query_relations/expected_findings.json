@@ -1,0 +1,6 @@
+{
+  "findings": [
+    ["SQLCLEAN039", "sql/models/derived_table.sql", 4, 7],
+    ["SQLCLEAN039", "sql/models/joined_derived_table.sql", 5, 7]
+  ]
+}

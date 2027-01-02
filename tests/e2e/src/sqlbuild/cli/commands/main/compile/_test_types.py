@@ -1477,7 +1477,18 @@ class DialectSyntaxCompileE2ETestCase:
     expected_exit_code: int
     expected_codes: tuple[str, ...]
     expected_column_counts: dict[str, int]
-    ignored_rules: tuple[str, ...] = ()
+    selected_rules: tuple[str, ...] = ()
+    expected_message_part: str = ""
+
+
+@dataclass(frozen=True)
+class ParserVerdictsE2ETestCase:
+    """A DuckShop parser-verdict project and the diagnostics its compile reports, in order."""
+
+    description: str
+    fixture: str
+    expected_exit_code: int
+    expected_diagnostics: tuple[tuple[str, str, str], ...]
 
 
 @dataclass(frozen=True)

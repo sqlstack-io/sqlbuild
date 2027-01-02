@@ -167,6 +167,7 @@ fn given_clickhouse_model_sql_when_probing_the_native_parser_then_only_unreadabl
                 column: 15,
                 syntax: false,
                 source_offset: Some(37),
+                token: None,
             }),
         },
         NativeGapTestCase {
@@ -180,6 +181,7 @@ fn given_clickhouse_model_sql_when_probing_the_native_parser_then_only_unreadabl
                 column: 18,
                 syntax: true,
                 source_offset: Some(17),
+                token: Some("t".to_owned()),
             }),
         },
         NativeGapTestCase {
@@ -193,6 +195,7 @@ fn given_clickhouse_model_sql_when_probing_the_native_parser_then_only_unreadabl
                 column: 1,
                 syntax: false,
                 source_offset: Some(0),
+                token: None,
             }),
         },
     ];

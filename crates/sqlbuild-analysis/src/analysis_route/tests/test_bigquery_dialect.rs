@@ -42,6 +42,7 @@ fn given_bigquery_model_sql_when_probing_its_parser_then_only_sql_it_reads_whole
                 column: 15,
                 syntax: true,
                 source_offset: Some(14),
+                token: Some("FROM".to_owned()),
             }),
         },
         NativeGapTestCase {
@@ -55,6 +56,7 @@ fn given_bigquery_model_sql_when_probing_its_parser_then_only_sql_it_reads_whole
                 column: 1,
                 syntax: false,
                 source_offset: Some(0),
+                token: None,
             }),
         },
         NativeGapTestCase {
@@ -68,6 +70,7 @@ fn given_bigquery_model_sql_when_probing_its_parser_then_only_sql_it_reads_whole
                 column: 1,
                 syntax: false,
                 source_offset: Some(0),
+                token: None,
             }),
         },
     ];

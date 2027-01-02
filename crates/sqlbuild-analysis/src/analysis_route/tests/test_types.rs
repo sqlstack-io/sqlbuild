@@ -37,6 +37,13 @@ pub(super) struct SkippedAnalysisTestCase {
     pub(super) expected_message: &'static str,
 }
 
+pub(super) struct SyntaxTokenTestCase {
+    pub(super) description: &'static str,
+    pub(super) sql: &'static str,
+    pub(super) offset: usize,
+    pub(super) expected_token: Option<&'static str>,
+}
+
 /// The PostgreSQL parser, refusing PIVOT, placeholders, one-part stubs and the type `NOT_A_TYPE`.
 pub(super) struct PivotlessDialect;
 

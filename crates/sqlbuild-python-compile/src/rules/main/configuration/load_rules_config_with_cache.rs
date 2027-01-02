@@ -1,7 +1,7 @@
 //! The project's rules configuration, with the Rules cache off when `cache` is `false`.
 
 use crate::rules::_helpers::configuration::rules_config::config_object;
-use crate::rules::main::configuration::rules_config_of::rules_config_of;
+use crate::rules::main::configuration::_rules_config_of::rules_config_of;
 use pyo3::Py;
 use pyo3::prelude::{PyAny, PyResult, Python};
 use sqlbuild_rules::models::RulesConfig;

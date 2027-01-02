@@ -78,7 +78,7 @@ fn given_rule_when_formatting_then_matches_python_inspection_text() {
             description: "a custom rule with options and no config",
             rule: custom_rule(),
             with_config: false,
-            expected_text: "XSQBRTEST201: custom-check\nFamily: XSQBRTEST\nEnabled by default: no\nKind: custom\n\nCheck it.\n\nRemediation: Fix it.\n\nSource: rules/check.py\n\nOptions:\n- names: default=('a',) (Names.)",
+            expected_text: "XSQBRTEST201: custom-check\nFamily: XSQBRTEST\nSelected by its family: yes\nKind: custom\n\nCheck it.\n\nRemediation: Fix it.\n\nSource: rules/check.py\n\nOptions:\n- names: default=('a',) (Names.)",
         },
         RuleTextTestCase {
             description: "a test rule with config shows test paths only",
@@ -88,7 +88,7 @@ fn given_rule_when_formatting_then_matches_python_inspection_text() {
                 ..RuleText::default()
             },
             with_config: true,
-            expected_text: "SQBRTEST101: \nFamily: \nEnabled by default: yes\nKind: built-in\n\n\n\nRemediation: \n\nEffective SQL test paths:\n- Unit tests: tests/unit/\n- Scenarios: tests/scenarios/\n- Cross-domain pipelines: tests/unit/pipelines/",
+            expected_text: "SQBRTEST101: \nFamily: \nSelected by its family: yes\nKind: built-in\n\n\n\nRemediation: \n\nEffective SQL test paths:\n- Unit tests: tests/unit/\n- Scenarios: tests/scenarios/\n- Cross-domain pipelines: tests/unit/pipelines/",
         },
         RuleTextTestCase {
             description: "a minimum rule shows effective thresholds and overrides",
@@ -97,7 +97,7 @@ fn given_rule_when_formatting_then_matches_python_inspection_text() {
                 ..RuleText::default()
             },
             with_config: true,
-            expected_text: "SQBRTEST202: \nFamily: \nEnabled by default: no\nKind: built-in\n\n\n\nRemediation: \n\nEffective thresholds:\n- `max_constant_container_files` = `10`\n- `max_enum_container_files` = `10`\n- `max_macro_container_files` = `10`\n- `max_role_container_depth` = `1`\n- `max_subdomain_depth` = `1`\n- `min_audits_per_model` = `1`\n- `min_custom_rule_test_cases` = `1`\n- `min_shared_container_prefix_files` = `2`\n- `min_shared_owner_prefix_directories` = `2`\n- `min_tests_per_model` = `3`\n- Override 1 at `sql/models/a`: `{'min_audits_per_model': 2}` (Critical.)\n- Matching overrides apply in authored order; the last match wins.\n\nEffective SQL test paths:\n- Unit tests: tests/unit/\n- Scenarios: tests/scenarios/\n- Cross-domain pipelines: tests/unit/pipelines/",
+            expected_text: "SQBRTEST202: \nFamily: \nSelected by its family: no, only by its exact code\nKind: built-in\n\n\n\nRemediation: \n\nEffective thresholds:\n- `max_constant_container_files` = `10`\n- `max_enum_container_files` = `10`\n- `max_macro_container_files` = `10`\n- `max_role_container_depth` = `1`\n- `max_subdomain_depth` = `1`\n- `min_audits_per_model` = `1`\n- `min_custom_rule_test_cases` = `1`\n- `min_shared_container_prefix_files` = `2`\n- `min_shared_owner_prefix_directories` = `2`\n- `min_tests_per_model` = `3`\n- Override 1 at `sql/models/a`: `{'min_audits_per_model': 2}` (Critical.)\n- Matching overrides apply in authored order; the last match wins.\n\nEffective SQL test paths:\n- Unit tests: tests/unit/\n- Scenarios: tests/scenarios/\n- Cross-domain pipelines: tests/unit/pipelines/",
         },
     ];
     let config: RulesConfig = overridden_config();

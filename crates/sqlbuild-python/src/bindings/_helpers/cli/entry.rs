@@ -65,7 +65,6 @@ use sqlbuild_python_output::recall::main::finish_invocation_recall::finish_invoc
 use sqlbuild_python_output::recall::main::start_invocation_recall::start_invocation_recall;
 use sqlbuild_python_output::recall::models::RecallLifecycleSink;
 use sqlbuild_python_output::recall::main::publish_lifecycle_event::publish_lifecycle_event;
-use sqlbuild_python_compile::rules::constants::DEFAULT_RULES_NOTICE_ATTR;
 use crate::bindings::_helpers::workspace_commands::commands::maintain_sqlbuild_skills;
 use sqlbuild_cli::launcher::constants::LAUNCH_RECORD_OPTION;
 use sqlbuild_core::cli_text::main::format_coded_error::format_coded_error;
@@ -206,14 +205,6 @@ fn print_expected_error(
         true,
         style,
     );
-    let notice: Option<String> = match error.getattr_opt(DEFAULT_RULES_NOTICE_ATTR)? {
-        Some(notice) if !machine_output(invocation)? => Some(notice.extract()?),
-        _ => None,
-    };
-    let text: String = match notice {
-        Some(notice) => format!("{text}\n\n{notice}"),
-        None => text,
-    };
     let text: String = if invocation.command_is("compile")
         && !machine_output(invocation)?
         && error.getattr_opt(WRITE_STARTED_ATTR)?.is_none()

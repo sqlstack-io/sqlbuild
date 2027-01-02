@@ -44,7 +44,7 @@ impl NativeDialect for BigQueryDialect {
                 construct: UNSCANNED_CONSTRUCT.to_owned(),
                 message: UNSCANNED_CONSTRUCT.to_owned(),
                 offset: position,
-                syntax: true,
+                syntax: false,
             },
         })
     }

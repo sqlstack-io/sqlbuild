@@ -106,7 +106,7 @@ fn snowflake_timestamp(spelling: &str) -> Option<Option<NormalizedType>> {
     }))
 }
 
-/// Every statement the shared parser reads from `sql`, or its first refusal, never marked syntax.
+/// Every statement the shared parser reads from `sql`, or its first refusal; syntax when invalid.
 pub(crate) fn shared_parsed(sql: &str, dialect: Dialect) -> Result<Parsed, ParserGap> {
     let statements: Vec<Expression> = parse_strict(sql, dialect, &sqlbabel_parse_options())
         .map_err(|failure| match failure {
@@ -125,12 +125,13 @@ pub(crate) fn shared_parsed(sql: &str, dialect: Dialect) -> Result<Parsed, Parse
                         .nth(characters)
                         .map_or(sql.len(), |(byte, _)| byte)
                 });
+                let syntax: bool = matches!(error, Error::Syntax { .. });
                 let message: String = unplaced(error);
                 ParserGap {
                     construct: message.clone(),
                     message,
                     offset,
-                    syntax: false,
+                    syntax,
                 }
             }
         })?;

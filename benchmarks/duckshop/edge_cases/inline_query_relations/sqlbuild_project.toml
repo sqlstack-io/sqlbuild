@@ -1,0 +1,9 @@
+extra_paths = ["expected_findings.json"]
+name = "orders"
+adapter = "duckdb"
+
+[connection]
+database = "warehouse.duckdb"
+
+[rules]
+select = ["SQLCLEAN039"]

@@ -72,10 +72,6 @@ RULES_BUILT_IN_CODES: tuple[str, ...] = (
     "SQBRTEST301",
 )
 SQL_CODES: tuple[str, ...] = tuple(f"SQLCLEAN{number:03d}" for number in range(1, 54))
-SQL_DEFAULT_CODES: tuple[str, ...] = tuple(
-    f"SQLCLEAN{number:03d}"
-    for number in (1, 2, 3, 4, 5, 6, 7, 9, 10, 18, 19, 20, 39, 46, 47, 48, 51, 52, 53)
-)
 BUILT_IN_CODES: tuple[str, ...] = tuple(sorted(RULES_BUILT_IN_CODES))
 STRUCTURE_CODES: tuple[str, ...] = (
     "SQBRMODEL101",
@@ -162,10 +158,10 @@ NON_STRUCTURE_CODES: tuple[str, ...] = tuple(
             expected_codes=SQL_TEST_CODES,
         ),
         PolicySelectionTestCase(
-            description="no selection activates SQLClean's default SQL Rules only",
+            description="no selection activates no rules",
             select=None,
             ignore=(),
-            expected_codes=SQL_DEFAULT_CODES,
+            expected_codes=(),
         ),
         PolicySelectionTestCase(
             description="empty selection activates no rules",

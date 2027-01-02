@@ -18,12 +18,12 @@ select = ["SQBR", "SQBRPYTHON"]
 | Selection | Python Rules enabled |
 | --- | --- |
 | `select = ["SQBR"]` (or omitted) | None |
-| `select = ["SQBRPYTHON"]` | All default-on Python Rules |
-| `select = ["SQBRPYTHON", "SQBRPYTHON306"]` | Defaults plus opt-in `SQBRPYTHON306` |
+| `select = ["SQBRPYTHON"]` | Every Python Rule its family selects |
+| `select = ["SQBRPYTHON", "SQBRPYTHON306"]` | Those plus `SQBRPYTHON306` |
 | `select = ["SQBRPYTHON101"]` | `SQBRPYTHON101` only |
 
 `SQBRPYTHON306` (unreachable definitions) and `SQBRPYTHON507` (parameter mutation in phase helpers)
-are off by default and must be selected by exact code. `ignore = ["SQBR"]` disables them as usual.
+run only when selected by exact code. `ignore = ["SQBR"]` disables them as usual.
 
 Rules check every supported project Python folder
 ([Project layout](/docs/concepts/project-configuration#project-layout)); `python/nodes/`-scoped

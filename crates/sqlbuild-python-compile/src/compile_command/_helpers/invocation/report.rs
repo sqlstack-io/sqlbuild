@@ -57,7 +57,6 @@ const REPORT_OPTIONS: (&[&str], &[&str]) = (
         "sql_validation_enabled",
         "use_color",
         "timings_ms",
-        "default_rules_notice",
         "verbose",
     ],
 );
@@ -415,7 +414,6 @@ pub(crate) fn format_compile_text_keywords<'py>(
         &ReportInputs::read(&arguments)?,
         &CompileTextOptions {
             use_color: arguments.flag("use_color")?,
-            default_rules_notice: arguments.value("default_rules_notice")?.extract()?,
             verbose: arguments.passed("verbose")? && arguments.flag("verbose")?,
         },
     )
@@ -493,7 +491,6 @@ fn text_report<'py>(
         },
         models,
         semantic_notice: inputs.semantic_notice(&reader, verbose)?,
-        default_rules_notice: options.default_rules_notice.clone(),
         diagnostics: shown_diagnostics(inputs, &reader)?,
         seed_count: inputs.selected_count(&[SEED_TYPE])?,
         function_count: inputs.selected_count(&FUNCTION_TYPES)?,

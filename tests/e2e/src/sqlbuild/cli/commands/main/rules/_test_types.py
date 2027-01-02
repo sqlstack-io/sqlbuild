@@ -397,11 +397,18 @@ class ClickHouseCommentE2ETestCase:
 class DefaultRuleSelectionCase:
     description: str
     rules_section: str
-    sql: str
     command: tuple[str, ...]
     expected_exit: int
-    expected_finding: bool
-    expected_notices: int
+    expected_codes: frozenset[str]
+
+
+@dataclass(frozen=True)
+class InlineQueryBoundaryCase:
+    description: str
+    fixture: Path
+    # The fixture's findings file lists the findings the compile must report, in any order.
+    expected_findings_file: Path
+    expected_exit: int
 
 
 @dataclass(frozen=True)

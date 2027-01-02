@@ -156,7 +156,7 @@ impl Default for LayoutConfig {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RulesConfig {
-    /// Exact codes or family prefixes; `None` runs SQLClean's default SQL Rules and nothing else.
+    /// Exact codes or family prefixes; `None` and `[]` select no configurable Rule.
     pub select: Option<Vec<String>>,
     pub ignore: Vec<String>,
     pub thresholds: BTreeMap<String, u32>,

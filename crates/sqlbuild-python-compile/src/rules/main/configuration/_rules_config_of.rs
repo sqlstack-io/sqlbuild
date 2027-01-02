@@ -9,7 +9,9 @@ use sqlbuild_rules::models::RulesConfig;
 use std::path::{Path, PathBuf};
 
 /// The project's validated rules configuration, or why it is invalid.
-pub fn rules_config_of(project_dir: &Path) -> PyResult<Result<RulesConfig, InvalidRulesConfig>> {
+pub(crate) fn rules_config_of(
+    project_dir: &Path,
+) -> PyResult<Result<RulesConfig, InvalidRulesConfig>> {
     let project_dir: PathBuf = project_dir
         .canonicalize()
         .or_else(|_| std::path::absolute(project_dir))?;

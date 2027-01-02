@@ -1,6 +1,6 @@
 //! Speculative SQL checks started once compile inputs are ready, and the lint settings they use.
 
-use crate::rules::main::configuration::rules_config_of::rules_config_of;
+use crate::rules::main::configuration::_rules_config_of::rules_config_of;
 use crate::rules::models::EarlyLintResult;
 use crate::rules::models::ExpansionReuse;
 use crate::rules::models::PreparedSqlLint;
@@ -110,8 +110,12 @@ fn early_lint_plan(
     if config.cache.enabled && !stored_entries(&sql_rule_cache_path(&project_dir))?.is_empty() {
         return Ok(None);
     }
-    let codes: Vec<String> =
-        compiler_guard(|| Ok(selected_sql_codes(config.select.as_deref(), &config.ignore)))?;
+    let codes: Vec<String> = compiler_guard(|| {
+        Ok(selected_sql_codes(
+            config.select.as_deref().unwrap_or_default(),
+            &config.ignore,
+        ))
+    })?;
     if codes.is_empty() {
         return Ok(None);
     }

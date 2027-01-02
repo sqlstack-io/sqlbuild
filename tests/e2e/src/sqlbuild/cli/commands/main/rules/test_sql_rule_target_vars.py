@@ -14,7 +14,8 @@ _PROJECT_TOML: str = (
     'name = "shop"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
     '[connection]\ndatabase = "warehouse.duckdb"\n\n'
     '[vars]\nprobe = "1"\n\n[targets.dev]\n\n[targets.prod]\n\n'
-    '[targets.prod.vars]\nprobe = "NULL"\nregion = "us"\n'
+    '[targets.prod.vars]\nprobe = "NULL"\nregion = "us"\n\n'
+    '[rules]\nselect = ["SQLCLEAN001"]\n'
 )
 _MODEL_PATH: str = "sql/models/orders.sql"
 _MODEL_SQL: str = (

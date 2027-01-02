@@ -97,8 +97,37 @@ DIALECT_SYNTAX_CONNECTIONS: dict[str, str] = {
     "bigquery": (
         '[connection]\nproject = "example"\n\n[defaults]\ndatabase = "example"\nschema = "marts"\n'
     ),
+    "sqlserver": (
+        '[connection]\nhost = "localhost"\n\n'
+        '[defaults]\ndatabase = "warehouse"\nschema = "analytics"\n'
+    ),
+    "postgres": (
+        '[connection]\nhost = "localhost"\n\n[defaults]\ndatabase = "shop"\nschema = "marts"\n'
+    ),
 }
 REUSE_LOGGER_NAME: str = "sqlbuild.compile.reuse"
+# The SQL Rules that ran when a project selected none, which the compile guards keep measuring.
+FORMER_DEFAULT_RULES: tuple[str, ...] = (
+    "SQLCLEAN001",
+    "SQLCLEAN002",
+    "SQLCLEAN003",
+    "SQLCLEAN004",
+    "SQLCLEAN005",
+    "SQLCLEAN006",
+    "SQLCLEAN007",
+    "SQLCLEAN009",
+    "SQLCLEAN010",
+    "SQLCLEAN018",
+    "SQLCLEAN019",
+    "SQLCLEAN020",
+    "SQLCLEAN039",
+    "SQLCLEAN046",
+    "SQLCLEAN047",
+    "SQLCLEAN048",
+    "SQLCLEAN051",
+    "SQLCLEAN052",
+    "SQLCLEAN053",
+)
 _DBT_SHAPED_SQL_SIZE_PROFILE: tuple[tuple[float, int], ...] = (
     (0.50, 1_800),
     (0.75, 4_500),
@@ -1858,7 +1887,8 @@ def write_semantic_compile_project(
 
     A positive `shared_diamond_layers` adds the shared-dependency lattice from
     `write_shared_diamond_models`; the default leaves the compile guard fixtures unchanged.
-    `compiler_only` sets `select = []` so a guard measures the compiler without default Rules.
+    `compiler_only` selects no Rule, so a guard measures the compiler alone; otherwise it selects
+    `FORMER_DEFAULT_RULES`.
     """
 
     _layered_write_project_config(project_dir=project_dir, compiler_only=compiler_only)
@@ -1900,7 +1930,11 @@ def write_semantic_compile_project(
 
 def _layered_write_project_config(*, project_dir: Path, compiler_only: bool = False) -> None:
     project_dir.mkdir(parents=True)
-    rules_selection: str = {True: "[rules]\nselect = []\n\n", False: ""}[compiler_only]
+    selected: str = ", ".join(f'"{code}"' for code in FORMER_DEFAULT_RULES)
+    rules_selection: str = {
+        True: "[rules]\nselect = []\n\n",
+        False: f"[rules]\nselect = [{selected}]\n\n",
+    }[compiler_only]
     (project_dir / "sqlbuild_project.toml").write_text(
         f"""name = "layered_production_performance_guard"
 adapter = "duckdb"
@@ -3114,7 +3148,9 @@ OPTIONAL_SQL_ANALYSIS_PROJECT: str = 'name = "orders"\nadapter = "duckdb"\n'
 SQLSERVER_REQUIRE_SQL_ANALYSIS_PROJECT: str = (
     'name = "orders"\nadapter = "sqlserver"\ndefault_target = "dev"\n\n'
     '[targets.dev]\ndatabase = "warehouse"\nschema = "analytics"\n\n'
-    "[settings]\nrequire_sql_analysis = true\n"
+    "[settings]\nrequire_sql_analysis = true\n\n"
+    # A selected SQL Rule parses the model, so its L007 shows the stub was analysed.
+    '[rules]\nselect = ["SQLCLEAN001"]\n'
 )
 SQLSERVER_EVENTS_SOURCE: str = (
     "sources:\n  - name: raw_events\n    description: Event feed.\n    columns:\n"
@@ -5925,14 +5961,10 @@ def dialect_syntax_model(description: str, sql: str, config: str = "") -> str:
     return f"MODEL (description '{description}'{config});\n{sql}\n"
 
 
-def dialect_ignored_rules_entry(codes: tuple[str, ...]) -> str:
-    """A scoped ignore of `codes` for cases whose SQL shape is the parser input under test."""
+def nested_query(depth: int) -> str:
+    """A query whose one value sits inside `depth` pairs of parentheses."""
 
-    ignored: str = ", ".join(f'"{code}"' for code in codes)
-    return (
-        f'\n[[rules.rule_ignores]]\nrules = [{ignored}]\npaths = ["sql/models/**"]\n'
-        'reason = "The case covers parsing this SQL shape."\n'
-    )
+    return f"SELECT {'(' * depth}1{')' * depth} AS x"
 
 
 def compile_dialect_syntax_project(
@@ -5948,9 +5980,7 @@ def compile_dialect_syntax_project(
                 f'name = "shop"\nadapter = "{test_case.adapter}"\n\n'
                 f"{DIALECT_SYNTAX_CONNECTIONS[test_case.adapter]}\n"
                 "[scopes]\nenforce_placement = false\n"
-                + {True: dialect_ignored_rules_entry(test_case.ignored_rules), False: ""}[
-                    bool(test_case.ignored_rules)
-                ]
+                + f"\n[rules]\nselect = {json.dumps(list(test_case.selected_rules))}\n"
             ),
             **{f"sql/models/{name}.sql": sql for name, sql in test_case.models.items()},
         },

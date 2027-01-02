@@ -6,7 +6,6 @@ use pyo3::pyfunction;
 use pyo3::types::PyDict;
 use sqlbuild_python_base::records::main::construct::new_plain_error::new_plain_error;
 use sqlbuild_rules::rules::main::selected_codes::selected_codes_json;
-use sqlbuild_rules::rules::main::selected_sql_codes::selected_sql_codes;
 
 use crate::rules::_helpers::configuration::config_json::asdict_json;
 use crate::rules::_helpers::configuration::config_json::dumped_json;
@@ -80,7 +79,7 @@ fn selected_codes(py: Python<'_>, encoded: &str) -> PyResult<Vec<String>> {
     })
 }
 
-/// Whether `code` is selected and not ignored by the configuration's prefixes; without `select`, only SQLClean's default Rules are.
+/// Whether `code` is selected and not ignored by the configuration's prefixes; without `select`, no Rule is.
 #[pyfunction]
 #[pyo3(signature = (*, config, code))]
 pub(crate) fn rule_selected(config: &Bound<'_, PyAny>, code: &str) -> PyResult<bool> {
@@ -88,12 +87,7 @@ pub(crate) fn rule_selected(config: &Bound<'_, PyAny>, code: &str) -> PyResult<b
     let ignore: Vec<String> = record_field(config, "ignore")?.extract()?;
     let matches =
         |selectors: &[String]| selectors.iter().any(|selector| code.starts_with(selector));
-    Ok(match select {
-        None => selected_sql_codes(None, &ignore)
-            .iter()
-            .any(|selected| selected == code),
-        Some(select) => matches(&select) && !matches(&ignore),
-    })
+    Ok(select.is_some_and(|select| matches(&select)) && !matches(&ignore))
 }
 
 /// `RulesError(message)`, caused by `cause` when given.

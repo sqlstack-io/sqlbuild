@@ -21,9 +21,8 @@ select = ["SQLCLEAN", "SQBRGRAPH", "XSQBRARCH"]
 ignore = ["SQLCLEAN004"]
 ```
 
-Without `select`, SQLBuild runs the SQL Rules that are enabled by default and no other
-configurable Rules. `select = []` runs no configurable Rules. Mandatory compiler correctness
-always applies.
+No configurable Rule runs until `select` names it: without `select`, and with `select = []`,
+SQLBuild runs none. Mandatory compiler correctness always applies.
 
 SQL Rules read the SQL that SQLBuild analyses, so they skip a model with `sql_analysis false`, an
 audit or SQL test file whose headers all set `sql_analysis false`, and every model in a run with
@@ -44,12 +43,14 @@ XSQBRARCH001  → XSQBRARCH
 XSQBR001      → XSQBR
 ```
 
-Exact codes select one Rule. Families select every matching Rule, whether or not it is enabled by
-default. `ignore` uses the same matching semantics and takes precedence over `select`.
+Exact codes select one Rule. Families select every matching Rule except the few that run only by
+exact code, such as the [Performance Rules](performance-rules.md); `sqb rules show`
+prints `Selected by its family: no` for those. `ignore` uses the same matching semantics and takes
+precedence over `select`.
 
 The Python Rules are the exception. `SQBR` does not select them: they run only when a selector names
-`SQBRPYTHON` or one of its codes, as in `select = ["SQBR", "SQBRPYTHON"]`. `SQBRPYTHON` selects the
-Python Rules that are enabled by default, and the others need their exact code. `ignore = ["SQBR"]`
+`SQBRPYTHON` or one of its codes, as in `select = ["SQBR", "SQBRPYTHON"]`. `SQBRPYTHON` selects most
+Python Rules, and the others need their exact code. `ignore = ["SQBR"]`
 still turns them off. See [Python Rules](python-rules.md#selecting-the-python-rules).
 
 A selector that matches no Rule fails with `C000`.

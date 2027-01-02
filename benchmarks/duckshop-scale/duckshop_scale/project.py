@@ -983,4 +983,27 @@ materialized = "table"
 
 [path_defaults.staging]
 materialized = "view"
+
+[rules]
+select = [
+    "SQLCLEAN001",
+    "SQLCLEAN002",
+    "SQLCLEAN003",
+    "SQLCLEAN004",
+    "SQLCLEAN005",
+    "SQLCLEAN006",
+    "SQLCLEAN007",
+    "SQLCLEAN009",
+    "SQLCLEAN010",
+    "SQLCLEAN018",
+    "SQLCLEAN019",
+    "SQLCLEAN020",
+    "SQLCLEAN039",
+    "SQLCLEAN046",
+    "SQLCLEAN047",
+    "SQLCLEAN048",
+    "SQLCLEAN051",
+    "SQLCLEAN052",
+    "SQLCLEAN053",
+]
 '''

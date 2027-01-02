@@ -38,7 +38,7 @@ impl NativeDialect for DatabricksDialect {
                 construct: UNSCANNED_CONSTRUCT.to_owned(),
                 message: UNSCANNED_CONSTRUCT.to_owned(),
                 offset: position,
-                syntax: true,
+                syntax: false,
             },
         })
     }

@@ -41,6 +41,7 @@ fn given_databricks_model_sql_when_probing_its_parser_then_only_sql_it_reads_who
                 column: 23,
                 syntax: true,
                 source_offset: Some(22),
+                token: Some(")".to_owned()),
             }),
         },
         NativeGapTestCase {
@@ -54,6 +55,7 @@ fn given_databricks_model_sql_when_probing_its_parser_then_only_sql_it_reads_who
                 column: 1,
                 syntax: false,
                 source_offset: Some(0),
+                token: None,
             }),
         },
         NativeGapTestCase {
@@ -67,6 +69,7 @@ fn given_databricks_model_sql_when_probing_its_parser_then_only_sql_it_reads_who
                 column: 1,
                 syntax: false,
                 source_offset: Some(0),
+                token: None,
             }),
         },
     ];

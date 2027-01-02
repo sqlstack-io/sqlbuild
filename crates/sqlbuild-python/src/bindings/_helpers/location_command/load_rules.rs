@@ -31,7 +31,7 @@ pub(super) fn load_rules<'py>(
     let compiled_project = field(compiled, "project")?;
     let graph = project_graph(&compiled_project)?;
     write_stderr(py, "Evaluating configured rules...\n")?;
-    let Some((summary, rendered, notice)) = configured_rule_failures(
+    let Some((summary, rendered)) = configured_rule_failures(
         (&project.discovered, &project.adapter, expansion.as_any()),
         (&options, &py.None().into_bound(py)),
         (&compiled_project, &graph),
@@ -62,12 +62,9 @@ pub(super) fn load_rules<'py>(
     } else {
         "rule findings"
     };
-    let notice = notice
-        .map(|notice| format!("\n{notice}"))
-        .unwrap_or_default();
     write_stderr(
         py,
-        &format!("Compile failed: {finding_count} {noun}\n{rendered}{notice}\n"),
+        &format!("Compile failed: {finding_count} {noun}\n{rendered}\n"),
     )?;
     Ok(Some(LocationRuleFailure {
         finding_count,
