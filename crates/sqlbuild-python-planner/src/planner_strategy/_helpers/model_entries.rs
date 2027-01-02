@@ -183,14 +183,14 @@ fn inferred_columns<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTup
     PyTuple::new(py, columns)
 }
 
-/// A string or list-of-strings config value as a tuple of strings.
+/// A string or sequence-of-strings config value as a tuple of strings: a header or `[path_defaults]` gives a list, `[defaults]` a tuple.
 fn string_list<'py>(values: &Bound<'py, PyAny>, key: &str) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = values.py();
     let raw: Bound<'py, PyAny> = mapping_get(values, key)?;
     if raw.is_instance_of::<PyString>() {
         return PyTuple::new(py, [raw]);
     }
-    if raw.is_instance_of::<PyList>() {
+    if raw.is_instance_of::<PyList>() || raw.is_instance_of::<PyTuple>() {
         let items: Vec<Bound<'py, PyAny>> = raw
             .try_iter()?
             .filter(|item| {

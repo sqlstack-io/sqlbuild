@@ -14,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     RepeatedKeyEdgeCaseE2ETestCase,
     RepeatedKeyFirstBuildE2ETestCase,
     RepeatedKeyNewestFirstBuildE2ETestCase,
+    RepeatedKeyNewestPlacementE2ETestCase,
     RepeatedKeyRebuildE2ETestCase,
     RepeatedKeyScenarioE2ETestCase,
     RepeatedKeyScenarioRefusalE2ETestCase,
@@ -33,6 +34,9 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 
 _BUILD: tuple[str, ...] = ("--no-color", "build")
 _EDGE_CASES: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases"
+_PLACED_ROWS: str = "(1, 0, 5, 1), (1, 0, 3, 2), (2, 0, 1, 4)"
+_PLACED_NEWEST: tuple[tuple[object, ...], ...] = ((1, 5, 1), (2, 1, 4))
+_MERGE_KEYS: str = "incremental_strategy merge,\n  unique_key [id],"
 
 
 @pytest.mark.parametrize(
@@ -192,6 +196,84 @@ def test_given_a_newest_by_model_when_its_first_build_repeats_a_key_then_the_new
             query_duckdb(
                 db_path=db_path,
                 sql="SELECT id, updated_at, amount FROM main.merged ORDER BY id NULLS LAST",
+            )
+        )
+        == test_case.expected_rows
+    ), output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RepeatedKeyNewestPlacementE2ETestCase(
+            description="a column name in the header",
+            header=_MERGE_KEYS + "\n  newest_by updated_at,",
+            settings="",
+            expected_fragment="1 older row skipped: newest_by updated_at",
+            expected_rows=_PLACED_NEWEST,
+        ),
+        RepeatedKeyNewestPlacementE2ETestCase(
+            description="a list in the header",
+            header=_MERGE_KEYS + "\n  newest_by [updated_at],",
+            settings="",
+            expected_fragment="1 older row skipped: newest_by updated_at",
+            expected_rows=_PLACED_NEWEST,
+        ),
+        RepeatedKeyNewestPlacementE2ETestCase(
+            description="a column name under [path_defaults]",
+            header=_MERGE_KEYS,
+            settings='\n[path_defaults."merged.sql"]\nnewest_by = "updated_at"\n',
+            expected_fragment="1 older row skipped: newest_by updated_at",
+            expected_rows=_PLACED_NEWEST,
+        ),
+        RepeatedKeyNewestPlacementE2ETestCase(
+            description="a list under [path_defaults]",
+            header=_MERGE_KEYS,
+            settings='\n[path_defaults."merged.sql"]\nnewest_by = ["updated_at"]\n',
+            expected_fragment="1 older row skipped: newest_by updated_at",
+            expected_rows=_PLACED_NEWEST,
+        ),
+        RepeatedKeyNewestPlacementE2ETestCase(
+            description="a column name under [defaults]",
+            header=_MERGE_KEYS,
+            settings='\n[defaults]\nnewest_by = "updated_at"\n',
+            expected_fragment="1 older row skipped: newest_by updated_at",
+            expected_rows=_PLACED_NEWEST,
+        ),
+        RepeatedKeyNewestPlacementE2ETestCase(
+            description="a list under [defaults]",
+            header=_MERGE_KEYS,
+            settings='\n[defaults]\nnewest_by = ["updated_at"]\n',
+            expected_fragment="1 older row skipped: newest_by updated_at",
+            expected_rows=_PLACED_NEWEST,
+        ),
+        RepeatedKeyNewestPlacementE2ETestCase(
+            description="a list of two under [defaults], the second breaking a tie on the first",
+            header=_MERGE_KEYS,
+            settings='\n[defaults]\nnewest_by = ["loaded_at", "updated_at"]\n',
+            expected_fragment="1 older row skipped: newest_by loaded_at, updated_at",
+            expected_rows=_PLACED_NEWEST,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_newest_by_in_the_header_path_defaults_or_defaults_when_a_merge_repeats_a_key_then_the_newest_row_stays(
+    test_case: RepeatedKeyNewestPlacementE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir, db_path = prepare_repeated_keys_project(
+        strategy=test_case.header, tmp_path=tmp_path, settings=test_case.settings
+    )
+    load_repeated_keys_rows(db_path, _PLACED_ROWS)
+
+    build: subprocess.CompletedProcess[str] = run_sqb(command=_BUILD, project_dir=project_dir)
+
+    output: str = build.stdout + build.stderr
+    assert build.returncode == 0, output
+    assert test_case.expected_fragment in output, output
+    assert (
+        tuple(
+            query_duckdb(
+                db_path=db_path, sql="SELECT id, updated_at, amount FROM main.merged ORDER BY id"
             )
         )
         == test_case.expected_rows

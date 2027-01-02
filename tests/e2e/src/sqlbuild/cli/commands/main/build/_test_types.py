@@ -2654,6 +2654,17 @@ class RepeatedKeyNewestFirstBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class RepeatedKeyNewestPlacementE2ETestCase:
+    """A merge model whose `newest_by` is set in its header, `[path_defaults]` or `[defaults]`."""
+
+    description: str
+    header: str
+    settings: str
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class RepeatedKeyEdgeCaseE2ETestCase:
     """A DuckShop edge case project and the rows its keyed and unkeyed models keep."""
 
