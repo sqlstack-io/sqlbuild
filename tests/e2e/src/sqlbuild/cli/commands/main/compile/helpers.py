@@ -106,6 +106,28 @@ DIALECT_SYNTAX_CONNECTIONS: dict[str, str] = {
     ),
 }
 REUSE_LOGGER_NAME: str = "sqlbuild.compile.reuse"
+# The SQL Rules that ran when a project selected none, which the compile guards keep measuring.
+FORMER_DEFAULT_RULES: tuple[str, ...] = (
+    "SQLCLEAN001",
+    "SQLCLEAN002",
+    "SQLCLEAN003",
+    "SQLCLEAN004",
+    "SQLCLEAN005",
+    "SQLCLEAN006",
+    "SQLCLEAN007",
+    "SQLCLEAN009",
+    "SQLCLEAN010",
+    "SQLCLEAN018",
+    "SQLCLEAN019",
+    "SQLCLEAN020",
+    "SQLCLEAN039",
+    "SQLCLEAN046",
+    "SQLCLEAN047",
+    "SQLCLEAN048",
+    "SQLCLEAN051",
+    "SQLCLEAN052",
+    "SQLCLEAN053",
+)
 _DBT_SHAPED_SQL_SIZE_PROFILE: tuple[tuple[float, int], ...] = (
     (0.50, 1_800),
     (0.75, 4_500),
@@ -1865,7 +1887,8 @@ def write_semantic_compile_project(
 
     A positive `shared_diamond_layers` adds the shared-dependency lattice from
     `write_shared_diamond_models`; the default leaves the compile guard fixtures unchanged.
-    `compiler_only` sets `select = []` so a guard measures the compiler without default Rules.
+    `compiler_only` selects no Rule, so a guard measures the compiler alone; otherwise it selects
+    `FORMER_DEFAULT_RULES`.
     """
 
     _layered_write_project_config(project_dir=project_dir, compiler_only=compiler_only)
@@ -1907,7 +1930,11 @@ def write_semantic_compile_project(
 
 def _layered_write_project_config(*, project_dir: Path, compiler_only: bool = False) -> None:
     project_dir.mkdir(parents=True)
-    rules_selection: str = {True: "[rules]\nselect = []\n\n", False: ""}[compiler_only]
+    selected: str = ", ".join(f'"{code}"' for code in FORMER_DEFAULT_RULES)
+    rules_selection: str = {
+        True: "[rules]\nselect = []\n\n",
+        False: f"[rules]\nselect = [{selected}]\n\n",
+    }[compiler_only]
     (project_dir / "sqlbuild_project.toml").write_text(
         f"""name = "layered_production_performance_guard"
 adapter = "duckdb"
