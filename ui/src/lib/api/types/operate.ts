@@ -669,12 +669,17 @@ type PlanSummaryCounts = {
 	migration_steps: number;
 };
 
+/** A YAML `load:` entry the plan runs. */
+export type PlanLoad = { name: string; every_table: boolean; sources: string[]; is_reload: boolean; plan: string[] };
+
 /** The fields of every plan document. */
 type PlanFields = {
 	selected_count: number;
 	models: PlanModel[];
 	seeds: { name: string; reason: string; qualified_name?: string }[];
 	source_loads: { name: string; kind: string; write_strategy?: string; cursor_column?: string; is_reload: boolean }[];
+	/** YAML `load:` entries: the tables each fills (`every_table` for all of its file's), whether it reloads, and SQLLoad's plan lines, its messages among them. */
+	loads: PlanLoad[];
 	functions: { name: string; language: string; reason?: string }[];
 	/** `changed_modules` names each project module whose code changed a `changed` node, e.g. `imported module python/nodes/constants.py`. */
 	python_nodes: { name: string; kind: string; phase: string; identity_status: string; changed_modules?: string[] }[];
@@ -728,6 +733,8 @@ export type PlanPageSection =
 	| 'loader_loads'
 	| 'source_reloads'
 	| 'source_loads'
+	| 'load_reloads'
+	| 'loads'
 	| 'changed_functions'
 	| 'functions'
 	| 'first_run_seeds'

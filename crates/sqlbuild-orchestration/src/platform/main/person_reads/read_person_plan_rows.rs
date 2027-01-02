@@ -74,6 +74,8 @@ fn page_section(section: PlanRowSection) -> PlanPageSection {
         PlanRowSection::LoaderLoads => PlanPageSection::LoaderLoads,
         PlanRowSection::SourceReloads => PlanPageSection::SourceReloads,
         PlanRowSection::SourceLoads => PlanPageSection::SourceLoads,
+        PlanRowSection::LoadReloads => PlanPageSection::LoadReloads,
+        PlanRowSection::Loads => PlanPageSection::Loads,
         PlanRowSection::ChangedFunctions => PlanPageSection::ChangedFunctions,
         PlanRowSection::Functions => PlanPageSection::Functions,
         PlanRowSection::FirstRunSeeds => PlanPageSection::FirstRunSeeds,

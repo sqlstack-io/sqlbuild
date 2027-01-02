@@ -8,6 +8,7 @@ const empty: PlanDocument = {
 	models: [],
 	seeds: [],
 	source_loads: [],
+	loads: [],
 	functions: [],
 	python_nodes: [],
 	warnings: [],

@@ -59,6 +59,10 @@ pub enum PlanPageSection {
     LoaderLoads,
     SourceReloads,
     SourceLoads,
+    /// YAML `load:` entries the run reloads.
+    LoadReloads,
+    /// YAML `load:` entries the run loads.
+    Loads,
     /// Functions whose definition changed.
     ChangedFunctions,
     /// Functions without a change.
@@ -123,7 +127,7 @@ pub struct PlanSummaryCounts {
 pub struct PlanRunNodes {
     /// Models and seeds the warehouse has never built.
     pub never_built: Vec<String>,
-    /// Loader and source loads and reloads.
+    /// Loader, source and YAML `load:` loads and reloads.
     pub loads: Vec<String>,
     /// Python nodes.
     pub python_assets: Vec<String>,

@@ -8,6 +8,7 @@
 	import { BINARY } from './cant-run';
 	import { listed, planGroups, planSectionCounts, planTotals, withoutRows, wontGroups, type PlanGroupKey } from './plan-index';
 	import PlanRenames from './plan-renames.svelte';
+	import { SECTIONS } from './plan-sections';
 	import { migrationSteps } from './plan-steps';
 	import type { PlanEntry } from './plan-text';
 
@@ -49,6 +50,11 @@
 		kindOf?: (key: string) => string;
 		upstreamOf?: (key: string) => string[];
 	} = $props();
+
+	const known = new Set<string>(SECTIONS.map((s) => s.section));
+	/** Sections a newer server counts that this page can't list, so their rows are never silently left out. */
+	const unknown = $derived((plan.sections ?? []).filter((s) => !known.has(s.section)));
+	const empty = $derived(!planGroups(plan).length && !plan.cant_run?.length);
 </script>
 
 <!-- The Renames and migrations pane lists renamed models and migration steps apart, and loads its own sections. -->
@@ -56,4 +62,19 @@
 	<PlanRenames {plan} {counts} {more} {load} />
 {/snippet}
 
-<Browser {host} panes={{ renames }} {plan} {section} {onselect} {more} {load} {diff} {refresh} {kindOf} {upstreamOf} />
+{#if unknown.length}
+	<p class="plan-note" data-testid="plan-unknown-sections">This page can't list {unknown.map((s) => `${s.total.toLocaleString()} ${s.section.replaceAll('_', ' ')}`).join(', ')} of this plan; <code>sqb plan</code> lists them.</p>
+{/if}
+{#if empty}
+	<p class="plan-note" data-testid="plan-empty">This plan runs nothing: it has no models, seeds, loads or Python nodes to run, and no warnings.</p>
+{:else}
+	<Browser {host} panes={{ renames }} {plan} {section} {onselect} {more} {load} {diff} {refresh} {kindOf} {upstreamOf} />
+{/if}
+
+<style>
+	.plan-note {
+		margin: 16px;
+		font-size: 13px;
+		color: var(--muted-foreground);
+	}
+</style>

@@ -13,7 +13,7 @@ use crate::plan_display::constants::{
 use crate::plan_display::models::PlanPageSection;
 
 /// Every section, in the order the plan reads, with its name in the API.
-pub(crate) const SECTIONS: [(PlanPageSection, &str); 28] = [
+pub(crate) const SECTIONS: [(PlanPageSection, &str); 30] = [
     (PlanPageSection::PlanningError, "planning_error"),
     (
         PlanPageSection::WindowBeforeCursorStart,
@@ -38,6 +38,8 @@ pub(crate) const SECTIONS: [(PlanPageSection, &str); 28] = [
     (PlanPageSection::LoaderLoads, "loader_loads"),
     (PlanPageSection::SourceReloads, "source_reloads"),
     (PlanPageSection::SourceLoads, "source_loads"),
+    (PlanPageSection::LoadReloads, "load_reloads"),
+    (PlanPageSection::Loads, "loads"),
     (PlanPageSection::ChangedFunctions, "changed_functions"),
     (PlanPageSection::Functions, "functions"),
     (PlanPageSection::FirstRunSeeds, "first_run_seeds"),
@@ -119,6 +121,8 @@ impl<'document> PlanRows<'document> {
             PlanPageSection::LoaderLoads => self.loads("loader", false),
             PlanPageSection::SourceReloads => self.loads("source", true),
             PlanPageSection::SourceLoads => self.loads("source", false),
+            PlanPageSection::LoadReloads => self.yaml_loads(true),
+            PlanPageSection::Loads => self.yaml_loads(false),
             PlanPageSection::ChangedFunctions => self.functions(true),
             PlanPageSection::Functions => self.functions(false),
             PlanPageSection::FirstRunSeeds
@@ -191,6 +195,13 @@ impl<'document> PlanRows<'document> {
         self.kept("source_loads", |load| {
             let reloads = load.get("is_reload").and_then(Value::as_bool) == Some(true);
             text(load, "kind") == kind && reloads == reload
+        })
+    }
+
+    /// The YAML `load:` entries that reload when `reload`, else those that load.
+    fn yaml_loads(&self, reload: bool) -> Vec<&'document Value> {
+        self.kept("loads", |load| {
+            (load.get("is_reload").and_then(Value::as_bool) == Some(true)) == reload
         })
     }
 
@@ -457,13 +468,14 @@ pub(crate) fn node_key(kind: &str, row: &Value) -> String {
     format!("{kind}:{}", text(row, "name"))
 }
 
-/// The node key of a row a build runs in `section`: a model, a seed, or a load or Python node of the row's kind.
+/// The node key of a row a build runs in `section`: a model, a seed, a YAML load, or a loader, source or Python node of the row's kind.
 pub(crate) fn row_node_key(section: PlanPageSection, row: &Value) -> String {
     let kind: &str = match section {
         PlanPageSection::FirstRunSeeds
         | PlanPageSection::ChangedSeeds
         | PlanPageSection::UnchangedSeeds => "seed",
         section if model_rows(section) => "model",
+        PlanPageSection::LoadReloads | PlanPageSection::Loads => "load",
         _ => text(row, "kind"),
     };
     node_key(kind, row)

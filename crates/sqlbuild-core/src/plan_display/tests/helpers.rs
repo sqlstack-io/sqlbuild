@@ -110,6 +110,11 @@ pub(super) fn full_plan() -> serde_json::Value {
             {"name": "shop_db", "kind": "source", "is_reload": true},
             {"name": "partner_feed", "kind": "source", "is_reload": false, "cursor_column": "updated_at"},
         ],
+        "loads": [
+            {"name": "order_files", "every_table": false, "sources": ["raw_order_lines"], "is_reload": false, "plan": ["raw_order_lines  append  ·  2 new files"]},
+            {"name": "archive_files", "every_table": true, "sources": [], "is_reload": true, "plan": []},
+            {"name": "return_files", "every_table": false, "sources": ["raw_returns"], "is_reload": false, "plan": []},
+        ],
         "functions": [
             {"name": "to_cents", "language": "sql", "reason": "definition_changed"},
             {"name": "clean_name", "language": "sql", "reason": "no_change"},

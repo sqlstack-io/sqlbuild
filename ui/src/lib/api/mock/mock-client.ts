@@ -524,7 +524,7 @@ export class MockApiClient implements ApiClient {
 		}
 		const recorded = recordedPlan(command);
 		if (recorded) {
-			const empty = { models: [], seeds: [], source_loads: [], functions: [], python_nodes: [], migrations: [], column_migrations: [], table_type_conversions: [], retention: [] };
+			const empty = { models: [], seeds: [], source_loads: [], loads: [], functions: [], python_nodes: [], migrations: [], column_migrations: [], table_type_conversions: [], retention: [] };
 			return { plan: { ...empty, selected_count: recorded.warnings.length, warnings: recorded.warnings, synced_copy: null, changed: null }, error: null };
 		}
 		// `--changed` starts from the nodes whose own definition changed, as the catalog marks them.

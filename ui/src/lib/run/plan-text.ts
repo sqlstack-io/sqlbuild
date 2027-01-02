@@ -152,6 +152,10 @@ export function planSections(plan: PlanDocument): PlanSection[] {
 		add(`${label} to reload`, loads.filter((s) => s.is_reload).map((s) => ({ name: s.name, value: s.write_strategy ?? '', detail: [] })), false, `${kind}_reloads`);
 		add(`${label} to load`, loads.filter((s) => !s.is_reload).map((s) => ({ name: s.name, value: s.write_strategy ?? '', detail: s.cursor_column ? [`cursor: ${s.cursor_column}`] : [] })), false, `${kind}_loads`);
 	}
+	// YAML loads, as `sqb plan` lists them: what each fills, with SQLLoad's plan and messages beneath.
+	const loadEntry = (l: PlanDocument['loads'][number]) => ({ name: l.name, value: l.every_table ? 'every table' : l.sources.join(', '), detail: l.plan });
+	add('Loads to reload', plan.loads.filter((l) => l.is_reload).map(loadEntry), false, 'load_reloads');
+	add('Loads to load', plan.loads.filter((l) => !l.is_reload).map(loadEntry), false, 'loads');
 	const functionEntry = (f: PlanDocument['functions'][number]) => ({ name: f.name, value: f.language, detail: [] });
 	add('Changed functions', plan.functions.filter((f) => f.reason && f.reason !== 'no_change').map(functionEntry), true, 'changed_functions');
 	add('Planning failed', plan.models.filter((m) => m.error).map((m) => changedEntry(m, 'planning_error')), true, 'planning_error');

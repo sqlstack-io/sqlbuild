@@ -41,6 +41,7 @@ export function summaryPlanDocument(changed: boolean): PlanDocument {
 			...Array.from({ length: 70 }, (_, k) => ({ name: `${DOMAINS[k % DOMAINS.length]}_feed_${k}`, kind: 'source', write_strategy: 'append', cursor_column: 'loaded_at', is_reload: false })),
 			...Array.from({ length: 9 }, (_, k) => ({ name: `${DOMAINS[k % DOMAINS.length]}_api_${k}`, kind: 'loader', write_strategy: 'merge', cursor_column: 'updated_at', is_reload: false }))
 		],
+		loads: Array.from({ length: 6 }, (_, k) => ({ name: `${DOMAINS[k % DOMAINS.length]}_files_${k}`, every_table: k % 3 === 0, sources: [`${DOMAINS[k % DOMAINS.length]}_raw_${k}`], is_reload: k === 5, plan: [`${DOMAINS[k % DOMAINS.length]}_raw_${k}  delete_insert by file  ·  3 new files`] })),
 		functions: [],
 		python_nodes: Array.from({ length: 418 }, (_, k) => ({ name: `${DOMAINS[k % DOMAINS.length]}_export_${k}`, kind: 'asset', phase: 'after_models', identity_status: 'known' })),
 		warnings: [

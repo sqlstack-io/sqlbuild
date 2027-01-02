@@ -34,6 +34,10 @@ pub enum PlanRowSection {
     LoaderLoads,
     SourceReloads,
     SourceLoads,
+    /// YAML `load:` entries the run reloads.
+    LoadReloads,
+    /// YAML `load:` entries the run loads.
+    Loads,
     /// Functions whose definition changed.
     ChangedFunctions,
     /// Functions without a change.

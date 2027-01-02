@@ -15,6 +15,7 @@ const plan = (models: PlanModel[], over: Partial<Omit<PlanDocument, 'sections' |
 	models,
 	seeds: [],
 	source_loads: [],
+	loads: [],
 	functions: [],
 	python_nodes: [],
 	warnings: [],
@@ -63,6 +64,22 @@ describe('plan text, as sqb plan prints it', () => {
 		expect(python?.entries).toEqual([
 			{ name: 'orders', value: 'asset · changed', detail: ['changed: imported module python/nodes/helpers/values.py'] },
 			{ name: 'exports', value: 'asset · unchanged', detail: [] }
+		]);
+	});
+
+	it('lists YAML loads as sqb plan does: what each fills and SQLLoad\'s plan beneath, reloads apart', () => {
+		const loads = [
+			{ name: 'orders_files', every_table: false, sources: ['raw_orders', 'raw_order_lines'], is_reload: false, plan: ['raw_orders  append  ·  2 new files', 'warning: column note is empty in every file'] },
+			{ name: 'archive', every_table: true, sources: [], is_reload: true, plan: [] }
+		];
+		const sections = planSections(plan([], { loads }));
+		expect(sections.map((s) => [s.title, s.section])).toEqual([
+			['Loads to reload', 'load_reloads'],
+			['Loads to load', 'loads']
+		]);
+		expect(sections.flatMap((s) => s.entries)).toEqual([
+			{ name: 'archive', value: 'every table', detail: [] },
+			{ name: 'orders_files', value: 'raw_orders, raw_order_lines', detail: ['raw_orders  append  ·  2 new files', 'warning: column note is empty in every file'] }
 		]);
 	});
 

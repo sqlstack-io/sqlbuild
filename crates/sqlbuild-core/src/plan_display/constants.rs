@@ -60,10 +60,11 @@ pub(crate) const MIGRATION_STEPS_FIELD: &str = "migration_steps";
 /// The plan document field of per-model metadata, which a summary leaves out.
 pub(crate) const METADATA_FIELD: &str = "metadata";
 /// The plan document's row lists, which a summary empties and counts by section instead.
-pub(crate) const PLAN_ROW_LISTS: [&str; 10] = [
+pub(crate) const PLAN_ROW_LISTS: [&str; 11] = [
     "models",
     "seeds",
     "source_loads",
+    "loads",
     "functions",
     "python_nodes",
     "warnings",
@@ -122,6 +123,8 @@ pub(crate) const RUN_SECTIONS: [(
                 Section::LoaderLoads,
                 Section::SourceReloads,
                 Section::SourceLoads,
+                Section::LoadReloads,
+                Section::Loads,
             ],
         ),
         (Group::PythonAsset, &[Section::PythonNodes]),

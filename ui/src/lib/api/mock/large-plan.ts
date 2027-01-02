@@ -60,6 +60,7 @@ export function largePlanDocument(changed: boolean): PlanDocument {
 		models,
 		seeds: Array.from({ length: 10 }, (_, k) => ({ name: `reference_codes_${k}`, reason: k < 2 ? 'first_run' : k < 3 ? 'config_changed' : 'no_change' })),
 		source_loads: Array.from({ length: 64 }, (_, k) => ({ name: `${DOMAINS[k % DOMAINS.length]}_feed_${k}`, kind: 'source', write_strategy: 'append', cursor_column: 'loaded_at', is_reload: false })),
+		loads: [],
 		functions: Array.from({ length: 12 }, (_, k) => ({ name: `format_${DOMAINS[k % DOMAINS.length]}_code`, language: 'sql', reason: 'no_change' })),
 		python_nodes: Array.from({ length: 433 }, (_, k) => ({ name: `${DOMAINS[k % DOMAINS.length]}_export_${k}`, kind: 'asset', phase: 'after_models', identity_status: 'known' })),
 		warnings: [
@@ -89,8 +90,8 @@ export function largePlanDocument(changed: boolean): PlanDocument {
 
 const MODEL_SECTIONS: PlanPageSection[] = ['full_refresh', 'query_changed', 'function_changed', 'config_changed', 'schema_changed', 'first_run', 'renamed'];
 /** Every section in plan order, as the server counts them. */
-const SECTIONS: PlanPageSection[] = [...MODEL_SECTIONS, 'routine_models', 'migrations', 'column_migrations', 'table_type_conversions', 'retention', 'loader_reloads', 'loader_loads', 'source_reloads', 'source_loads', 'changed_functions', 'functions', 'first_run_seeds', 'changed_seeds', 'unchanged_seeds', 'python_nodes', 'held_back', 'unchanged', 'warnings', 'notes'];
-const ROW_LISTS = ['models', 'seeds', 'source_loads', 'functions', 'python_nodes', 'warnings', 'migrations', 'column_migrations', 'table_type_conversions', 'retention'] as const;
+const SECTIONS: PlanPageSection[] = [...MODEL_SECTIONS, 'routine_models', 'migrations', 'column_migrations', 'table_type_conversions', 'retention', 'loader_reloads', 'loader_loads', 'source_reloads', 'source_loads', 'load_reloads', 'loads', 'changed_functions', 'functions', 'first_run_seeds', 'changed_seeds', 'unchanged_seeds', 'python_nodes', 'held_back', 'unchanged', 'warnings', 'notes'];
+const ROW_LISTS = ['models', 'seeds', 'source_loads', 'loads', 'functions', 'python_nodes', 'warnings', 'migrations', 'column_migrations', 'table_type_conversions', 'retention'] as const;
 const keyName = (key: string) => key.slice(key.indexOf(':') + 1);
 
 /** The section's rows in plan order, as the server's plan rows read finds them. */
@@ -124,6 +125,10 @@ function sectionRows(doc: PlanDocument, section: PlanPageSection): { rows: unkno
 			return loads('source', true);
 		case 'source_loads':
 			return loads('source', false);
+		case 'load_reloads':
+			return named(doc.loads.filter((l) => l.is_reload));
+		case 'loads':
+			return named(doc.loads.filter((l) => !l.is_reload));
 		case 'changed_functions':
 			return named(doc.functions.filter(changedFunction));
 		case 'functions':

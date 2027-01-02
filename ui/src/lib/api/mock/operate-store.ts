@@ -1010,7 +1010,7 @@ export class MockOperate {
 			unknown_until_run: ['source freshness', 'retention', 'column rename support', 'sources outside mirrored schemas', 'recorded migrations']
 		};
 		return this.#ctx.reply({
-			plan: { selected_count: check.selection.length, models, seeds: [], source_loads: [], functions: [], python_nodes: [], warnings: [], migrations: [], column_migrations: [], table_type_conversions: [], retention: [], synced_copy, changed: decision, ...(withoutTimings() ? {} : { timings: MOCK_PLAN_TIMINGS }), ...(command.includes('--ignore-audit-failures') ? { ignore_audit_failures: true } : {}) },
+			plan: { selected_count: check.selection.length, models, seeds: [], source_loads: [], loads: [], functions: [], python_nodes: [], warnings: [], migrations: [], column_migrations: [], table_type_conversions: [], retention: [], synced_copy, changed: decision, ...(withoutTimings() ? {} : { timings: MOCK_PLAN_TIMINGS }), ...(command.includes('--ignore-audit-failures') ? { ignore_audit_failures: true } : {}) },
 			error: null
 		});
 	}

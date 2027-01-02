@@ -107,6 +107,16 @@ fn given_a_plan_when_paging_each_section_then_every_section_pages_its_rows_in_pl
             expected_rows: &["partner_feed"],
         },
         SectionTestCase {
+            description: "YAML loads that reload",
+            section: PlanPageSection::LoadReloads,
+            expected_rows: &["archive_files"],
+        },
+        SectionTestCase {
+            description: "YAML loads that load, in plan order",
+            section: PlanPageSection::Loads,
+            expected_rows: &["order_files", "return_files"],
+        },
+        SectionTestCase {
             description: "changed functions",
             section: PlanPageSection::ChangedFunctions,
             expected_rows: &["to_cents"],
@@ -372,12 +382,12 @@ fn given_a_plan_when_summarised_then_sections_are_counts_and_no_row_list_is_left
         },
         SummaryFieldTestCase {
             description: "warnings last",
-            pointer: "/sections/26/section",
+            pointer: "/sections/28/section",
             expected_value: json!("warnings"),
         },
         SummaryFieldTestCase {
             description: "no section beyond the plan's",
-            pointer: "/sections/27",
+            pointer: "/sections/29",
             expected_value: Value::Null,
         },
         SummaryFieldTestCase {
@@ -403,6 +413,21 @@ fn given_a_plan_when_summarised_then_sections_are_counts_and_no_row_list_is_left
         SummaryFieldTestCase {
             description: "source loads are a row list",
             pointer: "/source_loads",
+            expected_value: json!([]),
+        },
+        SummaryFieldTestCase {
+            description: "YAML loads are counted after source loads, reloads first",
+            pointer: "/sections/18",
+            expected_value: json!({"section": "load_reloads", "total": 1, "notes": []}),
+        },
+        SummaryFieldTestCase {
+            description: "and then the loads",
+            pointer: "/sections/19",
+            expected_value: json!({"section": "loads", "total": 2, "notes": []}),
+        },
+        SummaryFieldTestCase {
+            description: "YAML loads are a row list",
+            pointer: "/loads",
             expected_value: json!([]),
         },
         SummaryFieldTestCase {
@@ -925,6 +950,9 @@ fn given_a_plan_when_listing_what_it_runs_then_each_running_node_is_in_exactly_o
                     "loader:raw_payments",
                     "source:shop_db",
                     "source:partner_feed",
+                    "load:archive_files",
+                    "load:order_files",
+                    "load:return_files",
                 ],
                 &["asset:score_orders"],
                 &[
