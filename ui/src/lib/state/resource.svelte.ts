@@ -3,6 +3,7 @@ import { browser } from '$app/environment';
 import type { ApiClient, Scope } from '$lib/api';
 import { channelMatches, isRefusal } from '$lib/api';
 import { app } from './app.svelte';
+import { shownTimeout } from './throttle';
 
 /** How long a burst of change signals may last before one reload starts. */
 const SIGNAL_PAUSE_MS = 300;
@@ -61,7 +62,7 @@ export function createResource<T>(
 	let latest = 0;
 	let settled = 0;
 	let reloadAgain = false;
-	let pause: ReturnType<typeof setTimeout> | null = null;
+	let pause: (() => void) | null = null;
 	let started = -Infinity;
 	/** When the last read answered, and how long it took. */
 	let answered = -Infinity;
@@ -71,7 +72,7 @@ export function createResource<T>(
 		const request = ++latest;
 		started = Date.now();
 		// This read starts after every signal so far, so a reload one of them asked for would read the same again.
-		if (pause) clearTimeout(pause);
+		pause?.();
 		pause = null;
 		reloadAgain = false;
 		// The page's path and query tell apart reads of different jobs, runs and filters made by the same code.
@@ -111,12 +112,12 @@ export function createResource<T>(
 		);
 	}
 
-	/** Reloads once `least` has passed, the throttle has, and as long again as the last read took. */
+	/** Reloads once `least` has passed, the throttle has, and as long again as the last read took, and the tab is shown. */
 	function later(least: number) {
-		if (pause) clearTimeout(pause);
+		pause?.();
 		const now = Date.now();
 		const wait = Math.max(least, started + (options.every ?? 0) - now, answered + took - now);
-		pause = setTimeout(() => {
+		pause = shownTimeout(() => {
 			pause = null;
 			if (settled === latest) refresh();
 			else reloadAgain = true;
@@ -144,7 +145,7 @@ export function createResource<T>(
 		});
 		return () => {
 			unsubscribe();
-			if (pause) clearTimeout(pause);
+			pause?.();
 			pause = null;
 		};
 	});

@@ -1,4 +1,4 @@
-import { throttled } from './throttle';
+import { shownTimers, throttled } from './throttle';
 import { onVisibilityChange, visibleInterval } from '@sqlstack/dagnet-ui/document-activity';
 import { browser } from '$app/environment';
 import { logout } from '$lib/api/http-client';
@@ -237,10 +237,10 @@ class AppState {
 	}
 
 	/** A running run's stream of changes reloads the sidebar's counts at most every `NAV_COUNTS_MS`, and once more after the last change. */
-	#navCounts = throttled(() => this.#loadNavCounts(), NAV_COUNTS_MS);
+	#navCounts = throttled(() => this.#loadNavCounts(), NAV_COUNTS_MS, shownTimers);
 
 	/** Live problems, reloaded at once on a signal and then at most every `PROBLEMS_MS`, once more after the last. */
-	#platformEvents = throttled(() => this.#loadPlatformEvents(), PROBLEMS_MS);
+	#platformEvents = throttled(() => this.#loadPlatformEvents(), PROBLEMS_MS, shownTimers);
 
 	#loadScoped() {
 		void this.#loadNavCounts();

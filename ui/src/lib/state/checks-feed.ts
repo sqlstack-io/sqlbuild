@@ -1,5 +1,6 @@
 import type { ApiClient, ChangedSignal, Check, Scope } from '$lib/api';
 import { isRefusal } from '$lib/api';
+import { shownTimeout } from './throttle';
 
 /** How long a burst of signals may last before one read starts. */
 const SIGNAL_PAUSE_MS = 300;
@@ -31,7 +32,7 @@ export class ChecksFeed {
 	#inFlight = false;
 	/** A signal arrived while a read was in flight, so one more read starts when it answers. */
 	#again = false;
-	#pause: ReturnType<typeof setTimeout> | null = null;
+	#pause: (() => void) | null = null;
 	/** Pages showing the checks; with none, signals mark the list stale instead of reading it. */
 	#watchers = 0;
 	#stale = false;
@@ -100,7 +101,7 @@ export class ChecksFeed {
 		this.#started = false;
 		this.#refused = false;
 		this.#signalledAt = -Infinity;
-		if (this.#pause) clearTimeout(this.#pause);
+		this.#pause?.();
 		this.#pause = null;
 		this.#set({ checks: undefined, error: null, loading: false });
 	}
@@ -112,7 +113,7 @@ export class ChecksFeed {
 
 	#schedule() {
 		if (this.#pause) return;
-		this.#pause = setTimeout(() => {
+		this.#pause = shownTimeout(() => {
 			this.#pause = null;
 			if (this.#watchers === 0) this.#stale = true;
 			else if (this.#inFlight) this.#again = true;

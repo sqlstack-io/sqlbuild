@@ -21,8 +21,8 @@ export type StreamSource = {
 };
 
 /**
- * The hub's end of one tab's stream. Chrome tells it with `close` when the tab has gone without leaving, as a closed
- * tab does; elsewhere the tab's stream stays followed until the last tab of the browser goes and the worker with it.
+ * The hub's end of one tab's stream. A tab leaves when it closes; a browser that reports a port closed with `close`
+ * also covers a tab that went without leaving.
  */
 export type HubPort = {
 	postMessage(message: FromHub): void;
@@ -40,10 +40,17 @@ export const SILENT_STREAM_MS = 35_000;
 /** `EventSource.CLOSED`, for tests that have no `EventSource` to read it from. */
 export const CLOSED = 2;
 
-/** The notice a stream starts with, which a tab joining an open stream missed: every page reads again what it shows. */
+/**
+ * The notice a stream starts with, which a tab joining an open stream missed: every page reads again what it shows.
+ * It carries the id of the stream's latest event, so the tab numbers the events after it on from there.
+ */
 const ALL = JSON.stringify({ topic: 'all' });
 
-type Stream = { key: string; url: string; source: StreamSource; open: boolean; heardAt: number };
+/**
+ * `started`: the stream has passed on its opening `all`, which a tab joining it after that missed. `lastEventId`: the id
+ * of its latest event, which a joining tab numbers on from.
+ */
+type Stream = { key: string; url: string; source: StreamSource; open: boolean; heardAt: number; started: boolean; lastEventId: string };
 
 /**
  * Streams opened with `open`, one per session and feed URL while a tab follows it. A tab's stream silent for `silentMs` has died
@@ -60,7 +67,7 @@ export function feedHub(open: (url: string) => StreamSource, silentMs: number, n
 
 	function start(key: string, url: string): Stream {
 		const source = open(url);
-		const stream: Stream = { key, url, source, open: false, heardAt: now() };
+		const stream: Stream = { key, url, source, open: false, heardAt: now(), started: false, lastEventId: '' };
 		streams.set(key, stream);
 		source.onopen = () => {
 			stream.open = true;
@@ -77,6 +84,8 @@ export function feedHub(open: (url: string) => StreamSource, silentMs: number, n
 		for (const type of ['changed', 'keepalive'])
 			source.addEventListener(type, (event) => {
 				stream.heardAt = now();
+				stream.started = true;
+				if (event.lastEventId) stream.lastEventId = event.lastEventId;
 				tell(stream, { kind: 'event', type, data: event.data, lastEventId: event.lastEventId });
 			});
 		return stream;
@@ -102,10 +111,8 @@ export function feedHub(open: (url: string) => StreamSource, silentMs: number, n
 		}
 		stream ??= start(key, url);
 		joined.set(port, stream);
-		if (stream.open) {
-			port.postMessage({ kind: 'open' });
-			port.postMessage({ kind: 'event', type: 'changed', data: ALL, lastEventId: '' });
-		}
+		if (stream.open) port.postMessage({ kind: 'open' });
+		if (stream.open && stream.started) port.postMessage({ kind: 'event', type: 'changed', data: ALL, lastEventId: stream.lastEventId });
 	}
 
 	return {

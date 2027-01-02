@@ -132,24 +132,49 @@ for (const store of ['postgres', 'sqlite'] as const) {
 		// Over HTTP/1.1 a browser opens at most six connections to a server; a change-feed stream held by each tab would
 		// leave the seventh waiting for one.
 		test('ten tabs each load their runs at once and follow changes', async () => {
-			test.setTimeout(300_000);
+			test.setTimeout(400_000);
 			const context = chrome.browser.contexts()[0];
 			const pages: Page[] = [];
-			for (let i = 0; i < TABS; i++)
-				await test.step(`tab ${i + 1} loads its runs within 10 s`, async () => {
-					const page = await context.newPage();
-					pages.push(page);
-					await heardNotices(page);
-					const listed = page.waitForResponse((response) => /\/runs\/page$/.test(new URL(response.url()).pathname) && response.ok(), { timeout: 10_000 });
-					await page.goto(`${server.uiUrl}/runs`, { timeout: 10_000 });
-					await listed;
-					await expect(page.locator('.app-topbar h1')).toHaveText('Runs');
-				});
-			const since = Date.now();
+			const stop = keepRunning(server);
+			try {
+				for (let i = 0; i < TABS; i++)
+					await test.step(`tab ${i + 1} loads its runs within 10 s and hears them change`, async () => {
+						const page = await context.newPage();
+						pages.push(page);
+						await heardNotices(page);
+						const listed = page.waitForResponse((response) => /\/runs\/page$/.test(new URL(response.url()).pathname) && response.ok(), { timeout: 10_000 });
+						await page.goto(`${server.uiUrl}/runs`, { timeout: 10_000 });
+						await listed;
+						await expect(page.locator('.app-topbar h1')).toHaveText('Runs');
+						const loaded = Date.now();
+						await expect.poll(() => heardSince(page, loaded), { timeout: 30_000 }).toBeGreaterThan(0);
+					});
+			} finally {
+				await stop();
+				for (const page of pages) await page.close();
+			}
+		});
+
+		// A change's reads wait behind throttles and pauses; hidden before they are due, a tab still reads nothing.
+		test('a tab hidden while the reads of a change wait reads nothing until shown', async () => {
+			test.setTimeout(300_000);
+			const context = chrome.browser.contexts()[0];
+			const watched = await context.newPage();
+			await watched.goto(`${server.uiUrl}/runs`);
+			await expect(watched.locator('.app-topbar h1')).toHaveText('Runs', { timeout: 30_000 });
+			await watched.waitForTimeout(3_000);
+			const { reads, at } = counted(watched);
 			server.startGroupRun('stage_job');
-			for (const [i, page] of pages.entries()) await expect.poll(() => heardSince(page, since), { message: `tab ${i + 1} hears the run change`, timeout: 30_000 }).toBeGreaterThan(0);
+			await expect.poll(() => reads.length, { message: 'the shown tab reads the run as it starts', timeout: 30_000 }).toBeGreaterThan(0);
+			const front = await context.newPage();
+			await expect.poll(() => visibility([watched])).toEqual(['hidden']);
+			const hiddenAt = Date.now();
+			await front.waitForTimeout(15_000);
+			expect(reads.filter((_, i) => at[i] > hiddenAt), 'reads while hidden').toEqual([]);
+			await watched.bringToFront();
+			await expect.poll(() => reads.filter((_, i) => at[i] > hiddenAt).length, { message: 'shown, it reads what changed', timeout: 30_000 }).toBeGreaterThan(0);
 			await server.until('every run to end', async () => (await server.runs()).every((r) => !['queued', 'launched', 'running', 'unresponsive'].includes(r.status)), 240_000);
-			for (const page of pages) await page.close();
+			for (const page of [watched, front]) await page.close();
 		});
 
 		test('nine hidden tabs read nothing while runs change, and one shown again catches up once', async () => {

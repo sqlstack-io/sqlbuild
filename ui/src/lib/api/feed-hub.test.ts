@@ -88,14 +88,15 @@ describe('feedHub', () => {
 		expect(again.heard).toEqual([]);
 	});
 
-	it('tells a tab joining an open stream that it opened, then `all`, as the stream it missed started with', () => {
+	it('tells a tab joining an open stream that it opened, then `all` numbered as the latest event, as the stream it missed started with', () => {
 		const { opened, tab } = hub();
 		tab().say(follow('/a/changes'));
 		opened[0].open();
 		opened[0].send('changed', '{"topic":"runs"}', '1:7');
+		opened[0].send('keepalive', '');
 		const late = tab();
 		late.say(follow('/a/changes'));
-		expect(late.heard).toEqual([{ kind: 'open' }, all]);
+		expect(late.heard).toEqual([{ kind: 'open' }, { ...all, lastEventId: '1:7' }]);
 		expect(opened).toHaveLength(1);
 	});
 
@@ -132,6 +133,7 @@ describe('feedHub', () => {
 		const tabs = [tab(), tab(), tab()];
 		for (const port of tabs) port.say(follow('/a/changes'));
 		opened[0].open();
+		opened[0].send('changed', '{"topic":"all"}', '1:1');
 		pass(14_000);
 		tabs[0].say(follow('/a/changes', true));
 		expect(opened, 'heard from within half the silence: not yet dead').toHaveLength(1);
@@ -143,8 +145,19 @@ describe('feedHub', () => {
 		opened[1].open();
 		opened[1].send('changed', '{"topic":"all"}', '2:1');
 		for (const port of tabs) expect(port.heard.at(-1)).toEqual({ kind: 'event', type: 'changed', data: '{"topic":"all"}', lastEventId: '2:1' });
-		expect(tabs[0].heard.slice(0, 3), 'rejoined the stream it thought silent, as one that just opened').toEqual([{ kind: 'open' }, { kind: 'open' }, all]);
-		expect(tabs[2].heard.map((message) => message.kind)).toEqual(['open', 'error', 'open', 'event']);
+		const opening = { ...all, lastEventId: '1:1' };
+		expect(tabs[0].heard.slice(0, 4), 'rejoined the stream it thought silent, as one that just opened').toEqual([{ kind: 'open' }, opening, { kind: 'open' }, opening]);
+		expect(tabs[2].heard.map((message) => message.kind)).toEqual(['open', 'event', 'error', 'open', 'event']);
+	});
+
+	it('leaves a tab joining before the stream said anything to hear its opening `all` with every other tab', () => {
+		const { opened, tab } = hub();
+		tab().say(follow('/a/changes'));
+		opened[0].open();
+		const early = tab();
+		early.say(follow('/a/changes'));
+		opened[0].send('changed', '{"topic":"all"}', '1:1');
+		expect(early.heard).toEqual([{ kind: 'open' }, { ...all, lastEventId: '1:1' }]);
 	});
 
 	it('forgets a stream the browser gave up on, so the next tab to follow opens another', () => {

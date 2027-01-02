@@ -35,7 +35,7 @@ import { toSelectionEvaluation, toSelectionVariables, toSelectionVocabulary } fr
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
 import { channelMatches } from './signals';
-import { throttled, type Throttled } from '$lib/state/throttle';
+import { allPassedOn, readsAwaitAll, throttled, type Throttled } from '$lib/state/throttle';
 import { hidden, onVisibilityChange, visibleStream } from '@sqlstack/dagnet-ui/document-activity';
 import { CLOSED, SILENT_STREAM_MS, type FromHub, type StreamSource, type ToHub } from './feed-hub';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
@@ -153,6 +153,7 @@ class SharedStream implements StreamSource {
 	onerror: ((event: Event) => void) | null = null;
 	#listeners = new Map<string, ((event: MessageEvent<string>) => void)[]>();
 	#port: MessagePort;
+	#unlisten: () => void;
 
 	constructor(url: string, replace: boolean) {
 		this.#port = new SharedWorker(new URL('./change-feed.worker.ts', import.meta.url), { type: 'module', name: 'sqlbuild-change-feed' }).port;
@@ -165,7 +166,18 @@ class SharedStream implements StreamSource {
 				this.onerror?.(new Event('error'));
 			} else for (const listener of this.#listeners.get(data.type) ?? []) listener(new MessageEvent(data.type, { data: data.data, lastEventId: data.lastEventId }));
 		};
-		this.#port.postMessage({ kind: 'follow', url, session: csrfToken(document.cookie), replace } satisfies ToHub);
+		const follow = () => this.#port.postMessage({ kind: 'follow', url, session: csrfToken(document.cookie), replace } satisfies ToHub);
+		follow();
+		// A tab closed or reloaded leaves at once, so the stream closes with the last tab; one restored from the back
+		// and forward cache follows again.
+		const leave = () => this.#port.postMessage({ kind: 'leave' } satisfies ToHub);
+		const restored = (event: PageTransitionEvent) => event.persisted && follow();
+		addEventListener('pagehide', leave);
+		addEventListener('pageshow', restored);
+		this.#unlisten = () => {
+			removeEventListener('pagehide', leave);
+			removeEventListener('pageshow', restored);
+		};
 	}
 
 	addEventListener(type: string, listener: (event: MessageEvent<string>) => void) {
@@ -174,6 +186,7 @@ class SharedStream implements StreamSource {
 
 	close() {
 		this.readyState = CLOSED;
+		this.#unlisten();
 		this.#port.postMessage({ kind: 'leave' } satisfies ToHub);
 		this.#port.close();
 	}
@@ -241,6 +254,7 @@ export class HttpChangeFeed implements ChangeSubscription {
 	#pause() {
 		this.#close();
 		this.#held.clear();
+		if (hidden()) readsAwaitAll();
 		this.#setState('connecting');
 	}
 
@@ -301,6 +315,7 @@ export class HttpChangeFeed implements ChangeSubscription {
 			const channel = channelOf(notice.topic, scope);
 			if (channel.startsWith('warehouse_sync:') || channel.startsWith('location_health:')) return this.#coalesce(channel);
 			this.#emit(channel, channel.startsWith('node_status:') ? toNodeStatusDelta(notice) : null);
+			if (channel === 'all') allPassedOn();
 		});
 	}
 
@@ -328,6 +343,8 @@ export class HttpChangeFeed implements ChangeSubscription {
 	}
 
 	#setState(state: ConnectionState) {
+		// Offline, no `all` may come: the reads waiting for one go ahead.
+		if (state === 'offline') allPassedOn();
 		this.#state = state;
 		for (const handler of this.#stateHandlers) handler(state);
 	}
