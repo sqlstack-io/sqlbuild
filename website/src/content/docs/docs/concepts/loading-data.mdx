@@ -112,6 +112,13 @@ host = "shop-staging.internal"
 Naming a connection that isn't a source connection, or setting its `kind`, fails, and SQLLoad
 checks each target's merged settings when the project compiles.
 
+### Reading another target's tables
+
+A target whose [`defer_sources_to`](/docs/concepts/python-nodes/loaders#source-deferral) names
+another target reads the sources a load fills from that target, in the schema the load writes
+there. Its loads still write to its own schema, and `sqb build --no-load` needs no credentials for
+the load's connection.
+
 ## Files Snowflake reads in place
 
 On Snowflake, files in S3 can load without passing through SQLBuild at all. Name an existing

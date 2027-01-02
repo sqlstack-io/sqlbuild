@@ -55,8 +55,9 @@ class VariedCompileCacheTestCase:
     description: str
     model_count: int
     expected_cold_max_seconds: float
-    expected_warm_max_seconds: float
-    expected_edit_max_seconds: float
+    # Each warm or edit compile as a fraction of a full compile timed in the same job.
+    expected_max_cached_wall_ratio: float
+    expected_max_cached_cpu_ratio: float
     expected_max_rss_bytes: int
     expected_min_operator_shapes: int
     expected_min_component: int
@@ -1891,6 +1892,16 @@ class JobConcurrencyLimitNameTestCase:
     description: str
     project_limits: str
     job_limits: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class JobContainerLimitsTestCase:
+    """A job file's container limits table, and what `sqb compile` says of it."""
+
+    description: str
+    job_table: str
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
 

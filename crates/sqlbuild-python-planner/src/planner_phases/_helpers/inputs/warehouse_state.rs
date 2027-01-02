@@ -15,7 +15,9 @@ use crate::planner_phases::main::inputs::runtime_reads::runtime_reads;
 use crate::planner_phases::main::rebuilds::effectively_full_refreshed_model_names::effectively_full_refreshed_model_names;
 use crate::planner_phases::models::FullRefreshRequest;
 use crate::planner_phases::models::{PlannerRuntime, PlannerWarehouseState};
+use crate::planner_strategy::main::cursor_inputs::runtime_producer_keys::runtime_producer_keys;
 use crate::planner_warehouse::main::inspection::warehouse_snapshot::warehouse_snapshot;
+use crate::planner_warehouse::main::sources::deferred_source_relations::deferred_source_relations;
 use crate::planner_warehouse::models::MigrationFingerprintCache;
 use crate::planner_warehouse::models::SnapshotRequest;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult};
@@ -68,7 +70,7 @@ pub(crate) fn gather_planner_warehouse_state<'py>(
             ),
             (
                 "runtime_producer_keys",
-                native_field(&selected_scope, "selected_keys")?,
+                runtime_producer_keys(&selected_scope)?,
             ),
             (
                 "invocation_time",
@@ -115,6 +117,15 @@ pub(crate) fn gather_planner_warehouse_state<'py>(
         full_refresh_model_names: effectively_full_refreshed_model_names(&project, &full_refresh)?,
         on_progress: runtime_field(runtime, |runtime| &runtime.on_progress)?,
         deferred_locations: native_field(deferral, "deferred_locations")?,
+        deferred_source_relations: deferred_source_relations(
+            (&project, &native_field(&selected_scope, "selected_keys")?),
+            (
+                &config,
+                &runtime_field(runtime, |runtime| &runtime.local_config)?,
+            ),
+            deferral,
+            runtime_dialect(runtime)?.as_any(),
+        )?,
         cursor_scope,
         node_results_locations: runtime
             .cast::<PlannerRuntime>()?

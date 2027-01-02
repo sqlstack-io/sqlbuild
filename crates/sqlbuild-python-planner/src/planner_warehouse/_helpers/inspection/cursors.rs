@@ -61,6 +61,7 @@ use sqlbuild_python_project::planner_phases::main::planner_model::planner_model;
 use sqlbuild_python_project::planner_phases::main::text::text;
 use sqlbuild_python_project::planner_phases::main::tuple::tuple;
 use sqlbuild_python_project::references::main::render_source_relation::render_source_relation;
+use sqlbuild_python_project::resource_views::main::source_reads::filled::filled;
 use sqlbuild_python_project::resource_views::main::source_reads::source_entry::source_entry;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -78,6 +79,8 @@ pub(crate) struct CursorInputs<'py> {
     pub(crate) selected_keys: Bound<'py, PyAny>,
     pub(crate) full_refresh_model_names: Bound<'py, PyAny>,
     pub(crate) deferred_locations: Bound<'py, PyAny>,
+    /// The other target's relation of each deferred source the selection reads, by source name.
+    pub(crate) deferred_source_relations: HashMap<String, String>,
     pub(crate) runtime_producer_keys: Bound<'py, PyAny>,
     pub(crate) invocation_time: Bound<'py, PyAny>,
     pub(crate) start_cursor_config: Bound<'py, PyAny>,
@@ -133,6 +136,8 @@ type Values<'py> = HashMap<String, Bound<'py, PyAny>>;
 struct ModelMaps<'py> {
     models: Bound<'py, PyDict>,
     sources: Bound<'py, PyDict>,
+    /// Relations of sources read from another target, which cursor bounds read instead.
+    deferred_sources: HashMap<String, String>,
     seeds: Bound<'py, PyDict>,
     functions: Bound<'py, PyDict>,
 }
@@ -245,7 +250,7 @@ fn runtime_producer_names(
     let mut loaded: HashSet<String> = HashSet::new();
     for source in sources(project)?.try_iter()? {
         let source = source?;
-        if !native_field(&source_entry(&source)?, "loader")?.is_none() {
+        if filled(&source_entry(&source)?)? {
             loaded.insert(
                 sqlbuild_python_project::resource_views::main::source_reads::name::name(&source)?
                     .extract()?,
@@ -295,13 +300,16 @@ fn upstream_relation<'py>(
         if let Some(seed) = maps.seeds.get_item(&name)? {
             return qualified(seed);
         }
-    } else if kind.eq("source")?
-        && let Some(source) = maps.sources.get_item(&name)?
-    {
-        return object(
-            py,
-            render_source_relation(&source_entry(&source)?, Some(dialect.as_any()))?,
-        );
+    } else if kind.eq("source")? {
+        if let Some(relation) = maps.deferred_sources.get(&name_text) {
+            return object(py, relation.clone());
+        }
+        if let Some(source) = maps.sources.get_item(&name)? {
+            return object(
+                py,
+                render_source_relation(&source_entry(&source)?, Some(dialect.as_any()))?,
+            );
+        }
     }
     Ok(py.None().into_bound(py))
 }
@@ -1167,6 +1175,7 @@ pub(crate) fn cursor_snapshots<'py>(
     let maps = ModelMaps {
         models: by_name(&request.project, "models")?,
         sources: by_name(&request.project, "sources")?,
+        deferred_sources: inputs.deferred_source_relations.clone(),
         seeds: by_name(&request.project, "seeds")?,
         functions: by_name(&request.project, "functions")?,
     };
