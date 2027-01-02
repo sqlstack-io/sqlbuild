@@ -1017,7 +1017,8 @@ class HttpConsentTestCase:
 class CliIdleTestCase:
     description: str
     backend: Literal["sqlite", "postgres"]
-    cli_session_minutes: int | None
+    # `[server]` settings beyond allow_http_login, as (key, value) pairs.
+    server_settings: tuple[tuple[str, int], ...]
     expected_idle_minutes: int
 
 

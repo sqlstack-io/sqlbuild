@@ -229,9 +229,11 @@ def test_given_both_sides_consent_when_signing_in_over_http_then_each_command_ne
 @pytest.mark.parametrize(
     "test_case",
     [
-        CliIdleTestCase("five idle minutes on SQLite", "sqlite", 5, 5),
-        CliIdleTestCase("five idle minutes on PostgreSQL", "postgres", 5, 5),
-        CliIdleTestCase("the plain-HTTP default without the setting", "sqlite", None, 15),
+        CliIdleTestCase("five idle minutes on SQLite", "sqlite", (("cli_session_minutes", 5),), 5),
+        CliIdleTestCase(
+            "five idle minutes on PostgreSQL", "postgres", (("cli_session_minutes", 5),), 5
+        ),
+        CliIdleTestCase("the plain-HTTP default without the setting", "sqlite", (), 15),
     ],
     ids=lambda case: case.description,
 )
@@ -247,10 +249,12 @@ def test_given_cli_session_minutes_when_a_person_signs_in_then_the_session_idles
     outside: Path = tmp_path / "empty-project"
     outside.mkdir()
     origin, arguments = http_server(
-        tmp_path, allow_http_login=True, cli_session_minutes=test_case.cli_session_minutes
+        tmp_path, allow_http_login=True, server_settings=test_case.server_settings
     )
     with control_database(test_case.backend) as url:
-        store: dict[str, str] = {} if url is None else {"SQLBUILD_CONTROL_DATABASE_URL": url}
+        store: dict[str, str] = {True: {}, False: {"SQLBUILD_CONTROL_DATABASE_URL": str(url)}}[
+            url is None
+        ]
         database: str = url or f"sqlite://{tmp_path / '.sqlbuild/control.sqlite3'}"
         successful(
             administer(installation, ["create-user", "orders-admin"], extra_environment=store)
