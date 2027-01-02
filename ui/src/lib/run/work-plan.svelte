@@ -2,6 +2,7 @@
 	// A clone or janitor job's plan, drawn by dagnet-ui's view with this app's catalog folders, links and action names.
 	import WorkPlanView from '@sqlstack/dagnet-ui/work-plan.svelte';
 	import { folderOf } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
+	import { keyName as nameOf } from '@sqlstack/dagnet-ui/plan';
 	import type { WorkPlan } from '$lib/api';
 	import { plannedActionLabel } from '$lib/operate/labels';
 	import { to } from '$lib/paths';
@@ -20,7 +21,6 @@
 	};
 	let props: Props = $props();
 
-	const nameOf = (key: string) => key.slice(key.indexOf(':') + 1);
 	const catalog = useCatalogNodes();
 	/**
 	 * Each catalog node's folder, by the key a clone plan names it with: a function as `function:<name>`. Read from the
