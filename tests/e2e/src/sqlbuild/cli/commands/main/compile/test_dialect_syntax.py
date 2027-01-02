@@ -410,10 +410,6 @@ def test_given_duckshop_parser_verdicts_when_compiling_then_only_invalid_sql_fai
     ] == [(code, severity, True) for code, severity, _ in expected["diagnostics"]], compiled.stdout
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Native Snowflake parse errors carry no syntax flag, so a bare VALUES CTE reports P026",
-)
 @pytest.mark.parametrize(
     "test_case",
     [
