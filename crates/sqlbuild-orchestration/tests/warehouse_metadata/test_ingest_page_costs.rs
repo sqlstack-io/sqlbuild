@@ -1,8 +1,7 @@
 //! A history page of any kind takes one writer turn and issues the same store statements whether it carries 50 records or a full page, so a busy writer delays it once, never once per chunk.
 
-use crate::control_store::tests::store_helpers::run;
+use crate::control_store::tests::store_helpers::{in_own_process, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::platform::constants::WORK_PROGRESS_INTERVAL;
 use crate::warehouse_metadata::main::ingest::ingest_audit_results::ingest_audit_results;
 use crate::warehouse_metadata::main::ingest::ingest_catalog::ingest_catalog;
 use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
@@ -13,7 +12,8 @@ use crate::warehouse_metadata::main::ingest::ingest_statistics::ingest_statistic
 use crate::warehouse_metadata::tests::helpers::{
     catalog_record, freshness_record, history_record, main_schema_scan, no_scan, page_costs,
 };
-use crate::warehouse_metadata::tests::test_types::IngestPageCostTestCase;
+use crate::warehouse_metadata::tests::test_types::{IngestPageCostTestCase, PageCost};
+use dagnet_store::store::constants::WRITER_HOLD_BUDGET;
 
 #[test]
 fn given_a_history_page_of_50_records_or_a_full_page_when_it_is_ingested_then_it_takes_one_writer_turn_and_the_same_statements()
@@ -90,11 +90,34 @@ fn given_a_history_page_of_50_records_or_a_full_page_when_it_is_ingested_then_it
             expected_turns_and_same_statements: (1, 1, true),
         },
     ];
-    for backend in [Backend::Sqlite, Backend::Postgres] {
+    let backends = [Backend::Sqlite, Backend::Postgres];
+    // The hold is bounded by the CPU time this process used while holding the writer, which a busy machine doesn't stretch as it stretches wall time. On PostgreSQL that leaves out the server's own time; the turn and statement counts still cover it. Only this test may run in the process that measures it, as other tests' CPU time would count too.
+    let measured: Vec<Option<(PageCost, PageCost)>> = in_own_process(
+        concat!(
+            module_path!(),
+            "::given_a_history_page_of_50_records_or_a_full_page_when_it_is_ingested_then_it_takes_one_writer_turn_and_the_same_statements"
+        ),
+        || {
+            Some(
+                backends
+                    .iter()
+                    .flat_map(|&backend| {
+                        test_cases
+                            .iter()
+                            .map(move |test_case| run(page_costs(backend, test_case)))
+                    })
+                    .collect(),
+            )
+        },
+    )
+    .expect("the page cost test needs PostgreSQL");
+    let mut measured = measured.into_iter();
+    for backend in backends {
         for test_case in &test_cases {
-            let Some((small, full)) = run(page_costs(backend, test_case)) else {
-                continue;
-            };
+            let (small, full) = measured
+                .next()
+                .expect("one measurement per case")
+                .expect("both backends");
             assert_eq!(
                 (small.turns, full.turns, small.statements == full.statements),
                 test_case.expected_turns_and_same_statements,
@@ -106,9 +129,10 @@ fn given_a_history_page_of_50_records_or_a_full_page_when_it_is_ingested_then_it
                 test_case.sizes.1
             );
             assert!(
-                full.hold <= WORK_PROGRESS_INTERVAL,
-                "{backend:?} {}: a full page held the writer for {:?}",
+                full.hold_cpu.is_some_and(|cpu| cpu <= WRITER_HOLD_BUDGET),
+                "{backend:?} {}: a full page used {:?} of CPU time holding the writer, for {:?}",
                 test_case.description,
+                full.hold_cpu,
                 full.hold
             );
         }

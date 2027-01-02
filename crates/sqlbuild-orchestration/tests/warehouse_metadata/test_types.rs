@@ -106,11 +106,13 @@ pub(crate) struct IngestPageCostTestCase {
     pub(crate) expected_turns_and_same_statements: (usize, usize, bool),
 }
 
-/// What ingesting one page cost: its store statements, the write transactions it began, and its longest writer hold.
+/// What ingesting one page cost: its store statements, the write transactions it began, its longest writer hold, and the most CPU time this process used while holding the writer.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct PageCost {
     pub(crate) statements: usize,
     pub(crate) turns: usize,
     pub(crate) hold: std::time::Duration,
+    pub(crate) hold_cpu: Option<std::time::Duration>,
 }
 
 /// A catalog page's namespace, and the old-name view history the server answers for it.
