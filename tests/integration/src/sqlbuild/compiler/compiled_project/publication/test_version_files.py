@@ -218,6 +218,12 @@ def test_given_a_pinned_member_wrote_into_its_version_copy_when_the_aged_copies_
         )
     copies: Path = worker.project / ".sqlbuild/snapshots" / worker.api.location_id
     beside: Path = copies / versions[1] / "python/nodes/write_output/beside.txt"
+    # Copies hard-link their files' content; version 2's totals is in no other version.
+    only_version_two: Path = next(
+        blob
+        for blob in (copies.parent / "blobs").iterdir()
+        if blob.samefile(copies / versions[2] / "sql/models/totals.sql")
+    )
     assert beside.read_text() == test_case.expected_beside, (
         f"{test_case.description}: the marts member ran from version 1's copy"
     )
@@ -242,8 +248,9 @@ def test_given_a_pinned_member_wrote_into_its_version_copy_when_the_aged_copies_
         tmp_path / "restarted.stdout",
     ) as restarted:
         deadline = time.monotonic() + 60
-        # Version 2's copy goes at the scheduler's first prune, which shows the prune has run.
-        while (copies / versions[2]).exists():
+        # The prune removes content no copy uses only after it has decided every copy, so once
+        # version 2's copy and its content are gone, version 1's copy has been decided too.
+        while (copies / versions[2]).exists() or only_version_two.exists():
             assert restarted.poll() is None, log.read_text()
             assert time.monotonic() < deadline, f"The aged copy was not pruned: {log.read_text()}"
             time.sleep(0.1)
