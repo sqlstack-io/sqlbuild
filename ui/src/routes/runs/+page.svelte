@@ -47,7 +47,7 @@
 		get client() {
 			return app.client;
 		},
-		onChange: (handler) => app.client.changes.subscribe((signal) => handler(signal.channel)),
+		onChange: (handler) => app.client.changes.subscribe((signal) => handler(signal.channel, signal.runDelta)),
 		selectionHref,
 		cli: 'sqb',
 		commandSelection: (command) => parseCommand(command.map(shellQuote).join(' ')).select,
