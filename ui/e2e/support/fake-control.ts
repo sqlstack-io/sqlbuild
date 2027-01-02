@@ -3,6 +3,7 @@
 // the page's requests through Playwright's routing. Two targets, `shop` and `returns`.
 
 import type { Page, Route } from '@playwright/test';
+import { ownFeed } from './own-feed';
 
 export const LOCATIONS = { shop: '0190d1a0-0000-7000-8000-000000000001', returns: '0190d1a0-0000-7000-8000-000000000002' } as const;
 export type TargetName = keyof typeof LOCATIONS;
@@ -248,6 +249,8 @@ export class FakeControl {
 	}
 
 	async install(page: Page) {
+		// The fake answers the change feed through the page's routes.
+		await ownFeed(page);
 		// The first location is the one the page opens on.
 		await page.addInitScript(() => localStorage.clear());
 		await page.route('**/api/**', async (route) => {

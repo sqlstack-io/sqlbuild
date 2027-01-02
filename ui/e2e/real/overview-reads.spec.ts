@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { RealServer } from './server';
+import { ownFeed } from '../support/own-feed';
 
 // The Overview on a real server while a group run is under way: every API read the page makes, the shell's
 // included, is counted, never timed. The run is held on hold_job's node, so the server keeps sending what a
@@ -62,6 +63,7 @@ test('the Overview follows a live group run in a few reads, and still sees it en
 	const reads = apiReads(page);
 	let openFeed = () => {};
 	const feedHeld = new Promise<void>((resolve) => (openFeed = resolve));
+	await ownFeed(page);
 	await page.route(/\/targets\/[^/]+\/changes$/, async (route) => {
 		await feedHeld;
 		await route.continue();

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { RealServer } from './server';
+import { ownFeed } from '../support/own-feed';
 
 // A live group run's page follows each member as it ends: within seconds its row reads built with its final
 // counts, and the header counts one job fewer running. Three jobs run at once, each building 50 models over two
@@ -91,6 +92,8 @@ test('a live group page shows a member that ended as built within seconds, its c
 	const groupRunId = server.startGroupRun('live_job_group');
 	const memberOf = async (job: string) => (await server.members(groupRunId)).find((m) => m.job_key === `${job}_job`);
 	const nodes = async (job: string, status: string) => server.query(`SELECT count(*) FROM sqb_run_nodes WHERE run_id='${(await memberOf(job))?.run_id ?? randomUUID()}' AND kind='node' AND status='${status}'`).trim();
+	// The server's restart below holds the page's requests through its routes, which a shared worker's stream skips.
+	await ownFeed(page);
 	await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
 	await server.until('every held member to hold', async () => (await Promise.all(HELD.map((job) => nodes(job, 'running')))).every((n) => n === '1'));
 	const row = async (job: string) => page.locator(`.line.job[data-row="j:${(await memberOf(job))!.run_id}"]`);

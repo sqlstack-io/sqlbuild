@@ -35,8 +35,9 @@ import { toSelectionEvaluation, toSelectionVariables, toSelectionVocabulary } fr
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
 import { channelMatches } from './signals';
-import { throttled, type Throttled } from '$lib/state/throttle';
+import { allPassedOn, readsAwaitAll, throttled, type Throttled } from '$lib/state/throttle';
 import { hidden, onVisibilityChange, visibleStream } from '@sqlstack/dagnet-ui/document-activity';
+import { CLOSED, SILENT_STREAM_MS, type FromHub, type StreamSource, type ToHub } from './feed-hub';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
@@ -135,13 +136,6 @@ export async function feedAllowed(baseUrl: string, scope: Scope, onUnauthorized:
  */
 const LOCATION_SIGNALS_MS = 5_000;
 
-/**
- * The server sends an event at least every 15 s, a keepalive while nothing else happens. A stream silent for two of
- * those has died without closing, as one held open by a proxy after the server behind it restarted does: the feed
- * opens a new one, which starts with `all`, so every page reads again what it missed.
- */
-const SILENT_STREAM_MS = 35_000;
-
 /** Two `node_status` changes held as one: both changes' states, or a full change across a version gap; none without both. */
 export function joinedNodeStatus(earlier: NodeStatusDelta | null, later: NodeStatusDelta | null): NodeStatusDelta | null {
 	if (!earlier || !later) return null;
@@ -149,10 +143,60 @@ export function joinedNodeStatus(earlier: NodeStatusDelta | null, later: NodeSta
 	return { version: later.version, previousVersion: earlier.previousVersion, states: { ...earlier.states, ...later.states } };
 }
 
+/** Whether this browser has shared workers, which hold one change-feed stream for all its tabs; Android's doesn't. */
+const sharesStreams = () => typeof SharedWorker === 'function';
+
+/** A stream the browser's shared worker holds for every tab following `url`; see feed-hub.ts. */
+class SharedStream implements StreamSource {
+	readyState = 0;
+	onopen: ((event: Event) => void) | null = null;
+	onerror: ((event: Event) => void) | null = null;
+	#listeners = new Map<string, ((event: MessageEvent<string>) => void)[]>();
+	#port: MessagePort;
+	#unlisten: () => void;
+
+	constructor(url: string, replace: boolean) {
+		this.#port = new SharedWorker(new URL('./change-feed.worker.ts', import.meta.url), { type: 'module', name: 'sqlbuild-change-feed' }).port;
+		this.#port.onmessage = ({ data }: MessageEvent<FromHub>) => {
+			if (data.kind === 'open') {
+				this.readyState = 1;
+				this.onopen?.(new Event('open'));
+			} else if (data.kind === 'error') {
+				this.readyState = data.closed ? CLOSED : 0;
+				this.onerror?.(new Event('error'));
+			} else for (const listener of this.#listeners.get(data.type) ?? []) listener(new MessageEvent(data.type, { data: data.data, lastEventId: data.lastEventId }));
+		};
+		const follow = () => this.#port.postMessage({ kind: 'follow', url, session: csrfToken(document.cookie), replace } satisfies ToHub);
+		follow();
+		// A tab closed or reloaded leaves at once, so the stream closes with the last tab; one restored from the back
+		// and forward cache follows again.
+		const leave = () => this.#port.postMessage({ kind: 'leave' } satisfies ToHub);
+		const restored = (event: PageTransitionEvent) => event.persisted && follow();
+		addEventListener('pagehide', leave);
+		addEventListener('pageshow', restored);
+		this.#unlisten = () => {
+			removeEventListener('pagehide', leave);
+			removeEventListener('pageshow', restored);
+		};
+	}
+
+	addEventListener(type: string, listener: (event: MessageEvent<string>) => void) {
+		this.#listeners.set(type, [...(this.#listeners.get(type) ?? []), listener]);
+	}
+
+	close() {
+		this.readyState = CLOSED;
+		this.#unlisten();
+		this.#port.postMessage({ kind: 'leave' } satisfies ToHub);
+		this.#port.close();
+	}
+}
+
 /**
- * The change feed of the followed location: one `EventSource`, recreated when the scope changes. A hidden tab holds
- * its signals, one per channel, and passes them on when shown, so it reads nothing while hidden. After a minute hidden
- * the stream closes; reopened when the tab is shown, it starts with `all`, which every page reads again once.
+ * The change feed of the followed location, recreated when the scope changes: a stream the browser's shared worker
+ * holds for every tab following it, or where there is none, the tab's own `EventSource`. A hidden tab holds its
+ * signals, one per channel, and passes them on when shown, so it reads nothing while hidden. After a minute hidden it
+ * leaves the stream; when shown it follows again, starting with `all`, which every page reads again once.
  */
 export class HttpChangeFeed implements ChangeSubscription {
 	#handlers = new Set<(signal: ChangedSignal) => void>();
@@ -163,7 +207,7 @@ export class HttpChangeFeed implements ChangeSubscription {
 	#coalesced = new Map<ChangedChannel, Throttled>();
 	#stateHandlers = new Set<(state: ConnectionState) => void>();
 	#state: ConnectionState = 'connecting';
-	#source: EventSource | null = null;
+	#source: StreamSource | null = null;
 	#retry: ReturnType<typeof setTimeout> | null = null;
 	/** The access-checked retry that came due while the tab was hidden, run when it is shown. */
 	#retryWhenShown: (() => void) | null = null;
@@ -206,10 +250,11 @@ export class HttpChangeFeed implements ChangeSubscription {
 		});
 	}
 
-	/** Closes the stream of a tab hidden for a while; the stream opened when it is shown again starts with `all`. */
+	/** Closes the stream of a tab hidden for a while; the one it follows when shown again starts with `all`. */
 	#pause() {
 		this.#close();
 		this.#held.clear();
+		if (hidden()) readsAwaitAll();
 		this.#setState('connecting');
 	}
 
@@ -225,10 +270,12 @@ export class HttpChangeFeed implements ChangeSubscription {
 		this.#silence = null;
 	}
 
-	#connect(scope: Scope | null) {
+	/** `replace`: the stream went silent, so a shared one is replaced for every tab that follows it. */
+	#connect(scope: Scope | null, replace = false) {
 		this.#close();
 		if (!scope) return this.#setState('offline');
-		const source = new EventSource(feedUrl(this.baseUrl, scope));
+		const url = feedUrl(this.baseUrl, scope);
+		const source: StreamSource = sharesStreams() ? new SharedStream(url, replace) : new EventSource(url);
 		this.#source = source;
 		this.#setState('connecting');
 		/** Hears from the stream: it is alive, so its silence starts again. */
@@ -237,7 +284,7 @@ export class HttpChangeFeed implements ChangeSubscription {
 			this.#silence = setTimeout(() => {
 				if (this.#source !== source) return;
 				this.#setState('reconnecting');
-				this.#connect(scope);
+				this.#connect(scope, true);
 			}, SILENT_STREAM_MS);
 		};
 		source.onopen = () => {
@@ -251,7 +298,7 @@ export class HttpChangeFeed implements ChangeSubscription {
 			// The browser's own retry, or the access-checked one below, opens the next stream; the silence waits for it.
 			if (this.#silence) clearTimeout(this.#silence);
 			this.#silence = null;
-			if (source.readyState !== EventSource.CLOSED) return this.#setState('reconnecting');
+			if (source.readyState !== CLOSED) return this.#setState('reconnecting');
 			this.#failures += 1;
 			this.#setState(this.#failures > 3 ? 'offline' : 'reconnecting');
 			const delay = Math.min(30_000, 1000 * 2 ** (this.#failures - 1));
@@ -268,6 +315,7 @@ export class HttpChangeFeed implements ChangeSubscription {
 			const channel = channelOf(notice.topic, scope);
 			if (channel.startsWith('warehouse_sync:') || channel.startsWith('location_health:')) return this.#coalesce(channel);
 			this.#emit(channel, channel.startsWith('node_status:') ? toNodeStatusDelta(notice) : null);
+			if (channel === 'all') allPassedOn();
 		});
 	}
 
@@ -295,6 +343,8 @@ export class HttpChangeFeed implements ChangeSubscription {
 	}
 
 	#setState(state: ConnectionState) {
+		// Offline, no `all` may come: the reads waiting for one go ahead.
+		if (state === 'offline') allPassedOn();
 		this.#state = state;
 		for (const handler of this.#stateHandlers) handler(state);
 	}
