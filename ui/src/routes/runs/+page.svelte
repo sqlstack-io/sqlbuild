@@ -47,9 +47,10 @@
 		get client() {
 			return app.client;
 		},
-		// Every run change also arrives as `run:<id>`, which carries the run's rows; one without them reads the page.
+		// On a feed that sends run rows, every run change also arrives as `run:<id>` with them; one without them reads the page.
 		onChange: (handler) =>
-			app.client.changes.subscribe(({ channel, runDelta }) => {
+			app.client.changes.subscribe(({ channel, runRows, runDelta }) => {
+				if (!runRows) return handler(channel);
 				if (channel === 'runs') return;
 				if (channel.startsWith('run:') && !runDelta) return handler('runs');
 				handler(channel, runDelta);

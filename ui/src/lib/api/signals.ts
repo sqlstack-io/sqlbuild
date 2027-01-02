@@ -21,8 +21,11 @@ export type ChangedChannel =
 	/** A location target checked in or reported its load, connection check or other health. */
 	| `location_health:${string}`;
 
-/** `runDelta`: a `run:` change with the changed rows, so the runs list updates in place instead of reading its page. */
-export type ChangedSignal = { channel: ChangedChannel; at: string; nodeStatus?: NodeStatusDelta; runDelta?: RunDelta };
+/**
+ * `runRows`: the feed sends each run change with the changed rows, so `runs` alone changes nothing a runs list shows.
+ * `runDelta`: a `run:` change with those rows, so the runs list updates in place instead of reading its page.
+ */
+export type ChangedSignal = { channel: ChangedChannel; at: string; nodeStatus?: NodeStatusDelta; runRows?: true; runDelta?: RunDelta };
 
 export type ConnectionState = 'connecting' | 'live' | 'reconnecting' | 'offline';
 

@@ -253,8 +253,20 @@ export class HttpChangeFeed implements ChangeSubscription {
 			// The development server's feed numbers nothing.
 			if (!id) return true;
 			const action = sequence(id);
-			if (action === 'reload') this.#emit('all');
+			if (action === 'reload') inOrder(() => this.#emit('all'));
 			return action === 'accept';
+		};
+		// A run change waits for its rows' tick times; what the stream says after it waits its turn, so an older list never
+		// lands on a newer one.
+		let turn: Promise<void> | null = null;
+		const inOrder = (step: () => void | Promise<void>) => {
+			const run = () => (this.#source === source ? step() : undefined);
+			const next = turn ? turn.then(run, run) : run();
+			if (!next) return;
+			const mine: Promise<void> = next.finally(() => {
+				if (turn === mine) turn = null;
+			});
+			turn = mine;
 		};
 		source.onopen = () => {
 			sequence = changeSequence();
@@ -288,12 +300,18 @@ export class HttpChangeFeed implements ChangeSubscription {
 			const notice = JSON.parse((event as MessageEvent<string>).data) as Wire['ChangeNotice'] & { delta?: RunDeltaWire | null };
 			const channel = channelOf(notice.topic, scope);
 			if (channel.startsWith('warehouse_sync:') || channel.startsWith('location_health:')) return this.#coalesce(channel);
-			if (channel.startsWith('run:') && notice.delta && this.runDelta)
-				return void this.runDelta(scope, notice.delta).then(
-					(delta) => this.#source === source && this.#emit(channel, null, delta),
-					() => this.#source === source && this.#emit(channel)
+			// A numbered stream sends each run change with its rows, which this feed can read.
+			const runRows = this.runDelta && (event as MessageEvent<string>).lastEventId ? true : undefined;
+			if (channel.startsWith('run:') && notice.delta && this.runDelta) {
+				const delta = this.runDelta(scope, notice.delta).catch(() => undefined);
+				return inOrder(() =>
+					delta.then((runDelta) => {
+						if (this.#source === source) this.#emit(channel, null, { runRows, runDelta });
+					})
 				);
-			this.#emit(channel, channel.startsWith('node_status:') ? toNodeStatusDelta(notice) : null);
+			}
+			const nodeStatus = channel.startsWith('node_status:') ? toNodeStatusDelta(notice) : null;
+			inOrder(() => this.#emit(channel, nodeStatus, { runRows }));
 		});
 	}
 
@@ -304,12 +322,18 @@ export class HttpChangeFeed implements ChangeSubscription {
 	}
 
 	/** A hidden tab holds a run change without its rows: the runs list reads again once shown rather than merge stale rows. */
-	#emit(channel: ChangedChannel, nodeStatus: NodeStatusDelta | null = null, runDelta?: RunDelta) {
+	#emit(channel: ChangedChannel, nodeStatus: NodeStatusDelta | null = null, { runRows, runDelta }: Pick<ChangedSignal, 'runRows' | 'runDelta'> = {}) {
 		if (hidden()) {
 			this.#held.set(channel, this.#held.has(channel) ? joinedNodeStatus(this.#held.get(channel) ?? null, nodeStatus) : nodeStatus);
 			return;
 		}
-		const signal: ChangedSignal = { channel, at: new Date().toISOString(), ...(nodeStatus ? { nodeStatus } : {}), ...(runDelta ? { runDelta } : {}) };
+		const signal: ChangedSignal = {
+			channel,
+			at: new Date().toISOString(),
+			...(nodeStatus ? { nodeStatus } : {}),
+			...(runRows ? { runRows } : {}),
+			...(runDelta ? { runDelta } : {})
+		};
 		for (const handler of this.#handlers) handler(signal);
 	}
 
