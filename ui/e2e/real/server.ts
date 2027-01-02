@@ -781,6 +781,38 @@ export class RealServer {
 	}
 
 	runs = async () => (await this.api<{ runs: RunRecord[] }>('/runs?limit=100')).runs;
+	/** The Runs page's default first page as `person` reads it. */
+	async runPage(person: 'tester' | 'colleague' = USER): Promise<{ runs: (RunRecord & Record<string, unknown>)[] }> {
+		const { status, body } = await this.send(person, 'GET', `/api/control/locations/${this.locationId}/targets/${TARGET}/runs/page`);
+		if (status !== 200) throw new Error(`${person}'s run page answered ${status}: ${JSON.stringify(body)}`);
+		return body as { runs: (RunRecord & Record<string, unknown>)[] };
+	}
+
+	/** `person`'s change feed, as the UI opens it: every event's name, ID and parsed data, until `stop`. */
+	feed(person: 'tester' | 'colleague' = USER): { events: { event: string; id: string; data: Record<string, unknown> }[]; stop: () => void } {
+		const events: { event: string; id: string; data: Record<string, unknown> }[] = [];
+		const controller = new AbortController();
+		void (async () => {
+			const response = await fetch(`${this.apiBase}/api/control/locations/${this.locationId}/targets/${TARGET}/changes`, {
+				headers: { 'x-sqb-user': person, origin: this.uiUrl, host: new URL(this.uiUrl).host, accept: 'text/event-stream' },
+				signal: controller.signal
+			});
+			const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+			let buffer = '';
+			for (;;) {
+				const { value, done } = await reader.read();
+				if (done) return;
+				buffer += value;
+				let end: number;
+				while ((end = buffer.indexOf('\n\n')) >= 0) {
+					const fields = Object.fromEntries(buffer.slice(0, end).split('\n').map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1).trimStart()]));
+					buffer = buffer.slice(end + 2);
+					events.push({ event: fields.event ?? 'message', id: fields.id ?? '', data: fields.data ? JSON.parse(fields.data) : {} });
+				}
+			}
+		})().catch(() => {});
+		return { events, stop: () => controller.abort() };
+	}
 	/** The renames and moves the target's warehouse records, as its Maintenance page reads them. */
 	migrations = async () => (await this.api<{ migrations: { origin_model: string | null; destination_model: string }[] }>('/maintenance')).migrations;
 	nodes = (runId: string) => this.api<NodeRecord[]>(`/runs/${runId}/nodes`);
@@ -876,14 +908,15 @@ export class RealServer {
 	}
 
 	/**
-	 * Records `count` finished ad-hoc runs of the current version, queued after every run so far and selecting
-	 * no node, straight into the control database: a location's history, without running each one.
+	 * Records `count` finished ad-hoc runs of the current version, queued after every run so far (or, with
+	 * `past`, over the day before now) and selecting no node, straight into the control database: a location's
+	 * history, without running each one.
 	 */
-	seedFinishedRuns(count: number): void {
+	seedFinishedRuns(count: number, past = false): void {
 		this.psql(
 			`INSERT INTO sqb_runs (run_id, location_id, target, snapshot_id, kind, origin, root_run_id, requested_by, selection_json, request_json, write_set_digest, status, queued_at, ended_at, node_counts_json, last_event_storage_id) ` +
 				`SELECT id, c.location_id, c.target, c.snapshot_id, 'adhoc', 'manual', id, 'test-seed', '[]', '{}', '', 'success', at, at, '{}', 0 ` +
-				`FROM (SELECT gen_random_uuid() AS id, now() + interval '1 minute' + g * interval '1 second' AS at FROM generate_series(1, ${count}) g) seeded ` +
+				`FROM (SELECT gen_random_uuid() AS id, ${past ? `now() - interval '1 day'` : `now() + interval '1 minute'`} + g * interval '1 second' AS at FROM generate_series(1, ${count}) g) seeded ` +
 				`CROSS JOIN sqb_current_snapshots c WHERE c.target = '${TARGET}'`,
 			this.control
 		);
