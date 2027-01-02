@@ -621,20 +621,6 @@ def wait_for_generation(
     return current
 
 
-def wait_for_generation_after(
-    api: SnapshotApi, target: str, generation: int, process: subprocess.Popen[bytes], log: Path
-) -> int:
-    """The first current generation newer than `generation`, however many a reload publishes."""
-    deadline: float = time.monotonic() + 15
-    current: int = generation
-    while current <= generation:
-        assert process.poll() is None, log.read_text()
-        assert time.monotonic() < deadline, f"No generation after {generation}: {log.read_text()}"
-        current = current_snapshot(api, target)["record"]["generation"]
-        time.sleep(0.02)
-    return current
-
-
 def published_generations(publications: Path) -> list[int]:
     """The generation of each complete line the location has printed to `publications`."""
     printed: str = publications.read_text()
@@ -3274,14 +3260,9 @@ def uncooperative_worker_pid(worker: ScheduledWorker) -> int:
 
 
 def request_identified_run(
-    executable: str,
-    project: Path,
-    identity: str,
-    environment: dict[str, str],
-    *,
-    job: str = "annual_orders_job",
+    executable: str, project: Path, identity: str, environment: dict[str, str]
 ) -> str:
-    """Request a run of `job` from the development store; its run ID."""
+    """Request a run of `annual_orders_job` from the development store; its run ID."""
     run_id: str = str(uuid4())
     requested: subprocess.CompletedProcess[str] = subprocess.run(
         [
@@ -3291,7 +3272,7 @@ def request_identified_run(
             "admin",
             "request-run",
             identity,
-            job,
+            "annual_orders_job",
             "--target",
             "development",
             "--run-id",

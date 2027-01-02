@@ -1,0 +1,11 @@
+{
+  "description": "A pinned group member that starts after a newer version publishes runs from its version's file copy, so a Python asset in it that writes beside its own module (__file__) writes into that copy, while a write under the working directory lands in the project. Once the copy is older than the seven days the prune keeps, the prune must not delete the file the asset wrote there.",
+  "files": {
+    "orchestration/jobs/marts_job.toml": "name = \"marts_job\"\ndescription = \"Build totals and write the outputs.\"\nselect = \"totals write_output\"\n",
+    "python/nodes/write_output/asset.py": "from pathlib import Path\n\nfrom sqlbuild.assets import AssetContext, asset\n\n\n@asset\ndef write_output(ctx: AssetContext) -> None:\n    \"\"\"Write a file under the working directory and one beside this module.\"\"\"\n    out = Path('outputs/result.txt')\n    out.parent.mkdir(exist_ok=True)\n    out.write_text('written under the working directory')\n    Path(__file__).with_name('beside.txt').write_text('written beside the asset')\n",
+    ".gitignore": "outputs/\n"
+  },
+  "version_three": {
+    "sql/models/totals.sql": "MODEL (description 'Order totals.', materialized table);\nSELECT amount * 3 AS amount FROM __ref(\"stg_orders\")\n"
+  }
+}

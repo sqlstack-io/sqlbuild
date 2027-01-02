@@ -1311,16 +1311,6 @@ class DevelopmentSecretReloadTestCase:
 
 
 @dataclass(frozen=True)
-class DevelopmentPruneTestCase:
-    description: str
-    # How long ago every run ended and every snapshot but the current one was published.
-    aged_days: int
-    # The file the asset appends to under the working directory, and the one beside the asset.
-    expected_result: str
-    expected_beside: str
-
-
-@dataclass(frozen=True)
 class LocationCantRunTestCase:
     description: str
     # The plan request's settings, such as variables that make the location compile again.
@@ -1631,6 +1621,16 @@ class LogOverflowTestCase:
     lines: int
     expected_kept: int
     expected_last_log: tuple[str, str]
+
+
+@dataclass(frozen=True)
+class PrunedVersionCopyTestCase:
+    description: str
+    # How long ago every run ended and every snapshot but the current one was published.
+    aged_days: int
+    # What the asset wrote under the working directory and beside its module in version 1's copy.
+    expected_result: str
+    expected_beside: str
 
 
 @dataclass(frozen=True)
