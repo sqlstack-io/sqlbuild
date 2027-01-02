@@ -98,13 +98,16 @@ fn given_a_history_page_of_50_records_or_a_full_page_when_it_is_ingested_then_it
             "::given_a_history_page_of_50_records_or_a_full_page_when_it_is_ingested_then_it_takes_one_writer_turn_and_the_same_statements"
         ),
         || {
-            let mut measured: Vec<Option<(PageCost, PageCost)>> = Vec::new();
-            for backend in backends {
-                for test_case in &test_cases {
-                    measured.push(run(page_costs(backend, test_case)));
-                }
-            }
-            Some(measured)
+            Some(
+                backends
+                    .iter()
+                    .flat_map(|&backend| {
+                        test_cases
+                            .iter()
+                            .map(move |test_case| run(page_costs(backend, test_case)))
+                    })
+                    .collect(),
+            )
         },
     )
     .expect("the page cost test needs PostgreSQL");
