@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { RealServer, type RunRecord } from './server';
+import { ownFeed } from '../support/own-feed';
 
 // A night's group run on a real server, as someone on call lives it: a loader fails, a fix is
 // published while the run is still under way, and Rerun failed tries the failed job again inside the
@@ -157,6 +158,7 @@ test('the timeline shows the group run and reads every schedule\'s ticks in one 
 const FIRST_LOAD_READS = 13;
 
 test("a group run's page shows its tree after one read of all its runs' nodes, however many jobs it has", async ({ page }) => {
+	await ownFeed(page);
 	await page.addInitScript(() => {
 		const seen = new MutationObserver(() => {
 			if (!document.querySelector('[role=treeitem]')) return;

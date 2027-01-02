@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { RealServer } from './server';
+import { ownFeed } from '../support/own-feed';
 
 // Runs started from the UI on a real server: a job's and a group's Run button, through the Plan page, to a run
 // the server queues, builds and records as the signed-in person's. The jobs and group exist only in this test's
@@ -136,6 +137,7 @@ test('a refused start shows the reason on its card, and Back to plan returns to 
 // page shows the run instead of saying it is starting until the feed comes back.
 test('a run that starts while the change feed is down shows once the server answers', async ({ page }) => {
 	test.setTimeout(240_000);
+	await ownFeed(page);
 	await page.route('**/changes', (route) => route.abort());
 	const run = await openGroupPlan(page);
 	await page.route('**/api/control/runs', async (route) => {

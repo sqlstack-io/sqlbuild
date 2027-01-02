@@ -1,6 +1,7 @@
 import type { ApiClient, CatalogNode, ChangedBuild, ChangedSignal, NodeState, NodeStatusDelta, Scope } from '$lib/api';
 import { isRefusal, isUnsupported } from '$lib/api';
 import { applyNodeStates, deltaAction } from '$lib/api/node-states';
+import { shownTimeout } from './throttle';
 
 /** How long a burst of signals may last before one read starts. */
 const SIGNAL_PAUSE_MS = 300;
@@ -54,7 +55,7 @@ export class CatalogFeed {
 	#statesInFlight = false;
 	/** Changes that arrived while the states were being read, applied once they answer. */
 	#queued: NodeStatusDelta[] = [];
-	#pause: ReturnType<typeof setTimeout> | null = null;
+	#pause: (() => void) | null = null;
 	#want = { listing: false, states: false };
 
 	constructor(
@@ -107,7 +108,7 @@ export class CatalogFeed {
 		this.#statesUnsupported = false;
 		this.#statesInFlight = false;
 		this.#queued = [];
-		if (this.#pause) clearTimeout(this.#pause);
+		this.#pause?.();
 		this.#pause = null;
 		this.#want = { listing: false, states: false };
 		this.#set({ nodes: undefined, listing: undefined, error: null, loading: false, changedBuild: null });
@@ -123,7 +124,7 @@ export class CatalogFeed {
 		// A listing read waiting out the pause is under way: the held nodes are already known to be out of date.
 		if (listing && !this.#view.loading) this.#set({ loading: true });
 		if (this.#pause) return;
-		this.#pause = setTimeout(() => {
+		this.#pause = shownTimeout(() => {
 			this.#pause = null;
 			const { listing, states } = this.#want;
 			this.#want = { listing: false, states: false };

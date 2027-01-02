@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { RealServer } from './server';
+import { ownFeed } from '../support/own-feed';
 
 // What an open page reads while a real group run is under way, counted per endpoint and never timed. The run is held
 // on hold_job's node, so the server keeps sending what a live run sends while nothing else moves; releasing it is the
@@ -54,6 +55,7 @@ const runReads = (reads: Record<string, number>) => Object.keys(reads).filter((k
 
 /** Holds the change feed shut for the rest of the test, so a first load counts only the page's own reads. */
 async function holdFeed(page: Page): Promise<void> {
+	await ownFeed(page);
 	await page.route(/\/targets\/[^/]+\/changes$/, () => new Promise<void>(() => {}));
 }
 
@@ -185,6 +187,7 @@ test('a catalog node page reads its node again only for notices that concern it'
 	const notices: { at: number; topic: string; mine: boolean }[] = [];
 	const details: number[] = [];
 	await page.exposeFunction('__notice', (topic: string, keys: string[] | null) => notices.push({ at: Date.now() - t0, topic, mine: keys === null || keys.includes(node) }));
+	await ownFeed(page);
 	await page.addInitScript(() => {
 		const Feed = window.EventSource;
 		window.EventSource = class extends Feed {
