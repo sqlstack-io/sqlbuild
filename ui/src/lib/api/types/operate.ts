@@ -369,8 +369,11 @@ export type NodeBuildCost = {
 	queryCount: number;
 };
 
-/** The most statements one read of a run returns, the server's cap; a run with more is read on in pages. */
-export const STATEMENT_LIMIT = 5000;
+/**
+ * The most statements one read of a run asks for; a run with more is read on in pages. Well under the server's cap of
+ * 5,000, so no one answer on a large run's page grows past about a megabyte.
+ */
+export const STATEMENT_LIMIT = 1000;
 
 /**
  * The statements with events after a cursor: new ones, and earlier ones that moved on, which replace their

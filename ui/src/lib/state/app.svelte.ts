@@ -1,6 +1,7 @@
 import { throttled } from './throttle';
 import { onVisibilityChange, visibleInterval } from '@sqlstack/dagnet-ui/document-activity';
 import { browser } from '$app/environment';
+import { SvelteMap } from 'svelte/reactivity';
 import { logout } from '$lib/api/http-client';
 import { MockApiClient } from '$lib/api/mock/mock-client';
 import { bootFailure, type BootFailure } from '@sqlstack/dagnet-ui/shell/boot-failure';
@@ -50,6 +51,15 @@ class AppState {
 	connection = $state<ConnectionState>('connecting');
 	/** When live updates last reached the page; while they flow, pages are current, so it only shows once they drop. */
 	updatedAt = $state(Date.now());
+	/** The page's reads that owe it a change, each by when the first change it has not read since arrived. */
+	readonly owedReads = new SvelteMap<symbol, number>();
+	/** When the tab was last shown: reads wait while it is hidden, so what it shows is behind only from then. */
+	shownAt = $state(Date.now());
+	/** Since when the page has shown something that changed and has not been read again; null while it is current. */
+	readonly behindSince = $derived.by(() => {
+		if (!this.owedReads.size) return null;
+		return Math.max(Math.min(...this.owedReads.values()), this.shownAt);
+	});
 	/** What the page shown reads again on Reconnect; set by the page's `RefreshButton`. */
 	#pageRefresh: (() => void) | null = null;
 	navCounts = $state<NavCounts | null>(null);
@@ -136,6 +146,9 @@ class AppState {
 		if (this.#started) return;
 		this.#started = true;
 		visibleInterval(() => (this.now = Date.now()), 1000);
+		onVisibilityChange((hidden) => {
+			if (!hidden) this.shownAt = Date.now();
+		});
 		health.start(this.client);
 		health.onRecovered(() => {
 			if (!this.bootstrap && !this.#booting) void this.#boot();

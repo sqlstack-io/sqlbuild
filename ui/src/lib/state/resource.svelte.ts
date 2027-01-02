@@ -66,6 +66,9 @@ export function createResource<T>(
 	/** When the last read answered, and how long it took. */
 	let answered = -Infinity;
 	let took = 0;
+	/** This read's entry among those that owe the page a change, and when the first change since the read under way arrived. */
+	const owes = Symbol();
+	let owedSince: number | null = null;
 
 	function run(scope: Scope) {
 		const request = ++latest;
@@ -74,6 +77,7 @@ export function createResource<T>(
 		if (pause) clearTimeout(pause);
 		pause = null;
 		reloadAgain = false;
+		owedSince = null;
 		// The page's path and query tell apart reads of different jobs, runs and filters made by the same code.
 		const key = `${app.user?.name ?? ''}|${scope.locationId}|${browser ? window.location.pathname + window.location.search : ''}|${options.read ?? load}`;
 		if (key !== shownKey && remembered.has(key)) write(remembered.get(key) as T);
@@ -81,6 +85,9 @@ export function createResource<T>(
 		loading = true;
 		const done = () => {
 			settled = request;
+			// What it answered covers every change before it started; a change since is still owed.
+			if (owedSince === null) app.owedReads.delete(owes);
+			else app.owedReads.set(owes, owedSince);
 			answered = Date.now();
 			took = answered - started;
 			if (reloadAgain && request === latest) {
@@ -124,6 +131,9 @@ export function createResource<T>(
 	}
 
 	function signalled() {
+		const now = Date.now();
+		if (!app.owedReads.has(owes)) app.owedReads.set(owes, now);
+		if (settled !== latest) owedSince ??= now;
 		if (!pause) later(SIGNAL_PAUSE_MS);
 	}
 
@@ -144,6 +154,7 @@ export function createResource<T>(
 		});
 		return () => {
 			unsubscribe();
+			app.owedReads.delete(owes);
 			if (pause) clearTimeout(pause);
 			pause = null;
 		};

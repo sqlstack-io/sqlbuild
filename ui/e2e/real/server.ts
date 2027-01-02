@@ -889,6 +889,29 @@ export class RealServer {
 		);
 	}
 
+	/**
+	 * Gives the run holding `statementId` about `total` statements by copying the statement events of its invocation
+	 * under new statement IDs, so the run's page reads a large run. PostgreSQL store only.
+	 */
+	seedStatementsOf(statementId: string, total: number): void {
+		const columns = this.psql(
+			`SELECT column_name FROM information_schema.columns WHERE table_name = 'recall_events' AND is_generated = 'NEVER' AND identity_generation IS NULL ORDER BY ordinal_position`,
+			this.control
+		)
+			.trim()
+			.split('\n');
+		const copied: Record<string, string> = { event_id: 'gen_random_uuid()::text', statement_id: `e.statement_id || '-' || g` };
+		const values = columns.map((column) => copied[column] ?? `e.${column}`).join(', ');
+		const invocation = `(SELECT invocation_id FROM recall_events WHERE statement_id = '${statementId}' LIMIT 1)`;
+		const own = Number(this.psql(`SELECT count(DISTINCT statement_id) FROM recall_events WHERE invocation_id = ${invocation} AND statement_id IS NOT NULL`, this.control).trim());
+		if (!own) throw new Error(`no statement ${statementId} to copy`);
+		this.psql(
+			`INSERT INTO recall_events (${columns.join(', ')}) SELECT ${values} FROM generate_series(1, ${Math.ceil(total / own) - 1}) g ` +
+				`CROSS JOIN (SELECT * FROM recall_events WHERE invocation_id = ${invocation} AND statement_id IS NOT NULL ORDER BY storage_id) e`,
+			this.control
+		);
+	}
+
 	/** Kills a job run's worker outright, as a crash or an out-of-memory kill would: no chance to report. */
 	stopWorker(runId: string): void {
 		this.signalWorker(runId, 'KILL');

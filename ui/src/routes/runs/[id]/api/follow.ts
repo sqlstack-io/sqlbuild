@@ -34,9 +34,12 @@ export type RunFollow = {
  */
 export const PAGE_EVENTS: readonly RunEvent['type'][] = [...RECALL_EVENT_TYPES.filter((t) => !['statement_submitted', 'statement_started', 'statement_completed'].includes(t)), ...SCHEDULER_FACTS];
 
-/** Pages of events one refresh reads for a run while only events are left, so a long catch-up is spread over refreshes. */
-const EVENT_PAGES = 5;
-const EVENT_PAGE = 5000;
+/**
+ * Pages of events one refresh reads for a run while only events are left, so a long catch-up is spread over refreshes.
+ * A page is small enough that no one answer on a large run grows past about a megabyte; a refresh reads as many events.
+ */
+const EVENT_PAGES = 25;
+const EVENT_PAGE = 1000;
 
 export function newFollow(output: boolean): RunFollow {
 	return { output, events: [], cursor: null, lines: [], lastLine: null, logs: [], statements: new Map(), statementCursor: null, failedOutput: null, done: false };

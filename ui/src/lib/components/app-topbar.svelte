@@ -21,6 +21,9 @@
 	type Props = { title: string; subject?: string | null; children?: Snippet; events?: (event: PlatformEvent) => boolean };
 	let { title, subject, children, events }: Props = $props();
 
+	/** How long a change may wait for the page to read it before the bar says the page is behind. */
+	const BEHIND_MS = 5_000;
+
 	const connectionTone: Record<ConnectionState, string> = {
 		live: 'var(--sb-success)',
 		connecting: 'var(--sb-text-faint)',
@@ -44,14 +47,18 @@
 	const healthTone: Record<'degraded' | 'unavailable', string> = { degraded: 'var(--sb-warning)', unavailable: 'var(--sb-error)' };
 	const healthLabel: Record<'degraded' | 'unavailable', string> = { degraded: 'Degraded', unavailable: 'Unavailable' };
 	const serverState = $derived(health.status === 'degraded' || health.status === 'unavailable' ? health.status : null);
-	const indicatorTone = $derived(serverState ? healthTone[serverState] : connectionTone[app.connection]);
-	const indicatorLabel = $derived(serverState ? healthLabel[serverState] : connectionLabel[app.connection]);
+	/** Connected, but something on the page changed and the server has not answered its read again for a while. */
+	const behindSince = $derived(!serverState && app.connection === 'live' && app.behindSince !== null && app.now - app.behindSince >= BEHIND_MS ? app.behindSince : null);
+	const indicatorTone = $derived(serverState ? healthTone[serverState] : behindSince !== null ? 'var(--sb-warning)' : connectionTone[app.connection]);
+	const indicatorLabel = $derived(serverState ? healthLabel[serverState] : behindSince !== null ? 'Behind' : connectionLabel[app.connection]);
 	const indicatorTitle = $derived(
 		serverState === 'unavailable'
 			? (health.outage?.reason ?? 'The server is unavailable.')
 			: serverState === 'degraded'
 				? health.degraded.map((part) => `${part.name}: ${part.reason ?? 'degraded'}`).join('\n')
-				: connectionTitle[app.connection]
+				: behindSince !== null
+					? `The server is slow to answer: this page shows what it read ${formatAgo(new Date(behindSince).toISOString(), app.now)}, and catches up when it answers.`
+					: connectionTitle[app.connection]
 	);
 
 	const snapshot = $derived(app.snapshot);
