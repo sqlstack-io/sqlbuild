@@ -4,6 +4,9 @@ use crate::analysis_route::models::{GapPosition, GapSite, LocatedGap, ParserGap}
 use crate::compiled_project::main::text_position::text_position;
 use crate::compiled_project::models::TextPosition;
 
+/// Longest token text a syntax error quotes before it is cut short.
+const TOKEN_CHARS: usize = 40;
+
 /// The gap at its line and column in `sql`, and its offset in `source` when the text holds.
 pub(crate) fn located(sql: &str, gap: ParserGap, source: Option<&str>) -> LocatedGap {
     let before: &str = sql.get(..gap.offset).unwrap_or(sql);
@@ -23,9 +26,6 @@ pub(crate) fn located(sql: &str, gap: ParserGap, source: Option<&str>) -> Locate
         token,
     }
 }
-
-/// Longest token text a syntax error quotes before it is cut short.
-const TOKEN_CHARS: usize = 40;
 
 /// The token `rest` starts with: a word, a quoted name or string, or a run of operator characters.
 fn token_at(rest: &str) -> Option<String> {

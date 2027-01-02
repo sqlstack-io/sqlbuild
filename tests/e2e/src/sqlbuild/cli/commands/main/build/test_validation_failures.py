@@ -51,7 +51,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
             expected_exit_code=1,
             expected_stderr_fragments=(
                 "error[P001]: SQL syntax error in model 'orders' pre_hooks[0] inline_sql(\"...\")",
-                "the duckdb parser cannot read Syntax error at or near 'THIS'",
+                "the duckdb parser stops at `THIS`, line 1, column 1 of its SQL: Syntax error at or near 'THIS'",
                 "  = help: if this SQL is valid for your warehouse, skip SQL analysis for this "
                 "model, add this to the MODEL header:\n"
                 "            MODEL (\n"

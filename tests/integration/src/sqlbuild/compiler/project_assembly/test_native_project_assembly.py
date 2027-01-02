@@ -160,7 +160,7 @@ def test_given_projects_python_rejects_when_assembling_natively_then_matches_pyt
                 "sql/models/orders.sql": 'MODEL (description "Orders");\n\nSELECT FROM WHERE (\n',
             },
             expected_message_fragment=(
-                "the duckdb parser cannot read Syntax error at or near 'WHERE' at line 3, column 13"
+                "orders.sql:3:13): the duckdb parser stops at `WHERE`: Syntax error at or near 'WHERE'"
             ),
         ),
         AssemblyDeferralTestCase(
@@ -173,8 +173,8 @@ def test_given_projects_python_rejects_when_assembling_natively_then_matches_pyt
                 ),
             },
             expected_message_fragment=(
-                "the duckdb parser cannot read Syntax error at or near end of input"
-                " at line 1, column 14 of its SQL"
+                "the duckdb parser stops at the end of the SQL, line 1, column 14 of its SQL:"
+                " Syntax error at or near end of input"
             ),
         ),
     ],
@@ -270,7 +270,9 @@ def test_given_sql_analysis_opt_outs_when_attaching_natively_then_python_rejecti
                 ),
             },
             dialect="tsql",
-            expected_message_fragment="the tsql parser cannot read Incorrect syntax near 'IF'.",
+            expected_message_fragment=(
+                "the tsql parser stops at `IF`, line 1, column 8 of its SQL: Incorrect syntax near 'IF'."
+            ),
         ),
     ],
     ids=lambda case: case.description,

@@ -1,4 +1,0 @@
-{
-  "exit_code": 1,
-  "diagnostics": [["P001", "error", "orders.sql:5:7): the duckdb parser stops at `AND`"]]
-}

@@ -5934,6 +5934,12 @@ def dialect_syntax_model(description: str, sql: str, config: str = "") -> str:
     return f"MODEL (description '{description}'{config});\n{sql}\n"
 
 
+def nested_query(depth: int) -> str:
+    """A query whose one value sits inside `depth` pairs of parentheses."""
+
+    return f"SELECT {'(' * depth}1{')' * depth} AS x"
+
+
 def compile_dialect_syntax_project(
     test_case: DialectSyntaxCompileE2ETestCase, tmp_path: Path
 ) -> tuple[subprocess.CompletedProcess[str], tuple[str, ...], dict[str, int]]:

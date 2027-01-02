@@ -530,8 +530,8 @@ def test_given_invalid_model_when_running_native_model_loop_then_attachment_erro
             description="query the parser rejects",
             model_sql="MODEL ();\nSELECT FROM WHERE (\n",
             expected_message=(
-                "SQL syntax error in model 'orders' ({model_path}): "
-                "the duckdb parser cannot read Syntax error at or near 'WHERE' at line 2, column 13"
+                "SQL syntax error in model 'orders' ({model_path}:2:13): "
+                "the duckdb parser stops at `WHERE`: Syntax error at or near 'WHERE'"
             ),
             expected_help_fragment="skip SQL analysis for this model",
         ),
@@ -543,8 +543,8 @@ def test_given_invalid_model_when_running_native_model_loop_then_attachment_erro
                 "SELECT 1 AS order_id FROM t WHERE order_id >= __cursor_start() AND (\n"
             ),
             expected_message=(
-                "SQL syntax error in model 'orders' ({model_path}): "
-                "the duckdb parser cannot read Syntax error at or near 'AND' at line 2, column 64"
+                "SQL syntax error in model 'orders' ({model_path}:2:64): "
+                "the duckdb parser stops at `AND`: Syntax error at or near 'AND'"
             ),
             expected_help_fragment="skip SQL analysis for this model",
         ),
