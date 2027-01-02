@@ -1,7 +1,9 @@
 import { csrfToken as cookieToken } from '@sqlstack/dagnet-ui/shell/session';
 import { withJobConcurrencyLimits } from '@sqlstack/dagnet-ui/catalog/folders';
 import { toPlatformHealth } from '@sqlstack/dagnet-ui/scheduler';
-import { toRunPage } from '@sqlstack/dagnet-ui/run-wire';
+import { toRunPage, type RunPageWire } from '@sqlstack/dagnet-ui/run-wire';
+import type { RunDelta } from '@sqlstack/dagnet-ui/runs-list/host';
+import { changeSequence } from '@sqlstack/dagnet-ui/change-channels';
 import { schedulerEventType } from '@sqlstack/dagnet-ui/runs';
 import createFetch from 'openapi-fetch';
 import { shortName } from '$lib/build-area/labels';
@@ -170,10 +172,14 @@ export class HttpChangeFeed implements ChangeSubscription {
 	#silence: ReturnType<typeof setTimeout> | null = null;
 	#failures = 0;
 
-	/** `stillAllowed` checks access before a retry, so a lost session or refused feed stops retrying. */
+	/**
+	 * `stillAllowed` checks access before a retry, so a lost session or refused feed stops retrying. `runDelta` reads a
+	 * run change's rows, as the server wrote them for this person, the way the runs list reads its page.
+	 */
 	constructor(
 		private readonly baseUrl: string,
-		private readonly stillAllowed: (scope: Scope) => Promise<boolean>
+		private readonly stillAllowed: (scope: Scope) => Promise<boolean>,
+		private readonly runDelta?: (scope: Scope, wire: RunDeltaWire) => Promise<RunDelta>
 	) {}
 
 	subscribe(handler: (signal: ChangedSignal) => void): () => void {
@@ -240,12 +246,38 @@ export class HttpChangeFeed implements ChangeSubscription {
 				this.#connect(scope);
 			}, SILENT_STREAM_MS);
 		};
+		// Each stream numbers its own events from 1; a gap means one was lost, so every page reads again.
+		let sequence = changeSequence();
+		const inTurn = (event: Event): boolean => {
+			const id = (event as MessageEvent<string>).lastEventId;
+			// The development server's feed numbers nothing.
+			if (!id) return true;
+			const action = sequence(id);
+			if (action === 'reload') inOrder(() => this.#emit('all'));
+			return action === 'accept';
+		};
+		// A run change waits for its rows' tick times; what the stream says after it waits its turn, so an older list never
+		// lands on a newer one.
+		let turn: Promise<void> | null = null;
+		const inOrder = (step: () => void | Promise<void>) => {
+			const run = () => (this.#source === source ? step() : undefined);
+			const next = turn ? turn.then(run, run) : run();
+			if (!next) return;
+			const mine: Promise<void> = next.finally(() => {
+				if (turn === mine) turn = null;
+			});
+			turn = mine;
+		};
 		source.onopen = () => {
+			sequence = changeSequence();
 			this.#failures = 0;
 			this.#setState('live');
 			heard();
 		};
-		source.addEventListener('keepalive', heard);
+		source.addEventListener('keepalive', (event) => {
+			heard();
+			inTurn(event);
+		});
 		// The browser retries a dropped stream by itself, but gives up on any failed response.
 		source.onerror = () => {
 			// The browser's own retry, or the access-checked one below, opens the next stream; the silence waits for it.
@@ -264,10 +296,22 @@ export class HttpChangeFeed implements ChangeSubscription {
 		};
 		source.addEventListener('changed', (event) => {
 			heard();
-			const notice = JSON.parse((event as MessageEvent<string>).data) as Wire['ChangeNotice'];
+			if (!inTurn(event)) return;
+			const notice = JSON.parse((event as MessageEvent<string>).data) as Wire['ChangeNotice'] & { delta?: RunDeltaWire | null };
 			const channel = channelOf(notice.topic, scope);
 			if (channel.startsWith('warehouse_sync:') || channel.startsWith('location_health:')) return this.#coalesce(channel);
-			this.#emit(channel, channel.startsWith('node_status:') ? toNodeStatusDelta(notice) : null);
+			// A numbered stream sends each run change with its rows, which this feed can read.
+			const runRows = this.runDelta && (event as MessageEvent<string>).lastEventId ? true : undefined;
+			if (channel.startsWith('run:') && notice.delta && this.runDelta) {
+				const delta = this.runDelta(scope, notice.delta).catch(() => undefined);
+				return inOrder(() =>
+					delta.then((runDelta) => {
+						if (this.#source === source) this.#emit(channel, null, { runRows, runDelta });
+					})
+				);
+			}
+			const nodeStatus = channel.startsWith('node_status:') ? toNodeStatusDelta(notice) : null;
+			inOrder(() => this.#emit(channel, nodeStatus, { runRows }));
 		});
 	}
 
@@ -277,12 +321,19 @@ export class HttpChangeFeed implements ChangeSubscription {
 		waiting.request();
 	}
 
-	#emit(channel: ChangedChannel, nodeStatus: NodeStatusDelta | null = null) {
+	/** A hidden tab holds a run change without its rows: the runs list reads again once shown rather than merge stale rows. */
+	#emit(channel: ChangedChannel, nodeStatus: NodeStatusDelta | null = null, { runRows, runDelta }: Pick<ChangedSignal, 'runRows' | 'runDelta'> = {}) {
 		if (hidden()) {
 			this.#held.set(channel, this.#held.has(channel) ? joinedNodeStatus(this.#held.get(channel) ?? null, nodeStatus) : nodeStatus);
 			return;
 		}
-		const signal: ChangedSignal = { channel, at: new Date().toISOString(), ...(nodeStatus ? { nodeStatus } : {}) };
+		const signal: ChangedSignal = {
+			channel,
+			at: new Date().toISOString(),
+			...(nodeStatus ? { nodeStatus } : {}),
+			...(runRows ? { runRows } : {}),
+			...(runDelta ? { runDelta } : {})
+		};
 		for (const handler of this.#handlers) handler(signal);
 	}
 
@@ -299,6 +350,9 @@ export class HttpChangeFeed implements ChangeSubscription {
 		for (const handler of this.#stateHandlers) handler(state);
 	}
 }
+
+/** A run change as the server sends it to one person: the rows of the changed run and its group, and the default page's order. */
+export type RunDeltaWire = RunPageWire<Wire['RunRecord']> & { order: string[]; members?: Record<string, string[]> };
 
 /** Server topics name the server location; the UI's channels name the UI location. */
 export function channelOf(topic: string, scope: Scope): ChangedChannel {
@@ -410,7 +464,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 
 	const implemented = {
 		supports: () => true,
-		changes: followedFeed(changes ?? new HttpChangeFeed(baseUrl, (scope) => feedAllowed(baseUrl, scope, onUnauthorized))),
+		changes: followedFeed(changes ?? new HttpChangeFeed(baseUrl, (scope) => feedAllowed(baseUrl, scope, onUnauthorized), runDeltaOf)),
 		async bootstrap(): Promise<Bootstrap> {
 			const { data, error, response } = await http.GET('/api/control/bootstrap');
 			if (response.status === 401) onUnauthorized();
@@ -435,9 +489,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			});
 			if (response.status === 401) onUnauthorized();
 			if (!response.ok || !data) throw new ApiError(errorText(error, response), response.status);
-			const page = toRunPage(data, scope.locationId, toRun);
-			const runs = await withTickTimes(scope, page.rows.map((r) => r.run));
-			return { ...page, rows: page.rows.map((row, i) => (row.run === runs[i] ? row : { ...row, run: runs[i] })) };
+			return withRowTickTimes(scope, toRunPage(data, scope.locationId, toRun));
 		},
 		async cancelMatchingRuns(scope: Scope, query: RunRowQuery): Promise<BulkRunResult> {
 			const { rows } = runRowPageOver([await newestRuns(scope, filteredNode(query))], scope.locationId, { ...query, cursor: null, limit: RUN_WINDOW });
@@ -1537,6 +1589,15 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	// the read isn't asked again.
 	const tickTimes = new Map<string, string | null>();
 	const ticksRefused = new Set<string>();
+	async function withRowTickTimes<P extends RunRowPage>(scope: Scope, page: P): Promise<P> {
+		const runs = await withTickTimes(scope, page.rows.map((r) => r.run));
+		return { ...page, rows: page.rows.map((row, i) => (row.run === runs[i] ? row : { ...row, run: runs[i] })) };
+	}
+
+	async function runDeltaOf(scope: Scope, wire: RunDeltaWire): Promise<RunDelta> {
+		return { order: wire.order, members: wire.members, ...(await withRowTickTimes(scope, toRunPage(wire, scope.locationId, toRun))) };
+	}
+
 	async function withTickTimes(scope: Scope, runs: Run[]): Promise<Run[]> {
 		const unknown = runs.filter((r) => r.tickId && !tickTimes.has(r.tickId));
 		if (unknown.length && !ticksRefused.has(scope.locationId)) {

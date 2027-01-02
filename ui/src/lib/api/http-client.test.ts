@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpChangeFeed, channelOf, createHttpClient, feedAllowed, parseLocationKey } from './http-client';
+import { HttpChangeFeed, channelOf, createHttpClient, feedAllowed, parseLocationKey, type RunDeltaWire } from './http-client';
+import type { RunDelta } from '@sqlstack/dagnet-ui/runs-list/host';
 import { timingTitle } from '@sqlstack/dagnet-ui/plan-timings';
 import { LocalChangeBus, type ChangedSignal, type ConnectionState } from './signals';
 import type { ApiClient } from './client';
@@ -279,6 +280,44 @@ describe('HttpChangeFeed', () => {
 			{ version: 9, previousVersion: 8, full: true },
 			undefined
 		]);
+	});
+
+	it('passes on what a stream says in the order it said it, though a run change before it is still reading its rows', async () => {
+		const reads = new Map<string, (delta: RunDelta) => void>();
+		const runDelta = (_: unknown, wire: RunDeltaWire) => new Promise<RunDelta>((resolve) => reads.set(wire.order[0], resolve));
+		const changes = new HttpChangeFeed('', async () => true, runDelta);
+		const signals: ChangedSignal[] = [];
+		changes.subscribe((signal) => signals.push(signal));
+		changes.follow(ORDERS);
+		latest().open();
+		const send = (id: number, notice: unknown) =>
+			latest().listeners.get('changed')!(new MessageEvent('changed', { data: JSON.stringify(notice), lastEventId: `1:${id}` }));
+		const delta = (run: string): RunDelta => ({ order: [run], rows: [], counts: { all: 1, succeeded: 0, failed: 0, running: 0 } as never, nextCursor: null, unreadable: [] });
+		const wire = (run: string) => ({ runs: [], unreadable: [], order: [run] });
+		send(1, { topic: 'run:scheduled', delta: wire('scheduled') });
+		send(2, { topic: 'run:manual', delta: wire('manual') });
+		send(3, { topic: 'runs' });
+		send(5, { topic: 'runs' });
+		reads.get('manual')!(delta('manual'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(signals).toEqual([]);
+		reads.get('scheduled')!(delta('scheduled'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(signals.map(({ channel, runRows, runDelta }) => [channel, runRows, runDelta?.order[0]])).toEqual([
+			['run:scheduled', true, 'scheduled'],
+			['run:manual', true, 'manual'],
+			['runs', true, undefined],
+			['all', undefined, undefined]
+		]);
+	});
+
+	it('marks no signal of a feed whose events are not numbered as carrying run rows', () => {
+		const changes = new HttpChangeFeed('', async () => true, async () => ({}) as RunDelta);
+		const signals: ChangedSignal[] = [];
+		changes.subscribe((signal) => signals.push(signal));
+		changes.follow(ORDERS);
+		latest().listeners.get('changed')!(new MessageEvent('changed', { data: JSON.stringify({ topic: 'runs' }) }));
+		expect(signals).toEqual([{ channel: 'runs', at: expect.any(String) }]);
 	});
 });
 

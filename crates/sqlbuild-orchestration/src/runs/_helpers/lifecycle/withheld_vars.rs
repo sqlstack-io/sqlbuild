@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::declarations::constants::WITHHELD_SETTING;
 use crate::declarations::models::ShownVariable;
 use crate::runs::main::listings::reads_variable_values::reads_variable_values;
+use crate::runs::main::listings::shown_run::shown_run;
 use crate::runs::main::listings::shown_variables::shown_variables;
 use crate::runs::models::RunRecord;
 use dagnet_store::store::errors::ControlError;
@@ -47,17 +48,6 @@ pub(crate) async fn shown_settings_variables(
     let (transaction, values) =
         reads_variable_values(transaction, principal_id, (location_id, target, nodes)).await?;
     Ok((transaction, shown_variables(settings, values)))
-}
-
-/// `run` as a reader sees it: its variables by name, with their values in them and in its command only when `values` is set.
-pub(crate) fn shown_run(run: RunRecord, values: bool) -> RunRecord {
-    let (command, settings, variables) = shown_command(run.command, run.settings, values);
-    RunRecord {
-        command,
-        settings,
-        variables,
-        ..run
-    }
 }
 
 /// A run's command, its `settings` without their variables, and those variables, as a reader sees them: values only when `values` is set.

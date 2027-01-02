@@ -47,7 +47,14 @@
 		get client() {
 			return app.client;
 		},
-		onChange: (handler) => app.client.changes.subscribe((signal) => handler(signal.channel)),
+		// On a feed that sends run rows, every run change also arrives as `run:<id>` with them; one without them reads the page.
+		onChange: (handler) =>
+			app.client.changes.subscribe(({ channel, runRows, runDelta }) => {
+				if (!runRows) return handler(channel);
+				if (channel === 'runs') return;
+				if (channel.startsWith('run:') && !runDelta) return handler('runs');
+				handler(channel, runDelta);
+			}),
 		selectionHref,
 		cli: 'sqb',
 		commandSelection: (command) => parseCommand(command.map(shellQuote).join(' ')).select,
