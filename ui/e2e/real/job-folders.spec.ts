@@ -171,6 +171,22 @@ test('jobpath: narrows a job group to the jobs declared in a folder and its subf
 	await page.screenshot({ path: test.info().outputPath('jobpath-unknown.png') });
 });
 
+test('the suggestions come back after the first read of their values fails', async ({ page }) => {
+	// A network change in the browser fails the page's first vocabulary read; the field reads it again when used.
+	let reads = 0;
+	await page.route('**/selection/vocabulary*', (route) => (++reads === 1 ? route.abort('internetdisconnected') : route.continue()));
+	await page.goto(`${server.uiUrl}/jobs/${GROUP}`);
+	await expect(page.locator('.svelte-flow__node-member')).toHaveCount(JOBS, { timeout: 60_000 });
+	await expect.poll(() => reads, { message: 'the page read the vocabulary once, and that read failed' }).toBe(1);
+	const field = page.getByPlaceholder(/^Select nodes/);
+	await field.click();
+	await field.fill('jobpath:');
+	const suggestions = page.getByRole('listbox', { name: /suggestions/ });
+	await expect(suggestions.getByText('Job folders')).toBeVisible();
+	await expect(suggestions.getByRole('option').filter({ hasText: 'warehouse/billing/close' })).toBeVisible();
+	expect(reads, 'the field read the vocabulary again').toBeGreaterThan(1);
+});
+
 test("a group's page reads left to right, with Folders off and with every folder open", async ({ page }) => {
 	await server.send('tester', 'PUT', '/api/control/preferences/job_graph_folders', { value: false });
 	await page.goto(`${server.uiUrl}/jobs/${GROUP}`);
