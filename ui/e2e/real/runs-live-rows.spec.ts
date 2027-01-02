@@ -78,6 +78,8 @@ for (const store of stores) {
 	test.describe(`Runs list live rows (${store})`, () => {
 		test.describe.configure({ mode: 'serial' });
 		let server: RealServer;
+		/** A finished run of `load_job`, which the history below copies. */
+		let finished: string;
 
 		test.beforeAll(async () => {
 			test.setTimeout(300_000);
@@ -89,7 +91,7 @@ for (const store of stores) {
 			}
 			await server.up();
 			await server.assignRole('colleague', 'viewer');
-			await finish(server, 'load_job');
+			finished = await finish(server, 'load_job');
 		});
 
 		test.afterAll(async () => {
@@ -109,7 +111,8 @@ for (const store of stores) {
 							.map((e) => (e.data.delta as { runs?: Record<string, unknown>[] } | undefined)?.runs?.find((run) => run.run_id === id))
 							.filter(Boolean)
 							.at(-1);
-					await server.until(`${person}'s feed to carry the finished row`, async () => rowOf()?.status === 'success');
+					const ended = await server.status(id);
+					await server.until(`${person}'s feed to carry the finished row`, async () => rowOf()?.status === ended);
 					const listed = (await server.runPage(person)).runs.find((run) => run.run_id === id)!;
 					const fields = (run: Record<string, unknown>) => ({ settings: run.settings, variables: run.variables, command: run.command });
 					expect(fields(rowOf()!), person).toEqual(fields(listed));
@@ -143,7 +146,7 @@ for (const store of stores) {
 		test('ten open Runs lists read about as many rows as one while runs change over a long history', async ({ browser }) => {
 			test.skip(store !== 'postgres', 'only PostgreSQL counts the rows its sessions read');
 			test.setTimeout(600_000);
-			server.seedFinishedRuns(20_000, true);
+			server.seedCopiesOf(finished, 20_000);
 			const counters = () => {
 				const [transactions, rows] = server.query('SELECT xact_commit, tup_returned + tup_fetched FROM pg_stat_database WHERE datname = current_database()').trim().split('|').map(Number);
 				return { transactions, rows };
@@ -158,6 +161,12 @@ for (const store of stores) {
 						await expect.poll(() => matchesServer(page, server), { timeout: 60_000 }).toBe(true);
 					}
 					await settled();
+					const seen: Record<string, number> = {};
+					for (const page of pages)
+						page.on('request', (request) => {
+							const path = new URL(request.url()).pathname.replace(/^\/api\/control\/locations\/[^/]+\/targets\/[^/]+\//, '').replace(/[0-9a-f-]{36}/g, '<id>');
+							if (path.startsWith('/api/') || !path.endsWith('/changes')) seen[path] = (seen[path] ?? 0) + 1;
+						});
 					const before = counters();
 					for (let i = 0; i < 2; i++) {
 						const id = await finish(server, 'load_job');
@@ -165,7 +174,7 @@ for (const store of stores) {
 					}
 					await settled();
 					const after = counters();
-					return { transactions: after.transactions - before.transactions, rows: after.rows - before.rows };
+					return { transactions: after.transactions - before.transactions, rows: after.rows - before.rows, reads: seen };
 				} finally {
 					await Promise.all(contexts.map((context) => context.close()));
 				}

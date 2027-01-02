@@ -908,16 +908,28 @@ export class RealServer {
 	}
 
 	/**
-	 * Records `count` finished ad-hoc runs of the current version, queued after every run so far (or, with
-	 * `past`, over the day before now) and selecting no node, straight into the control database: a location's
-	 * history, without running each one.
+	 * Records `count` finished ad-hoc runs of the current version, queued after every run so far and selecting
+	 * no node, straight into the control database: a location's history, without running each one.
 	 */
-	seedFinishedRuns(count: number, past = false): void {
+	seedFinishedRuns(count: number): void {
 		this.psql(
 			`INSERT INTO sqb_runs (run_id, location_id, target, snapshot_id, kind, origin, root_run_id, requested_by, selection_json, request_json, write_set_digest, status, queued_at, ended_at, node_counts_json, last_event_storage_id) ` +
 				`SELECT id, c.location_id, c.target, c.snapshot_id, 'adhoc', 'manual', id, 'test-seed', '[]', '{}', '', 'success', at, at, '{}', 0 ` +
-				`FROM (SELECT gen_random_uuid() AS id, ${past ? `now() - interval '1 day'` : `now() + interval '1 minute'`} + g * interval '1 second' AS at FROM generate_series(1, ${count}) g) seeded ` +
+				`FROM (SELECT gen_random_uuid() AS id, now() + interval '1 minute' + g * interval '1 second' AS at FROM generate_series(1, ${count}) g) seeded ` +
 				`CROSS JOIN sqb_current_snapshots c WHERE c.target = '${TARGET}'`,
+			this.control
+		);
+	}
+
+	/**
+	 * Records `count` copies of the finished run `runId`, queued over the day before now, straight into the control
+	 * database: a history whose runs read like the one copied, older than any run the test starts next.
+	 */
+	seedCopiesOf(runId: string, count: number): void {
+		this.psql(
+			`INSERT INTO sqb_runs SELECT (jsonb_populate_record(r, jsonb_build_object('run_id', s.id, 'root_run_id', s.id, 'queued_at', s.at, 'launched_at', s.at, 'started_at', s.at, 'ended_at', s.at))).* ` +
+				`FROM sqb_runs r, (SELECT gen_random_uuid() AS id, now() - interval '1 day' + g * interval '1 second' AS at FROM generate_series(1, ${count}) g) s ` +
+				`WHERE r.run_id = '${runId}'`,
 			this.control
 		);
 	}
