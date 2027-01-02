@@ -235,26 +235,26 @@ sqlbuild-state = { path = "crates/sqlbuild-state" }
 # Metric definitions, planned into warehouse SQL (v0.9.0).
 sqlmetric = { git = "https://github.com/sqlstack-io/sqlmetric.git", rev = "2762a596486bbdcc480b33ebf2031c0de43647d1" }
 # SQL lint Rules, quality Rules and the formatter.
-sqlclean = { git = "https://github.com/sqlstack-io/sqlclean.git", rev = "9760f823b2f1f91571a081f1850097bf4a1a1773" }
+sqlclean = { git = "https://github.com/sqlstack-io/sqlclean.git", rev = "5af278970733c34dacb9b96a57e2724205f05045" }
 # SQL change fingerprints over SQLBabel's tokenizers.
-sqlbabel-fingerprint = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "c72fc2809095dc054ec9a381ffdb37e88b8a6d51", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
+sqlbabel-fingerprint = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "b8f42fc8bfc12db175f6526a4781949108eaad25", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
 # Scopes, name resolution, types and lineage for the native analysis route.
-sqlbabel-semantics = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "c72fc2809095dc054ec9a381ffdb37e88b8a6d51", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
+sqlbabel-semantics = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "b8f42fc8bfc12db175f6526a4781949108eaad25", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
 # SQLBabel's diagnostics; named only so sqlbuild-build-features can match the extension's features.
-sqlbabel-diagnostics = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "c72fc2809095dc054ec9a381ffdb37e88b8a6d51" }
+sqlbabel-diagnostics = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "b8f42fc8bfc12db175f6526a4781949108eaad25" }
 # SQLBabel's Snowflake-family parser and tokenizer, reached as SQLBabel exposes them.
-sqlbabel-parse = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "c72fc2809095dc054ec9a381ffdb37e88b8a6d51", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "sqlite", "sqlserver"] }
+sqlbabel-parse = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "b8f42fc8bfc12db175f6526a4781949108eaad25", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "sqlite", "sqlserver"] }
 # SQLBabel's syntax tree and lossless tokens.
-sqlbabel-syntax = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "c72fc2809095dc054ec9a381ffdb37e88b8a6d51" }
+sqlbabel-syntax = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "b8f42fc8bfc12db175f6526a4781949108eaad25" }
 # SQLBabel's tokenizer: lossless tokens and tokenize failures.
-sqlbabel-tokenize = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "c72fc2809095dc054ec9a381ffdb37e88b8a6d51" }
-sqlbabel-syntax-bigquery = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "c72fc2809095dc054ec9a381ffdb37e88b8a6d51" }
-sqlbabel-syntax-clickhouse = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "c72fc2809095dc054ec9a381ffdb37e88b8a6d51" }
-sqlbabel-syntax-databricks = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "c72fc2809095dc054ec9a381ffdb37e88b8a6d51" }
-sqlbabel-syntax-duckdb = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "c72fc2809095dc054ec9a381ffdb37e88b8a6d51" }
-sqlbabel-syntax-postgres = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "c72fc2809095dc054ec9a381ffdb37e88b8a6d51" }
-sqlbabel-syntax-sqlite = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "c72fc2809095dc054ec9a381ffdb37e88b8a6d51" }
-sqlbabel-syntax-sqlserver = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "c72fc2809095dc054ec9a381ffdb37e88b8a6d51" }
+sqlbabel-tokenize = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "b8f42fc8bfc12db175f6526a4781949108eaad25" }
+sqlbabel-syntax-bigquery = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "b8f42fc8bfc12db175f6526a4781949108eaad25" }
+sqlbabel-syntax-clickhouse = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "b8f42fc8bfc12db175f6526a4781949108eaad25" }
+sqlbabel-syntax-databricks = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "b8f42fc8bfc12db175f6526a4781949108eaad25" }
+sqlbabel-syntax-duckdb = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "b8f42fc8bfc12db175f6526a4781949108eaad25" }
+sqlbabel-syntax-postgres = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "b8f42fc8bfc12db175f6526a4781949108eaad25" }
+sqlbabel-syntax-sqlite = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "b8f42fc8bfc12db175f6526a4781949108eaad25" }
+sqlbabel-syntax-sqlserver = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "b8f42fc8bfc12db175f6526a4781949108eaad25" }
 stacker = "0.1"
 # Counts heap allocations in growth tests, which measure work instead of time.
 stats_alloc = "0.1"
