@@ -3,10 +3,12 @@
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
@@ -16,17 +18,23 @@ import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     PinnedVersionFilesTestCase,
+    PrunedVersionCopyTestCase,
     WorkerExecutionTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     bearer_headers,
     current_snapshot,
+    location_process,
+    publish_generation,
     scheduled_worker,
     wait_for_run,
 )
 from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 _EDGE_CASE: Path = Path("benchmarks/duckshop/edge_cases/orchestration/pinned_version_files.json")
+_OUTPUTS_CASE: Path = Path(
+    "benchmarks/duckshop/edge_cases/orchestration/pinned_version_outputs.json"
+)
 _HOLD: str = '''\
 import time
 from pathlib import Path
@@ -145,3 +153,107 @@ def test_given_a_pinned_group_when_a_newer_version_publishes_mid_run_then_later_
     assert not list(copies.glob(f"*/{test_case.database_file}*")), (
         f"{test_case.description}: no copy holds the location's database or its WAL"
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PrunedVersionCopyTestCase(
+            description="version 1's copy, past the seven days kept, holds a file the asset wrote",
+            aged_days=8,
+            expected_result="written under the working directory",
+            expected_beside="written beside the asset",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_pinned_member_wrote_into_its_version_copy_when_the_aged_copies_are_pruned_then_its_files_survive(
+    test_case: PrunedVersionCopyTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    edge_case: dict[str, Any] = json.loads(_EDGE_CASE.read_text())
+    outputs: dict[str, Any] = json.loads(_OUTPUTS_CASE.read_text())
+    execution: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description=test_case.description,
+        model_sql="SELECT 1 AS amount",
+        warehouse_query="",
+        expected_status="success",
+        expected_rows=[],
+        files=edge_case["files"]
+        | outputs["files"]
+        | node_module_files("python/nodes/staging.py", _HOLD.format(directory=str(tmp_path)))
+        | {
+            "sqlbuild_project.toml": 'name = "orders"\nadapter = "duckdb"\n'
+            '[connections.local]\ndatabase = "warehouse.db"\n'
+            '[targets.development]\nschema = "main"\n'
+        },
+        default_job_files={},
+        queued=("nightly_job_group",),
+        warehouse_setup=lambda path: duckdb.connect(str(path.with_name("warehouse.db"))).close(),
+    )
+    with scheduled_worker(tmp_path, monkeypatch, execution) as worker:
+        deadline: float = time.monotonic() + 60
+        while not (tmp_path / "hold.started").exists():
+            assert worker.process.poll() is None, worker.log.read_text()
+            assert time.monotonic() < deadline, worker.log.read_text()
+            time.sleep(0.05)
+        for relative, text in edge_case["version_two"].items():
+            _ = (worker.project / relative).write_text(text)
+        published: subprocess.CompletedProcess[str] = publish_generation(
+            worker.project, worker.api, 2
+        )
+        assert published.returncode == 0, published.stderr
+        _ = (tmp_path / "hold.release").write_text("release")
+        group: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="nightly_job_group"
+        )
+        assert group["status"] == "success", worker.log.read_text()
+        # Version 3 leaves version 2, whose copy no asset wrote into, no longer current either.
+        for relative, text in outputs["version_three"].items():
+            _ = (worker.project / relative).write_text(text)
+        published = publish_generation(worker.project, worker.api, 3)
+        assert published.returncode == 0, published.stderr
+    with sqlite3.connect(worker.control_store) as control:
+        versions: dict[int, str] = dict(
+            control.execute("SELECT generation, snapshot_id FROM sqb_snapshots").fetchall()
+        )
+    copies: Path = worker.project / ".sqlbuild/snapshots" / worker.api.location_id
+    beside: Path = copies / versions[1] / "python/nodes/write_output/beside.txt"
+    # Copies hard-link their files' content; version 2's totals is in no other version.
+    blobs: dict[int, Path] = {
+        blob.stat().st_ino: blob for blob in (copies.parent / "blobs").iterdir()
+    }
+    only_version_two: Path = blobs[(copies / versions[2] / "sql/models/totals.sql").stat().st_ino]
+    assert beside.read_text() == test_case.expected_beside, (
+        f"{test_case.description}: the marts member ran from version 1's copy"
+    )
+    aged: str = (datetime.now(UTC) - timedelta(days=test_case.aged_days)).strftime(
+        "%Y-%m-%dT%H:%M:%S.%fZ"
+    )
+    with sqlite3.connect(worker.control_store) as control:
+        _ = control.execute(
+            "UPDATE sqb_snapshots SET published_at = ? "
+            "WHERE snapshot_id NOT IN (SELECT snapshot_id FROM sqb_current_snapshots)",
+            (aged,),
+        )
+        _ = control.execute("UPDATE sqb_runs SET ended_at = ?", (aged,))
+        _ = control.execute("DELETE FROM sqb_scheduler_lease")
+
+    log: Path = tmp_path / "restarted.log"
+    with location_process(
+        [str(Path(sys.executable).with_name("sqb")), "scheduler"]
+        + ["--database-env", "SQLBUILD_SCHEDULER_TEST_STORE"]
+        + ["--config", str(tmp_path / "server.toml")],
+        log,
+        tmp_path / "restarted.stdout",
+    ) as restarted:
+        deadline = time.monotonic() + 60
+        # The prune removes content no copy uses only after it has decided every copy, so once
+        # version 2's copy and its content are gone, version 1's copy has been decided too.
+        while (copies / versions[2]).exists() or only_version_two.exists():
+            assert restarted.poll() is None, log.read_text()
+            assert time.monotonic() < deadline, f"The aged copy was not pruned: {log.read_text()}"
+            time.sleep(0.1)
+
+    assert (worker.project / "outputs/result.txt").read_text() == test_case.expected_result
+    assert beside.exists(), f"{test_case.description}: the prune deleted the asset's file"
+    assert beside.read_text() == test_case.expected_beside

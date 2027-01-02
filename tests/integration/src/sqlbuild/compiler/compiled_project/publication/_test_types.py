@@ -1624,6 +1624,16 @@ class LogOverflowTestCase:
 
 
 @dataclass(frozen=True)
+class PrunedVersionCopyTestCase:
+    description: str
+    # How long ago every run ended and every snapshot but the current one was published.
+    aged_days: int
+    # What the asset wrote under the working directory and beside its module in version 1's copy.
+    expected_result: str
+    expected_beside: str
+
+
+@dataclass(frozen=True)
 class PinnedVersionFilesTestCase:
     description: str
     # Whether version 1's file copy is still there when the marts job starts.

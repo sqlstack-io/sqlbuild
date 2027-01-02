@@ -2861,6 +2861,8 @@ export interface components {
         };
         /** @description SSE invalidation topics; `all` means refetch the authorized REST resources. */
         ChangeNotice: {
+            /** @description Person feeds only: changed rows as returned by the checks listing. Refetch if absent. */
+            checks?: unknown[] | null;
             /** @description `node_status` only: too many nodes changed, or the snapshot or changed build is new; refetch node states. */
             full?: boolean | null;
             /**
