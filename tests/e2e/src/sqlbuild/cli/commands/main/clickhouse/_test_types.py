@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     RecallDeliveryTestCase,
@@ -601,3 +601,18 @@ class ClickHouseSnapshotStringTypeE2ETestCase:
     second_type: str
     expected_return_code: int
     expected_fragment: str
+
+
+@dataclass(frozen=True)
+class ClickHouseSinkChangesPlanE2ETestCase:
+    """`sqb plan` of a replace sink whose model lost a column its ClickHouse table holds."""
+
+    description: str
+    table_sql: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_json: dict[str, object]
+    expected_codes: tuple[str, ...]
+    # Connection keys over the test server's, such as a port nothing listens on.
+    destination: dict[str, object] = field(default_factory=dict)
+    expected_unchecked: bool = False

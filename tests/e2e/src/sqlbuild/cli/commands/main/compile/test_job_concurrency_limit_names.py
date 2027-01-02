@@ -1,4 +1,4 @@
-"""Installed-CLI coverage of job concurrency limits' names: the project, a job, `server.toml` and `location-worker`."""
+"""Installed-CLI coverage of renamed job keys: concurrency limits, container limits, `server.toml` and `location-worker`."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     JobConcurrencyLimitNameTestCase,
+    JobContainerLimitsTestCase,
     LocationWorkerServeTestCase,
     PoolCapsServerTestCase,
 )
@@ -67,6 +68,56 @@ def test_given_limit_names_when_compiling_then_only_job_concurrency_limits_are_a
             "sqlbuild_project.toml": PROJECT_TOML + test_case.project_limits,
             "sql/models/orders.sql": ORDERS_MODEL,
             "orchestration/jobs/orders_job.toml": ORDERS_JOB + test_case.job_limits,
+        },
+    )
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("compile",), project_dir=project_dir
+    )
+    output: str = result.stdout + result.stderr
+    assert result.returncode == test_case.expected_exit_code, output
+    assert {
+        fragment: fragment in output for fragment in test_case.expected_fragments
+    } == dict.fromkeys(test_case.expected_fragments, True), output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        JobContainerLimitsTestCase(
+            description="[container_limits] bounds the job's container",
+            job_table='\n[container_limits]\nmemory = "2g"\ncpus = 0.5\npids = 256\n',
+            expected_exit_code=0,
+            expected_fragments=("Project compiled",),
+        ),
+        JobContainerLimitsTestCase(
+            description="[resources] is an unknown job key",
+            job_table='\n[resources]\nmemory = "2g"\n',
+            expected_exit_code=1,
+            expected_fragments=(
+                "error[D017]",
+                "orchestration/jobs/orders_job.toml:5:2: unknown job key 'resources'",
+                "container_limits",
+            ),
+        ),
+        JobContainerLimitsTestCase(
+            description="an invalid limit names the container_limits table",
+            job_table="\n[container_limits]\ncpus = 0\n",
+            expected_exit_code=1,
+            expected_fragments=("container_limits", "cpus"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_jobs_container_limits_when_compiling_then_only_container_limits_is_accepted(
+    test_case: JobContainerLimitsTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="limits",
+        repo_files={
+            "sqlbuild_project.toml": PROJECT_TOML,
+            "sql/models/orders.sql": ORDERS_MODEL,
+            "orchestration/jobs/orders_job.toml": ORDERS_JOB + test_case.job_table,
         },
     )
     result: subprocess.CompletedProcess[str] = run_sqb(

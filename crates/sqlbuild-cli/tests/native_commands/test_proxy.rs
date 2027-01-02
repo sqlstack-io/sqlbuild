@@ -75,22 +75,10 @@ fn given_cli_session_minutes_when_starting_with_or_without_login_then_the_server
     let password = &["--password-origin", "https://control.example.com"];
     let test_cases = [
         SessionStartupTestCase {
-            description: "four without login",
-            minutes: 4,
-            arguments: &[],
-            expected_status: StatusCode::NOT_FOUND,
-        },
-        SessionStartupTestCase {
             description: "five without login",
             minutes: 5,
             arguments: &[],
             expected_status: StatusCode::NOT_FOUND,
-        },
-        SessionStartupTestCase {
-            description: "four with login",
-            minutes: 4,
-            arguments: password,
-            expected_status: StatusCode::UNAUTHORIZED,
         },
         SessionStartupTestCase {
             description: "five with login",
@@ -146,6 +134,12 @@ fn given_invalid_or_conflicting_server_configuration_when_a_standalone_server_st
     let proxy = "[trusted_proxy]\norigin = \"https://control.example.com\"\ntrusted_peers = [\"127.0.0.1\"]\nidentities = {}\n";
     let oidc = "[oidc]\norigin = \"https://control.example.com\"\nissuer = \"https://identity.example.com\"\nclient_id = \"orders-control\"\nidentities = {}\n";
     let test_cases = [
+        ServerConfigurationTestCase {
+            description: "a CLI session idle time under five minutes",
+            configuration: "[server]\ncli_session_minutes = 4\n",
+            arguments: &[],
+            expected_error: "[server] cli_session_minutes must be at least 5",
+        },
         ServerConfigurationTestCase {
             description: "malformed TOML",
             configuration: "[trusted_proxy",

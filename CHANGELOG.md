@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.430.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.429.0...v0.430.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* sqb plan exits 1 when a ClickHouse replace sink can't drop a column its model no longer has.
+
+### Features
+
+* show what ClickHouse replace sinks drop at plan time, on SQLLoad 0.129.0 ([#2936](https://github.com/sqlstack-io/sqlbuild/issues/2936)) ([31533f3](https://github.com/sqlstack-io/sqlbuild/commit/31533f362393f43c40041e22cc1f50d56ff201ea))
+
+## [0.429.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.428.0...v0.429.0) (2027-01-02)
+
+
+### Features
+
+* build on SQLBabel 0.178.0 ([#2937](https://github.com/sqlstack-io/sqlbuild/issues/2937)) ([bca1cbd](https://github.com/sqlstack-io/sqlbuild/commit/bca1cbdfa39a41579418c8cafa9b3c9911484883))
+
+## [0.428.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.427.0...v0.428.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* pin DagNet 0.46.0 and write a job's container limits as [container_limits] ([#2935](https://github.com/sqlstack-io/sqlbuild/issues/2935))
+
+### Features
+
+* pin DagNet 0.46.0 and write a job's container limits as [container_limits] ([#2935](https://github.com/sqlstack-io/sqlbuild/issues/2935)) ([d78e71e](https://github.com/sqlstack-io/sqlbuild/commit/d78e71eed406bd67149ca7a4e0f8de08d73feb6a))
+
+
+### Bug Fixes
+
+* defer reads of sources a load fills ([#2934](https://github.com/sqlstack-io/sqlbuild/issues/2934)) ([dbe0b32](https://github.com/sqlstack-io/sqlbuild/commit/dbe0b325231939b9a99f80f65ec8398bf9075dc8))
+
 ## [0.427.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.426.0...v0.427.0) (2027-01-01)
 
 

@@ -390,6 +390,10 @@ pub struct SinkPlanText {
     pub reason: Option<String>,
     /// The cursor window a cursor delete_insert sink covers, as `window from <start> through <end>`.
     pub window: Option<String>,
+    /// What a full `replace` drops or rebuilds in the existing table for the columns its model no longer has: `(change, name, detail)`.
+    pub changes: Vec<(String, String, Option<String>)>,
+    /// Why those changes weren't checked, such as its destination being unreachable.
+    pub changes_unchecked: Option<String>,
 }
 
 /// One planned Python node, with its rendered identity diffs.

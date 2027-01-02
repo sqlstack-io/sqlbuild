@@ -18,6 +18,7 @@ use crate::planner_selection::main::resolve_planner_keys::resolve_planner_keys;
 use crate::planner_selection::models::Carrier;
 use crate::references::main::native_execution_gate_edges::native_execution_gate_edges;
 use crate::references::types::ExecutionGates;
+use crate::resource_views::main::source_reads::filled::filled;
 use crate::resource_views::main::source_reads::source_entry::source_entry;
 use dagnet_planner::plan::models::CorePlan;
 use dagnet_python::bindings::models::KeywordArguments;
@@ -139,9 +140,7 @@ pub(crate) fn build_planner_scope<'py>(
         for source in sources(&project)?.try_iter()? {
             let source = source?;
             let entry: Bound<'py, PyAny> = source_entry(&source)?;
-            if !native_field(&entry, "loader")?.is_none()
-                || !native_field(&entry, "load")?.is_none()
-            {
+            if filled(&entry)? {
                 managed.insert(
                     crate::resource_views::main::source_reads::name::name(&source)?.extract()?,
                 );

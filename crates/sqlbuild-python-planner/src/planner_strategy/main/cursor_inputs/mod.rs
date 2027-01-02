@@ -4,3 +4,4 @@ pub mod cursor_input_relations_of_function;
 pub mod reject_unexposed_cursor_input_columns;
 pub mod runtime_cursor_producer_names;
 pub mod runtime_cursor_producer_names_function;
+pub mod runtime_producer_keys;

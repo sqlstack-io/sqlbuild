@@ -7,7 +7,10 @@ use uuid::Uuid;
 
 use crate::api::tests::warehouse_history_helpers::seed_target;
 use crate::authorization::tests::location_helpers::create_location;
-use crate::control_store::tests::store_helpers::{close_test_store, open_test_store};
+use crate::control_store::constants::SQLBUILD_STORE_HOST;
+use crate::control_store::tests::store_helpers::{
+    close_test_store, open_test_store, open_test_store_with,
+};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
@@ -30,11 +33,12 @@ use crate::warehouse_metadata::models::{
 use crate::warehouse_metadata::tests::test_types::{
     IngestPage, IngestPageCostTestCase, PageCost, ReconcileOutcome,
 };
+use dagnet_store::store::constants::WRITER_STATEMENT_BUDGET;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
-use dagnet_store::store::testing::{LONGEST_HOLD, STATEMENTS, TRANSACTIONS};
+use dagnet_store::store::models::{ControlStore, Parameter, StoreHost, TransactionMode};
+use dagnet_store::store::testing::{HOLD_CPU, LONGEST_HOLD, STATEMENTS, TRANSACTIONS};
 
 /// A copy as the server serves it: a relation, one whose columns the sync could not read, a build's work relation, a fingerprint, a run, an observation and a consumption row.
 pub(crate) fn served_copy() -> Value {
@@ -283,12 +287,18 @@ pub(crate) fn catalog_record() -> Value {
         "relation_type": "BASE TABLE", "columns": columns})
 }
 
-/// What ingesting a page of `test_case`'s smaller and then its larger size cost on `backend`, each record made its own by its `distinct` field.
+/// What ingesting a page of `test_case`'s smaller and then its larger size cost on `backend`, each record made its own by its `distinct` field. The store stops a writer only over the statement budget, so a slow machine's wall-clock hold doesn't end the ingest the test measures.
 pub(crate) async fn page_costs(
     backend: Backend,
     test_case: &IngestPageCostTestCase,
 ) -> Option<(PageCost, PageCost)> {
-    let fixture = open_test_store(backend).await?;
+    let host = StoreHost {
+        stop_over_budget: |writer| {
+            writer.statements.load(std::sync::atomic::Ordering::Relaxed) > WRITER_STATEMENT_BUDGET
+        },
+        ..SQLBUILD_STORE_HOST
+    };
+    let fixture = open_test_store_with(backend, host).await?;
     let store = &fixture.store;
     let (location, session_id) = seed_target(store).await;
     let mut costs: Vec<PageCost> = Vec::new();
@@ -325,6 +335,7 @@ pub(crate) async fn page_costs(
                         .count()
                 }),
                 hold: LONGEST_HOLD.with(Cell::get),
+                hold_cpu: HOLD_CPU.with(Cell::get).1,
             }
         };
         costs.push(
@@ -333,7 +344,10 @@ pub(crate) async fn page_costs(
                     Cell::new(0),
                     TRANSACTIONS.scope(
                         RefCell::new(Vec::new()),
-                        LONGEST_HOLD.scope(Cell::new(std::time::Duration::ZERO), counted),
+                        LONGEST_HOLD.scope(
+                            Cell::new(std::time::Duration::ZERO),
+                            HOLD_CPU.scope(Cell::new((None, None)), counted),
+                        ),
                     ),
                 )
                 .await,

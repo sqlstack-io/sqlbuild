@@ -16,6 +16,7 @@ use crate::resource_views::_helpers::seed_views::read_seed;
 use crate::resource_views::_helpers::source_views::SourceAssemblyRow;
 use crate::resource_views::_helpers::source_views::read_source;
 use crate::resource_views::_helpers::source_views::{LOAD_FIELD, LOAD_RESOURCE, SOURCE_RESOURCE};
+use crate::resource_views::main::source_reads::filled::filled;
 use crate::resource_views::types::AttachedSource;
 use crate::resource_views::types::AuditRecord;
 use crate::resource_views::types::SourceViews;
@@ -576,8 +577,7 @@ impl NativeSourceInput {
             let attached: &AttachedSource = &source.attached;
             Ok(SourceAssemblyRow {
                 name: attached.name.clone(),
-                managed: !native_field(attached.host.entry.bind(py), "loader")?.is_none()
-                    || !native_field(attached.host.entry.bind(py), LOAD_FIELD)?.is_none(),
+                managed: filled(attached.host.entry.bind(py))?,
                 database: attached.database.clone(),
                 schema: attached.schema.clone(),
             })

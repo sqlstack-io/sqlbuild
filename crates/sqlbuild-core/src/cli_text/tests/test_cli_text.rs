@@ -391,6 +391,28 @@ fn given_plan_report_when_rendering_then_groups_models_by_reason() {
             expected_text: "Plan ready  1 selected, 2 sinks to deliver\n\nModels (1)\n\u{2514}\u{2500}\u{2500} orders               table\n\nSinks (2)\n\u{251c}\u{2500}\u{2500} orders               sink serving \u{b7} window from 2026-02-01 through 2026-02-28\n\u{2514}\u{2500}\u{2500} orders               sink crm \u{b7} from the existing table \u{b7} window from 2026-02-01",
             expected_completion: "\u{2713} Plan complete  1 selected, 2 sinks to deliver",
         },
+        PlanTextTestCase {
+            description: "a replace sink lists what its table drops under it, changes and names in columns, and a sink whose table wasn't reached says why",
+            report: PlanTextReport {
+                sinks: vec![
+                    SinkPlanText {
+                        changes: vec![
+                            ("drop index".to_owned(), "idx_note".to_owned(), Some("on note".to_owned())),
+                            ("rebuild projection".to_owned(), "by_c".to_owned(), Some("without note".to_owned())),
+                            ("drop column".to_owned(), "note".to_owned(), None),
+                        ],
+                        ..sink("orders", "serving", "deliver", None)
+                    },
+                    SinkPlanText {
+                        changes_unchecked: Some("connection refused".to_owned()),
+                        ..sink("orders", "crm", "deliver", None)
+                    },
+                ],
+                ..plan_report(vec![table_model("orders", "no_change")])
+            },
+            expected_text: "Plan ready  1 selected, 2 sinks to deliver\n\nModels (1)\n\u{2514}\u{2500}\u{2500} orders               table\n\nSinks (2)\n\u{251c}\u{2500}\u{2500} orders               sink serving\n\u{2502}   \u{251c}\u{2500}\u{2500} drop index          idx_note  on note\n\u{2502}   \u{251c}\u{2500}\u{2500} rebuild projection  by_c      without note\n\u{2502}   \u{2514}\u{2500}\u{2500} drop column         note\n\u{2514}\u{2500}\u{2500} orders               sink crm\n    \u{2514}\u{2500}\u{2500} changes not checked  connection refused",
+            expected_completion: "\u{2713} Plan complete  1 selected, 2 sinks to deliver",
+        },
     ];
 
     for test_case in test_cases {

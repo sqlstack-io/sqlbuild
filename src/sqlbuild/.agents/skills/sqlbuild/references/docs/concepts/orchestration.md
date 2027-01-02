@@ -43,7 +43,7 @@ sqb dev
 
 ## Guides
 
-    Build, clone, and janitor jobs with retries and resources.
+    Build, clone, and janitor jobs with retries and container limits.
     Coordinate dependent jobs in one build.
     Cron schedules and Python business calendars.
     Trigger runs on events, freshness, or polls.

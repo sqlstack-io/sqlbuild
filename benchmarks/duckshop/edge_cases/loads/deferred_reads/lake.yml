@@ -1,0 +1,18 @@
+load:
+  name: lake
+  kind: files
+  connection: lake
+  path: orders/
+  format: csv
+  write_strategy: append
+  table_name: lake__orders
+sources:
+  - name: lake__orders
+    description: Orders landed in the lake.
+    columns:
+      - name: id
+        type: BIGINT
+      - name: amount
+        type: BIGINT
+      - name: ordered_at
+        type: TIMESTAMP

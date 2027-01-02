@@ -101,7 +101,7 @@ pub struct LoadProblem {
 pub struct LoadTarget {
     pub name: String,
     pub session: String,
-    /// The target's `loader_schema`; without one SQLLoad writes to the load's `destination_schema`.
+    /// The target's `loader_schema`, where SQLLoad writes a load that names no `destination_schema`.
     pub loader_schema: Option<String>,
 }
 

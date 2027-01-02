@@ -23,7 +23,7 @@ pub(crate) const LOAD_OWNED_KEYS: [(&str, &str); 8] = [
     ("database", "the load writes into the target's database"),
     (
         "schema",
-        "the load writes into the target's loader_schema, or its own destination_schema",
+        "the load writes into its own destination_schema, or the target's loader_schema",
     ),
     ("expression", "the load decides its table"),
     ("managed", "the load fills it"),

@@ -57,7 +57,7 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per sandbox worker slot), `password_origin`, `allow_http_login` (`false`), `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `max_cancel_grace` (`"10m"`, at least `"1m"`), `slow_request_ms` (`1000`), `server_request_threshold_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per sandbox worker slot), `password_origin`, `allow_http_login` (`false`), `cli_session_minutes` (`60`, or `15` over plain HTTP; at least `5`), `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `max_cancel_grace` (`"10m"`, at least `"1m"`), `slow_request_ms` (`1000`), `server_request_threshold_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
 | `[server.anonymous_republish_locations]` | A location ID per key, `true` or `false`, overriding `allow_anonymous_republish`; see [Republish without credentials](../../cli/location.md#republish-without-credentials) |
 | `[server.anonymous_run_reads]` | `enabled` (`false`), `permissions` (`"view.runs"`, optionally `"view.evidence"`); see [Read runs without credentials](../../cli/runs.md#read-runs-without-credentials) |
 | `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days`, `server_request_days` |
@@ -142,7 +142,7 @@ Details:
 ### Limit run process containers
 
 Docker run processes inherit their location container's limits unless overridden by `[sandbox_workers.docker.run]`
-or a job's `[resources]` (`resources` > sandbox worker `run` > location container, capped by
+or a job's `[container_limits]` (job > sandbox worker `run` > location container, capped by
 `max_memory`):
 
 ```toml
@@ -153,15 +153,15 @@ pids = 512
 max_memory = "4g"
 ```
 
-| Key | Sandbox worker `run` | Job `resources` | Value |
+| Key | Sandbox worker `run` | Job `container_limits` | Value |
 | --- | --- | --- | --- |
 | `memory` | Yes | Yes | Bytes or size string (`"512m"`, `"2g"`) |
 | `cpus` | Yes | Yes | Positive number (`0.5`, `2`) |
 | `pids` | Yes | Yes | Positive integer max processes |
 | `cgroup_parent` | Yes | No | Parent cgroup |
-| `max_memory` | Yes | No | Ceiling for any job's `resources.memory` |
+| `max_memory` | Yes | No | Ceiling for any job's `container_limits.memory` |
 
-Local sandbox workers ignore `[resources]`.
+Local sandbox workers ignore `[container_limits]`.
 
 ### Cap job concurrency limits
 
