@@ -57,7 +57,7 @@ test('the filter finds a renamed model by its old name, and a retention change b
 	await expect(renames(page).locator('[data-part="renamed"] .row')).toHaveCount(10);
 });
 
-test('the plan stops at its capped width, its toolbar with it, and the graph stays full width', async ({ page }) => {
+test('the plan fills the page to the command’s edge, and its toolbar ends there in Plan and in Graph', async ({ page }) => {
 	await page.setViewportSize({ width: 2000, height: 1000 });
 	await page.goto(`/plan?mock&summary&${CMD}`);
 	await expect(page.locator('.plan-browser')).toBeVisible({ timeout: 30_000 });
@@ -65,11 +65,16 @@ test('the plan stops at its capped width, its toolbar with it, and the graph sta
 		const box = await page.locator(selector).first().boundingBox();
 		return box ? box.x + box.width : 0;
 	};
-	const pane = await right('.plan-browser');
-	expect(pane - (await page.locator('.plan-browser').boundingBox())!.x).toBeLessThanOrEqual(230 + 24 + 1100 + 1);
-	expect(Math.abs((await right('.summary')) - pane)).toBeLessThanOrEqual(1);
+	const command = await right('.cmd .line');
+	const pane = page.locator('.plan-browser');
+	// Nothing caps the plan on a wide screen: it runs to the command line's right edge.
+	expect((await pane.boundingBox())!.width).toBeGreaterThan(230 + 24 + 1100 + 1);
+	expect(Math.abs((await right('.plan-browser')) - command)).toBeLessThanOrEqual(1);
+	expect(Math.abs((await right('.summary')) - command)).toBeLessThanOrEqual(1);
 	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click();
-	expect(await right('.summary')).toBeGreaterThan(pane + 200);
+	await expect(pane).toBeHidden();
+	expect(Math.abs((await right('.summary')) - command)).toBeLessThanOrEqual(1);
+	expect(Math.abs((await right('.cmd .line')) - command)).toBeLessThanOrEqual(1);
 });
 
 test('a filter typed before a re-plan reads the new plan’s rows', async ({ page }) => {
