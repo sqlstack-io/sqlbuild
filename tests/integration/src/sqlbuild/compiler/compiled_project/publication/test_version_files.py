@@ -219,11 +219,10 @@ def test_given_a_pinned_member_wrote_into_its_version_copy_when_the_aged_copies_
     copies: Path = worker.project / ".sqlbuild/snapshots" / worker.api.location_id
     beside: Path = copies / versions[1] / "python/nodes/write_output/beside.txt"
     # Copies hard-link their files' content; version 2's totals is in no other version.
-    only_version_two: Path = next(
-        blob
-        for blob in (copies.parent / "blobs").iterdir()
-        if blob.samefile(copies / versions[2] / "sql/models/totals.sql")
-    )
+    blobs: dict[int, Path] = {
+        blob.stat().st_ino: blob for blob in (copies.parent / "blobs").iterdir()
+    }
+    only_version_two: Path = blobs[(copies / versions[2] / "sql/models/totals.sql").stat().st_ino]
     assert beside.read_text() == test_case.expected_beside, (
         f"{test_case.description}: the marts member ran from version 1's copy"
     )
